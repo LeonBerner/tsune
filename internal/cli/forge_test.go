@@ -199,6 +199,7 @@ func TestPROpenShowsTheScreenshotsBeforeTheRoute(t *testing.T) {
 	runGitCLI(t, workspace, "switch", "--quiet", "-c", "tsune/j_1")
 	runGitCLI(t, workspace, "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "Show retry counts")
 	stepOnBranch(t)
+	forgeAt(t, origin)
 	t.Chdir(workspace)
 	t.Setenv("TSUNE_DIR", control)
 	t.Setenv("TSUNE_JOB_ID", "j_1")

@@ -203,32 +203,8 @@ func TestCheckpointRunsNoProgramASubmoduleConfigures(t *testing.T) {
 	}
 }
 
-func TestNamedGitOverridesTurnOffEveryNamedProgram(t *testing.T) {
-	got := namedGitOverrides([]string{
-		"core.bare",
-		"filter.lfs.clean",
-		"filter.lfs.smudge",
-		"diff.my.driver.textconv",
-		"merge.Ours.driver",
-		"hook.lint.event",
-		"credential.https://example.com.helper",
-		"remote.origin.url",
-		"user.name",
-	})
-	want := [][2]string{
-		{"filter.lfs.clean", ""}, {"filter.lfs.smudge", ""}, {"filter.lfs.process", ""}, {"filter.lfs.required", "false"},
-		{"diff.my.driver.command", ""}, {"diff.my.driver.textconv", ""},
-		{"merge.Ours.driver", ""},
-		{"hook.lint.enabled", "false"},
-		{"credential.https://example.com.helper", ""},
-	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("namedGitOverrides =\n%v\nwant\n%v", got, want)
-	}
-}
-
 var stepSideGit = []string{
-	"internal/cli/ship.go",                 // tsune ship, run by a step
+	"internal/cli/blame.go",                // tsune blame, run by a person in a clone of their own
 	"internal/forge/forgejo/step.go",       // tsune forge clone, run by a step
 	"internal/fakeforgejo/fakeforgejo.go",  // a test server's own bare repositories
 	"internal/forge/forgetest/contract.go", // the Forge contract's own test repositories

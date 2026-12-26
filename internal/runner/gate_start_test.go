@@ -79,14 +79,14 @@ func laterGate(t *testing.T, checkout string, behind int) {
 	bare := seedRemote(t, "", "")
 	steps := gateRepository{checkout: checkout}.steps(bare, "echo x > x\n"+commitAll)
 	steps = append(steps, runnerv1.Step{Name: "again", Gate: &runnerv1.Gate{Message: "Go on?"}}, runnerv1.Step{Name: "last", Run: "true"})
-	first, _ := run(t, stepsRequest(steps...))
+	first, _ := runWithForge(t, stepsRequest(steps...), bare)
 	if first.State != StateWaiting {
 		t.Fatalf("the run to the first gate = %s %q", first.State, first.Error)
 	}
 	checkStart(t, first.Checkpoint.Start, nil)
 	want := startAt(t, bare, "main", behind)
 	runTestShell(t, t.TempDir(), "git clone -q '"+bare+"' . && echo n > n.txt && git add . && git commit -qm Newer && git push -q origin main")
-	second, _ := run(t, resumeAt(steps, first.Checkpoint))
+	second, _ := runWithForge(t, resumeAt(steps, first.Checkpoint), bare)
 	if second.State != StateWaiting {
 		t.Fatalf("the run to the second gate = %s %q", second.State, second.Error)
 	}

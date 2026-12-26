@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/runner/gittest"
 	"github.com/LeonBerner/tsune/internal/ship"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
@@ -41,7 +42,18 @@ func pushWorkspace(t *testing.T, path, body string) (control, remote string) {
 	} {
 		t.Setenv(name, value)
 	}
+	forgeAt(t, remote)
 	return control, remote
+}
+
+// forgeAt puts origin in the place of the job's repository on the forge.
+func forgeAt(t *testing.T, origin string) {
+	t.Helper()
+	t.Setenv("TSUNE_REPO", "owner/repo")
+	for _, entry := range gittest.Redirect(nil, "https://github.com/owner/repo.git", origin) {
+		name, value, _ := strings.Cut(entry, "=")
+		t.Setenv(name, value)
+	}
 }
 
 func push(t *testing.T) (code int, stdout, stderr string) {
@@ -96,9 +108,9 @@ func TestPushRunsNothingTheRepositorySets(t *testing.T) {
 	runGitCLI(t, ".", "config", "hook.leak.event", "pre-push")
 	runGitCLI(t, ".", "config", "hook.leak.command", program+" hook")
 	runGitCLI(t, ".", "config", "core.hooksPath", ".git/hooks")
-	t.Setenv("GIT_CONFIG_COUNT", "1")
-	t.Setenv("GIT_CONFIG_KEY_0", "push.default")
-	t.Setenv("GIT_CONFIG_VALUE_0", "current")
+	t.Setenv("GIT_CONFIG_COUNT", "2")
+	t.Setenv("GIT_CONFIG_KEY_1", "push.default")
+	t.Setenv("GIT_CONFIG_VALUE_1", "current")
 	code, stdout, stderr := push(t)
 	if code != 0 {
 		t.Fatalf("code = %d, stdout = %s, stderr = %s", code, stdout, stderr)

@@ -146,6 +146,7 @@ func TestTheEffectsOfARunKeepTheirOrder(t *testing.T) {
 	// A checkpoint and the end of a run both read the work with git and then the
 	// secrets that it must not hold.
 	const readTheWork = "run git\nread the secrets\n"
+	const noWork = "read the secrets\n"
 	ran := func(name, started, left string) string {
 		return "refresh the token\nstep.started name=" + name + started + "\nread the secrets\nrun the step\nprotect the clones" + left + "\n"
 	}
@@ -187,7 +188,7 @@ func TestTheEffectsOfARunKeepTheirOrder(t *testing.T) {
 		"a step that gets no token": {
 			request: reading(checkout, never),
 			refuse:  errors.New("the control plane is gone"),
-			want:    start + "refresh the token\n" + readTheWork + "failed: failed skipped; step checkout: the control plane is gone",
+			want:    start + "refresh the token\n" + noWork + "failed: failed skipped; step checkout: the control plane is gone",
 		},
 		"a trigger that fails": {
 			request: reading(checkout, runnerv1.Step{Name: "start", Trigger: &runnerv1.Trigger{From: "jobs.json"}}, never),
@@ -205,15 +206,15 @@ func TestTheEffectsOfARunKeepTheirOrder(t *testing.T) {
 		},
 		"a run that cannot resume after its checkout": {
 			request: noRepository,
-			want:    withoutRepository + readTheWork + "failed: succeeded skipped skipped; restore checkpoint: workspace is not a git repository",
+			want:    withoutRepository + noWork + "failed: succeeded skipped skipped; restore checkpoint: workspace is not a git repository",
 		},
 		"a run that cannot resume and has no checkout": {
 			request: noCheckout,
-			want:    start + readTheWork + "failed: skipped skipped; restore checkpoint: workspace is not a git repository",
+			want:    start + "failed: skipped skipped; restore checkpoint: workspace is not a git repository",
 		},
 		"a check that failed for a reason": {
 			request: fixRun(writeCause(`{"cause":"flaky","evidence":"x"}`), never),
-			want: start + "refresh the token\nstep.started name=implement" + first + "\nread the secrets\nrun the step\n" + readTheWork +
+			want: start + "refresh the token\nstep.started name=implement" + first + "\nread the secrets\nrun the step\n" + noWork +
 				"succeeded: succeeded skipped",
 		},
 		"a run cancelled before a step": {

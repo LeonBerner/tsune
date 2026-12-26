@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LeonBerner/tsune/internal/runner/gittest"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
@@ -84,6 +85,7 @@ func TestPushAndGateUseTsuneBaseRef(t *testing.T) {
 	t.Setenv("TSUNE_DIR", control)
 	t.Setenv("TSUNE_BASE_BRANCH", "develop")
 	t.Setenv("TSUNE_BASE_REF", "origin/develop")
+	forgeAt(t, bare)
 
 	var stdout, stderr bytes.Buffer
 	if code := Execute(t.Context(), []string{"push"}, strings.NewReader(""), &stdout, &stderr, "test"); code == 0 {
@@ -157,5 +159,21 @@ func TestAgentTurnIncludesCustomBaseBranchWhenSet(t *testing.T) {
 	}
 	if !strings.Contains(system, "The target base branch is release/1.2 (base ref: origin/release/1.2).") {
 		t.Fatalf("system prompt missing custom base branch context:\n%s", system)
+	}
+}
+
+func TestGateTripwireReadsAChangedTest(t *testing.T) {
+	directory, _ := stepRepository(t, stepTemplate(t))
+	if output, err := gittest.Shell(t, directory, `
+printf 'func TestWork(t *testing.T) {\n\tt.Skip()\n}\n' > work_test.go
+git add work_test.go; git commit -qm 'Skip a test'`); err != nil {
+		t.Fatalf("%v\n%s", err, output)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Execute(t.Context(), []string{"gate", "--tripwire"}, strings.NewReader(""), &stdout, &stderr, "test"); code != 0 {
+		t.Fatalf("gate --tripwire failed: code=%d stderr=%s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "human_review") {
+		t.Errorf("gate output = %q, want the skipped test to ask for a person", stdout.String())
 	}
 }

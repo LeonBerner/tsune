@@ -14,6 +14,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/config"
 	"github.com/LeonBerner/tsune/internal/fakegh"
 	"github.com/LeonBerner/tsune/internal/porttest"
+	"github.com/LeonBerner/tsune/internal/runner/gittest"
 	"github.com/LeonBerner/tsune/internal/splittest"
 )
 
@@ -25,6 +26,11 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	porttest.Refuse()
+	offline, err := gittest.Offline()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	// Git in the tests' repositories, the steps' included, ignores the
 	// machine's global configuration, so one that signs every commit runs
 	// them as CI does.
@@ -42,7 +48,9 @@ func TestMain(m *testing.M) {
 		}
 	}
 	if tsuneBin = os.Getenv(tsuneBinEnv); tsuneBin != "" {
-		os.Exit(porttest.Code(splittest.Main(m), ""))
+		code := porttest.Code(splittest.Main(m), "")
+		_ = os.RemoveAll(offline)
+		os.Exit(code)
 	}
 	directory, err := os.MkdirTemp("", "tsune-e2e-")
 	if err != nil {
@@ -75,6 +83,7 @@ func TestMain(m *testing.M) {
 	code := porttest.Code(splittest.Main(m), filepath.Join(directory, "refused"))
 	_ = os.RemoveAll(directory)
 	_ = os.RemoveAll(home)
+	_ = os.RemoveAll(offline)
 	os.Exit(code)
 }
 
