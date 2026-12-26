@@ -88,7 +88,8 @@ a request to a host that the credential is bound to
   when it gets no color profile.
 - Bubble Tea prints a panic with each secret in it. So `internal/tui` catches a panic first, and `internal/cli`
   masks its text. `guarded` in `internal/tui` does not see a command inside `tea.Batch` or `tea.Sequence`. Put
-  each of those behind `guarded` too.
+  each of those behind `guarded` too. `guarded` also does not see another goroutine. So the goroutines behind
+  `Follow` in `internal/cli` give a panic to `Follow`, which panics with it again.
 - `tsune forge` reads no `config.yaml`, because Git runs it in the folder of any repository.
 
 ## What the control plane does not trust

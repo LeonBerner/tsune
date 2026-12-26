@@ -4,7 +4,6 @@ package main
 
 import (
 	"bufio"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -23,6 +22,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/LeonBerner/tsune/api/tsune/revision"
+	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
 	"github.com/LeonBerner/tsune/internal/terminaltest"
 )
 
@@ -63,7 +63,15 @@ func servePerson(t *testing.T) (url string) {
 			refuseWith(connect.CodeUnauthenticated)(w, r)
 			return
 		}
-		// An empty body is a valid answer of each method.
+		if r.URL.Path == "/api"+tsunev1connect.JobServiceWatchJobsProcedure {
+			w.Header().Set("Content-Type", r.Header.Get("Content-Type"))
+			emptyMessage := make([]byte, 5)
+			_, _ = w.Write(emptyMessage)
+			_ = http.NewResponseController(w).Flush()
+			<-r.Context().Done()
+			return
+		}
+		// An empty body is a valid answer of each method that is no stream.
 		w.Header().Set("Content-Type", r.Header.Get("Content-Type"))
 	})
 }
@@ -301,11 +309,7 @@ func TestCtrlZWithNoShellThatCanGoOnKeepsTheProgramAlive(t *testing.T) {
 
 func TestAReasonOfOneLongWordDoesNotHoldTheProgram(t *testing.T) {
 	word := strings.Repeat("x", 1<<20)
-	url := serveCommands(t, revision.Client(), func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		_ = json.NewEncoder(w).Encode(map[string]string{"code": connect.CodeInternal.String(), "message": word})
-	})
+	url := serveCommands(t, revision.Client(), refuseWithReason(connect.CodeInternal, word))
 	for name, test := range map[string]struct {
 		end  func(t *testing.T, program *programInShell)
 		code string

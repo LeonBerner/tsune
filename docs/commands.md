@@ -25,25 +25,53 @@ A command with `--url` follows no redirect. So `TSUNE_URL` must be the final add
 
 ## The terminal interface
 
-`tsune` with no command, on a terminal, starts the terminal interface. Today it has one screen. The screen says
-to which server it is connected, or why it is not connected:
+`tsune` with no command, on a terminal, starts the terminal interface. It shows the jobs that need a person, one
+at a time. The open job is at the top, with its question. The other jobs stand below it, one line each:
 
 ```text
-── Tsune ───────────────────────────────────────────────────────────────────────
+  Kit needs you.  2 jobs wait for your answer             http://127.0.0.1:7331
 
-   Connected to http://127.0.0.1:7331
+  Backfill the region column
+  harbor/api   waits 14m
 
-── q quit ──────────────────────────────────────────────────────────────────────
+  Approve?
+  Changes the orders table. Read the migration before it runs.
+
+  Then 2
+  1  Merge?       Add CSV export                                            9m
+  2  Failed       Speed up search                                          31m
+  ────────────────────────────────────────────────────────────────────────────
+  2 other jobs work or wait for a runner
+  1-2 open   s skip   enter the whole question   ? keys   q quit
 ```
+
+It cannot answer a question yet. Answer in the web app.
+
+| Key | What it does |
+| --- | --- |
+| A number | Open the job with this number. If a longer number can follow, Enter ends the number |
+| `s` | Skip the open job. It goes to the end of the line, on this screen only, until it asks something new |
+| `↑` and `↓` | Move the short lines, or the whole question |
+| Enter | Show the whole question, with the whole title. Esc goes back |
+| Space and Page Down | Show the next page of the whole question |
+| `b` and Page Up | Show the page before |
+| `?` | Show the keys |
+| Ctrl+Z | Pause. `fg` in the shell brings the screen back |
+| `q` and Ctrl+C | End |
 
 - It [finds the server](configuration.md#how-a-command-finds-the-control-plane) as each other command does, also
   with `--url`, `--token` and `--config`. Put these flags after `tsune`, with no command.
-- It starts no server. If no server runs, start one with `tsune start` in another terminal. Then press `q`, and
-  start `tsune` again, because the screen does not look again by itself.
-- `q` and Ctrl+C end it. Ctrl+Z pauses it, and `fg` in the shell brings it back.
-  If no shell with job control started it, Ctrl+Z does nothing, and the screen comes back after a moment.
-- A long reason ends with `…` when the window is too small for all of it. The screen keeps at most 4 KB of a reason.
-  A command such as `tsune job list` prints all of it.
+- It starts no server. If no server runs, start one with `tsune start` in another terminal. The screen looks
+  again by itself, after 45 seconds at most.
+- The screen follows the server, so it is up to date without a key. If the connection is lost, the last list
+  stays, and the screen says how old it is. It says **Not connected** when a new try cannot help, such as after
+  the server refused the token. Then start `tsune` again.
+- If somebody answers the open job, or if it asks something new, the screen says so and keeps the job. The next
+  key goes on and does nothing else.
+- A window with fewer than 20 columns or 6 lines is too small to show a job. Only `q`, Ctrl+C and Ctrl+Z work then.
+- A small window shows fewer of the other jobs, and then less of the question. A cut text ends with `…`. The
+  screen keeps at most 4 KB of a reason for a lost connection. A command such as `tsune job list` prints all of it.
+- If no shell with job control started it, Ctrl+Z does nothing, and the screen comes back after a moment.
 - To turn off the colors, set `NO_COLOR` to any value.
 
 If stdin or stdout is not a terminal, `tsune` prints the help. It also does so when `TERM` is `dumb`, empty or not

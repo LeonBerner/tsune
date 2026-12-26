@@ -179,6 +179,9 @@ func servePerson(t *testing.T) *recordingServer {
 			refuseWith(connect.CodeUnauthenticated, "invalid token")(w, r)
 			return
 		}
+		if serveQuietStream(w, r) {
+			return
+		}
 		// An empty body is a valid answer of each method.
 		w.Header().Set("Content-Type", r.Header.Get("Content-Type"))
 	})
@@ -423,7 +426,8 @@ type panicsWithTheToken struct {
 }
 
 func (p panicsWithTheToken) RoundTrip(request *http.Request) (*http.Response, error) {
-	if token := request.Header.Get("Authorization"); token != "" {
+	onAGoroutineOfTheLibrary := strings.HasSuffix(request.URL.Path, "/WatchJobs")
+	if token := request.Header.Get("Authorization"); token != "" && !onAGoroutineOfTheLibrary {
 		<-p.drawn
 		panic(errors.New(panicText + " with " + token))
 	}
@@ -436,7 +440,7 @@ func panicInSearch(t *testing.T, folder string, drawn <-chan struct{}) {
 	works := flock
 	flock = func(file *os.File, how int) error {
 		// The command also looks for the server before the first screen.
-		if strings.Contains(string(debug.Stack()), "/internal/tui.") {
+		if !strings.Contains(string(debug.Stack()), "/internal/cli.runProgram(") {
 			<-drawn
 			panic(errors.New(panicText + " with " + secretToken))
 		}

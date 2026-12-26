@@ -1,0 +1,267 @@
+// Package tui has the screens of the terminal interface.
+package tui
+
+import (
+	"slices"
+	"strconv"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+
+	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
+	"github.com/LeonBerner/tsune/internal/jobwords"
+)
+
+type state struct {
+	inbox         Inbox
+	width, height int
+	profile       colorprofile.Profile
+	ground        ground
+
+	// open is the job as the person saw it, also after it left the inbox or asked something new.
+	open    *tsunev1.Job
+	skipped []skip
+	// above is how many rows of the line are above the window.
+	above int
+
+	typed string
+	// still is the line that the person sees while they type a number.
+	still line
+
+	reads     bool
+	readAbove int
+	help      bool
+}
+
+// skip lasts until the job asks something new.
+type skip struct {
+	job      string
+	question jobwords.Question
+}
+
+// line has the jobs beside the open one, and total also counts those that the server did not send.
+type line struct {
+	jobs  []*tsunev1.Job
+	total int
+}
+
+type notice string
+
+const (
+	noNotice    notice = ""
+	leftInbox   notice = "Somebody answered this job"
+	newQuestion notice = "This job asks something new"
+)
+
+func update(before state, message tea.Msg) (state, tea.Cmd) {
+	switch message := message.(type) {
+	case tea.WindowSizeMsg:
+		before.width, before.height = message.Width, message.Height
+	case tea.ColorProfileMsg:
+		before.profile = message.Profile
+	case tea.BackgroundColorMsg:
+		before.ground = groundOf(message)
+	case Inbox:
+		before = before.gets(message)
+	case tea.KeyPressMsg:
+		switch key := message.String(); key {
+		case "q", "ctrl+c":
+			return before, tea.Quit
+		case "ctrl+z":
+			return before, tea.Suspend
+		default:
+			before = before.presses(key)
+		}
+	}
+	return before.inWindow(), nil
+}
+
+func (s state) gets(inbox Inbox) state {
+	s.inbox = inbox
+	if inbox.List == nil {
+		return s
+	}
+	s.skipped = slices.DeleteFunc(slices.Clone(s.skipped), func(skipped skip) bool {
+		job := s.current(skipped.job)
+		return job != nil && jobwords.QuestionOf(job) != skipped.question
+	})
+	if s.open == nil {
+		return s.opensNext()
+	}
+	if s.notice() == noNotice {
+		s.open = s.current(s.open.GetId())
+	}
+	return s
+}
+
+func (s state) presses(key string) state {
+	_, notNumber := strconv.Atoi(key)
+	switch {
+	case s.inbox.List == nil || s.tooSmall():
+	case s.help:
+		s.help = key != "?" && key != "esc"
+	case s.typed != "":
+		switch {
+		case notNumber == nil:
+			return s.types(key)
+		case key == "enter":
+			return s.opensNumber(s.typed)
+		case key == "esc":
+			s.typed = ""
+		}
+	case key == "?":
+		s.help = true
+	case key == "up" || key == "down":
+		return s.scrolls(map[string]int{"up": -1, "down": 1}[key])
+	case s.notice() != noNotice:
+		return s.goesOn()
+	case s.open == nil:
+	case s.reads:
+		return s.readsOn(key)
+	case key == "enter":
+		s.reads, s.readAbove = true, 0
+	case key == "s":
+		return s.skips()
+	case notNumber == nil:
+		s.still = s.line()
+		return s.types(key)
+	}
+	return s
+}
+
+func (s state) readsOn(key string) state {
+	// A page keeps one line of the old one, so that a person finds their place.
+	page := max(s.linesOfQuestion()-1, 1)
+	switch key {
+	case "esc":
+		s.reads = false
+	case "space", "pgdown":
+		return s.scrolls(page)
+	case "b", "pgup":
+		return s.scrolls(-page)
+	}
+	return s
+}
+
+func (s state) scrolls(by int) state {
+	if s.reads {
+		s.readAbove += by
+	} else {
+		s.above += by
+	}
+	return s
+}
+
+// types opens a job at once if no other number on the screen starts with the digits.
+func (s state) types(digit string) state {
+	s.typed += digit
+	if number, err := strconv.Atoi(s.typed); err == nil && number > 0 && number*10 <= s.rowsShown() {
+		return s
+	}
+	return s.opensNumber(s.typed)
+}
+
+func (s state) opensNumber(typed string) state {
+	number, err := strconv.Atoi(typed)
+	if err != nil || number < 1 || number > s.rowsShown() {
+		s.typed = ""
+		return s
+	}
+	named := s.line().jobs[s.above+number-1]
+	s.typed = ""
+	if job := s.current(named.GetId()); job != nil {
+		named = job
+	}
+	return s.opens(named)
+}
+
+func (s state) skips() state {
+	id := s.open.GetId()
+	others := slices.DeleteFunc(slices.Clone(s.skipped), func(skipped skip) bool { return skipped.job == id })
+	s.skipped = append(others, skip{id, jobwords.QuestionOf(s.open)})
+	return s.opensNext()
+}
+
+// goesOn is the only way from a question that is gone to the next one, so that no key for the old one reaches it.
+func (s state) goesOn() state {
+	if job := s.current(s.open.GetId()); job != nil {
+		return s.opens(job)
+	}
+	return s.opensNext()
+}
+
+func (s state) opensNext() state {
+	s.open = nil
+	if jobs := s.line().jobs; len(jobs) > 0 {
+		return s.opens(jobs[0])
+	}
+	return s.opens(nil)
+}
+
+func (s state) opens(job *tsunev1.Job) state {
+	s.open, s.above, s.reads, s.readAbove = job, 0, false, 0
+	return s
+}
+
+func (s state) current(id string) *tsunev1.Job {
+	for _, job := range s.inbox.List.GetJobs() {
+		if job.GetId() == id {
+			return job
+		}
+	}
+	return nil
+}
+
+func (s state) notice() notice {
+	if s.open == nil {
+		return noNotice
+	}
+	switch job := s.current(s.open.GetId()); {
+	case job == nil:
+		return leftInbox
+	case jobwords.QuestionOf(job) != jobwords.QuestionOf(s.open):
+		return newQuestion
+	}
+	return noNotice
+}
+
+// line has the order of the server, and then the skipped jobs in the order of the skips.
+func (s state) line() line {
+	if s.typed != "" {
+		return s.still
+	}
+	places := make(map[string]int, len(s.skipped))
+	for i, skipped := range s.skipped {
+		places[skipped.job] = i
+	}
+	last := make([]*tsunev1.Job, len(s.skipped))
+	all := line{total: int(s.inbox.List.GetTotal())}
+	for _, job := range s.inbox.List.GetJobs() {
+		place, isSkipped := places[job.GetId()]
+		switch {
+		case s.open != nil && job.GetId() == s.open.GetId():
+			all.total--
+		case isSkipped:
+			last[place] = job
+		default:
+			all.jobs = append(all.jobs, job)
+		}
+	}
+	all.jobs = append(all.jobs, slices.DeleteFunc(last, func(job *tsunev1.Job) bool { return job == nil })...)
+	all.total = max(all.total, len(all.jobs))
+	return all
+}
+
+func (s state) inWindow() state {
+	if shown := s.rowsShown(); shown > 0 {
+		s.above = between(0, s.above, len(s.line().jobs)-shown)
+	} else {
+		s.above = 0
+	}
+	if s.reads {
+		s.readAbove = between(0, s.readAbove, len(s.question())-s.linesOfQuestion())
+	}
+	return s
+}
+
+func between(least, value, most int) int { return max(least, min(value, most)) }

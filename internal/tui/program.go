@@ -8,15 +8,31 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+
+	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 )
 
 // Server is the server that the person named, or the one of this machine.
 type Server interface {
-	// Connect looks for the server again with each call, and both of its answers are safe to show on a terminal.
-	Connect(ctx context.Context) (address string, err error)
+	// Follow tells the whole inbox again after each change, until ctx is done or the inbox has Ended.
+	Follow(ctx context.Context, tell func(Inbox))
+}
+
+// Inbox is what is known now. List holds the text of others, and Address and Reason are safe to show on a terminal.
+type Inbox struct {
+	Address string
+	// List is the last list that was read, also while there is no connection. It is nil before the first one.
+	List   *tsunev1.ListJobsResponse
+	ReadAt time.Time
+	// LostSince is zero while the list is up to date with the server.
+	LostSince time.Time
+	Reason    string
+	// Ended says that no new try can repair Reason.
+	Ended bool
 }
 
 // Panic can hold a secret in its text, so mask it before you print it.
@@ -30,10 +46,12 @@ func (p *Panic) Error() string { return fmt.Sprintf("panic: %v\n\n%s", p.value, 
 func Run(ctx context.Context, server Server, input io.Reader, output io.Writer, environment []string) error {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	shown := tea.NewProgram(&program{ctx: ctx, stop: stop, server: server},
+	screens := &program{ctx: ctx, stop: stop, server: server}
+	shown := tea.NewProgram(screens,
 		tea.WithInput(input), tea.WithOutput(output), tea.WithEnvironment(environment),
 		tea.WithColorProfile(colorsOf(environment)), tea.WithoutSignalHandler(), tea.WithFilter(pauses(ctx, input)),
 	)
+	screens.tell = func(inbox Inbox) { shown.Send(inbox) }
 	// With tea.WithContext, an end right after a pause leaves the key modes of the terminal on.
 	defer context.AfterFunc(ctx, func() { shown.Send(tea.Quit()) })()
 	_, err := shown.Run()
@@ -56,29 +74,40 @@ func colorsOf(environment []string) colorprofile.Profile {
 }
 
 type program struct {
-	ctx           context.Context
-	stop          context.CancelCauseFunc
-	server        Server
-	now           state
-	width, height int
+	ctx    context.Context
+	stop   context.CancelCauseFunc
+	server Server
+	tell   func(Inbox)
+	now    state
 }
 
-func (p *program) Init() tea.Cmd { return p.guarded(p.connect) }
+func (p *program) Init() tea.Cmd {
+	return tea.Batch(p.guarded(p.follow), p.guarded(p.tick), tea.RequestBackgroundColor)
+}
 
-func (p *program) connect() tea.Msg {
-	address, err := p.server.Connect(p.ctx)
-	if err != nil {
-		return notConnected{err.Error()}
+// timePassed draws the screen again, because it says how long each job waits.
+type timePassed struct{}
+
+func (p *program) tick() tea.Msg {
+	select {
+	case <-time.After(30 * time.Second):
+		return timePassed{}
+	case <-p.ctx.Done():
+		return nil
 	}
-	return connected{address}
+}
+
+func (p *program) follow() tea.Msg {
+	p.server.Follow(p.ctx, p.tell)
+	return nil
 }
 
 func (p *program) Update(message tea.Msg) (after tea.Model, next tea.Cmd) {
 	defer p.stopOnPanic()
 	// The library draws the model also after a panic, so it is never nil.
 	after = p
-	if size, ok := message.(tea.WindowSizeMsg); ok {
-		p.width, p.height = size.Width, size.Height
+	if _, ok := message.(timePassed); ok {
+		return after, p.guarded(p.tick)
 	}
 	p.now, next = update(p.now, message)
 	return after, p.guarded(next)
@@ -87,7 +116,7 @@ func (p *program) Update(message tea.Msg) (after tea.Model, next tea.Cmd) {
 func (p *program) View() (shown tea.View) {
 	defer p.stopOnPanic()
 	shown.AltScreen = true
-	shown.Content = view(p.now, p.width, p.height)
+	shown.Content = view(p.now, time.Now())
 	return shown
 }
 

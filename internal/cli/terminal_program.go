@@ -12,12 +12,7 @@ import (
 	"syscall"
 	"unicode/utf8"
 
-	"connectrpc.com/connect"
-
-	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
-	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
 	"github.com/LeonBerner/tsune/internal/platform/mask"
-	"github.com/LeonBerner/tsune/internal/platform/termtext"
 	"github.com/LeonBerner/tsune/internal/tui"
 )
 
@@ -60,20 +55,8 @@ type serverOfPerson struct {
 	token   atomic.Value
 }
 
-func (s *serverOfPerson) Connect(ctx context.Context) (address string, err error) {
-	plane, err := findControlPlane(s.options, s.flags)
-	if err == nil {
-		s.token.Store(plane.token)
-		err = plane.checkRevision(ctx, anyRevision)
-	}
-	if err == nil {
-		me := newClient(plane, operatorCallTimeout, tsunev1connect.NewIdentityServiceClient)
-		_, err = me.GetMe(ctx, connect.NewRequest(&tsunev1.GetMeRequest{}))
-	}
-	if err != nil {
-		return "", errors.New(startOfReason(s.masked(errorText(err))))
-	}
-	return termtext.VisibleControls(plane.shown()), nil
+func (s *serverOfPerson) reason(err error) string {
+	return startOfReason(s.masked(errorText(err)))
 }
 
 func (s *serverOfPerson) masked(text string) string {
