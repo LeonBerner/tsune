@@ -1,6 +1,8 @@
 package runner
 
 import (
+	"encoding/base64"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,6 +61,22 @@ git clone -q --depth=1 "file://$ORIGIN" shallow`, "ORIGIN="+origin)
 	}
 	if got := shell(t, shallow, `git rev-list --count HEAD; git rev-parse --is-shallow-repository`); got != want+"\nfalse" {
 		t.Errorf("the clone has %q, want %s commits and the end of shallow", got, want)
+	}
+}
+
+func TestAShallowCloneHasItsWholeHistoryOrAnError(t *testing.T) {
+	_, origin := gittest.Repository(t)
+	shallow := filepath.Join(t.TempDir(), "shallow")
+	shell(t, filepath.Dir(shallow), `git clone -q --depth=1 "file://$ORIGIN" shallow`, "ORIGIN="+origin)
+	want := shell(t, origin, `git rev-list --count main`)
+	git := openGit(t, gitWorkspace(t, shallow))
+	if err := os.Chmod(git.folder, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(git.folder, 0o755) })
+	err := git.unshallow(t.Context())
+	if got := shell(t, shallow, `git rev-list --count HEAD`); err == nil && got != want {
+		t.Errorf("the clone has %s commits and no error, want %s", got, want)
 	}
 }
 
@@ -121,23 +139,64 @@ func TestARepositoryWithAnUnknownFormIsRefused(t *testing.T) {
 }
 
 func TestTheGitOfTsuneIsNotTheOneInTheFolderOfTheJob(t *testing.T) {
-	control := t.TempDir()
-	scripts := filepath.Join(control, "scripts")
-	t.Setenv("TSUNE_DIR", control)
-	t.Setenv("PATH", scripts+string(os.PathListSeparator)+os.Getenv("PATH"))
-	directory, _ := gittest.Repository(t)
-	started := filepath.Join(t.TempDir(), "started")
-	writeExecutable(t, filepath.Join(scripts, "git"), "#!/bin/sh\ntouch '"+started+"'\n")
-	git, remove, err := OpenStepGit(t.Context(), directory, "")
+	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer remove()
-	if _, err := git.Run(t.Context(), nil, "rev-parse", "HEAD"); err != nil {
-		t.Error(err)
-	}
-	if _, err := os.Stat(started); err == nil {
-		t.Error("git came from the folder of the job, which a step can write")
+	for name, path := range map[string]string{
+		"the folder of the job":            "$SCRIPTS:$GIT",
+		"an empty entry at the start":      ":$SCRIPTS:$GIT",
+		"an empty entry before git":        "$SCRIPTS::$GIT",
+		"an empty entry after git":         "$SCRIPTS:$GIT:",
+		"the current folder before git":    "$SCRIPTS:.:$GIT",
+		"the current folder after git":     "$SCRIPTS:$GIT:.",
+		"a relative folder before git":     "$SCRIPTS:bin:$GIT",
+		"a relative folder after git":      "$SCRIPTS:$GIT:bin",
+		"a relative folder with a dot too": "$SCRIPTS:./bin:$GIT:../work",
+		"no folder with an absolute path":  "$SCRIPTS:.",
+	} {
+		t.Run(name, func(t *testing.T) {
+			control, programs := t.TempDir(), t.TempDir()
+			scripts, started := filepath.Join(control, "scripts"), filepath.Join(control, "started")
+			directory, _ := gittest.Repository(t)
+			shell(t, directory, `git stash -q -u; git config filter.lfs.required true; mkdir -p .git/info; echo '*.txt filter=lfs' > .git/info/attributes`)
+			for _, folder := range []string{scripts, directory, filepath.Join(directory, "bin")} {
+				for _, program := range []string{"git", "git-lfs"} {
+					writeExecutable(t, filepath.Join(folder, program), "#!/bin/sh\necho \"$0\" >> '"+started+"'\nexit 1\n")
+				}
+			}
+			if err := os.Symlink(real, filepath.Join(programs, "git")); err != nil {
+				t.Fatal(err)
+			}
+			head := shell(t, directory, `git rev-parse HEAD`)
+
+			t.Setenv("PATH", strings.NewReplacer("$SCRIPTS:", "", "$GIT", programs).Replace(path))
+			runner := openGit(t, gitWorkspace(t, directory))
+			for _, folder := range filepath.SplitList(runner.variable("PATH")) {
+				if !filepath.IsAbs(folder) {
+					t.Errorf("the git of the runner finds programs in %q", folder)
+				}
+			}
+
+			t.Setenv("PATH", strings.NewReplacer("$SCRIPTS", scripts, "$GIT", programs).Replace(path))
+			t.Setenv("TSUNE_DIR", control)
+			t.Chdir(directory)
+			git, remove, err := OpenStepGit(t.Context(), directory, "")
+			if err != nil {
+				started, _ := os.ReadFile(started)
+				t.Fatalf("%v; a step chose the program: %s", err, started)
+			}
+			defer remove()
+			var got strings.Builder
+			if _, err := git.Run(t.Context(), &got, "rev-parse", "HEAD"); err != nil || strings.TrimSpace(got.String()) != head {
+				t.Errorf("HEAD = %q, err = %v, want %s", got.String(), err, head)
+			}
+			_, _ = git.Run(t.Context(), nil, "switch", "--quiet", "--force-create", "other", "HEAD~1")
+			_, _ = git.Run(t.Context(), nil, "switch", "--quiet", "tsune/j_1")
+			if body, err := os.ReadFile(started); err == nil {
+				t.Errorf("a step chose the program:\n%s", body)
+			}
+		})
 	}
 }
 
@@ -167,13 +226,22 @@ func TestAGitThatFailsLeavesNoFolderAndEndsNoRunner(t *testing.T) {
 
 func TestGitLFSCountsWhereverAPersonInstalledIt(t *testing.T) {
 	const installed = "[filter \"lfs\"]\n\tprocess = false\n\trequired = true\n"
-	for name, place := range map[string]string{"for the user": ".gitconfig", "in the folder for settings": ".config/git/config", "nowhere": ""} {
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, place := range map[string]string{
+		"for the user": ".gitconfig", "in the folder for settings": ".config/git/config", "for the machine": "machine", "nowhere": "",
+	} {
 		t.Run(name, func(t *testing.T) {
 			directory, _ := gittest.Repository(t)
 			shell(t, directory, `git switch -qc other; echo '*.bin filter=lfs' > .gitattributes; echo pointer > file.bin; git add .; git commit -qm Files; git switch -q -`)
 			home, programs := t.TempDir(), t.TempDir()
 			asked := filepath.Join(programs, "asked")
 			writeExecutable(t, filepath.Join(programs, "git-lfs"), "#!/bin/sh\necho \"$@\" >> '"+asked+"'\nexit 1\n")
+			machine := filepath.Join(home, "machine")
+			writeExecutable(t, machine, "")
+			writeExecutable(t, filepath.Join(programs, "git"), "#!/bin/sh\nGIT_CONFIG_SYSTEM='"+machine+"' exec '"+real+"' \"$@\"\n")
 			if place != "" {
 				writeExecutable(t, filepath.Join(home, place), installed)
 			}
@@ -207,4 +275,32 @@ func TestTheRepositoryKeepsOnlyWhichBranchABranchFollows(t *testing.T) {
 		}
 	}
 	shell(t, directory, `[ "$(git config branch.work.merge)" = refs/heads/work ] && ! git config --local core.editor`)
+}
+
+func TestARunNamesTheSettingsThatItLeavesOut(t *testing.T) {
+	for name, test := range map[string]struct {
+		settings string
+		want     int
+	}{"settings that do not count": {gittest.LeftOut, 1}, "the settings of a clone": {":\n", 0}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			bare := seedRemote(t, "", "")
+			repo := gateRepository{checkout: checkoutScript(bare) + "\n" + test.settings}
+			request, data := stepsRequest(repo.steps(bare, "echo e > e\n")...), t.TempDir()
+			if result := RunSteps(t.Context(), request, prepare(t, request), data); result.State != StateWaiting {
+				t.Fatalf("the run to the gate = %s %q", result.State, result.Error)
+			}
+			var output strings.Builder
+			for _, event := range readEvents(t, filepath.Join(data, "runs", request.RunID, "events.jsonl")) {
+				said, _ := base64.StdEncoding.DecodeString(event.Data)
+				fmt.Fprintf(&output, "%s%s\n", event.Message, said)
+			}
+			if lines, complete := gittest.LinesOnSettings(output.String()); len(lines) != test.want || !complete {
+				t.Errorf("lines on settings = %q, want %d with each name", lines, test.want)
+			}
+			if strings.Contains(output.String(), gittest.Hidden) {
+				t.Errorf("the log has a value:\n%s", output.String())
+			}
+		})
+	}
 }

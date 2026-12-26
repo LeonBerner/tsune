@@ -81,7 +81,7 @@ func TestACommandInAStepStartsNoProgramThatAnEarlierStepNamed(t *testing.T) {
 		{"push"},
 		{"checkout"},
 		{"blame", "README.md"},
-		{"job", "start", "--prompt", "Work"},
+		{"job", "start", "--url", "http://127.0.0.1:1", "--token", "reader", "Work"},
 	}
 	template := stepTemplate(t)
 	for _, setting := range gittest.Settings {
@@ -99,6 +99,11 @@ func TestACommandInAStepStartsNoProgramThatAnEarlierStepNamed(t *testing.T) {
 					Execute(t.Context(), command, strings.NewReader("Body\n"), &output, &output, "test")
 					if got := started(); got != "" {
 						t.Errorf("git started %s", got)
+					}
+					said := output.String()
+					readOrigin := strings.Contains(said, "127.0.0.1:1") || strings.Contains(said, "origin does not name a repository")
+					if strings.Contains(said, "unknown flag") || command[0] == "job" && !readOrigin {
+						t.Errorf("the command stopped before its work:\n%s", said)
 					}
 				})
 			}
