@@ -145,11 +145,7 @@ func planned(when string, jobs []*tsunev1.PlannedJob) (all []PlannedJob) {
 func (f *facts) failure(page *tsunev1.GetJobResponse) {
 	job := page.GetJob()
 	if over := job.GetOverBudget(); over != nil {
-		where := ""
-		if over.GetStep() != "" {
-			where = " at step " + over.GetStep()
-		}
-		f.plain("Over budget", fmt.Sprintf("spent %g of %g %s of the %s budget%s", over.GetSpent(), over.GetLimit(), over.GetUnit(), over.GetScope(), where))
+		f.plain("Over budget", spentOf(over))
 	}
 	if held := job.GetHeldPush(); held != nil {
 		f.said("Held push", "step "+held.GetStep(), strings.Join(held.GetFindings(), "\n"))
@@ -159,6 +155,14 @@ func (f *facts) failure(page *tsunev1.GetJobResponse) {
 		where = "step " + where
 	}
 	f.said("Failed", where, why)
+}
+
+func spentOf(over *tsunev1.OverBudget) string {
+	where := ""
+	if over.GetStep() != "" {
+		where = " at step " + over.GetStep()
+	}
+	return fmt.Sprintf("spent %g of %g %s of the %s budget%s", over.GetSpent(), over.GetLimit(), over.GetUnit(), over.GetScope(), where)
 }
 
 func (f *facts) pullRequest(page *tsunev1.GetJobResponse) {

@@ -70,6 +70,8 @@ func (s state) line() string {
 	switch {
 	case s.inbox.Reason != "":
 		return "Not connected: " + s.inbox.Reason
+	case s.inbox.List != nil:
+		return "Connected to " + s.inbox.Address
 	case s.inbox.Address != "":
 		return "Connecting to " + s.inbox.Address
 	}
