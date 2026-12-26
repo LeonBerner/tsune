@@ -23,7 +23,7 @@ import { FailurePanel, Prompt, ResultPanel } from "./outcome";
 import { OverBudgetPanel } from "./over-budget";
 import { ReplyBox } from "./reply";
 import { NextRun, PlannedSteps, RunList } from "./run-list";
-import { firstChoice, pickStep, pickTab, repliesByRun, resumableSteps, runLabel, runsColumn, selectionOf } from "./runs";
+import { firstChoice, pickStep, pickTab, repliesByRun, rerunStep, resumableSteps, runLabel, runsColumn, savedRun, selectionOf } from "./runs";
 import { JobSkeleton } from "./skeleton";
 import { StepPanel } from "./step-panel";
 import { useJob } from "@/api/use-job";
@@ -67,7 +67,7 @@ export function JobView({ detail, role = UserRole.ADMIN, error = "", onRetry, re
   const prompt = history.find(entry => entry.kind === HistoryKind.REQUEST)?.body || "";
   const result = [...runs].reverse().map(run => run.report?.summary ?? "").find(Boolean) ?? "";
   const failure = state === "failed" ? failureReason(history) : "";
-  const resumable = resumableSteps(state, latest, planned);
+  const resumable = resumableSteps(state, savedRun(runs), planned);
   const heldPush = state === "failed" ? job.heldPush : undefined;
   const overBudget = state === "failed" ? job.overBudget : undefined;
   const others = leftOpen(compared);
@@ -93,7 +93,7 @@ export function JobView({ detail, role = UserRole.ADMIN, error = "", onRetry, re
   const decisions = [
     state === "waiting" && <GatePanel key={`gate:${job.id}`} job={job} canRun={canRun} />,
     state === "needs_you" && <HeldMerge key="held" job={job} canRun={canRun} />,
-    heldPush && <HeldPushPanel key="push" job={job} push={heldPush} canAllow={canRun && resumable.includes(heldPush.step)} />,
+    heldPush && <HeldPushPanel key="push" job={job} push={heldPush} canAllow={canRun && Boolean(latest?.hasCheckpoint) && resumable.includes(heldPush.step)} />,
     overBudget && <OverBudgetPanel key="budget" job={job} over={overBudget} canRun={canRun} fromStep={resumable.includes(overBudget.step) ? overBudget.step : ""} />,
     failure && !heldPush && !overBudget && <FailurePanel key="failure" reason={failure} />,
     state === "queued" && <WhyItWaits key="wait" wait={wait} />,
@@ -136,7 +136,8 @@ export function JobView({ detail, role = UserRole.ADMIN, error = "", onRetry, re
           error={eventsError}
           onRetry={retryEvents}
           jobId={job.id}
-          rerunFrom={canRun && selected.run.id === latest?.id && resumable.includes(step?.name ?? "") && (heldPush || overBudget ? "secondary" : "primary")}
+          rerunFrom={canRun ? rerunStep(runs, resumable, selected.run.id, step?.name ?? "") : ""}
+          rerunFirst={!heldPush && !overBudget}
           pullRequest={job.pullRequest}
         />}
         {canRun && job.source !== "eval" && <ReplyBox jobId={job.id} state={state} />}

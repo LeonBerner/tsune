@@ -104,8 +104,8 @@ type Querier interface {
 	// An eval is the eval jobs that keep one snapshot, and it is as new as the first of them.
 	ListEvals(ctx context.Context, page int64) ([]string, error)
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
-	// The checkpoints after a run's ID whose run ended before a time, with their jobs. It leaves out
-	// the same jobs as ListJobsToPrune.
+	// The checkpoints after a run's ID of the jobs whose last run ended before a time, with their jobs.
+	// It leaves out the same jobs as ListJobsToPrune.
 	ListExpiredCheckpoints(ctx context.Context, arg ListExpiredCheckpointsParams) ([]ListExpiredCheckpointsRow, error)
 	// Has the columns of GetRun.
 	ListExpiredRuns(ctx context.Context, arg ListExpiredRunsParams) ([]ListExpiredRunsRow, error)

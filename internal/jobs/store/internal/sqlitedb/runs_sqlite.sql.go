@@ -45,9 +45,9 @@ JOIN run_checkpoints c ON c.run = r.id
 WHERE r.id > ?1
   AND r.status NOT IN (?2, ?3)
   AND r.ended_at IS NOT NULL
-  AND r.ended_at < ?4
-  AND r.job_id NOT IN (SELECT value FROM json_each(CAST(?5 AS TEXT)))
+  AND r.job_id NOT IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
   AND NOT EXISTS (SELECT 1 FROM runs ar WHERE ar.job_id = r.job_id AND ar.status IN (?2, ?3))
+  AND NOT EXISTS (SELECT 1 FROM runs lr WHERE lr.job_id = r.job_id AND lr.ended_at >= ?5)
 ORDER BY r.id LIMIT CAST(?6 AS BIGINT)
 `
 
@@ -55,8 +55,8 @@ type ListExpiredCheckpointsParams struct {
 	After         string
 	Queued        string
 	Running       string
-	Before        sql.NullString
 	ProtectedJobs string
+	Before        sql.NullString
 	Page          int64
 }
 
@@ -65,15 +65,15 @@ type ListExpiredCheckpointsRow struct {
 	JobID string
 }
 
-// The checkpoints after a run's ID whose run ended before a time, with their jobs. It leaves out
-// the same jobs as ListJobsToPrune.
+// The checkpoints after a run's ID of the jobs whose last run ended before a time, with their jobs.
+// It leaves out the same jobs as ListJobsToPrune.
 func (q *Queries) ListExpiredCheckpoints(ctx context.Context, arg ListExpiredCheckpointsParams) ([]ListExpiredCheckpointsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listExpiredCheckpoints,
 		arg.After,
 		arg.Queued,
 		arg.Running,
-		arg.Before,
 		arg.ProtectedJobs,
+		arg.Before,
 		arg.Page,
 	)
 	if err != nil {

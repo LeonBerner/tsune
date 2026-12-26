@@ -18,8 +18,8 @@ func (s *Store) ApproveGate(ctx context.Context, jobID string, event jobs.GateAp
 		return record.Job{}, record.ErrInvalidResumeStep
 	}
 	return s.applyLocked(ctx, jobID, s.now(), func(tx transaction, job record.Job) (jobs.Event, error) {
-		var err error
-		event.CheckpointRun, err = judgedRun(ctx, tx, job, event.CheckpointRun, job.State == jobs.Waiting)
+		saved, err := judgedRun(ctx, tx, job, event.CheckpointRun, job.State == jobs.Waiting)
+		event.CheckpointRun = saved.RunID
 		return event, err
 	})
 }
@@ -30,8 +30,8 @@ func (s *Store) SendBackGate(ctx context.Context, jobID string, event jobs.GateS
 		return record.Job{}, record.ErrInvalidResumeStep
 	}
 	return s.applyLocked(ctx, jobID, s.now(), func(tx transaction, job record.Job) (jobs.Event, error) {
-		var err error
-		event.CheckpointRun, err = judgedRun(ctx, tx, job, event.CheckpointRun, job.State == jobs.Waiting)
+		saved, err := judgedRun(ctx, tx, job, event.CheckpointRun, job.State == jobs.Waiting)
+		event.CheckpointRun = saved.RunID
 		return event, err
 	})
 }

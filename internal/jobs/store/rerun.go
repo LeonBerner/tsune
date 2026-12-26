@@ -80,7 +80,15 @@ func (s *Store) runAgain(ctx context.Context, jobID string, event jobs.RunAgain)
 		}
 		if event.FromStep != "" {
 			ended := job.State != jobs.Working && job.State != jobs.Waiting
-			event.CheckpointRun, err = judgedRun(ctx, tx, job, event.CheckpointRun, ended)
+			saved, err := judgedRun(ctx, tx, job, event.CheckpointRun, ended)
+			if err != nil {
+				return nil, err
+			}
+			event.CheckpointRun = saved.RunID
+			if event.AllowHeldPush && !saved.ByLatestRun {
+				// The person read the findings of the latest run, so no older change may go out.
+				event.CheckpointRun = ""
+			}
 		}
 		return event, err
 	})
@@ -95,10 +103,10 @@ func (s *Store) runAgain(ctx context.Context, jobID string, event jobs.RunAgain)
 
 // The caller of judgedRun holds the job's row, which every dropCheckpoints
 // holds too, so the checkpoint still exists when the transaction commits.
-func judgedRun(ctx context.Context, tx transaction, job record.Job, judged string, inState bool) (string, error) {
+func judgedRun(ctx context.Context, tx transaction, job record.Job, judged string, inState bool) (resumable, error) {
 	latest, _, err := latestCheckpoint(ctx, tx, job.ID)
 	if err == nil && inState && judged != "" && judged != latest.RunID {
 		err = jobs.ErrStale
 	}
-	return latest.RunID, err
+	return latest, err
 }

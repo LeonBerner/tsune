@@ -58,10 +58,12 @@ func (s *Store) record(ctx context.Context, tx transaction, job record.Job, next
 			err = stopRuns(ctx, tx, job.ID, now)
 		case jobs.DropCheckpoints:
 			keep := ""
-			if effect.KeepRun {
-				keep = with.run
+			if effect.KeepRun && with.run != "" {
+				keep, err = savedOrStartedFrom(ctx, tx, with.run)
 			}
-			err = dropCheckpoints(ctx, tx, job.ID, keep)
+			if err == nil {
+				err = dropCheckpoints(ctx, tx, job.ID, keep)
+			}
 		case jobs.FailRun:
 			// CompleteRun records the run as failed before it records the job.
 		case jobs.StartLinked:

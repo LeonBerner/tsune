@@ -252,7 +252,7 @@ If the pull request is still open, Tsune does not look at it any more.
 
 | Flag | Command | Meaning |
 | --- | --- | --- |
-| `--from` | `rerun` | The step to go on from, in the workspace of the run that failed. It is after `checkout`, and not after the step that failed |
+| `--from` | `rerun` | The step to go on from, in the workspace that the job kept. It is after `checkout`, and not after the step where the run of that workspace stopped |
 | `--budget-tokens` | `rerun` | The most tokens that the job may use from now on |
 | `--budget-usd` | `rerun` | The most US dollars that the job may cost from now on |
 | `--file` | `fork` | Read the prompt from this file |

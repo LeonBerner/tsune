@@ -448,10 +448,11 @@ The control plane leader applies retention every hour. A job that is `working`, 
   16 KiB of its output. A line before it says how much Tsune dropped, and the job page shows
   that line. The setting has no effect unless it is shorter than `retention_days`, which deletes
   the output with the rest of the run's activity.
-- **Checkpoints**: after `checkpoint_retention_days`, Tsune deletes the workspace checkpoints of a
-  job that ended or does not wait. It removes a superseded checkpoint at once when a job finishes,
-  is cancelled, or has a newer run that succeeds. It never removes the checkpoint of an active
-  `waiting` gate or of an active job that can resume.
+- **Checkpoints**: Tsune deletes the workspace checkpoints of a job `checkpoint_retention_days`
+  after its last run ended. A run that saves no checkpoint leaves the one that it started from. Tsune
+  removes a superseded checkpoint at once when a job finishes, is cancelled, or has a newer run that
+  succeeds or saves its own. It never removes the checkpoint of an active `waiting` gate or of an
+  active job that can resume.
 
 ### Proxy sign-in
 

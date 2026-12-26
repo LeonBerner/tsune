@@ -1,0 +1,15 @@
+Breaks: a lost runner with no retry left drops the checkpoint that its run started from.
+Expect: a resumed gate keeps its checkpoint: the run that failed the job dropped the checkpoint it started from
+
+diff --git a/internal/jobs/decide.go b/internal/jobs/decide.go
+--- a/internal/jobs/decide.go
++++ b/internal/jobs/decide.go
+@@ -508,7 +508,7 @@
+ 	if c.state != Done && c.state != Cancelled {
+ 		switch {
+ 		case status == runs.Waiting && c.state == Waiting,
+-			(status == runs.Failed || status == runs.TimedOut || status == runs.Interrupted) && c.state == Failed:
++			(status == runs.Failed || status == runs.TimedOut) && c.state == Failed:
+ 			effects = append(effects, DropCheckpoints{KeepRun: true})
+ 		case settled || c.state != Working:
+ 			effects = append(effects, DropCheckpoints{})

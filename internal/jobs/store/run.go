@@ -14,8 +14,8 @@ import (
 	"github.com/LeonBerner/tsune/internal/runs"
 )
 
-// LatestCheckpoint returns jobs.ErrNoCheckpoint when no new run can resume
-// from the job's latest run.
+// LatestCheckpoint returns the checkpoint that the job's next run can resume
+// from, with the run that saved it. It returns jobs.ErrNoCheckpoint when there is none.
 func (s *Store) LatestCheckpoint(ctx context.Context, jobID string) (string, *runnerv1.Checkpoint, error) {
 	latest, ok, err := latestCheckpoint(ctx, s.pool, jobID)
 	if err != nil {

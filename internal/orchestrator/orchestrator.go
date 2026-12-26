@@ -46,9 +46,10 @@ type SendBackGate struct {
 }
 
 // Rerun runs a job again on its branch: from the first step, or from FromStep
-// with the checkpoint its last failed run saved. AllowHeldPush lets the push
-// through that the push guard held at FromStep. Budget, when set, is the
-// job's budget from then on, in place of its pipeline's.
+// with the checkpoint that its last run saved or started from. AllowHeldPush
+// lets the push through that the push guard held at FromStep, and needs the
+// checkpoint that the last run saved. Budget, when set, is the job's budget
+// from then on, in place of its pipeline's.
 type Rerun struct {
 	By, FromStep  string
 	ActsFor       jobs.ActsFor

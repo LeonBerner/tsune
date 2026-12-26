@@ -1,4 +1,4 @@
-import React from "react";
+import React, { type ReactNode } from "react";
 import { Code } from "@/components/ui/code";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { StatusIcon } from "@/components/ui/status-icon";
@@ -28,9 +28,7 @@ const quietNotes: Partial<Record<StepView["state"], string>> = {
   skipped: "This step did not run.",
 };
 
-type RerunFrom = false | "primary" | "secondary";
-
-function StepSummary({ step, now, jobId, rerunFrom }: { step: StepView; now: number; jobId: string; rerunFrom: RerunFrom }) {
+function StepSummary({ step, now, rerun }: { step: StepView; now: number; rerun: ReactNode }) {
   const { state, icon } = stepAndon(step.state);
   const spent = spend(step);
   const time = stepTime(step, now);
@@ -43,7 +41,7 @@ function StepSummary({ step, now, jobId, rerunFrom }: { step: StepView; now: num
         {time && <span className="text-text-secondary tabular-nums">{time}</span>}
       </p>
       {spent && <p data-step-spend title={spendTitle(step.costUnknown)} className="text-text-secondary tabular-nums">{spent}</p>}
-      {rerunFrom && <div className="flex flex-wrap items-center gap-2 sm:ml-auto"><RunAgain jobId={jobId} fromStep={step.name} primary={rerunFrom === "primary"} /></div>}
+      {rerun}
     </div>
     {step.repeats.length > 0 && <p data-step-repeats className="max-w-(--size-prose) text-sm text-pretty text-(--status-attention-fg)">
       {step.state === "running" ? "Repeating a call: " : "Repeated a call: "}{step.repeats.map(repeatWords).join("; ")}.
@@ -64,7 +62,7 @@ function StepOutput({ step, loaded, read }: { step: StepView; loaded: boolean; r
 
 type Reading = Extract<StepTab, "log" | "transcript">;
 
-export function StepPanel({ view, step, tab, onTab, now, loaded, error, onRetry, jobId, rerunFrom, pullRequest }: {
+export function StepPanel({ view, step, tab, onTab, now, loaded, error, onRetry, jobId, rerunFrom, rerunFirst, pullRequest }: {
   view: RunView;
   step: StepView | undefined;
   tab: StepTab;
@@ -74,18 +72,23 @@ export function StepPanel({ view, step, tab, onTab, now, loaded, error, onRetry,
   error: string;
   onRetry: () => void;
   jobId: string;
-  rerunFrom: RerunFrom;
+  rerunFrom: string;
+  rerunFirst: boolean;
   pullRequest?: PullRequest;
 }) {
   const label = runLabel(view);
   const agent = Boolean(step?.agents?.length);
   const route = agent ? view.run.route : undefined;
   const shown = (tab === "transcript" && !agent) || (tab === "route" && !route) ? "log" : tab;
+  const rerun = rerunFrom && <div className="flex flex-wrap items-center gap-2 sm:ml-auto"><RunAgain jobId={jobId} fromStep={rerunFrom} primary={rerunFirst} /></div>;
   const output = (read: Reading) => <TabsContent value={read} className="flex min-w-0 flex-col gap-3">
     {error && <ErrorBanner message={error} onRetry={onRetry} />}
     {step
-      ? <><StepSummary step={step} now={now} jobId={jobId} rerunFrom={rerunFrom} /><StepOutput step={step} loaded={loaded} read={read} /></>
-      : <p data-step-quiet className="text-sm text-text-secondary">{noStepsNote(view.outcome, loaded)}</p>}
+      ? <><StepSummary step={step} now={now} rerun={rerun} /><StepOutput step={step} loaded={loaded} read={read} /></>
+      : <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+        <p data-step-quiet className="text-sm text-text-secondary">{noStepsNote(view.outcome, loaded)}</p>
+        {rerun}
+      </div>}
   </TabsContent>;
   return <section data-step-panel aria-label={step ? `${step.name}, ${label.toLowerCase()}` : label} className="flex min-w-0 flex-col">
     <Tabs value={shown} onValueChange={value => onTab(value as StepTab)} className="flex min-w-0 flex-col">
