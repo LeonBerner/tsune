@@ -42,6 +42,8 @@ func ScreenshotsRef(jobID string) string {
 
 type ScreenshotOptions struct {
 	Git Git
+	// Folder runs git in a folder that this package made. Without it, Git does.
+	Folder func(directory string) Git
 	// Log gets what git said when it failed. It can name the remote, so only
 	// the step log gets it, never the pull request.
 	Log     io.Writer
@@ -118,9 +120,13 @@ func pushScreenshots(ctx context.Context, options ScreenshotOptions, screens []c
 	if err := writeScreens(filepath.Join(stage, screensFile), shown); err != nil {
 		return "", nil, errors.New("there is no room to stage them")
 	}
-	git := loggedGit(options)
+	git := loggedGit(options, options.Git)
+	inStage := git
+	if options.Folder != nil {
+		inStage = loggedGit(options, options.Folder(stage))
+	}
 	ref := ScreenshotsRef(options.JobID)
-	commit, err := screenshotsCommit(ctx, git, stage, append(files, screensFile), options.JobID)
+	commit, err := screenshotsCommit(ctx, git, inStage, stage, append(files, screensFile), options.JobID)
 	if err != nil {
 		return "", nil, errors.New("git could not commit them")
 	}
@@ -208,18 +214,18 @@ func (e earlier) stage(file, to string) error {
 }
 
 // The message skips CI, since the commit holds no code to check.
-func screenshotsCommit(ctx context.Context, git Git, stage string, files []string, jobID string) (string, error) {
+func screenshotsCommit(ctx context.Context, git, inStage Git, stage string, files []string, jobID string) (string, error) {
 	format, err := gitOutput(ctx, git, "rev-parse", "--show-object-format")
 	if err != nil {
 		return "", err
 	}
-	if _, err := gitOutput(ctx, git, "init", "--quiet", "--object-format="+format, stage); err != nil {
+	if _, err := gitOutput(ctx, inStage, "init", "--quiet", "--object-format="+format, stage); err != nil {
 		return "", err
 	}
-	if _, err := gitOutput(ctx, git, append([]string{"-C", stage, "add", "--"}, files...)...); err != nil {
+	if _, err := gitOutput(ctx, inStage, append([]string{"-C", stage, "add", "--"}, files...)...); err != nil {
 		return "", err
 	}
-	tree, err := gitOutput(ctx, git, "-C", stage, "write-tree")
+	tree, err := gitOutput(ctx, inStage, "-C", stage, "write-tree")
 	if err != nil {
 		return "", err
 	}
@@ -228,12 +234,12 @@ func screenshotsCommit(ctx context.Context, git Git, stage string, files []strin
 		return "", err
 	}
 	name, email, _ := strings.Cut(author, "\x00")
-	commit, err := gitOutput(ctx, git, "-C", stage, "-c", "user.name="+name, "-c", "user.email="+email,
+	commit, err := gitOutput(ctx, inStage, "-C", stage, "-c", "user.name="+name, "-c", "user.email="+email,
 		"commit-tree", "--no-gpg-sign", tree, "-m", "Screenshots for job "+jobID+" [skip ci]")
 	if err != nil {
 		return "", err
 	}
-	if _, err := gitOutput(ctx, git, "-C", stage, "update-ref", screenshotsStageRef, commit); err != nil {
+	if _, err := gitOutput(ctx, inStage, "-C", stage, "update-ref", screenshotsStageRef, commit); err != nil {
 		return "", err
 	}
 	if _, err := gitOutput(ctx, git, "fetch", "--quiet", "--no-tags", stage, screenshotsStageRef); err != nil {
@@ -242,9 +248,9 @@ func screenshotsCommit(ctx context.Context, git Git, stage string, files []strin
 	return commit, nil
 }
 
-func loggedGit(options ScreenshotOptions) Git {
+func loggedGit(options ScreenshotOptions, git Git) Git {
 	return func(ctx context.Context, stdout io.Writer, args ...string) (string, error) {
-		stderr, err := options.Git(ctx, stdout, args...)
+		stderr, err := git(ctx, stdout, args...)
 		if err != nil && options.Log != nil {
 			fmt.Fprintf(options.Log, "tsune: git %s: %s\n", args[0], firstLine(stderr, err))
 		}

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -15,8 +14,6 @@ import (
 	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
-	"github.com/LeonBerner/tsune/internal/forge"
-	"github.com/LeonBerner/tsune/internal/forgeauth"
 	"github.com/LeonBerner/tsune/internal/platform/mask"
 	"github.com/LeonBerner/tsune/internal/ship"
 	"github.com/LeonBerner/tsune/internal/step/contract"
@@ -84,37 +81,38 @@ type gateOrigin struct {
 	forge [][2]string
 }
 
-func (r gateOrigin) settings() [][2]string {
+func (r gateOrigin) address() [][2]string {
 	if r.url == "" {
 		return nil
 	}
-	settings := [][2]string{{"remote.origin.url", r.url}}
+	return slices.Concat([][2]string{{"remote.origin.url", r.url}}, r.forge)
+}
+
+func (r gateOrigin) settings() [][2]string {
+	settings := r.address()
 	if r.partial {
 		settings = append(settings, [2]string{"remote.origin.promisor", "true"})
 	}
 	if r.partial && r.filter != "" {
 		settings = append(settings, [2]string{"remote.origin.partialCloneFilter", r.filter})
 	}
-	return slices.Concat(settings, r.forge)
+	return settings
 }
 
 // noteBase gives nil when the workspace has no repository.
 func noteBase(workspace Workspace, baseBranch, repository string) (*gateBase, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), checkpointCommandTimeout)
 	defer cancel()
-	_, err := os.Lstat(filepath.Join(workspace.Directory, ".git"))
-	git := workspaceGit{}
-	if err == nil {
-		git = openWorkspaceGit(ctx, workspace)
-	}
-	if err != nil || !isGitWorkTree(ctx, git) {
+	workspace.Repository = repository
+	git, closeGit, err := openWorkspaceGit(ctx, workspace)
+	if errors.Is(err, errNoRepository) {
 		return nil, refuseRepositoryInFolder(ctx, workspace.Directory)
 	}
-	remote, err := noteOrigin(ctx, git, repository)
 	if err != nil {
 		return nil, err
 	}
-	base := &gateBase{remote: remote}
+	defer closeGit()
+	base := &gateBase{remote: git.remote}
 	if base.ref, err = resolveCheckpointBase(ctx, git, baseBranch); err != nil {
 		return nil, err
 	}
@@ -155,25 +153,6 @@ func branchName(ctx context.Context, git workspaceGit, ref string) string {
 	return name
 }
 
-func noteOrigin(ctx context.Context, git workspaceGit, repository string) (gateOrigin, error) {
-	url, err := git.output(ctx, "remote", "get-url", "origin")
-	if err != nil {
-		return gateOrigin{}, nil
-	}
-	remote := gateOrigin{url: url}
-	partial, _ := git.output(ctx, "config", "--type=bool", "--get", "remote.origin.promisor")
-	remote.partial = partial == "true"
-	remote.filter, _ = git.output(ctx, "config", "--get", "remote.origin.partialCloneFilter")
-	if repository != "" {
-		repo, err := forge.ParseRepo(repository)
-		if err != nil {
-			return gateOrigin{}, err
-		}
-		remote.forge = forgeauth.GitSettings(repo)
-	}
-	return remote, nil
-}
-
 func saveCheckpoint(workspace Workspace, base *gateBase, failedStep string, extraControlFiles ...string) (*runnerv1.Checkpoint, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 	defer cancel()
@@ -187,8 +166,14 @@ func saveCheckpoint(workspace Workspace, base *gateBase, failedStep string, extr
 		cp.ControlFiles = files
 	}
 
-	git := openWorkspaceGit(ctx, workspace)
-	switch isRepository := isGitWorkTree(ctx, git); {
+	git, closeGit, err := openWorkspaceGit(ctx, workspace)
+	isRepository := err == nil
+	if isRepository {
+		defer closeGit()
+	} else if !errors.Is(err, errNoRepository) {
+		return nil, err
+	}
+	switch {
 	case isRepository && base == nil:
 		return nil, errors.New("no step named checkout made the repository in the workspace, so a later run could not get it again")
 	case !isRepository && base != nil:
@@ -381,15 +366,12 @@ func restoreCheckpoint(ctx context.Context, workspace Workspace, checkpoint *run
 
 	ctx, cancel := context.WithTimeout(ctx, restoreTimeout)
 	defer cancel()
-	git := openWorkspaceGit(ctx, workspace)
-	if !isGitWorkTree(ctx, git) {
-		return errors.New("workspace is not a git repository")
-	}
-	remote, err := noteOrigin(ctx, git, repository)
+	workspace.Repository = repository
+	git, closeGit, err := openWorkspaceGit(ctx, workspace)
 	if err != nil {
 		return err
 	}
-	git.config = slices.Concat(git.config, remote.forge)
+	defer closeGit()
 	change := contract.ReadCheckpoint(checkpoint)
 	outside, err := builtOn(change, checkpoint)
 	if err != nil {
@@ -400,7 +382,7 @@ func restoreCheckpoint(ctx context.Context, workspace Workspace, checkpoint *run
 			return fmt.Errorf("resolve checkpoint base commit %s: %w", sha, err)
 		}
 	}
-	clean, removeClean, err := openCleanGit(ctx, git, remote, true)
+	clean, removeClean, err := openCleanGit(ctx, git, git.remote, true)
 	if err != nil {
 		return err
 	}
@@ -506,11 +488,6 @@ func checkpointGitEnv(base []string) []string {
 	return env
 }
 
-func isGitWorkTree(ctx context.Context, git workspaceGit) bool {
-	out, err := git.output(ctx, "rev-parse", "--is-inside-work-tree")
-	return err == nil && out == "true"
-}
-
 // resolveCheckpointBase reads whole names only, because git takes a tag before a
 // branch on origin when a name is short.
 func resolveCheckpointBase(ctx context.Context, git workspaceGit, baseBranch string) (string, error) {
@@ -535,7 +512,7 @@ func ensureCommit(ctx context.Context, git workspaceGit, baseSHA string) error {
 	fetchErr := git.run(ctx, nil, "fetch", "--no-tags", "--upload-pack=git-upload-pack", "--depth=1", "origin", baseSHA)
 	if fetchErr != nil {
 		if shallow, err := git.output(ctx, "rev-parse", "--is-shallow-repository"); err == nil && shallow == "true" {
-			_ = git.run(ctx, nil, "fetch", "--no-tags", "--upload-pack=git-upload-pack", "--unshallow", "origin")
+			_ = git.unshallow(ctx)
 		} else {
 			_ = git.run(ctx, nil, "fetch", "--no-tags", "--upload-pack=git-upload-pack", "origin")
 		}

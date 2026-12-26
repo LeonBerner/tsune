@@ -196,7 +196,7 @@ var convertingAttributes = []string{"filter", "text", "crlf", "eol", "working-tr
 // filteredFiles gives, for each file that a filter wrote, the attributes in the
 // index and those on disk, because git uses both.
 func filteredFiles(ctx context.Context, git workspaceGit) (map[string]string, error) {
-	if !git.hasFilters() {
+	if !git.filters {
 		return nil, nil
 	}
 	paths, err := indexedFiles(ctx, git)
@@ -261,7 +261,7 @@ func forgetConverted(ctx context.Context, git workspaceGit, before map[string]st
 // trustIndex makes the index newer than each file, so git keeps the files that a
 // filter wrote and does not read them.
 func trustIndex(git workspaceGit) error {
-	if !git.hasFilters() {
+	if !git.filters {
 		return nil
 	}
 	root, err := os.OpenRoot(git.dir)
@@ -276,7 +276,7 @@ func trustIndex(git workspaceGit) error {
 // settleFiltered lets git keep the files that a filter of the checkout wrote,
 // such as those of Git LFS, and gives the other changed files.
 func settleFiltered(ctx context.Context, git workspaceGit) ([]string, error) {
-	if !git.hasFilters() {
+	if !git.filters {
 		return nil, nil
 	}
 	copied, closeIndex, err := withIndexCopy(ctx, git)
@@ -296,7 +296,7 @@ const indexLead = 2 * time.Second
 // changedFiles gives in same the files that only look changed, because a filter
 // wrote them and the runner runs no filter.
 func changedFiles(ctx context.Context, git workspaceGit) (same, changed []string, err error) {
-	if !git.hasFilters() {
+	if !git.filters {
 		return nil, nil, nil
 	}
 	differ := func() ([]string, error) {

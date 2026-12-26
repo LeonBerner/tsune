@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -24,6 +25,8 @@ import (
 	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/platform/termtext"
+	"github.com/LeonBerner/tsune/internal/runner"
+	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
 const (
@@ -83,9 +86,38 @@ func newBlameCommand(options *commandOptions) *cobra.Command {
 
 type blameClone struct{ directory, file string }
 
+func inStep() bool { return os.Getenv(contract.DirectoryEnv) != "" }
+
+func (c blameClone) openInStep(ctx context.Context) (runner.StepGit, func(), error) {
+	git, closeGit, err := runner.OpenStepGit(ctx, c.directory, os.Getenv(contract.RepoEnv))
+	if err != nil && ctx.Err() != nil {
+		return runner.StepGit{}, nil, ctx.Err()
+	}
+	if err != nil {
+		return runner.StepGit{}, nil, wrongUse(err)
+	}
+	return git, closeGit, nil
+}
+
 func (c blameClone) git(ctx context.Context, args ...string) (string, error) {
 	var out bytes.Buffer
-	stderr, err := runGit(ctx, &out, append([]string{"-C", c.directory}, args...)...)
+	var stderr string
+	var err error
+	if inStep() {
+		git, closeGit, openErr := c.openInStep(ctx)
+		if openErr != nil {
+			return "", openErr
+		}
+		defer closeGit()
+		stderr, err = git.Run(ctx, &out, args...)
+	} else {
+		var said bytes.Buffer
+		// A person runs this in a clone of their own, so its settings count.
+		command := exec.CommandContext(ctx, "git", append([]string{"-C", c.directory}, args...)...)
+		command.Stdout, command.Stderr = &out, &said
+		err = command.Run()
+		stderr = said.String()
+	}
 	if err != nil && ctx.Err() != nil {
 		return "", ctx.Err()
 	}
@@ -120,7 +152,14 @@ func (c blameClone) blame(ctx context.Context, ranges []string) ([]blamedLines, 
 	for _, lines := range ranges {
 		args = append(args, "-L"+lines)
 	}
-	out, err := c.git(ctx, append(args, "--", c.file)...)
+	file := c.file
+	if inStep() {
+		// The git of a step runs at the top of the repository.
+		if file, err = filepath.Abs(filepath.Join(c.directory, c.file)); err != nil {
+			return nil, err
+		}
+	}
+	out, err := c.git(ctx, append(args, "--", file)...)
 	if err != nil {
 		return nil, fmt.Errorf("git blame: %w", err)
 	}
@@ -169,8 +208,23 @@ func (c blameClone) repository(ctx context.Context, named string) (forge.RepoRef
 	return originRepository(ctx, c.directory)
 }
 
+func (c blameClone) origin(ctx context.Context) (string, error) {
+	if !inStep() {
+		return c.git(ctx, "remote", "get-url", "origin")
+	}
+	git, closeGit, err := c.openInStep(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer closeGit()
+	if git.Origin() == "" {
+		return "", errors.New("there is no remote named origin")
+	}
+	return git.Origin(), nil
+}
+
 func originRepository(ctx context.Context, directory string) (forge.RepoRef, error) {
-	origin, err := blameClone{directory: directory}.git(ctx, "remote", "get-url", "origin")
+	origin, err := blameClone{directory: directory}.origin(ctx)
 	if ctx.Err() != nil {
 		return forge.RepoRef{}, ctx.Err()
 	}

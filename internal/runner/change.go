@@ -15,10 +15,11 @@ const maxNumstatBytes = 8 << 20
 func captureChange(workspace Workspace, baseBranch, baseSHA string) *runnerv1.Change {
 	ctx, cancel := context.WithTimeout(context.Background(), checkpointCommandTimeout)
 	defer cancel()
-	git := openWorkspaceGit(ctx, workspace)
-	if !isGitWorkTree(ctx, git) {
+	git, closeGit, err := openWorkspaceGit(ctx, workspace)
+	if err != nil {
 		return nil
 	}
+	defer closeGit()
 	base := baseSHA
 	if base == "" {
 		found, err := resolveCheckpointBase(ctx, git, baseBranch)

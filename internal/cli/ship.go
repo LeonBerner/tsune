@@ -118,14 +118,21 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 			if base == "" {
 				base = contract.DefaultBaseRef
 			}
-			git := hardenedGit(command.Context())
+			if _, err := repositoryOfStep("push"); err != nil {
+				return err
+			}
+			git, closeGit, err := openStepGit(command.Context(), "push")
+			if err != nil {
+				return err
+			}
+			defer closeGit()
 			guard, err := pushGuard(base, options)
 			if err != nil {
 				return err
 			}
-			guard.Git = git
+			guard.Git = git.Run
 			return ship.Push(command.Context(), ship.PushOptions{
-				Git:       git,
+				Git:       git.Run,
 				Log:       options.stdout,
 				Patch:     filepath.Join(control, contract.PatchFile),
 				Base:      base,
@@ -140,7 +147,7 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 }
 
 func pushGuard(base string, options *commandOptions) (*ship.Guard, error) {
-	guard := &ship.Guard{Git: runGit, Base: base, Policy: ship.DefaultPushGuard()}
+	guard := &ship.Guard{Base: base, Policy: ship.DefaultPushGuard()}
 	if written := os.Getenv(contract.PushGuardEnv); written != "" {
 		guard.Policy = runnerv1.PushGuard{}
 		if err := json.Unmarshal([]byte(written), &guard.Policy); err != nil {
@@ -231,7 +238,12 @@ func newGateCommand(options *commandOptions) *cobra.Command {
 						base = envBase
 					}
 				}
-				findings, err := ship.CheckTripwire(command.Context(), runGit, base)
+				git, closeGit, err := openStepGit(command.Context(), "gate --tripwire")
+				if err != nil {
+					return err
+				}
+				defer closeGit()
+				findings, err := ship.CheckTripwire(command.Context(), git.Run, base)
 				if err != nil {
 					return err
 				}
@@ -270,13 +282,14 @@ func newCheckCommand(options *commandOptions) *cobra.Command {
 					base = envBase
 				}
 			}
-			var root bytes.Buffer
-			if stderr, err := runGit(command.Context(), &root, "rev-parse", "--show-toplevel"); err != nil {
-				return fmt.Errorf("tsune check runs in a repository: %s", strings.TrimSpace(stderr))
+			git, closeGit, err := openStepGit(command.Context(), "check")
+			if err != nil {
+				return err
 			}
+			defer closeGit()
 			checks, err := ship.RunChecks(command.Context(), ship.ChecksOptions{
-				Git:     runGit,
-				Run:     repositoryCheck(strings.TrimSpace(root.String())),
+				Git:     git.Run,
+				Run:     repositoryCheck(git.Directory()),
 				Base:    base,
 				Control: control,
 				Secrets: secretValues(stepSecrets()),
@@ -343,13 +356,14 @@ func newVerifyCommand(options *commandOptions) *cobra.Command {
 					base = envBase
 				}
 			}
-			var root bytes.Buffer
-			if stderr, err := runGit(command.Context(), &root, "rev-parse", "--show-toplevel"); err != nil {
-				return fmt.Errorf("tsune verify runs in a repository: %s", strings.TrimSpace(stderr))
+			git, closeGit, err := openStepGit(command.Context(), "verify")
+			if err != nil {
+				return err
 			}
+			defer closeGit()
 			verification, err := ship.Verify(command.Context(), ship.VerifyOptions{
-				Git:     runGit,
-				Shell:   checkShell(strings.TrimSpace(root.String()), options),
+				Git:     git.Run,
+				Shell:   checkShell(git.Directory(), options),
 				Base:    base,
 				Control: control,
 				Log:     options.stdout,
@@ -416,40 +430,23 @@ func controlDirectory(command string) (string, error) {
 }
 
 func workspaceHead(ctx context.Context) string {
+	git, closeGit, err := openStepGit(ctx, "merge")
+	if err != nil {
+		return ""
+	}
+	defer closeGit()
 	var head bytes.Buffer
-	if _, err := runGit(ctx, &head, "rev-parse", "--verify", "HEAD"); err != nil {
+	if _, err := git.Run(ctx, &head, "rev-parse", "--verify", "HEAD"); err != nil {
 		return ""
 	}
 	return strings.TrimSpace(head.String())
 }
 
-// An agent may write the repository's settings, so hardenedGit runs no program that they name, such
-// as a pre-push hook.
-func hardenedGit(ctx context.Context) ship.Git {
-	var names bytes.Buffer
-	_, _ = runGit(ctx, &names, "config", "--null", "--name-only", "--list")
-	environment := runner.HardenedGitEnvironment(os.Environ(), strings.Split(names.String(), "\x00"))
-	return func(ctx context.Context, stdout io.Writer, args ...string) (string, error) {
-		var stderr bytes.Buffer
-		command := exec.CommandContext(ctx, "git", args...)
-		command.Env = environment
-		command.Stdout = stdout
-		command.Stderr = &stderr
-		err := command.Run()
-		return stderr.String(), err
+// openStepGit opens the repository of a command in a step.
+func openStepGit(ctx context.Context, command string) (runner.StepGit, func(), error) {
+	git, closeGit, err := runner.OpenStepGit(ctx, ".", os.Getenv(contract.RepoEnv))
+	if err != nil {
+		return runner.StepGit{}, nil, fmt.Errorf("tsune %s runs in a repository: %w", command, err)
 	}
-}
-
-func runGit(ctx context.Context, stdout io.Writer, args ...string) (string, error) {
-	return runGitWith(ctx, nil, stdout, args...)
-}
-
-func runGitWith(ctx context.Context, stdin io.Reader, stdout io.Writer, args ...string) (string, error) {
-	var stderr bytes.Buffer
-	command := exec.CommandContext(ctx, "git", args...)
-	command.Stdin = stdin
-	command.Stdout = stdout
-	command.Stderr = &stderr
-	err := command.Run()
-	return stderr.String(), err
+	return git, closeGit, nil
 }
