@@ -12,7 +12,7 @@ covers:
   - internal/jobs/effects.go
   - internal/jobs/retry.go
   - internal/jobs/usage_limit.go
-sync_commit: 74e829610c90ced634825546e18bfae82c4c3224
+sync_commit: 026807e84a47fc15043f8452f5779bf625234c5b
 ---
 
 # jobs.Decide
@@ -64,8 +64,12 @@ a checkpoint.
 A usage limit can stop a run that saved a checkpoint. Then the job moves to the step that hit the
 limit, from that run's checkpoint, which holds the work since the gate.
 
+A resumed run can fail its job, time out or lose its runner with no retry left. Then no step drops
+every checkpoint, so a person can run the job again from the change that the run started from.
+
 Harm if broken: an approved job runs its work again from scratch, or a retry restores the wrong
-workspace. Or a job that was sent back loses the change that the person commented on.
+workspace. Or a job that was sent back loses the change that the person commented on. Or a run
+that never reached a step deletes the change that a person approved.
 
 ### A rerun ends active work
 

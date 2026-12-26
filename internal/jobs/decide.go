@@ -508,7 +508,7 @@ func runEnded(job Job, e RunEnded, now time.Time) (Job, []Effect) {
 	if c.state != Done && c.state != Cancelled {
 		switch {
 		case status == runs.Waiting && c.state == Waiting,
-			(status == runs.Failed || status == runs.TimedOut) && c.state == Failed:
+			(status == runs.Failed || status == runs.TimedOut || status == runs.Interrupted) && c.state == Failed:
 			effects = append(effects, DropCheckpoints{KeepRun: true})
 		case settled || c.state != Working:
 			effects = append(effects, DropCheckpoints{})

@@ -664,6 +664,10 @@ func keepsCheckpoint(s step) string {
 	if s.from.job.State == waiting && s.next.State == waiting && drops {
 		return fmt.Sprintf("%q dropped a checkpoint while the job waits at its gate", s.event)
 	}
+	if e, ok := s.event.(jobs.RunEnded); ok && e.Status != runs.Succeeded && s.from.resuming != nil && s.next.State == failed &&
+		slices.Contains(s.effects, jobs.Effect(jobs.DropCheckpoints{})) {
+		return "the run that failed the job dropped the checkpoint it started from"
+	}
 	want := s.from.resuming
 	if decided := resumesFromGate(s.event); decided != nil {
 		want = decided

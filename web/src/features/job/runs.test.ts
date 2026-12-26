@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { firstChoice, focusStep, pickStep, pickTab, resumableSteps, runEnding, runLabel, runsColumn, selectionOf, type Choice } from "./runs";
+import { firstChoice, focusStep, pickStep, pickTab, rerunStep, resumableSteps, runEnding, runLabel, runsColumn, savedRun, selectionOf, type Choice } from "./runs";
 import { runViews } from "@/shared/step-log";
 import { GateDecision, job, JobState, pipelineStep, run, RunState, step, StepKind, StepState } from "@/testing/fixtures";
 
@@ -57,6 +57,26 @@ test("a run that is not open says how it ended, naming the step", () => {
     { words: "Succeeded" },
   ]);
   expect(runEnding(runViews([run({ id: "run_1", state: RunState.FAILED })])[0]), "a run that failed before any step").toStrictEqual({ words: "Failed" });
+});
+
+test("a failed job whose last run saved nothing carries on in the workspace that the run started from", () => {
+  const planned = ["checkout", "implement", "approve", "deploy"].map(name => pipelineStep({ name }));
+  const atGate = run({ id: "run_1", state: RunState.WAITING, hasCheckpoint: true, steps: [step({ name: "checkout" }), step({ name: "implement" }), step({ name: "approve", kind: StepKind.GATE, state: StepState.WAITING }), step({ name: "deploy", state: StepState.SKIPPED })] });
+  const early = run({ id: "run_2", state: RunState.FAILED, resumeFromStep: "deploy", failedStep: "checkout" });
+  const runs = [atGate, early];
+  const steps = resumableSteps("failed", savedRun(runs), planned);
+  expect(steps, "up to the gate, whose change was approved").toStrictEqual(["implement", "approve"]);
+  expect(rerunStep(runs, steps, "run_2", "checkout"), "the last run shows none of these steps, so it offers the gate").toBe("approve");
+  expect(rerunStep(runs, steps, "run_2", ""), "so does a last run with no steps").toBe("approve");
+  expect(rerunStep(runs, steps, "run_1", "implement")).toBe("implement");
+  expect(rerunStep(runs, steps, "run_1", "checkout")).toBe("");
+
+  const again = run({ id: "run_3", state: RunState.INTERRUPTED, resumeFromStep: "approve" });
+  expect(savedRun([...runs, again])?.id, "two early ends in a row").toBe("run_1");
+  expect(rerunStep([...runs, again], steps, "run_2", "checkout"), "a run between them offers nothing").toBe("");
+  expect(savedRun([atGate, { ...early, hasCheckpoint: true }])?.id, "its own workspace comes first").toBe("run_2");
+  expect(savedRun([atGate, { ...early, resumeFromStep: "" }])?.hasCheckpoint, "a run from the first step started from none").toBe(false);
+  expect(savedRun([atGate, { ...early, state: RunState.WAITING }])?.hasCheckpoint, "a gate never offers an older change as its own").toBe(false);
 });
 
 test("a failed job runs again from a step after checkout, up to the one that failed, in the workspace it saved", () => {

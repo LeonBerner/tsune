@@ -2736,8 +2736,9 @@ export type RerunJobRequest = Message<"tsune.v1.RerunJobRequest"> & {
   /**
    * from_step is the step to carry on from, in a workspace saved at that step.
    * It is empty to run the whole pipeline again. The latest run must have a
-   * checkpoint, and the step must come after checkout and not after the step
-   * that failed.
+   * checkpoint. If it has none, the run that it started from must still have
+   * one. The step must come after checkout, and not after the step where the
+   * run with the checkpoint stopped.
    *
    * @generated from field: string from_step = 2;
    */

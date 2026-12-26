@@ -506,7 +506,7 @@ working (retries used up) | run ended: runner lost | -> failed
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"interrupted"}
     do  post "Stopped after 3 attempts, because the runner was lost each time."
-    do  drop checkpoints
+    do  drop checkpoints but this run's
     do  notify failed
     do  tell failed "Stopped after 3 attempts, because the runner was lost each time."
 working (retries used up) | run ended: waiting at a gate with a timeout | -> waiting
@@ -801,7 +801,7 @@ working (replied) | run ended: runner lost | -> working
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"working","run":"run_2","status":"interrupted"}
     do  post "Stopped after 3 attempts, because the runner was lost each time."
-    do  drop checkpoints
+    do  drop checkpoints but this run's
 working (replied) | run ended: waiting at a gate with a timeout | -> waiting
     set Gate = {Run:"run_2" Step:"approve" Message:"Check the plan." Details:"plan.md" WaitingSince:2026-01-02T12:00:00Z TimeoutAt:2026-01-02T13:00:00Z}
     set RemainingTimeoutMillis = "300000"

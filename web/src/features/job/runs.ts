@@ -1,4 +1,4 @@
-import { HistoryKind, StepState, type HistoryEntry, type PipelineStep, type Run } from "@/gen/tsune/v1/jobs_pb";
+import { HistoryKind, RunState, StepState, type HistoryEntry, type PipelineStep, type Run } from "@/gen/tsune/v1/jobs_pb";
 import type { JobStateName } from "@/shared/jobs";
 import type { RunView, StepStateName } from "@/shared/step-log";
 
@@ -85,12 +85,30 @@ export function runEnding({ run, outcome, gate }: RunView): Ending {
   }
 }
 
+// RerunJob carries on in the workspace of the same run. A run that waits at a gate offers only its own.
+export function savedRun(runs: Run[]): Run | undefined {
+  const latest = runs.at(-1);
+  if (!latest || latest.hasCheckpoint || !latest.resumeFromStep || latest.state === RunState.WAITING) return latest;
+  return runs.findLast(run => run.hasCheckpoint);
+}
+
+const stoppedAt = new Set([StepState.FAILED, StepState.TIMED_OUT, StepState.WAITING]);
+
 // RerunJob refuses any step but these.
-export function resumableSteps(state: JobStateName, latest: Run | undefined, planned: PipelineStep[] = []): string[] {
-  if (state !== "failed" || !latest?.hasCheckpoint) return [];
-  const failed = latest.failedStep || latest.steps.find(step => step.state === StepState.FAILED || step.state === StepState.TIMED_OUT)?.name || "";
-  const order = (planned.length ? planned : latest.steps).map(step => step.name);
+export function resumableSteps(state: JobStateName, saved: Run | undefined, planned: PipelineStep[] = []): string[] {
+  if (state !== "failed" || !saved?.hasCheckpoint) return [];
+  const failed = saved.failedStep || saved.steps.find(step => stoppedAt.has(step.state))?.name || "";
+  const order = (planned.length ? planned : saved.steps).map(step => step.name);
   const end = order.indexOf(failed);
   if (end < 0) return [];
   return order.slice(Math.max(1, order.indexOf("checkout") + 1), end + 1);
+}
+
+// The latest run may show none of the steps that it can carry on from, so it offers the last of them.
+export function rerunStep(runs: Run[], resumable: string[], runId: string, step: string): string {
+  const latest = runs.at(-1)?.id;
+  const saved = savedRun(runs)?.id;
+  if (runId !== latest && runId !== saved) return "";
+  if (resumable.includes(step)) return step;
+  return runId !== saved ? resumable.at(-1) ?? "" : "";
 }

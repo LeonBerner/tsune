@@ -106,7 +106,7 @@ func newJobRerunCommand(options *commandOptions) *cobra.Command {
 			})
 		},
 	}
-	command.Flags().StringVar(&from, "from", "", "the step to go on from, in the workspace of the run that failed (default: the first step)")
+	command.Flags().StringVar(&from, "from", "", "the step to go on from, in the workspace that the job kept (default: the first step)")
 	command.Flags().Int64Var(&tokens, "budget-tokens", 0, "the most tokens that the job may use from now on")
 	command.Flags().Float64Var(&usd, "budget-usd", 0, "the most US dollars that the job may cost from now on")
 	addJSONFlag(command, &asJSON)

@@ -5452,8 +5452,9 @@ type RerunJobRequest struct {
 	JobId string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
 	// from_step is the step to carry on from, in a workspace saved at that step.
 	// It is empty to run the whole pipeline again. The latest run must have a
-	// checkpoint, and the step must come after checkout and not after the step
-	// that failed.
+	// checkpoint. If it has none, the run that it started from must still have
+	// one. The step must come after checkout, and not after the step where the
+	// run with the checkpoint stopped.
 	FromStep string `protobuf:"bytes,2,opt,name=from_step,json=fromStep,proto3" json:"from_step,omitempty"`
 	// allow_held_push lets the run push what the push guard held, and the job
 	// records that the caller allowed it. from_step must be the step in the job's

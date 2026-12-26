@@ -77,8 +77,28 @@ func TestRerunFromStepHTTP(t *testing.T) {
 		FailedStep: "checkout",
 	})
 
-	if _, err := rerun(job.Id, "review"); planetest.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "checkpoint") {
-		t.Fatalf("expected INVALID_ARGUMENT without checkpoint, got %v", err)
+	if _, err := rerun(job.Id, "review"); err != nil {
+		t.Fatalf("rerun after a run that ended before the step = %v", err)
+	}
+	run3 := runner.Next(t)
+	if run3.ResumeFromStep != "review" || run3.Checkpoint == nil || string(run3.Checkpoint.Patch) != "patch-data" {
+		t.Fatalf("run3 = %+v, want the change that run2 started from", run3)
+	}
+}
+
+func TestAJobWithNoCheckpointCannotRunAgainFromAStep(t *testing.T) {
+	p := planetest.Start(t, planetest.Options{Factory: planetest.Steps(
+		runnerv1.Step{Name: "checkout", Run: "true"},
+		runnerv1.Step{Name: "review", Run: "true"},
+	)})
+	job := p.StartJob(t, planetest.NewJob("no-checkpoint"))
+	runner := p.NewRunner(t, "runner-1")
+	runner.Complete(t, runner.Next(t).RunID, runnerv1.Completion{
+		State: string(runs.Failed), Error: "step checkout: exit 1", FailedStep: "checkout",
+	})
+	_, err := planetest.Call(t, p.Operator.Jobs.RerunJob, &tsunev1.RerunJobRequest{JobId: job.Id, FromStep: "review"})
+	if planetest.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "checkpoint") {
+		t.Fatalf("err = %v, want INVALID_ARGUMENT that names the checkpoint", err)
 	}
 }
 

@@ -97,6 +97,8 @@ func (s *Store) RunCheckpoint(ctx context.Context, runID string) (*runnerv1.Chec
 type resumable struct {
 	RunID      string
 	Checkpoint *runnerv1.Checkpoint
+	// ByLatestRun is false when the latest run saved none, and only started from this one.
+	ByLatestRun bool
 }
 
 // The bool is false when no new run can resume from the checkpoint.
@@ -108,17 +110,38 @@ func latestCheckpoint(ctx context.Context, q queries, jobID string) (resumable, 
 	if err != nil {
 		return resumable{}, false, err
 	}
-	if status := runs.State(latest.Status); status != runs.Failed && status != runs.TimedOut && status != runs.Waiting {
+	saved := latest.ID
+	switch runs.State(latest.Status) {
+	case runs.Waiting:
+		// A gate shows only the change of its own run, never the one that the run started from.
+	case runs.Failed, runs.TimedOut, runs.Interrupted, runs.Cancelled:
+		if saved, err = savedOrStartedFrom(ctx, q, latest.ID); err != nil {
+			return resumable{}, false, err
+		}
+	default:
 		return resumable{}, false, nil
 	}
-	cp, err := checkpointOf(ctx, q, latest.ID)
+	cp, err := checkpointOf(ctx, q, saved)
 	if errors.Is(err, record.ErrNotFound) {
 		return resumable{}, false, nil
 	}
 	if err != nil {
 		return resumable{}, false, err
 	}
-	return resumable{RunID: latest.ID, Checkpoint: cp}, true, nil
+	return resumable{RunID: saved, Checkpoint: cp, ByLatestRun: saved == latest.ID}, true, nil
+}
+
+// savedOrStartedFrom returns runID if the run saved a checkpoint, and otherwise
+// the run whose checkpoint it started from, if any.
+func savedOrStartedFrom(ctx context.Context, q queries, runID string) (string, error) {
+	run, err := q.GetRun(ctx, runID)
+	if err != nil {
+		return "", err
+	}
+	if run.HasCheckpoint != 0 || run.CheckpointRunID == "" {
+		return runID, nil
+	}
+	return run.CheckpointRunID, nil
 }
 
 // dropCheckpoints keeps the checkpoint of keepRun when it is not empty. The

@@ -30,6 +30,7 @@ type Prompt struct{ Body string }
 
 type StopRuns struct{}
 
+// KeepRun keeps the checkpoint of the run that ended, or the one it started from if it saved none.
 type DropCheckpoints struct{ KeepRun bool }
 
 type FailRun struct{ Step string }

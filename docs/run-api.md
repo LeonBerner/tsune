@@ -587,15 +587,19 @@ forge too. The cancel leaves it there, so the forge can still merge it.
 `failed_precondition` while the job is `JOB_STATE_QUEUED`, `JOB_STATE_RUNNING` or
 `JOB_STATE_WAITING`.
 
-- **From a step.** With `fromStep`, the run carries on from that step of the latest run. It
-  starts in the workspace that the run saved when it failed, and the failed run has
-  `hasCheckpoint`. The step must come after `checkout`, and not after the step that failed.
-  If the step that failed is no longer in the pipeline, use a full rerun.
+- **From a step.** With `fromStep`, the run carries on from that step, in the workspace that an
+  earlier run saved. That run has `hasCheckpoint`. It is the latest run, or the run whose workspace
+  the latest run started from. The change that a person approved at a gate therefore stays when the
+  next run fails early or loses its runner.
+
+  The step must come after `checkout`, and not after the step where the run with `hasCheckpoint`
+  stopped. If that last step is no longer in the pipeline, use a full rerun.
   A run saves no checkpoint when its change is over 4 MiB, adds what looks like a secret or
   [cannot be restored](gates.md#when-a-job-fails-at-a-gate).
 - **With a held push.** A job whose push the [push guard](push-guard.md) held has a
   `heldPush`, with the `step` and its `findings`. Send that step as `fromStep` and set
-  `allowHeldPush`. The run then pushes the change, and the job records who allowed it.
+  `allowHeldPush`. The run then pushes the change, and the job records who allowed it. The latest
+  run must have `hasCheckpoint`, because the `findings` are about its change.
 - **Without a held push.** `allowHeldPush` fails with `invalid_argument` where no push was held.
 
 <!-- tsune.v1.JobService/RerunJob request -->

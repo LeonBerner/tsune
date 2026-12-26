@@ -29,16 +29,16 @@ WHERE r.job_id > sqlc.arg(after)
 ORDER BY r.job_id LIMIT CAST(sqlc.arg(page) AS BIGINT);
 
 -- name: ListExpiredCheckpoints :many
--- The checkpoints after a run's ID whose run ended before a time, with their jobs. It leaves out
--- the same jobs as ListJobsToPrune.
+-- The checkpoints after a run's ID of the jobs whose last run ended before a time, with their jobs.
+-- It leaves out the same jobs as ListJobsToPrune.
 SELECT r.id, r.job_id FROM runs r
 JOIN run_checkpoints c ON c.run = r.id
 WHERE r.id > sqlc.arg(after)
   AND r.status NOT IN (sqlc.arg(queued), sqlc.arg(running))
   AND r.ended_at IS NOT NULL
-  AND r.ended_at < sqlc.arg(before)
   AND r.job_id NOT IN (SELECT jsonb_array_elements_text(CAST(CAST(sqlc.arg(protected_jobs) AS TEXT) AS JSONB)))
   AND NOT EXISTS (SELECT 1 FROM runs ar WHERE ar.job_id = r.job_id AND ar.status IN (sqlc.arg(queued), sqlc.arg(running)))
+  AND NOT EXISTS (SELECT 1 FROM runs lr WHERE lr.job_id = r.job_id AND lr.ended_at >= sqlc.arg(before))
 ORDER BY r.id LIMIT CAST(sqlc.arg(page) AS BIGINT);
 
 -- name: PruneEvents :execrows
