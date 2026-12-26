@@ -150,7 +150,8 @@ func TestTheWordsForAJobKnowNoTerminalAndNoCommand(t *testing.T) {
 func TestAScreenKnowsOnlyTheWordsOfTheAPI(t *testing.T) {
 	got := check(map[string][]string{
 		"internal/tui": {
-			"api/tsune/v1", "api/tsune/v1/tsunev1connect", "internal/cli", "internal/config", "internal/controlplane", "internal/database", "internal/jobs",
+			"api/tsune/v1", "api/tsune/v1/tsunev1connect", "internal/cli", "internal/config", "internal/controlplane", "internal/database", "internal/jobclient",
+			"internal/jobs", "internal/jobwords", "internal/platform/mask", "internal/platform/termtext",
 		},
 		"internal/cli":          {"internal/tui"},
 		"internal/controlplane": {"internal/tui"},
@@ -168,7 +169,9 @@ func TestAScreenKnowsOnlyTheWordsOfTheAPI(t *testing.T) {
 		"internal/tui > internal/config",
 		"internal/tui > internal/controlplane",
 		"internal/tui > internal/database",
+		"internal/tui > internal/jobclient",
 		"internal/tui > internal/jobs",
+		"internal/tui > internal/platform/mask",
 	}
 	if !slices.Equal(forbidden, want) {
 		t.Errorf("got %q\nwant %q", forbidden, want)

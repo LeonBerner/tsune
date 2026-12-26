@@ -4,23 +4,23 @@ package tui
 import (
 	"iter"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
-type state struct{ address, reason string }
-
-type connected struct{ address string }
-
-type notConnected struct{ reason string }
+type state struct {
+	inbox         Inbox
+	width, height int
+}
 
 func update(before state, message tea.Msg) (state, tea.Cmd) {
 	switch message := message.(type) {
-	case connected:
-		return state{address: message.address}, nil
-	case notConnected:
-		return state{reason: message.reason}, nil
+	case tea.WindowSizeMsg:
+		before.width, before.height = message.Width, message.Height
+	case Inbox:
+		before.inbox = message
 	case tea.KeyPressMsg:
 		switch message.String() {
 		case "q", "ctrl+c":
@@ -39,16 +39,18 @@ const (
 	moreMark   = "…"
 )
 
-func view(now state, width, height int) string {
+// view gets the time, so that the screen can say how long a job waits.
+func view(now state, _ time.Time) string {
+	width, height := now.width, now.height
 	room := height - ruleLines
 	if width < leastWidth || room < 1 {
-		return tooSmall(width)
+		return smallWindow(width)
 	}
 	columns := width - 2*margin
 	body, all := firstLines(now.line(), columns, room)
 	if !all {
-		if now.reason == "" || room < 2 {
-			return tooSmall(width)
+		if now.inbox.Reason == "" || room < 2 {
+			return smallWindow(width)
 		}
 		last := len(body) - 1
 		start, _ := startOf(body[last], columns-1)
@@ -66,15 +68,15 @@ func view(now state, width, height int) string {
 
 func (s state) line() string {
 	switch {
-	case s.address != "":
-		return "Connected to " + s.address
-	case s.reason != "":
-		return "Not connected: " + s.reason
+	case s.inbox.Reason != "":
+		return "Not connected: " + s.inbox.Reason
+	case s.inbox.Address != "":
+		return "Connecting to " + s.inbox.Address
 	}
 	return "Tsune looks for the server."
 }
 
-func tooSmall(width int) string { return ansi.Truncate("Window too small", width, "") }
+func smallWindow(width int) string { return ansi.Truncate("Window too small", width, "") }
 
 func rule(label string, width int) string {
 	line := ansi.NewStyle().ForegroundColor(ansi.BrightBlack)

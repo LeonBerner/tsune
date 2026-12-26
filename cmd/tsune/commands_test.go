@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
@@ -48,11 +49,21 @@ func answerWith(t *testing.T, w http.ResponseWriter, message proto.Message) {
 	_, _ = w.Write(body)
 }
 
-func refuseWith(code connect.Code) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
+func refuseWith(code connect.Code) http.HandlerFunc { return refuseWithReason(code, "the reason") }
+
+func refuseWithReason(code connect.Code, reason string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		refusal := map[string]string{"code": code.String(), "message": reason}
+		if contentType := r.Header.Get("Content-Type"); strings.HasPrefix(contentType, "application/connect+") {
+			end, _ := json.Marshal(map[string]any{"error": refusal})
+			w.Header().Set("Content-Type", contentType)
+			const lastOfTheStream = 2
+			_, _ = w.Write(append(binary.BigEndian.AppendUint32([]byte{lastOfTheStream}, uint32(len(end))), end...))
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
-		_ = json.NewEncoder(w).Encode(map[string]string{"code": code.String(), "message": "the reason"})
+		_ = json.NewEncoder(w).Encode(refusal)
 	}
 }
 

@@ -60,7 +60,16 @@ type serverOfPerson struct {
 	token   atomic.Value
 }
 
-func (s *serverOfPerson) Connect(ctx context.Context) (address string, err error) {
+func (s *serverOfPerson) Follow(ctx context.Context, tell func(tui.Inbox)) {
+	address, err := s.connect(ctx)
+	if err != nil {
+		tell(tui.Inbox{Reason: err.Error()})
+		return
+	}
+	tell(tui.Inbox{Address: address})
+}
+
+func (s *serverOfPerson) connect(ctx context.Context) (address string, err error) {
 	plane, err := findControlPlane(s.options, s.flags)
 	if err == nil {
 		s.token.Store(plane.token)

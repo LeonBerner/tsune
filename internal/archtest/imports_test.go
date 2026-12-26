@@ -256,8 +256,8 @@ var rules = []rule{
 	},
 	{
 		from:    []string{"internal/tui/..."},
-		mayOnly: []string{"api/tsune/v1", "internal/tui/..."},
-		why:     "a screen knows the words of the API and gets its calls through a port, so the command finds the server, the token and the settings",
+		mayOnly: []string{"api/tsune/v1", "internal/jobwords", "internal/platform/termtext", "internal/tui/..."},
+		why:     "a screen knows the words of the API and the filters for a terminal, and gets its calls through a port, so the command finds the server, the token and the settings",
 	},
 	{
 		from:    []string{"internal/...", "cmd/..."},
