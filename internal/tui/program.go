@@ -81,7 +81,21 @@ type program struct {
 	now    state
 }
 
-func (p *program) Init() tea.Cmd { return p.guarded(p.follow) }
+func (p *program) Init() tea.Cmd {
+	return tea.Batch(p.guarded(p.follow), p.guarded(p.tick), tea.RequestBackgroundColor)
+}
+
+// timePassed draws the screen again, because it says how long each job waits.
+type timePassed struct{}
+
+func (p *program) tick() tea.Msg {
+	select {
+	case <-time.After(30 * time.Second):
+		return timePassed{}
+	case <-p.ctx.Done():
+		return nil
+	}
+}
 
 func (p *program) follow() tea.Msg {
 	p.server.Follow(p.ctx, p.tell)
@@ -92,6 +106,9 @@ func (p *program) Update(message tea.Msg) (after tea.Model, next tea.Cmd) {
 	defer p.stopOnPanic()
 	// The library draws the model also after a panic, so it is never nil.
 	after = p
+	if _, ok := message.(timePassed); ok {
+		return after, p.guarded(p.tick)
+	}
 	p.now, next = update(p.now, message)
 	return after, p.guarded(next)
 }

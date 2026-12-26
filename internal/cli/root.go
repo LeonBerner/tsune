@@ -86,7 +86,7 @@ func newRootCommand(options *commandOptions) *cobra.Command {
 		Use:   "tsune",
 		Short: "Assign work to coding agents and track every run",
 		Long: "Assign work to coding agents and track every run.\n\n" +
-			"With no command, on a terminal, tsune starts the terminal interface. It shows to which server it is connected, and q ends it. " +
+			"With no command, on a terminal, tsune starts the terminal interface. It shows the jobs that need you, one at a time, and q ends it. " +
 			"In a pipe, it prints this help.",
 		SilenceErrors: true,
 		SilenceUsage:  true,

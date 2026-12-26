@@ -1,147 +1,388 @@
-// Package tui has the screens of the terminal interface.
 package tui
 
 import (
-	"iter"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
+	"github.com/LeonBerner/tsune/internal/jobwords"
+	"github.com/LeonBerner/tsune/internal/platform/termtext"
 )
-
-type state struct {
-	inbox         Inbox
-	width, height int
-}
-
-func update(before state, message tea.Msg) (state, tea.Cmd) {
-	switch message := message.(type) {
-	case tea.WindowSizeMsg:
-		before.width, before.height = message.Width, message.Height
-	case Inbox:
-		before.inbox = message
-	case tea.KeyPressMsg:
-		switch message.String() {
-		case "q", "ctrl+c":
-			return before, tea.Quit
-		case "ctrl+z":
-			return before, tea.Suspend
-		}
-	}
-	return before, nil
-}
 
 const (
+	margin     = "  "
+	headLines  = 1
+	footLines  = 3
 	leastWidth = 20
-	margin     = 3
-	ruleLines  = 2
-	moreMark   = "…"
+	leastRoom  = 2
+
+	// A longer line is hard to read.
+	widestReason = 76
+	// The steps of the open job will stand here, so the question does not move when they come.
+	stepLines = 3
+
+	numberColumns = 5
+	wordColumns   = 13
+	leastTitle    = 10
+	leastRow      = numberColumns + wordColumns + leastTitle
+	timeColumns   = 4
+
+	leastQuestion = 6
 )
 
+type part struct {
+	style ansi.Style
+	text  string
+}
+
+func widthOf(parts []part) (columns int) {
+	for _, part := range parts {
+		columns += termtext.Width(part.text)
+	}
+	return columns
+}
+
+func drawn(parts []part) string {
+	var text strings.Builder
+	for _, part := range parts {
+		text.WriteString(painted(part.style, part.text))
+	}
+	return text.String()
+}
+
 // view gets the time, so that the screen can say how long a job waits.
-func view(now state, _ time.Time) string {
-	width, height := now.width, now.height
-	room := height - ruleLines
-	if width < leastWidth || room < 1 {
-		return smallWindow(width)
+func view(now state, at time.Time) string {
+	if now.tooSmall() {
+		return ansi.Truncate("Window too small", now.width, "")
 	}
-	columns := width - 2*margin
-	body, all := firstLines(now.line(), columns, room)
-	if !all {
-		if now.inbox.Reason == "" || room < 2 {
-			return smallWindow(width)
-		}
-		last := len(body) - 1
-		start, _ := startOf(body[last], columns-1)
-		body[last] = start + moreMark
-	}
-	free := room - len(body)
-	above := min(free/2, 1)
-	lines := append([]string{rule("Tsune", width)}, make([]string, above)...)
-	for _, line := range body {
-		lines = append(lines, strings.Repeat(" ", margin)+line)
-	}
-	lines = append(lines, make([]string, free-above)...)
-	return strings.Join(append(lines, rule("q quit", width)), "\n")
+	body := now.body(at)
+	body = append(body, make([]string, max(now.room()-len(body), 0))...)
+	return strings.Join(slices.Concat([]string{now.firstLine(at)}, body, now.foot(at)), "\n")
 }
 
-func (s state) line() string {
+func (s state) tooSmall() bool { return s.width < leastWidth || s.room() < leastRoom }
+
+func (s state) palette() palette { return paletteOf(s.profile, s.ground) }
+
+func (s state) room() int { return s.height - headLines - footLines }
+
+// columns is never too small to wrap a text, also in a window that is too small to show one.
+func (s state) columns() int { return max(s.width, leastWidth) - 2*len(margin) }
+
+// firstLine always fits, because the last choice is never wider than the least window.
+func (s state) firstLine(at time.Time) string {
+	left, short, right, urgent := s.headline(at)
+	choices := [][2][]part{{left, right}, {left, nil}, {short, nil}}
+	if urgent {
+		choices = [][2][]part{{left, right}, {short, right}, {nil, right}, {nil, right[:1]}}
+	}
+	for _, choice := range choices {
+		gap := s.columns() - widthOf(choice[0]) - widthOf(choice[1])
+		if gap < 0 || gap < len(margin) && len(choice[0]) > 0 && len(choice[1]) > 0 {
+			continue
+		}
+		return margin + drawn(choice[0]) + strings.Repeat(" ", gap) + drawn(choice[1])
+	}
+	return ""
+}
+
+// headline has a short form for a narrow window, and an urgent right side stays longer than the left one.
+func (s state) headline(at time.Time) (left, short, right []part, urgent bool) {
+	colors, strong := s.palette(), bold(nil)
+	tsune, address := []part{{strong, "Tsune"}}, []part{{colors.second, cut(s.inbox.Address, s.columns())}}
+	list := s.inbox.List
 	switch {
-	case s.inbox.Reason != "":
-		return "Not connected: " + s.inbox.Reason
-	case s.inbox.List != nil:
-		return "Connected to " + s.inbox.Address
-	case s.inbox.Address != "":
-		return "Connecting to " + s.inbox.Address
+	case s.inbox.Ended:
+		return tsune, tsune, []part{{strong, "Not connected"}}, true
+	case list == nil && s.inbox.Reason != "":
+		return tsune, tsune, nil, false
+	case list == nil && s.inbox.Address != "":
+		connecting := []part{{nil, cut("Connecting to "+s.inbox.Address, s.columns())}}
+		return connecting, connecting, nil, false
+	case list == nil:
+		looking := []part{{nil, "Tsune looks for the server."}}
+		return looking, tsune, nil, false
 	}
-	return "Tsune looks for the server."
+	if !s.inbox.LostSince.IsZero() {
+		right, urgent = []part{{strong, "No connection"}, {strong, " for " + inWords(at.Sub(s.inbox.LostSince))}}, true
+	} else {
+		right = address
+	}
+	switch needed, all := int(list.GetCounts().GetNeedsPerson()), int(list.GetTotal()); {
+	case needed > 0:
+		short = []part{{bold(colors.needs), "Kit needs you."}}
+		left = append(short, part{nil, "  " + counted(needed, "job waits", "jobs wait") + " for your answer"})
+	case all > 0:
+		short = []part{{bold(colors.stopped), "Kit stopped."}}
+		left = append(short, part{nil, "  " + counted(all, "job", "jobs") + " failed"})
+	default:
+		short = []part{{strong, "All done."}}
+		left = append(short, part{nil, "  No job needs you"})
+	}
+	return left, short, right, urgent
 }
 
-func smallWindow(width int) string { return ansi.Truncate("Window too small", width, "") }
-
-func rule(label string, width int) string {
-	line := ansi.NewStyle().ForegroundColor(ansi.BrightBlack)
-	rest := width - margin - ansi.StringWidth(label) - 1
-	return line.Styled(strings.Repeat("─", margin-1)) + " " + label + " " + line.Styled(strings.Repeat("─", rest))
+func counted(count int, one, more string) string {
+	if count == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", count, more)
 }
 
-func firstLines(text string, width, most int) (lines []string, all bool) {
-	for line := range wrapped(text, width) {
-		if len(lines) == most {
-			return lines, false
+func (s state) body(at time.Time) []string {
+	switch {
+	case s.inbox.List == nil:
+		return s.beforeTheList()
+	case s.help:
+		return s.keysInWords()
+	case s.open == nil:
+		return s.noJob()
+	case s.reads:
+		head, _ := s.headOfQuestion(at)
+		lines := s.question()
+		return append(head, lines[s.readAbove:min(s.readAbove+s.linesOfQuestion(), len(lines))]...)
+	}
+	return append(s.openJob(at), s.shortLines(at)...)
+}
+
+func (s state) indented(style ansi.Style, texts ...string) (lines []string) {
+	for _, text := range texts {
+		lines = append(lines, margin+painted(style, text))
+	}
+	return lines
+}
+
+func (s state) beforeTheList() (lines []string) {
+	if s.inbox.Reason == "" {
+		return nil
+	}
+	text, room := s.inbox.Reason, s.room()
+	if !s.inbox.Ended {
+		text = "Not connected: " + text
+	}
+	if room > 2 {
+		lines, room = append(lines, ""), room-1
+	}
+	reason, all := linesWithMark(text, s.columns(), room)
+	lines = append(lines, s.indented(nil, reason...)...)
+	if all && !s.inbox.Ended && room-len(reason) >= 2 {
+		lines = append(append(lines, ""), s.indented(s.palette().second, cut("Tsune tries again", s.columns()))...)
+	}
+	return lines
+}
+
+func (s state) noJob() []string {
+	lines := s.whyEnded()
+	text, _ := linesWithMark("Start a job with tsune job start, or from an issue", s.columns(), s.room()-len(lines)-1)
+	return slices.Concat(lines, []string{""}, s.indented(nil, text...))
+}
+
+// whyEnded stands above an old list, and it is empty while Tsune still tries.
+func (s state) whyEnded() []string {
+	const most = 4
+	if !s.inbox.Ended {
+		return nil
+	}
+	reason, _ := linesWithMark(s.inbox.Reason, s.columns(), min(most, s.room()/3))
+	lines := s.indented(nil, reason...)
+	if s.room() >= 3*most {
+		lines = append([]string{""}, lines...)
+	}
+	return lines
+}
+
+func (s state) title() string {
+	title := oneLine(s.open.GetTitle())
+	return margin + painted(bold(nil), cut(named(title), s.columns()))
+}
+
+func named(title string) string {
+	if termtext.Width(title) == 0 {
+		return "No title"
+	}
+	return title
+}
+
+func (s state) word() string {
+	kind := jobwords.QuestionOf(s.open).Kind
+	return margin + painted(bold(s.toneOf(kind)), cut(kind.Word(), s.columns()))
+}
+
+func (s state) toneOf(kind jobwords.QuestionKind) ansi.Style {
+	if kind == jobwords.Failed || kind == jobwords.OverBudget {
+		return s.palette().stopped
+	}
+	return s.palette().needs
+}
+
+func (s state) about(at time.Time) string {
+	const between = "   "
+	var rest []string
+	if number := s.open.GetPullRequest().GetNumber(); number > 0 {
+		rest = append(rest, fmt.Sprintf("#%d", number))
+	}
+	if s.open.GetPullRequest() != nil {
+		rest = append(rest, jobwords.Risk(s.open.GetMergeGate().GetRisk()))
+	}
+	switch passed := age(s.open.GetWaitingSince(), at); {
+	case passed == "":
+	case passed == "now":
+		rest = append(rest, "just now")
+	case s.open.GetGroup() == tsunev1.JobGroup_JOB_GROUP_FAILED:
+		rest = append(rest, passed+" ago")
+	default:
+		rest = append(rest, "waits "+passed)
+	}
+	rest = slices.DeleteFunc(rest, func(text string) bool { return text == "" })
+	repository := cut(oneLine(s.open.GetRepository()), max(s.columns()-termtext.Width(between+strings.Join(rest, between)), leastTitle))
+	if repository != "" {
+		rest = append([]string{repository}, rest...)
+	}
+	return margin + painted(s.palette().second, cut(strings.Join(rest, between), s.columns()))
+}
+
+// openJob drops the empty lines and the place of the steps only in a window that has no line for the reason with them.
+func (s state) openJob(at time.Time) []string {
+	above := s.whyEnded()
+	room := s.room() - len(above)
+	head := slices.Concat([]string{"", s.title(), s.about(at), ""}, make([]string, stepLines), []string{"", s.word()})
+	leastReason := min(len(s.asks()), 1)
+	if room < len(head)+leastReason {
+		head = []string{s.title(), s.about(at), s.word()}
+	}
+	if room < len(head)+leastReason {
+		head = []string{s.title(), s.word()}
+	}
+	return slices.Concat(above, head, s.reason(room-len(head)))
+}
+
+func (s state) asks() (lines []string) {
+	for _, text := range jobwords.Asks(s.open) {
+		if line := oneLine(text); line != "" {
+			lines = append(lines, line)
 		}
-		lines = append(lines, line)
 	}
-	return lines, true
+	return lines
 }
 
-func wrapped(text string, width int) iter.Seq[string] {
-	return func(yield func(string) bool) {
-		for paragraph := range strings.SplitSeq(text, "\n") {
-			indent := ""
-			// The commands indent each later line of the server, so that it does not look like a line of Tsune.
-			if strings.HasPrefix(paragraph, "  ") {
-				indent = "  "
-			}
-			line, left := indent, width-len(indent)
-			for word := range strings.FieldsSeq(paragraph) {
-				if line != indent {
-					if start, used := startOf(word, left-1); start == word {
-						line, left = line+" "+word, left-1-used
-						continue
-					}
-					if !yield(line) {
-						return
-					}
-					line, left = indent, width-len(indent)
-				}
-				start, used := startOf(word, left)
-				for len(start) < len(word) {
-					if !yield(line + start) {
-						return
-					}
-					word = word[len(start):]
-					start, used = startOf(word, left)
-				}
-				line, left = line+start, left-used
-			}
-			if !yield(line) {
-				return
-			}
-		}
+func (s state) reason(most int) []string {
+	asks := s.asks()
+	if len(asks) == 0 {
+		return nil
 	}
+	lines, _ := linesWithMark(strings.Join(asks, "\n"), min(s.columns(), widestReason), most)
+	return s.indented(nil, lines...)
 }
 
-func startOf(text string, columns int) (start string, used int) {
-	end := 0
-	// It stops at the last column that fits, because a word of a server can have a megabyte.
-	for end < len(text) {
-		cluster, width := ansi.FirstGraphemeCluster(text[end:], ansi.GraphemeWidth)
-		if used+width > columns {
-			break
-		}
-		end, used = end+len(cluster), used+width
+// rowsShown is the number of rows with a number, and each of these numbers works.
+func (s state) rowsShown() int {
+	if s.open == nil || s.reads || s.tooSmall() {
+		return 0
 	}
-	return text[:end], used
+	all, space := s.line(), s.linesForRows()
+	switch {
+	case s.columns() < leastRow:
+		return 0
+	case all.total <= space:
+		return len(all.jobs)
+	case space < 2:
+		return 0
+	}
+	return min(space-1, len(all.jobs))
+}
+
+func (s state) linesForRows() int {
+	const emptyLineAndCount = 2
+	return s.room() - len(s.openJob(time.Time{})) - emptyLineAndCount
+}
+
+func (s state) shortLines(at time.Time) []string {
+	all, shown, second := s.line(), s.rowsShown(), s.palette().second
+	if all.total == 0 || s.linesForRows() < 0 {
+		return nil
+	}
+	lines := []string{"", margin + painted(bold(nil), "Then") + " " + painted(second, fmt.Sprint(all.total))}
+	for i, job := range all.jobs[s.above : s.above+shown] {
+		lines = append(lines, s.row(i+1, job, at))
+	}
+	if below := all.total - s.above - shown; shown > 0 && shown < all.total {
+		more := fmt.Sprintf("and %d more", below)
+		if s.above > 0 {
+			more = fmt.Sprintf("%d above, and %d more", s.above, below)
+		}
+		lines = append(lines, s.indented(second, cut(more, s.columns()))...)
+	}
+	return lines
+}
+
+func (s state) row(number int, job *tsunev1.Job, at time.Time) string {
+	kind := jobwords.QuestionOf(job).Kind
+	columns := s.width - numberColumns - wordColumns - len(margin)
+	const besideTime = len(margin) + timeColumns
+	hasTime := columns-besideTime >= leastTitle
+	if hasTime {
+		columns -= besideTime
+	}
+	title := cut(named(oneLine(job.GetTitle())), columns)
+	row := painted(bold(nil), fmt.Sprintf("%3d", number)) + margin + painted(s.toneOf(kind), kind.Word()) +
+		strings.Repeat(" ", wordColumns-len(kind.Word())) + title
+	passed := cut(age(job.GetWaitingSince(), at), timeColumns)
+	if !hasTime || passed == "" {
+		return row
+	}
+	return row + strings.Repeat(" ", columns-termtext.Width(title)+besideTime-termtext.Width(passed)) + painted(s.palette().second, passed)
+}
+
+// headOfQuestion stays while a person scrolls, and the question starts with the whole title if the head has no room for it.
+func (s state) headOfQuestion(at time.Time) (head []string, wholeTitle bool) {
+	above := s.whyEnded()
+	inFull, inOneLine := s.wholeTitle(), []string{s.title()}
+	for _, title := range [][]string{inFull, inOneLine} {
+		head := slices.Concat([]string{""}, title, []string{s.about(at), "", s.word()})
+		if s.room()-len(above)-len(head) >= leastQuestion {
+			return append(above, head...), len(title) == len(inFull)
+		}
+	}
+	return append(above, inOneLine...), len(inFull) == 1
+}
+
+func (s state) wholeTitle() []string {
+	return s.indented(bold(nil), slices.Collect(wrapped(named(oneLine(s.open.GetTitle())), s.columns()))...)
+}
+
+func (s state) linesOfQuestion() int {
+	head, _ := s.headOfQuestion(time.Time{})
+	return max(s.room()-len(head), 0)
+}
+
+func (s state) question() (lines []string) {
+	second := s.palette().second
+	quote := func(text string) {
+		if strings.TrimSpace(text) == "" {
+			return
+		}
+		for _, line := range quoted(text, s.columns()-termtext.Width(quoteBar)) {
+			lines = append(lines, margin+painted(second, quoteBar)+line)
+		}
+		lines = append(lines, "")
+	}
+	if _, wholeTitle := s.headOfQuestion(time.Time{}); !wholeTitle {
+		quote(oneLine(s.open.GetTitle()))
+	}
+	for _, text := range jobwords.Asks(s.open) {
+		quote(text)
+	}
+	if jobwords.QuestionOf(s.open).Kind == jobwords.Approve {
+		quote(s.open.GetGate().GetDetails())
+	}
+	if id := oneLine(s.open.GetId()); id != "" {
+		for line := range wrapped("tsune job show "+id+" says more about this job", s.columns()) {
+			lines = append(lines, s.indented(second, line)...)
+		}
+	}
+	return lines
 }
