@@ -254,8 +254,8 @@ decide who may merge there. The forge gives no protection against these two case
 
 - **The person who started the job approves its pull request.** The forge does not know who started
   the job, so it counts this approval. Require two approvals, because then at least one comes from
-  another person. An automatic merge then needs them too. A person who works alone cannot have this
-  protection.
+  another person. A person who works alone cannot have this protection. Auto-merge does not wait for
+  approvals. If they are missing when the checks pass, the pull request stays open for a person.
 - **Somebody pushes commits after the merge gate judged the pull request.** The verdict is for the
   commit that the comment of the merge gate names. Review later commits before you merge. You can also
   let the forge dismiss old approvals after a push.
