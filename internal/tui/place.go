@@ -16,8 +16,10 @@ const (
 	titleSection sectionKind = iota
 	reasonSection
 	detailsSection
+	refusedSection
 	startsSection
 	jobSection
+	webAppSection
 	changeSection
 )
 

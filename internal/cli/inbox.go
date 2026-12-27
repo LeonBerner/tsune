@@ -42,6 +42,7 @@ type inboxReader struct {
 	broken  chan error
 
 	inbox  tui.Inbox
+	plane  controlPlane
 	jobs   tsunev1connect.JobServiceClient
 	pace   *readPace
 	page   *pageReader
@@ -158,6 +159,7 @@ func (r *inboxReader) read(ctx context.Context, jobs tsunev1connect.JobServiceCl
 }
 
 func (r *inboxReader) finds(plane controlPlane) {
+	r.plane = plane
 	r.jobs = newClient(plane, operatorCallTimeout, tsunev1connect.NewJobServiceClient)
 	if address := termtext.VisibleControls(plane.shown()); address != r.inbox.Address {
 		r.inbox.Address = address

@@ -36,8 +36,19 @@ func runProgram(ctx context.Context, options *commandOptions, flags serverFlags)
 	server := &serverOfPerson{options: options, flags: flags}
 	server.token.Store(flags.token)
 	err := tui.Run(ctx, server, options.stdin, options.stdout, os.Environ())
+	note := ""
+	open, isOpen := errors.AsType[*tui.Unconfirmed](err)
+	if isOpen {
+		note = notConfirmed(options, flags, open)
+	}
 	if broken, ok := errors.AsType[*tui.Panic](err); ok {
-		return &failure{kind: failed, err: fmt.Errorf("the terminal interface broke: %s", server.masked(broken.Error()))}
+		if isOpen {
+			note = "\n\n" + asSentence(note)
+		}
+		return &failure{kind: failed, err: fmt.Errorf("the terminal interface broke: %s%s", server.masked(broken.Error()), note)}
+	}
+	if isOpen {
+		return &failure{kind: failed, err: errors.New(note)}
 	}
 	if ctx.Err() != nil {
 		return &failure{kind: interrupted, err: ctx.Err()}

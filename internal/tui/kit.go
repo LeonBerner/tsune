@@ -73,7 +73,7 @@ const (
 )
 
 func (s state) allDone() bool {
-	return s.inbox.List != nil && s.inbox.List.GetTotal() == 0 && s.inbox.LostSince.IsZero()
+	return s.inbox.List != nil && int(s.inbox.List.GetTotal()) == s.settledInList() && s.inbox.LostSince.IsZero()
 }
 
 func (s state) belowKit(lines []string) []string {

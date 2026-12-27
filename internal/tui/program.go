@@ -86,9 +86,9 @@ func Run(ctx context.Context, server Server, input io.Reader, output io.Writer, 
 	defer context.AfterFunc(ctx, func() { shown.Send(tea.Quit()) })()
 	_, err := shown.Run()
 	if broken, ok := errors.AsType[*Panic](context.Cause(ctx)); ok {
-		return broken
+		err = broken
 	}
-	return err
+	return errors.Join(err, screens.unconfirmed())
 }
 
 // Without this, the library runs tmux to find the colors, and it ignores a NO_COLOR such as yes.
@@ -111,6 +111,9 @@ type program struct {
 	now    state
 	opened string
 	asked  [2]string
+	// called is the last step of an answer that had a call, and leave ends the call of Ask.
+	called [2]int
+	leave  context.CancelFunc
 }
 
 func (p *program) Init() tea.Cmd {
@@ -141,6 +144,10 @@ func (p *program) Update(message tea.Msg) (after tea.Model, next tea.Cmd) {
 	if _, ok := message.(timePassed); ok {
 		return after, p.guarded(p.tick)
 	}
+	// An answer that ends because the program ends is not what the server said.
+	if p.ctx.Err() != nil {
+		return after, nil
+	}
 	p.now, next = update(p.now, message)
 	if open := p.now.open.GetId(); open != p.opened {
 		p.opened = open
@@ -150,7 +157,41 @@ func (p *program) Update(message tea.Msg) (after tea.Model, next tea.Cmd) {
 		p.asked = [2]string{job, run}
 		p.server.ReadChange(job, run)
 	}
-	return after, p.guarded(next)
+	return after, tea.Batch(p.guarded(next), p.guarded(p.calls()))
+}
+
+// calls gives each step of an answer that needs the server its one call.
+func (p *program) calls() tea.Cmd {
+	now := p.now.answer
+	if step := [2]int{now.attempt, int(now.step)}; step == p.called {
+		return nil
+	} else {
+		p.called = step
+	}
+	if p.leave != nil {
+		p.leave()
+		p.leave = nil
+	}
+	switch now.step {
+	case asking:
+		ctx, leave := context.WithCancel(p.ctx)
+		job := p.now.open.GetId()
+		p.leave = leave
+		return func() tea.Msg {
+			question, none := p.server.Ask(ctx, job, now.decision)
+			return questionCame{now.attempt, question, none}
+		}
+	case sending:
+		return func() tea.Msg { return answerCame{now.attempt, now.question.Send(p.ctx)} }
+	}
+	return nil
+}
+
+func (p *program) unconfirmed() error {
+	if p.now.answer.step != sending {
+		return nil
+	}
+	return &Unconfirmed{p.now.open.GetId(), p.now.answer.decision}
 }
 
 func (p *program) View() (shown tea.View) {

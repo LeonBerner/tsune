@@ -4,6 +4,8 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/LeonBerner/tsune/internal/jobwords"
 )
 
 type screen int
@@ -12,6 +14,9 @@ const (
 	noList screen = iota
 	inHelp
 	typesNumber
+	readsAgain
+	atConfirmation
+	onItsWay
 	noOpenJob
 	atNotice
 	inQuestion
@@ -26,22 +31,36 @@ type situation struct {
 	// scrolls says that the whole question does not fit.
 	scrolls bool
 	files   int
+	// approves, denies and takesYes say which keys of an answer work now, and answer is what a yes sends.
+	approves, denies bool
+	takesYes         bool
+	answer           jobwords.Decision
 }
 
 func (s state) situation() situation {
 	switch {
 	case s.inbox.List == nil:
 		return situation{screen: noList}
+	case s.answer.step == asking:
+		return situation{screen: readsAgain}
+	case s.answer.step == confirming:
+		c, _ := s.confirmed()
+		return situation{screen: atConfirmation, scrolls: c.scrolls(), takesYes: s.takesYes(), answer: s.answer.decision}
+	case s.answer.step == sending:
+		return situation{screen: onItsWay}
 	case s.help:
 		return situation{screen: inHelp}
 	case s.typed != "":
 		return situation{screen: typesNumber}
 	case s.open == nil:
 		return situation{screen: noOpenJob}
-	case s.notice() != noNotice:
+	case s.answer.step == closed || s.notice() != noNotice:
 		return situation{screen: atNotice}
 	case s.reads:
-		return situation{screen: inQuestion, scrolls: s.rowsOfQuestion() > s.linesOfQuestion(), files: s.change.files()}
+		now := situation{screen: inQuestion, scrolls: s.rowsOfQuestion() > s.linesOfQuestion(), files: s.change.files()}
+		now.denies = s.choice() == hasChoice
+		now.approves = now.denies && s.page.GetJob().GetGate().GetApprovalRefused() == ""
+		return now
 	}
 	return situation{screen: atJob, shown: s.rowsShown(), others: len(s.line().jobs)}
 }
@@ -55,27 +74,32 @@ type action struct {
 	// showsNothing leaves a key that works out of the last line.
 	showsNothing func(situation) bool
 	acts         func(state) state
-	// command is for the whole program, so its keys work on each screen.
+	// command is for the whole program.
 	command tea.Cmd
 }
 
 func always(situation) bool              { return true }
 func readsQuestion(now situation) bool   { return now.screen == inQuestion }
-func scrollsQuestion(now situation) bool { return now.scrolls }
-func hasFiles(now situation) bool        { return now.scrolls && now.files > 0 }
+func canScroll(now situation) bool       { return now.scrolls }
+func scrollsQuestion(now situation) bool { return now.scrolls && now.screen == inQuestion }
+func hasFiles(now situation) bool        { return scrollsQuestion(now) && now.files > 0 }
+
+func saysYesTo(decision jobwords.Decision) func(situation) bool {
+	return func(now situation) bool { return now.takesYes && now.answer == decision }
+}
 
 // actions has the order of the last line and of the help.
 var actions = []action{
 	{
-		key: key{"1", "open", 3, ""}, inHelp: key{name: "1 2 3", does: "open the job with this number. Enter ends a number that can go on"},
+		key: key{"1", "open", 6, ""}, inHelp: key{name: "1 2 3", does: "open this job. Enter ends the number"},
 		works: func(now situation) bool { return now.shown > 0 },
 	},
 	{
-		key: key{"s", "skip", 4, ""}, inHelp: key{name: "s", does: "skip: this job goes to the end of the line, on this screen only"}, pressed: []string{"s"},
+		key: key{"s", "skip", 7, ""}, inHelp: key{name: "s", does: "skip this job, on this screen only"}, pressed: []string{"s"},
 		works: func(now situation) bool { return now.screen == atJob }, showsNothing: func(now situation) bool { return now.others == 0 }, acts: state.skips,
 	},
 	{
-		key: key{"↑↓", "move", 5, ""}, inHelp: key{name: "↑ ↓", does: "move the short lines, or the whole question"},
+		key: key{"↑↓", "move", 8, ""}, inHelp: key{name: "↑ ↓", does: "move the lines, or the question"},
 		works: func(now situation) bool { return now.shown > 0 && now.others > now.shown },
 	},
 	{
@@ -83,38 +107,59 @@ var actions = []action{
 		works: func(now situation) bool { return now.screen == atJob }, acts: state.opensQuestion,
 	},
 	{
-		key: key{"space", "next page", 2, "next"}, inHelp: key{name: "space", does: "the next page of the whole question, as Page Down does"}, pressed: []string{"space", "pgdown"},
+		key: key{"a", "approve", 2, ""}, inHelp: key{name: "a", does: "approve the gate, after a question"}, pressed: []string{"a"},
+		works: func(now situation) bool { return now.approves }, acts: func(s state) state { return s.asks(jobwords.Approval) },
+	},
+	{
+		key: key{"d", "deny", 2, ""}, inHelp: key{name: "d", does: "deny the gate, after a question"}, pressed: []string{"d"},
+		works: func(now situation) bool { return now.denies }, acts: func(s state) state { return s.asks(jobwords.Denial) },
+	},
+	{
+		key: key{"y", "approve", 1, ""}, inHelp: key{name: "y", does: "yes, send this answer"}, pressed: []string{"y"},
+		works: saysYesTo(jobwords.Approval), acts: state.saysYes,
+	},
+	{key: key{"y", "deny", 1, ""}, pressed: []string{"y"}, works: saysYesTo(jobwords.Denial), acts: state.saysYes},
+	{
+		key: key{"space", "next page", 3, "next"}, inHelp: key{name: "space", does: "the next page of the whole question, as Page Down does"}, pressed: []string{"space", "pgdown"},
 		works: scrollsQuestion, acts: func(s state) state { return s.scrolls(s.onePage()) },
 	},
 	{
-		key: key{"b", "previous page", 4, "prev"}, inHelp: key{name: "b", does: "the page before in the whole question, as Page Up does"}, pressed: []string{"b", "pgup"},
+		key: key{"b", "previous page", 7, "prev"}, inHelp: key{name: "b", does: "the page before in the whole question, as Page Up does"}, pressed: []string{"b", "pgup"},
 		works: scrollsQuestion, acts: func(s state) state { return s.scrolls(-s.onePage()) },
 	},
-	{key: key{"↑↓", "move", 5, ""}, works: scrollsQuestion},
+	{key: key{"↑↓", "move", 8, ""}, works: canScroll},
 	{
-		key: key{"n", "next file", 3, "file"}, inHelp: key{name: "n p", does: "the next or the previous file"}, pressed: []string{"n"},
+		key: key{"n", "next file", 4, "file"}, inHelp: key{name: "n p", does: "the next or the previous file"}, pressed: []string{"n"},
 		works: hasFiles, acts: func(s state) state { return s.goesToFile(1) },
 	},
-	{key: key{"p", "previous file", 6, "prev file"}, pressed: []string{"p"}, works: hasFiles, acts: func(s state) state { return s.goesToFile(-1) }},
+	{key: key{"p", "previous file", 9, "prev file"}, pressed: []string{"p"}, works: hasFiles, acts: func(s state) state { return s.goesToFile(-1) }},
 	{
 		key: key{"esc", "back", 1, ""}, inHelp: key{name: "esc", does: "back, or drop a number"}, pressed: []string{"esc"},
 		works: readsQuestion, acts: func(s state) state { s.reads = false; return s },
+	},
+	{
+		key: key{"esc", "back", 1, ""}, pressed: []string{"esc"},
+		works: func(now situation) bool { return now.screen == readsAgain }, acts: state.goesBack,
+	},
+	{
+		key: key{"esc", "back", 1, ""}, pressed: []string{"esc", "n"},
+		works: func(now situation) bool { return now.screen == atConfirmation }, acts: state.goesBack,
 	},
 	{
 		key: key{"esc", "back", 1, ""}, pressed: []string{"esc", "?"},
 		works: func(now situation) bool { return now.screen == inHelp }, acts: func(s state) state { s.help = false; return s },
 	},
 	{
-		key: key{"?", "keys", 2, ""}, inHelp: key{name: "?", does: "these keys"}, pressed: []string{"?"},
+		key: key{"?", "keys", 5, ""}, inHelp: key{name: "?", does: "these keys"}, pressed: []string{"?"},
 		works: func(now situation) bool { return now.screen >= noOpenJob }, acts: func(s state) state { s.help = true; return s },
 	},
-	{inHelp: key{name: "ctrl+z", does: "pause, and fg in the shell brings the screen back"}, pressed: []string{"ctrl+z"}, works: always, command: tea.Suspend},
+	{inHelp: key{name: "ctrl+z", does: "pause. fg brings the screen back"}, pressed: []string{"ctrl+z"}, works: func(now situation) bool { return now.screen != onItsWay }, command: tea.Suspend},
 	{key: key{"q", "quit", 0, ""}, inHelp: key{name: "q", does: "quit, as Ctrl+C does"}, pressed: []string{"q", "ctrl+c"}, works: always, command: tea.Quit},
 }
 
-func commandOf(pressed string) tea.Cmd {
+func (now situation) commandOf(pressed string) tea.Cmd {
 	for _, one := range actions {
-		if one.command != nil && slices.Contains(one.pressed, pressed) {
+		if one.command != nil && slices.Contains(one.pressed, pressed) && one.works(now) {
 			return one.command
 		}
 	}
