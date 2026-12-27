@@ -271,6 +271,8 @@ jobs:
         env:
           PACKAGES: ${{ needs.changes.outputs.macos }}
         run: go test -count=1 -timeout 18m $PACKAGES
+      - name: Show that the sandbox holds Apple's network library
+        run: go test -count=1 -v -run '^TestAppleNetwork' ./internal/agentrunner
       - name: Build Tsune
         run: |
           mkdir -p bin

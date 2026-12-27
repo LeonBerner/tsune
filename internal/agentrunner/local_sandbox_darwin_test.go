@@ -123,6 +123,68 @@ func TestASandboxedStepLooksUpNoNameWithoutTheProxy(t *testing.T) {
 	}
 }
 
+func requireGitHub(t *testing.T) {
+	t.Helper()
+	if os.Getenv("GITHUB_ACTIONS") != "true" {
+		t.Skip("this test runs only on GitHub, because it tries to reach another machine or to listen")
+	}
+}
+
+func TestAppleNetworkReachesNoOtherMachineFromAStep(t *testing.T) {
+	requireGitHub(t)
+	opened := freeService(t)
+	opened.start(t)
+	s := newSandboxedRunner(t, Sandbox{Reach: []string{opened.at("localhost")}}, "")
+	for address, want := range map[string]string{
+		"http://" + opened.at("127.0.0.1"): "reached",
+		"https://" + outside:               `NSPOSIXErrorDomain Code=1 "Operation not permitted"`,
+	} {
+		result, got := s.run(t, "/usr/bin/nscurl --max-time 10 "+address)
+		if !strings.Contains(got, want) {
+			t.Errorf("nscurl calls %s from a step: %q, want %q in it: %+v", address, got, want, result)
+		}
+	}
+}
+
+const appleListener = `import Foundation
+import Network
+let parameters = NWParameters.tcp
+parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(CommandLine.arguments[1])!)
+let listener = try NWListener(using: parameters)
+listener.newConnectionHandler = { $0.cancel() }
+listener.stateUpdateHandler = { state in
+  switch state {
+  case .ready, .waiting, .failed: print(state); exit(0)
+  default: break
+  }
+}
+listener.start(queue: .main)
+dispatchMain()
+`
+
+func TestAppleNetworkListensOnNoClosedPortFromAStep(t *testing.T) {
+	requireGitHub(t)
+	t.Setenv("HOME", canonical(t, t.TempDir()))
+	folder := canonical(t, t.TempDir())
+	source, program, output := filepath.Join(folder, "main.swift"), filepath.Join(folder, "listen"), filepath.Join(folder, "output")
+	if err := os.WriteFile(source, []byte(appleListener), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if said, err := exec.Command("swiftc", source, "-o", program).CombinedOutput(); err != nil {
+		t.Fatalf("swiftc: %v\n%s", err, said)
+	}
+	plane, free := freeService(t), freeService(t)
+	local, _ := newLocal(t, Settings{ControlPlane: "http://" + plane.at("127.0.0.1"), Sandbox: Sandbox{Enabled: true, Write: []string{folder}}})
+	for port, want := range map[string]string{free.port: "ready", plane.port: "Operation not permitted"} {
+		request := sandboxedRequest(quote(program) + " " + port + " > " + quote(output) + " 2>&1")
+		request.JobID = checkJob
+		result := local.Execute(t.Context(), request)
+		if got, _ := os.ReadFile(output); !strings.Contains(string(got), want) {
+			t.Errorf("a step listens on port %s: %q, want %q in it: %+v", port, got, want, result)
+		}
+	}
+}
+
 func TestSandboxCheckHelper(t *testing.T) {
 	if os.Getenv("TSUNE_SANDBOX_CHECK_HELPER") == "" {
 		t.Skip("helper process")
