@@ -438,6 +438,28 @@ func TestNothingElseEndsOrChangesAScreen(t *testing.T) {
 	}
 }
 
+func TestNothingElseChangesAScreenOfAnAnswer(t *testing.T) {
+	for name, person := range situationsOfAnAnswer(t) {
+		messages := []tea.Msg{
+			pressed('a', tea.ModAlt), pressed('d', tea.ModCtrl), pressed('y', tea.ModAlt), pressed('n', tea.ModCtrl), tea.PasteMsg{Content: "a"}, tea.PasteMsg{Content: "d"}, tea.PasteMsg{Content: "y\n"},
+			tea.ResumeMsg{}, tea.FocusMsg{}, tea.BlurMsg{}, tea.KeyReleaseMsg{Code: 'y', Text: "y"}, tea.WindowSizeMsg{Width: person.now.width, Height: person.now.height},
+			pressed('c', 0), pressed('z', 0), pressed('x', 0), pressed('m', 0),
+		}
+		if !strings.HasPrefix(name, "a gate") {
+			messages = append(messages, pressed('a', 0), pressed('d', 0), pressed('s', 0), pressed('1', 0), pressed('?', 0), pressed(' ', 0), pressed('b', 0), keyOf("enter"))
+		}
+		if name != "an approval" && name != "a denial" && name != "the middle of a long confirmation" {
+			messages = append(messages, pressed('y', 0))
+		}
+		for _, message := range messages {
+			after := *person
+			if after.now, _ = update(person.now, message); after.rawScreen() != person.rawScreen() {
+				t.Errorf("%s: %#v changes the screen from\n%s\nto\n%s", name, message, person.rawScreen(), after.rawScreen())
+			}
+		}
+	}
+}
+
 func TestTheLastLineHasOnlyKeysThatWork(t *testing.T) {
 	later := regexp.MustCompile(`(?i)approve|merge|deny|allow|send|again|output|browser|editor`)
 	situations := everySituation(t)
@@ -449,6 +471,22 @@ func TestTheLastLineHasOnlyKeysThatWork(t *testing.T) {
 		}
 		if name != "a job" && name != "no connection" && (strings.Contains(last, "skip") || strings.Contains(last, " open")) {
 			t.Errorf("%s: the last line is %q, but there is no other job to open now", name, last)
+		}
+	}
+	answers := situationsOfAnAnswer(t)
+	for name, keys := range map[string]string{
+		"a gate": "ad", "a gate in a small window": "ad", "a gate with no approval": "d", "the question is read again": "", "an approval": "y", "a denial": "y", "the middle of a long confirmation": "y",
+		"an approval on its way": "", "a denial on its way": "",
+	} {
+		lines := answers[name].lines()
+		last := lines[len(lines)-1]
+		for _, key := range []string{"a", "d", "y"} {
+			if namesKey(last, key) != strings.Contains(keys, key) {
+				t.Errorf("%s: the last line is %q, want the keys %q of an answer", name, last, keys)
+			}
+		}
+		if !namesKey(last, "q") {
+			t.Errorf("%s: the last line is %q, want q", name, last)
 		}
 	}
 }

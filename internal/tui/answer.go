@@ -25,7 +25,7 @@ type Outcome int
 const (
 	Taken Outcome = iota + 1
 	Refused
-	// NotKnown says that no answer came, so the server may have taken the decision.
+	// NotKnown says that no answer came. Nobody knows if the server took the decision.
 	NotKnown
 )
 

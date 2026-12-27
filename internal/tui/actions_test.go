@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -54,6 +55,23 @@ func TestAKeyWorksExactlyWhereItsActionSaysSo(t *testing.T) {
 			}
 		}
 	}
+	for name, person := range situationsOfAnAnswer(t) {
+		now := person.now.situation()
+		for _, one := range actions {
+			for _, key := range one.pressed {
+				after := *person
+				after.now, _ = update(person.now, pressedFor(key))
+				does := slices.ContainsFunc(actions, func(other action) bool { return slices.Contains(other.pressed, key) && other.works(now) })
+				changes := after.rawScreen() != person.rawScreen()
+				if changes && !does && !slices.Contains(scrolls, key) {
+					t.Errorf("%s: %s changes the screen, and no action says so", name, key)
+				}
+				if changes && does {
+					seen[key] = true
+				}
+			}
+		}
+	}
 	for _, one := range actions {
 		for _, key := range one.pressed {
 			if !seen[key] {
@@ -62,6 +80,8 @@ func TestAKeyWorksExactlyWhereItsActionSaysSo(t *testing.T) {
 		}
 	}
 }
+
+func (p *person) rawScreen() string { return view(p.now, p.at) }
 
 func TestTheHelpChangesNothingBelowIt(t *testing.T) {
 	for name, person := range situationsWithEachAction(t) {
@@ -79,7 +99,9 @@ func TestTheHelpChangesNothingBelowIt(t *testing.T) {
 }
 
 func TestOneKeyHasOnlyOneActionOnAScreen(t *testing.T) {
-	for name, person := range situationsWithEachAction(t) {
+	situations := situationsWithEachAction(t)
+	maps.Copy(situations, situationsOfAnAnswer(t))
+	for name, person := range situations {
 		owner := map[string]int{}
 		for i, one := range actions {
 			for _, key := range one.pressed {
