@@ -131,7 +131,9 @@ func TestAnEndWhileAnAnswerIsOnItsWayNamesTheAnswer(t *testing.T) {
 					r.answered = Answered{Outcome: answered, Reason: "the call ended"}
 					r.sends(t, test.key)
 					test.ends(r)
-					r.waits(time.Second)
+					if r.waits(time.Second); test.panics == "" && r.sending.Err() == nil {
+						t.Error("the program ended, and it still sends")
+					}
 					select {
 					case err := <-r.ended:
 						open, found := errors.AsType[*Unconfirmed](err)

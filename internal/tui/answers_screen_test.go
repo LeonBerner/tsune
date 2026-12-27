@@ -45,7 +45,7 @@ func TestTheConfirmationShowsTheQuestionThatWasReadAgain(t *testing.T) {
 		d.page = pageOf(gateWith(nil), "")
 		d.page.Job.Title, d.page.Job.Gate.Step = "Load the config in one step", "approve-now"
 		d.types(t, "a")
-		d.wantSays(t, "Load the config in one step", "approve-now")
+		d.wantSays(t, "Load the config in one step", "approve-now", "The server names no job that an approval starts")
 		d.wantNotSays(t, "approve-spec")
 	})(t)
 }

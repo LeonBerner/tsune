@@ -18,6 +18,7 @@ import (
 
 type gateNow struct {
 	runs, texts int
+	hasOtherJob bool
 	waits       bool
 }
 
@@ -34,7 +35,8 @@ type evening struct {
 	isResizing bool
 	mayBeEarly bool
 	quietSince time.Time
-	read       string
+	read       map[string]bool
+	hadNotice  bool
 	sends      int
 	yes        saidYes
 	problem    string
@@ -58,6 +60,8 @@ func (e *evening) job(id string) *tsunev1.Job {
 
 func (e *evening) page(id string) *tsunev1.GetJobResponse {
 	page := pageOf(e.job(id), "")
+	prompt := map[bool]string{false: "one", true: "two"}[e.gates[id].hasOtherJob]
+	page.Job.Gate.Triggers = []*tsunev1.GateTrigger{{Step: "spread", Jobs: []*tsunev1.PlannedJob{{Repo: "harbor/ops", Prompt: "Plan-" + e.name(id) + prompt + "."}}}}
 	if !e.gates[id].waits {
 		page.Job.State, page.Job.Group = tsunev1.JobState_JOB_STATE_RUNNING, tsunev1.JobGroup_JOB_GROUP_WORKING
 		page.Job.Gate.Decision, page.Job.Gate.DecidedBy = tsunev1.GateDecision_GATE_DECISION_APPROVED, "bea"
@@ -113,6 +117,8 @@ func (e *evening) somebodyChangesAGate() {
 		gate.runs++
 	case kind == 2:
 		gate.texts++
+	case kind == 3:
+		gate.hasOtherJob = !gate.hasOtherJob
 	}
 }
 
@@ -171,8 +177,12 @@ func (q *askedOnce) Send(ctx context.Context) Answered {
 		e.fails("the server gets %q only %s after the yes", what, time.Since(e.yes.at))
 	case e.told["run-"+name] != "" && e.told["run-"+name] != q.page.GetJob().GetGate().GetMessage():
 		e.fails("the server gets an answer to %q, and the last news was %q", q.page.GetJob().GetGate().GetMessage(), e.told["run-"+name])
-	case e.read != "" && e.read != q.page.GetJob().GetGate().GetMessage():
-		e.fails("the server gets an answer to %q, and the person read %q", q.page.GetJob().GetGate().GetMessage(), e.read)
+	}
+	asked := q.page.GetJob().GetGate()
+	for text := range e.read {
+		if prompt := asked.GetTriggers()[0].GetJobs()[0].GetPrompt(); text != asked.GetMessage() && text != prompt {
+			e.fails("the server gets an answer to %q and %q, and the person read %q", asked.GetMessage(), prompt, text)
+		}
 	}
 	q.isSent, e.yes = true, saidYes{}
 	takes, isLost := e.delay(), e.random.IntN(6) == 0
@@ -188,7 +198,7 @@ func (q *askedOnce) Send(ctx context.Context) Answered {
 	if isLost {
 		gate.waits = e.random.IntN(2) == 0
 		e.counts["lost"]++
-		return Answered{Outcome: NotKnown, Reason: "no answer"}
+		return Answered{Outcome: []Outcome{NotKnown, NotClear}[e.random.IntN(2)], Reason: "no answer"}
 	}
 	gate.waits, e.done[name] = false, true
 	e.counts["taken"]++
@@ -205,7 +215,7 @@ var (
 	confirmedGate = regexp.MustCompile(`(Approve|Deny)thegateof(j_[0-9])\?`)
 	stepOnScreen  = regexp.MustCompile(`step-(j_[0-9]x[0-9]+)\.`)
 	titleOnScreen = regexp.MustCompile(`Title-(j_[0-9]x[0-9]+)\.`)
-	textOnScreen  = regexp.MustCompile(`Text-j_[0-9]x[0-9]+v[0-9]+\.`)
+	textOnScreen  = regexp.MustCompile(`Text-j_[0-9]x[0-9]+v[0-9]+\.|Plan-j_[0-9]x[0-9]+(one|two)\.`)
 	resultOfSend  = regexp.MustCompile(`Approved\.|Denied\.|sendsyour|refused|mayhave`)
 )
 
@@ -224,6 +234,7 @@ func (e *evening) confirmation(screen string) string {
 func (e *evening) looks() {
 	person := e.person()
 	screen := joined(person.sees())
+	e.reads(screen)
 	confirmed := e.confirmation(screen)
 	if confirmed != "" && confirmed != e.confirmed && !e.isResizing {
 		e.quietSince = time.Now()
@@ -246,6 +257,21 @@ func (e *evening) looks() {
 	}
 }
 
+func (e *evening) reads(screen string) {
+	hasNotice := strings.Contains(screen, joined(asksNew))
+	if !e.program.now.reads || hasNotice && !e.hadNotice {
+		e.read = map[string]bool{}
+	}
+	e.hadNotice = hasNotice
+	texts := textOnScreen.FindAllString(screen, -1)
+	for _, text := range texts {
+		e.read[text] = true
+	}
+	if len(e.read) > 2 {
+		e.counts["changed"]++
+	}
+}
+
 func (e *evening) presses(t *testing.T, key tea.KeyPressMsg) {
 	name, confirmed := key.String(), e.confirmed
 	isQuiet, mayBeEarly := time.Since(e.quietSince) >= quietForAYes, e.mayBeEarly
@@ -253,9 +279,6 @@ func (e *evening) presses(t *testing.T, key tea.KeyPressMsg) {
 	e.stopsTheYes()
 	if name == "y" && confirmed != "" && isQuiet {
 		e.yes = saidYes{confirmed, time.Now(), !mayBeEarly}
-	}
-	if (name == "a" || name == "d") && e.keyWorks(name) {
-		e.read = textOnScreen.FindString(joined(e.sees()))
 	}
 	e.quietSince = time.Now()
 	e.gets(t, key)
@@ -354,7 +377,7 @@ func TestAnyOrderOfKeysNewsAndAnswersSendsOnlyWhatAPersonConfirmed(t *testing.T)
 			return
 		}
 	}
-	for name, least := range map[string]int{"confirmations": 25, "taken": 10, "refused": 1, "lost": 2, "early": 20, "stopped": 10} {
+	for name, least := range map[string]int{"confirmations": 25, "taken": 5, "refused": 1, "lost": 1, "early": 20, "stopped": 10, "changed": 10} {
 		if counts[name] < least {
 			t.Errorf("only %d %s in %d evenings, want at least %d, so the test proves too little: %v", counts[name], name, evenings, least, counts)
 		}

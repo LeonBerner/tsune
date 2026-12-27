@@ -48,6 +48,7 @@ type gateServer struct {
 	askTakes, sendTake time.Duration
 	asks               []askedFor
 	sent               []sentAnswer
+	sending            context.Context
 	isDeaf             bool
 	changes            []string
 }
@@ -91,6 +92,7 @@ func (q askedQuestion) Change() *tsunev1.GetGateChangeResponse { return q.change
 
 func (q askedQuestion) Send(ctx context.Context) Answered {
 	q.server.sent = append(q.server.sent, sentAnswer{q.page.GetJob().GetId(), q.page.GetJob().GetGate().GetRunId(), q.decision})
+	q.server.sending = ctx
 	answered := q.server.answered
 	waits(ctx, q.server.sendTake)
 	return answered

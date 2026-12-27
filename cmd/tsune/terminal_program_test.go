@@ -63,17 +63,19 @@ func servePerson(t *testing.T) (url string) {
 			refuseWith(connect.CodeUnauthenticated)(w, r)
 			return
 		}
-		if r.URL.Path == "/api"+tsunev1connect.JobServiceWatchJobsProcedure {
-			w.Header().Set("Content-Type", r.Header.Get("Content-Type"))
-			emptyMessage := make([]byte, 5)
-			_, _ = w.Write(emptyMessage)
-			_ = http.NewResponseController(w).Flush()
-			<-r.Context().Done()
-			return
-		}
-		// An empty body is a valid answer of each method that is no stream.
-		w.Header().Set("Content-Type", r.Header.Get("Content-Type"))
+		serveQuietly(w, r)
 	})
+}
+
+func serveQuietly(w http.ResponseWriter, r *http.Request) {
+	// An empty body is a valid answer of each method that is no stream.
+	w.Header().Set("Content-Type", r.Header.Get("Content-Type"))
+	if r.URL.Path == "/api"+tsunev1connect.JobServiceWatchJobsProcedure {
+		emptyMessage := make([]byte, 5)
+		_, _ = w.Write(emptyMessage)
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	}
 }
 
 func shellCommand(t *testing.T, script, url string, more ...string) *exec.Cmd {

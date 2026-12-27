@@ -89,8 +89,8 @@ func TestThePortSendsTheAnswerToTheQuestionThatItGave(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := portAt(t, decisionsOf(atAGateToDecide()), clientRevision.Revision)
 			question := p.asks(t, decision)
-			if !proto.Equal(question.Page(), atAGateToDecide()) {
-				t.Errorf("the page of the question is %v, want what the server gave", question.Page())
+			if !proto.Equal(question.Page(), atAGateToDecide()) || !proto.Equal(question.Change(), p.plane.shown) {
+				t.Errorf("the question has the page %v and the change %v, want what the server gave", question.Page(), question.Change())
 			}
 			p.plane.requireNothing(t)
 			if answered := question.Send(t.Context()); answered.Outcome != tui.Taken || answered.Reason != "" {
@@ -154,7 +154,9 @@ func TestThePortSaysWhyThereIsNoQuestion(t *testing.T) {
 		}
 	}
 	t.Run("the server refuses an approval", func(t *testing.T) {
-		p := portAt(t, decisionsOf(atAGateThatTakesNoApproval()), clientRevision.Revision)
+		page := atAGateThatTakesNoApproval()
+		page.Job.Gate.ApprovalRefused += hostile + secretToken
+		p := portAt(t, decisionsOf(page), clientRevision.Revision)
 		_, none := p.Ask(t.Context(), jobID, jobwords.Approval)
 		requireSafe(t, none.Reason)
 		requireSays(t, none.Reason, `pipeline changed at step "new"`, `goes on from step "build"`)
@@ -191,7 +193,7 @@ func TestThePortSaysWhatBecameOfAnAnswer(t *testing.T) {
 	}{
 		"failed precondition": {refusal(connect.CodeFailedPrecondition), tui.Refused}, "permission denied": {refusal(connect.CodePermissionDenied), tui.Refused},
 		"not found": {refusal(connect.CodeNotFound), tui.Refused}, "unauthenticated": {refusal(connect.CodeUnauthenticated), tui.Refused}, "invalid argument": {refusal(connect.CodeInvalidArgument), tui.Refused},
-		"internal": {refusal(connect.CodeInternal), tui.NotKnown}, "unknown": {refusal(connect.CodeUnknown), tui.NotKnown}, "unavailable": {refusal(connect.CodeUnavailable), tui.NotKnown},
+		"internal": {refusal(connect.CodeInternal), tui.NotClear}, "unknown": {refusal(connect.CodeUnknown), tui.NotClear}, "unavailable": {refusal(connect.CodeUnavailable), tui.NotClear},
 		"the connection ends": {lost(func(http.ResponseWriter, *http.Request) bool { return false }), tui.NotKnown},
 		"a proxy answers":     {lost(func(w http.ResponseWriter, _ *http.Request) bool { w.WriteHeader(http.StatusBadGateway); return true }), tui.NotKnown},
 	} {

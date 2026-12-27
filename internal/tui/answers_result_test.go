@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -207,6 +208,7 @@ func TestARefusedAnswerSaysWhyAndHowTheJobStands(t *testing.T) {
 		says []string
 		next string
 	}{
+		"controls":  {approvedBy("bea\x1b[2J\r\n\u202e"), []string{"running", "bea"}, "Job B"},
 		"approved":  {approvedBy("bea"), []string{"running", "bea approved"}, "Job B"},
 		"denied":    {pageAfter(tsunev1.JobState_JOB_STATE_CANCELLED, tsunev1.GateDecision_GATE_DECISION_DENIED, "cem"), []string{"cancelled", "cem denied"}, "Job B"},
 		"sent back": {pageAfter(tsunev1.JobState_JOB_STATE_QUEUED, tsunev1.GateDecision_GATE_DECISION_SENT_BACK, "bea"), []string{"queued", "bea sent the job back"}, "Job B"},
@@ -216,25 +218,46 @@ func TestARefusedAnswerSaysWhyAndHowTheJobStands(t *testing.T) {
 			d := afterTheAnswer(t, "a", Answered{Outcome: Refused, Reason: "The gate is decided", Page: test.page}, letters("B")...)
 			d.wantSays(t, "refused", "The gate is decided")
 			d.wantSays(t, test.says...)
+			if raw := styles.ReplaceAllString(view(d.program.now, noon), ""); strings.ContainsAny(raw, "\x1b\r\u202e") {
+				t.Errorf("the name of a person controls the screen: %q", raw)
+			}
 			d.goesOnOnlyAfterAQuietMoment(t, test.next)
 		}))
 	}
 }
 
+func TestTheResultOfAJobThatMovedOnDoesNotSayThatItWaits(t *testing.T) {
+	inBubble(func(t *testing.T) {
+		for _, answered := range []Answered{{Outcome: Taken}, {Outcome: Refused, Reason: "The gate is decided", Page: approvedBy("bea")}} {
+			job := gateWith(nil)
+			job.WaitingSince = since(9 * time.Minute)
+			d := atTheQuestion(t, 80, 40, job)
+			d.answered = answered
+			d.answers(t, "a")
+			d.wantNotSays(t, "waits 9m")
+		}
+	})(t)
+}
+
 func TestALostAnswerIsNotSentAgain(t *testing.T) {
 	for name, test := range map[string]struct {
-		page *tsunev1.GetJobResponse
-		says []string
+		outcome Outcome
+		page    *tsunev1.GetJobResponse
+		says    []string
 	}{
-		"nobody knows the job": {nil, nil},
-		"it still waits":       {pageOf(gateWith(nil), ""), []string{"waiting"}},
-		"it goes on":           {approvedBy("ada"), []string{"running", "ada approved"}},
+		"nobody knows the job": {NotKnown, nil, []string{"No answer came."}},
+		"it still waits":       {NotKnown, pageOf(gateWith(nil), ""), []string{"No answer came.", "waiting"}},
+		"it goes on":           {NotKnown, approvedBy("ada"), []string{"No answer came.", "running", "ada approved"}},
+		"no clear answer":      {NotClear, nil, []string{"The server gave no clear answer."}},
 	} {
 		t.Run(name, inBubble(func(t *testing.T) {
-			d := afterTheAnswer(t, "a", Answered{Outcome: NotKnown, Reason: "The server gave no answer in 30 seconds", Page: test.page}, letters("B")...)
+			d := afterTheAnswer(t, "a", Answered{Outcome: test.outcome, Reason: "The server gave no answer in 30 seconds", Page: test.page}, letters("B")...)
 			d.wantSays(t, "may have", "The server gave no answer in 30 seconds", "Load the config")
 			d.wantSays(t, test.says...)
 			d.wantNotSays(t, "Approved.", "refused")
+			if test.outcome == NotClear {
+				d.wantNotSays(t, "No answer came.")
+			}
 			d.passes(t, time.Hour)
 			d.gets(t, d.inbox)
 			d.saysYes(t)

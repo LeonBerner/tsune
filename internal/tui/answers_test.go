@@ -268,8 +268,10 @@ func TestAQuestionOfANewRunNeedsTheChangeOfThatRun(t *testing.T) {
 	inBubble(func(t *testing.T) {
 		d := atTheQuestion(t, 80, 60, gateWith(nil))
 		job := gateWith(func(gate *tsunev1.Gate) { gate.RunId, gate.Message = "r_new", "Read it again." })
-		d.page = pageOf(job, "")
 		d.types(t, "a")
+		news := readyFor(job)
+		news.Change = d.inbox.Change
+		d.becomes(t, news)
 		d.wantSays(t, "Read it again.", asksNew)
 		d.passes(t, longEnough)
 		asks := len(d.asks)
