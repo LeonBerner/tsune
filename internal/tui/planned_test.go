@@ -224,6 +224,7 @@ func TestTheFirstScreenSaysThatThereIsMoreToRead(t *testing.T) {
 		"jobs that are not known":         {asksAbout(job, &tsunev1.GateTrigger{Missing: true}), 80, "\n  Enter shows the jobs and the change\n"},
 		"details and jobs":                {asksAbout(detailed, starts), 49, "\n  Enter shows the details, jobs and change\n"},
 		"after the read":                  {read(asksAbout(job, starts)), 80, "\n  3 files, +4 −1, 1 commit   Enter shows the jobs\n"},
+		"after the read, details":         {read(asksAbout(detailed, starts)), 80, "\n  3 files, +4 −1, 1 commit   Enter shows the details and the jobs\n"},
 		"after the read, in less room":    {read(asksAbout(detailed, starts)), 49, "\n  3 files, +4 −1, 1 commit   Enter shows more\n"},
 		"after the read, only the change": {read(asksAbout(job)), 40, "\n  3 files, +4 −1, 1 commit\n"},
 		"after a read that failed":        {failed, 80, "\n  Tsune could not read the change   Enter shows the jobs\n"},
@@ -385,7 +386,11 @@ func TestNoTextOfOthersInTheWholeQuestionLooksLikeTheInterface(t *testing.T) {
 
 func TestNoTextOfOthersCopiesAHeadingAtAnyWidth(t *testing.T) {
 	t.Parallel()
+	widths := []int{160, 200}
 	for columns := 20; columns <= 120; columns += 3 {
+		widths = append(widths, columns)
+	}
+	for _, columns := range widths {
 		plain := sit(t, columns, 1000, asksWith("x", "apply"))
 		plain.types(t, "enter")
 		want := plain.rowsWithNoBar()

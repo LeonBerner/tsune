@@ -91,6 +91,7 @@ func TestANumberThatStartsAnotherOneWaitsForMore(t *testing.T) {
 		"2":                  {[]string{"2"}, "Title 02"},
 		"1 and Esc":          {[]string{"1", "esc"}, "Title 00"},
 		"1 and Esc, then 2":  {[]string{"1", "esc", "2"}, "Title 02"},
+		"1 and a page key":   {[]string{"1", "space"}, "Title 00"},
 		"1 and 9, too large": {[]string{"1", "9"}, "Title 00"},
 	} {
 		t.Run(name, func(t *testing.T) {

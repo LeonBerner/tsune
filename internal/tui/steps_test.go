@@ -71,6 +71,10 @@ checkout       plan           check          approve        apply
 ╌╌╌╌╌╌╌╌╌╌╌╌╌  ╌╌╌╌╌╌╌╌╌╌╌╌╌  ╳╳╳╳╳╳╳╳╳╳╳╳╳
 3 unknown      2 cancelled    f
                               denied`},
+		"a passed step with no time": {at49, "a=passed b=5s c=passed d=5s e=works", `
+━━━━━━━━━  ━━━━━━━━━  ━━━━━━━━━  ╍╍╍╍╍╍╍╍╍
+2 passed   c          d          e
+           passed     5s         works`},
 		"two steps that matter": {20, "a=failed b=4s c=skipped z=waits", `
 ·········  ═════════
 3 before   z
