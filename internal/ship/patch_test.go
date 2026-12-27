@@ -59,7 +59,7 @@ func savedPatch(t *testing.T, branch func(repo string)) (repo, patch, log string
 	branch(repo)
 	path := filepath.Join(t.TempDir(), "change.patch")
 	var output bytes.Buffer
-	err := Push(t.Context(), PushOptions{Git: repoGit(repo), Log: &output, Patch: path, Base: "main"})
+	err := Push(t.Context(), PushOptions{Branch: jobBranch, Git: repoGit(repo), Log: &output, Patch: path, Base: "main"})
 	var rejected *PushRejectedError
 	if !errors.As(err, &rejected) {
 		t.Fatalf("err = %v", err)

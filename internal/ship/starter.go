@@ -51,24 +51,21 @@ func AddJob(body string, starter Starter, jobID, link string) string {
 // would send. That changes nothing in them but their messages and so their IDs. It
 // leaves out merges, commits committer did not make, such as someone else's that
 // the branch took in, and those that name the starter already. A commit the
-// forge has is never changed, so the push stays a fast-forward.
-func creditStarter(ctx context.Context, options PushOptions, log io.Writer) error {
+// forge has is never changed, so the push stays a fast-forward. It gives the head
+// of the branch after that, which is head itself after an error.
+func creditStarter(ctx context.Context, options PushOptions, head string, log io.Writer) (string, error) {
 	git := options.Git
-	listed, err := gitOutput(ctx, git, "rev-list", "--reverse", "--topo-order", "HEAD", "--not", "--remotes=origin")
+	listed, err := gitOutput(ctx, git, "rev-list", "--reverse", "--topo-order", head, "--not", "--remotes=origin")
 	if err != nil {
-		return err
+		return head, err
 	}
 	commits := strings.Fields(listed)
 	if len(commits) == 0 {
-		return nil
-	}
-	head, err := gitOutput(ctx, git, "rev-parse", "--verify", "HEAD")
-	if err != nil {
-		return err
+		return head, nil
 	}
 	stage, err := os.MkdirTemp("", "tsune-credit-")
 	if err != nil {
-		return err
+		return head, err
 	}
 	defer os.RemoveAll(stage)
 	trailer := fmt.Sprintf("Co-authored-by: %s <%s>", options.Starter.Login, options.Starter.Email)
@@ -76,31 +73,32 @@ func creditStarter(ctx context.Context, options PushOptions, log io.Writer) erro
 	for _, sha := range commits {
 		var object strings.Builder
 		if stderr, err := git(ctx, &object, "cat-file", "commit", sha); err != nil {
-			return errors.New(firstLine(stderr, err))
+			return head, errors.New(firstLine(stderr, err))
 		}
 		credited, err := creditCommit(object.String(), trailer, options.Committer, rewritten)
 		if err != nil {
-			return fmt.Errorf("commit %s: %w", shortSHA(sha), err)
+			return head, fmt.Errorf("commit %s: %w", shortSHA(sha), err)
 		}
 		if credited == object.String() {
 			continue
 		}
 		file := filepath.Join(stage, sha)
 		if err := os.WriteFile(file, []byte(credited), 0o600); err != nil {
-			return err
+			return head, err
 		}
 		if rewritten[sha], err = gitOutput(ctx, git, "hash-object", "-t", "commit", "-w", "--no-filters", file); err != nil {
-			return err
+			return head, err
 		}
 	}
-	if rewritten[head] == "" {
-		return nil
+	credited := rewritten[head]
+	if credited == "" {
+		return head, nil
 	}
-	if _, err := gitOutput(ctx, git, "update-ref", "-m", "tsune push: credit "+options.Starter.Login, "HEAD", rewritten[head], head); err != nil {
-		return err
+	if _, err := gitOutput(ctx, git, "update-ref", "-m", "tsune push: credit "+options.Starter.Login, branchRefs+options.Branch, credited, head); err != nil {
+		return head, err
 	}
 	fmt.Fprintf(log, "Credited %s on %s.\n", options.Starter.Login, plural(len(rewritten), "commit"))
-	return nil
+	return credited, nil
 }
 
 var errSigned = errors.New("it is signed, and a changed commit would lose its signature")

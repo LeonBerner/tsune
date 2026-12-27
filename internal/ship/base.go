@@ -18,7 +18,7 @@ type FetchBase func(ctx context.Context) (string, error)
 // a base branch with much new work.
 var forgeTimeout = 5 * time.Minute
 
-// NoWorkError says that HEAD has no commit beyond the base branch.
+// NoWorkError says that the branch has no commit beyond the base branch.
 type NoWorkError struct{ Base string }
 
 func (err *NoWorkError) Error() string {
@@ -47,8 +47,8 @@ func currentBase(ctx context.Context, base string, fetch FetchBase, log io.Write
 }
 
 // requireWork gives a NoWorkError that names the base as shown. An empty commit is work too.
-func requireWork(ctx context.Context, git Git, base, shown string) error {
-	count, err := gitOutput(ctx, git, "rev-list", "--count", base+"..HEAD")
+func requireWork(ctx context.Context, git Git, base, head, shown string) error {
+	count, err := gitOutput(ctx, git, "rev-list", "--count", base+".."+head)
 	if err != nil {
 		return fmt.Errorf("count the commits beyond %s: %w", contract.ShownRef(shown), err)
 	}
@@ -73,7 +73,7 @@ func FindBase(ctx context.Context, options BaseOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return base, requireWork(ctx, options.Git, base, cmp.Or(options.Base, contract.DefaultBaseRef))
+	return base, requireWork(ctx, options.Git, base, "HEAD", cmp.Or(options.Base, contract.DefaultBaseRef))
 }
 
 // FindTip gives the commit of the base, and does not look for work.

@@ -83,6 +83,7 @@ func TestPushAndGateUseTsuneBaseRef(t *testing.T) {
 
 	control := t.TempDir()
 	t.Setenv("TSUNE_DIR", control)
+	t.Setenv("TSUNE_BRANCH", "tsune/j_base")
 	t.Setenv("TSUNE_BASE_BRANCH", "develop")
 	t.Setenv("TSUNE_BASE_REF", contract.BaseRef("develop"))
 	forgeAt(t, bare)

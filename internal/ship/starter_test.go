@@ -93,7 +93,7 @@ func realGit(dir string) Git {
 func pushAs(t *testing.T, repo string, starter Starter) string {
 	t.Helper()
 	var log bytes.Buffer
-	if err := Push(t.Context(), PushOptions{Git: realGit(repo), Log: &log, Base: "origin/main", Starter: starter, Committer: "job@example.com"}); err != nil {
+	if err := Push(t.Context(), PushOptions{Branch: jobBranch, Git: realGit(repo), Log: &log, Base: "origin/main", Starter: starter, Committer: "job@example.com"}); err != nil {
 		t.Fatalf("%v\n%s", err, log.String())
 	}
 	return log.String()

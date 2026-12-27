@@ -240,7 +240,7 @@ func pushRepo(t *testing.T, repo string, change func(*PushOptions)) (pushed bool
 	git := repoGit(repo)
 	options := PushOptions{
 		Log: &output, Patch: filepath.Join(control, contract.PatchFile), Held: filepath.Join(control, contract.PushHeldFile),
-		Base: "origin/main", Guard: guardOf(repo, nil),
+		Branch: jobBranch, Base: "origin/main", Guard: guardOf(repo, nil),
 		Git: func(ctx context.Context, stdout io.Writer, args ...string) (string, error) {
 			if args[0] == "push" {
 				pushed = true

@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
@@ -19,6 +20,8 @@ type Git func(ctx context.Context, stdout io.Writer, args ...string) (stderr str
 type PushOptions struct {
 	Git Git
 	Log io.Writer
+	// Branch is the branch of the job, and Push sends nothing to another one.
+	Branch string
 	// Patch is where a push that is rejected or held saves the change, so it is
 	// not lost with the workspace. Empty saves nothing.
 	Patch string
@@ -58,13 +61,20 @@ func Push(ctx context.Context, options PushOptions) error {
 	if log == nil {
 		log = io.Discard
 	}
+	if options.Branch == "" {
+		return errors.New("pushed nothing, because $" + contract.BranchEnv + " does not name the branch of the job")
+	}
 	options.Base = cmp.Or(options.Base, contract.DefaultBaseRef)
 	base, err := currentBase(ctx, options.Base, options.FetchBase, log)
 	if err != nil {
-		keepPatch(ctx, options, options.Base, log)
+		keepPatch(ctx, options, options.Base, "HEAD", log)
 		return fmt.Errorf("pushed nothing, because %w", err)
 	}
-	if err := requireWork(ctx, options.Git, base, options.Base); err != nil {
+	head, err := jobHead(ctx, options.Git, options.Branch)
+	if err != nil {
+		return refuseBranch(ctx, options, base, err, log)
+	}
+	if err := requireWork(ctx, options.Git, base, head, options.Base); err != nil {
 		if _, none := errors.AsType[*NoWorkError](err); none {
 			return fmt.Errorf("%w, so there is nothing to push", err)
 		}
@@ -72,26 +82,27 @@ func Push(ctx context.Context, options PushOptions) error {
 	}
 	if options.Starter.Known() {
 		// Work is never held back for want of a credit.
-		if err := creditStarter(ctx, options, log); err != nil {
+		if head, err = creditStarter(ctx, options, head, log); err != nil {
 			fmt.Fprintf(log, "tsune: the commits do not name who started the job: %v\n", err)
 		}
 	}
-	if err := guard(ctx, options, base, log); err != nil {
+	if err := guard(ctx, options, base, head, log); err != nil {
 		return err
 	}
-	rejected, moved := send(ctx, options, log)
+	rejected, moved := send(ctx, options, head, log)
 	if moved {
-		if err := rebaseOntoMoved(ctx, options, log); err != nil {
+		if rebased, err := rebaseOntoMoved(ctx, options, head, log); err != nil {
 			fmt.Fprintf(log, "tsune: the job's work was not rebased: %v\n", err)
 		} else {
-			if err := guard(ctx, options, base, log); err != nil {
+			head = rebased
+			if err := guard(ctx, options, base, head, log); err != nil {
 				return err
 			}
-			rejected, _ = send(ctx, options, log)
+			rejected, _ = send(ctx, options, head, log)
 		}
 	}
 	if rejected != nil {
-		keepPatch(ctx, options, base, log)
+		keepPatch(ctx, options, base, head, log)
 		return rejected
 	}
 	return nil
@@ -99,30 +110,35 @@ func Push(ctx context.Context, options PushOptions) error {
 
 // send returns nil when the forge took the push. moved says that it did not
 // because the branch has commits that the job does not have.
-func send(ctx context.Context, options PushOptions, log io.Writer) (rejected *PushRejectedError, moved bool) {
+func send(ctx context.Context, options PushOptions, head string, log io.Writer) (rejected *PushRejectedError, moved bool) {
 	fmt.Fprintln(log, "▸ Push the branch")
-	stderr, err := options.Git(ctx, io.Discard, "push", "-u", "origin", "HEAD")
+	// Git takes the ID alone for the name of a ref first.
+	stderr, err := options.Git(ctx, io.Discard, "push", "origin", head+"^{commit}:"+branchRefs+options.Branch)
 	if stderr != "" {
 		fmt.Fprint(log, stderr)
 	}
 	if err != nil {
 		return &PushRejectedError{Reason: pushReason(stderr, err)}, branchMoved(stderr)
 	}
+	if err := follow(ctx, options.Git, options.Branch); err != nil {
+		fmt.Fprintf(log, "tsune: the branch does not follow the one on origin: %v\n", err)
+	}
 	return nil, false
 }
 
 // A change the guard cannot check is not pushed either.
-func guard(ctx context.Context, options PushOptions, base string, log io.Writer) error {
+func guard(ctx context.Context, options PushOptions, base, head string, log io.Writer) error {
 	if options.Guard == nil {
 		return nil
 	}
 	if options.FetchBase != nil {
 		options.Guard.Base = base
 	}
+	options.Guard.Head = head
 	fmt.Fprintln(log, "▸ Check the change before the push")
 	findings, err := options.Guard.Findings(ctx)
 	if err != nil {
-		return fmt.Errorf("pushed nothing, because the change could not be checked: %w", err)
+		return refuse(ctx, options, base, head, fmt.Errorf("the change could not be checked: %w", err), log)
 	}
 	for _, finding := range findings {
 		fmt.Fprintln(log, "Push guard: "+finding)
@@ -134,7 +150,7 @@ func guard(ctx context.Context, options PushOptions, base string, log io.Writer)
 		fmt.Fprintln(log, "Allowed by "+options.AllowedBy)
 		return nil
 	}
-	keepPatch(ctx, options, base, log)
+	keepPatch(ctx, options, base, head, log)
 	held := heldFindings(findings)
 	if err := writePushHeld(options.Held, held); err != nil {
 		fmt.Fprintf(log, "tsune: the findings were not saved: %v\n", err)
@@ -142,29 +158,31 @@ func guard(ctx context.Context, options PushOptions, base string, log io.Writer)
 	return &PushHeldError{Findings: held}
 }
 
-func keepPatch(ctx context.Context, options PushOptions, base string, log io.Writer) {
+func keepPatch(ctx context.Context, options PushOptions, base, head string, log io.Writer) error {
 	if options.Patch == "" {
-		return
+		return errors.New("there is no place for it")
 	}
 	fmt.Fprintln(log, "▸ Save the change as a patch")
-	if err := savePatch(ctx, options, base, log); err != nil {
+	if err := savePatch(ctx, options, base, head, log); err != nil {
 		fmt.Fprintf(log, "tsune: the change was not saved as a patch: %v\n", err)
+		return err
 	}
+	return nil
 }
 
 // format-patch skips merge commits. So when the branch has one, the patch is
 // instead one commit of everything the branch changed since it forked from the
 // base branch. A patch that could not be made in full is removed, so a partial
-// one is never taken for the change.
-func savePatch(ctx context.Context, options PushOptions, base string, log io.Writer) (err error) {
-	commits := base + "..HEAD"
+// one is never taken for the change. So is one that the runner would not keep.
+func savePatch(ctx context.Context, options PushOptions, base, head string, log io.Writer) (err error) {
+	commits := base + ".." + head
 	merges, err := gitOutput(ctx, options.Git, "rev-list", "--merges", "--count", commits)
 	if err != nil {
 		return err
 	}
 	if merges != "0" {
 		fmt.Fprintf(log, "The branch has merge commits, so the patch is one commit of everything beyond %s.\n", contract.ShownRef(options.Base))
-		if commits, err = squash(ctx, options.Git, base); err != nil {
+		if commits, err = squash(ctx, options.Git, base, head); err != nil {
 			return err
 		}
 	}
@@ -184,36 +202,40 @@ func savePatch(ctx context.Context, options PushOptions, base string, log io.Wri
 	if err != nil {
 		return errors.New(firstLine(stderr, err))
 	}
-	if info, err := file.Stat(); err != nil || info.Size() == 0 {
+	info, err := file.Stat()
+	if err != nil || info.Size() == 0 {
 		return fmt.Errorf("the branch has no commits beyond %s", contract.ShownRef(options.Base))
+	}
+	if info.Size() > runnerv1.MaxPatchBytes {
+		return fmt.Errorf("it is larger than %d MiB", runnerv1.MaxPatchBytes>>20)
 	}
 	return nil
 }
 
-// squash makes one commit whose parent is where HEAD forked from base and whose
-// tree is HEAD's. So merge resolutions are in it. Its author and
-// committer are HEAD's author, so it needs no identity configured.
-func squash(ctx context.Context, git Git, base string) (string, error) {
-	fork, err := gitOutput(ctx, git, "merge-base", base, "HEAD")
+// squash makes one commit whose parent is where head forked from base and whose
+// tree is head's. So merge resolutions are in it. Its author and
+// committer are head's author, so it needs no identity configured.
+func squash(ctx context.Context, git Git, base, head string) (string, error) {
+	fork, err := gitOutput(ctx, git, "merge-base", base, head)
 	if err != nil {
 		return "", err
 	}
-	message, err := gitOutput(ctx, git, "log", "--reverse", "--no-merges", "--format=%B", base+"..HEAD")
+	message, err := gitOutput(ctx, git, "log", "--reverse", "--no-merges", "--format=%B", base+".."+head)
 	if err != nil {
 		return "", err
 	}
 	if message == "" {
-		if message, err = gitOutput(ctx, git, "log", "-1", "--format=%B", "HEAD"); err != nil {
+		if message, err = gitOutput(ctx, git, "log", "-1", "--format=%B", head); err != nil {
 			return "", err
 		}
 	}
-	author, err := gitOutput(ctx, git, "log", "-1", "--format=%an%x00%ae", "HEAD")
+	author, err := gitOutput(ctx, git, "log", "-1", "--format=%an%x00%ae", head)
 	if err != nil {
 		return "", err
 	}
 	name, email, _ := strings.Cut(author, "\x00")
 	commit, err := gitOutput(ctx, git, "-c", "user.name="+name, "-c", "user.email="+email,
-		"commit-tree", "HEAD^{tree}", "-p", fork, "-m", message)
+		"commit-tree", head+"^{tree}", "-p", fork, "-m", message)
 	if err != nil {
 		return "", err
 	}

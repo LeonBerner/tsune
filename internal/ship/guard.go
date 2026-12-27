@@ -2,6 +2,7 @@ package ship
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -54,20 +55,39 @@ type Scan func(ctx context.Context, command string, patch io.Reader) error
 type GitWith func(ctx context.Context, input []byte, stdout io.Writer, args ...string) (stderr string, err error)
 
 type Guard struct {
-	Git     GitWith
-	Base    string
+	// Git runs in the workspace.
+	Git  GitWith
+	Base string
+	// Head is the commit that the push sends. Empty is HEAD.
+	Head string
+	// Genuine opens the repository where the guard compares. Without it, the guard compares in the
+	// workspace and trusts the objects there, which only a test of the rules does.
+	Genuine OpenGenuineObjects
 	Policy  runnerv1.PushGuard
 	Secrets []Secret
 	Scan    Scan
+
+	workspace GitWith
+	genuine   *GenuineObjects
+	// forks are the commits where the branch left its base.
+	forks []string
 }
 
-// Findings looks at the change base...HEAD and at the commits a push would
+// Findings looks at the change from Base to Head and at the commits a push would
 // send. None means the push may go. Each finding names a path, a line or a
 // commit, never a secret's value. Secrets come first, so a list cut short still
 // shows them. An error means the change could not be checked.
 func (g Guard) Findings(ctx context.Context) ([]string, error) {
-	if g.Base == "" {
-		g.Base = contract.DefaultBaseRef
+	g.Base, g.Head = cmp.Or(g.Base, contract.DefaultBaseRef), cmp.Or(g.Head, "HEAD")
+	g.workspace = g.Git
+	if g.Genuine != nil {
+		remove, err := g.takeChange(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer remove()
+	} else if err := g.findForks(ctx); err != nil {
+		return nil, err
 	}
 	var findings []string
 	for _, check := range []func(context.Context) ([]string, error){g.secrets, g.protectedPaths, g.limits, g.scanner} {
@@ -100,32 +120,27 @@ func (g Guard) runOn(ctx context.Context, commits []string, stdout io.Writer, ar
 	return nil
 }
 
-func (g Guard) change() string { return g.Base + "...HEAD" }
-
-// protectedPaths has git match the policy's patterns, as pathspecs from the
-// repository's root. Renames are off, so a file moved out of a protected
-// folder still shows there as removed.
-func (g Guard) protectedPaths(ctx context.Context) ([]string, error) {
-	if len(g.Policy.Protect) == 0 {
-		return nil, nil
-	}
-	args := []string{"--no-renames", "--name-only", "-z", g.change(), "--"}
-	for _, pattern := range g.Policy.Protect {
-		args = append(args, ":(top,glob,icase)"+pattern)
-	}
-	for _, pattern := range g.Policy.Allow {
-		args = append(args, ":(top,exclude,glob,icase)"+pattern)
-	}
-	paths, err := g.paths(ctx, args...)
-	if err != nil {
-		return nil, fmt.Errorf("look for protected paths: %w", err)
-	}
-	var findings []string
-	for _, path := range paths {
-		findings = append(findings, "changes protected path "+shownPath(path))
-	}
-	return findings, nil
+func (g Guard) output(ctx context.Context, args ...string) (string, error) {
+	var stdout strings.Builder
+	err := g.run(ctx, &stdout, args...)
+	return strings.TrimSpace(stdout.String()), err
 }
+
+func (g *Guard) findForks(ctx context.Context) error {
+	var forks strings.Builder
+	stderr, err := g.Git(ctx, nil, &forks, "merge-base", "--all", g.Base, g.Head)
+	if err != nil && stderr == "" {
+		return fmt.Errorf("the branch has no commit in common with its base (%w)", err)
+	}
+	if err != nil {
+		return fmt.Errorf("find where the branch left its base: %s", firstLine(stderr, err))
+	}
+	g.forks = strings.Fields(forks.String())
+	return nil
+}
+
+// change is what one diff shows. The commits hold the rest when the branch left its base more than once.
+func (g Guard) change() []string { return []string{g.forks[0], g.Head} }
 
 func (g Guard) paths(ctx context.Context, args ...string) ([]string, error) {
 	var names bytes.Buffer
@@ -136,12 +151,12 @@ func (g Guard) paths(ctx context.Context, args ...string) ([]string, error) {
 }
 
 func (g Guard) limits(ctx context.Context) ([]string, error) {
-	files, err := g.paths(ctx, "--find-renames", "--name-only", "-z", g.change())
+	files, err := g.paths(ctx, append([]string{"--find-renames", "--name-only", "-z"}, g.change()...)...)
 	if err != nil {
 		return nil, fmt.Errorf("count the changed files: %w", err)
 	}
 	var size byteCount
-	if err := g.diff(ctx, &size, "--binary", g.change()); err != nil {
+	if err := g.diff(ctx, &size, append([]string{"--binary"}, g.change()...)...); err != nil {
 		return nil, fmt.Errorf("measure the change: %w", err)
 	}
 	var findings []string
@@ -171,7 +186,7 @@ var patchOptions = []string{"--find-renames", "--unified=0", "--text", "--src-pr
 // again, because the forge keeps those too.
 func (g Guard) secrets(ctx context.Context) ([]string, error) {
 	var patch bytes.Buffer
-	if err := g.diff(ctx, &patch, append(slices.Clone(patchOptions), g.change())...); err != nil {
+	if err := g.diff(ctx, &patch, append(slices.Clone(patchOptions), g.change()...)...); err != nil {
 		return nil, fmt.Errorf("look for secrets in the change: %w", err)
 	}
 	var findings secretFindings
@@ -186,7 +201,7 @@ func (g Guard) secrets(ctx context.Context) ([]string, error) {
 	}
 
 	isNew := func(start, value string) bool { return !seen[place{start, value}] }
-	pushed := []string{"HEAD", "^" + g.Base}
+	pushed := []string{g.Head, "^" + g.Base}
 	inCommits, err := g.secretsInCommits(ctx, pushed, isNew)
 	if err != nil {
 		return nil, err
@@ -195,6 +210,11 @@ func (g Guard) secrets(ctx context.Context) ([]string, error) {
 		onForge, err := g.commitsOnForge(ctx, pushed)
 		if err != nil {
 			return nil, fmt.Errorf("ask the forge which commits it has: %w", err)
+		}
+		if g.genuine != nil && len(onForge) > 0 {
+			if err := g.takeHistory(ctx, onForge, []string{g.Head, g.Base}); err != nil {
+				return nil, err
+			}
 		}
 		for _, commit := range onForge {
 			pushed = append(pushed, "^"+commit)
@@ -219,19 +239,62 @@ func (g Guard) secretsInCommits(ctx context.Context, commits []string, isNew fun
 		}
 	}
 
-	var patches bytes.Buffer
-	args := append([]string{"log", "--stdin", "--no-show-signature", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--no-merges", "--format=" + commitLine + "%H", "--patch"}, patchOptions...)
-	if err := g.runOn(ctx, commits, &patches, args...); err != nil {
-		return findings, fmt.Errorf("look for secrets in the commits: %w", err)
+	added, err := g.addedIn(ctx, commits, "--no-merges")
+	if err != nil {
+		return findings, err
 	}
-	for _, hunk := range addedHunks(patches.String()) {
+	merges, err := g.mergesWithNewFiles(ctx, commits)
+	if err != nil {
+		return findings, err
+	}
+	if len(merges) > 0 {
+		inMerges, err := g.addedIn(ctx, merges, "--no-walk", "-m")
+		if err != nil {
+			return findings, err
+		}
+		added = append(added, inMerges...)
+	}
+	type line struct{ finding, value string }
+	against := map[line]int{}
+	for _, hunk := range added {
 		for _, secret := range findSecrets(hunk.text, g.Secrets) {
-			if start := addsSecret(secret.what, hunk.path); isNew(start, secret.value) {
-				findings.add(start+hunk.line(secret.offset)+" in commit "+shortSHA(hunk.commit), secret.value)
+			start := addsSecret(secret.what, hunk.path)
+			found := line{start + hunk.line(secret.offset) + " in commit " + shortSHA(hunk.commit), secret.value}
+			// A merge adds only what is new against each of its parents.
+			if against[found]++; against[found] == max(hunk.parents, 1) && isNew(start, secret.value) {
+				findings.add(found.finding, found.value)
 			}
 		}
 	}
 	return findings, nil
+}
+
+func (g Guard) addedIn(ctx context.Context, commits []string, which ...string) ([]addedHunk, error) {
+	args := []string{"log", "--stdin", "--no-show-signature", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--format=" + commitLine + "%H %P", "--patch"}
+	var patches bytes.Buffer
+	if err := g.runOn(ctx, commits, &patches, slices.Concat(args, which, patchOptions)...); err != nil {
+		return nil, fmt.Errorf("look for secrets in the commits: %w", err)
+	}
+	return addedHunks(patches.String()), nil
+}
+
+// mergesWithNewFiles gives the merges with a file that no parent has in the same place. No other merge can
+// add a line, and the patch of a large one against its parents is large.
+func (g Guard) mergesWithNewFiles(ctx context.Context, commits []string) ([]string, error) {
+	var listed bytes.Buffer
+	if err := g.runOn(ctx, commits, &listed, "log", "--stdin", "--merges", "-c", "--raw", "--no-renames", "--ignore-submodules=none", "--no-show-signature", "--no-color", "--format="+commitLine+"%H"); err != nil {
+		return nil, fmt.Errorf("look at the merges: %w", err)
+	}
+	var merges []string
+	commit := ""
+	for line := range strings.Lines(listed.String()) {
+		if id, found := strings.CutPrefix(strings.TrimSpace(line), commitLine); found {
+			commit = id
+		} else if strings.HasPrefix(line, "::") && commit != "" {
+			merges, commit = append(merges, commit), ""
+		}
+	}
+	return merges, nil
 }
 
 // commitsOnForge gives the commits that a branch of the forge ends at, of those in
@@ -250,8 +313,8 @@ func (g Guard) commitsOnForge(ctx context.Context, pushed []string) ([]string, e
 	if err := g.runOn(ctx, pushed, &known, "rev-list", "--stdin"); err != nil {
 		return nil, err
 	}
-	if err := g.run(ctx, &known, "for-each-ref", "--format=%(objectname)"); err != nil {
-		return nil, err
+	if stderr, err := g.workspace(ctx, nil, &known, "for-each-ref", "--format=%(objectname)"); err != nil {
+		return nil, errors.New(firstLine(stderr, err))
 	}
 	here := map[string]bool{}
 	for commit := range strings.FieldsSeq(known.String()) {
@@ -295,7 +358,7 @@ func (g Guard) scanner(ctx context.Context) ([]string, error) {
 		return nil, nil
 	}
 	var patch bytes.Buffer
-	if err := g.diff(ctx, &patch, "--binary", g.change()); err != nil {
+	if err := g.diff(ctx, &patch, append([]string{"--binary"}, g.change()...)...); err != nil {
 		return nil, fmt.Errorf("read the change for the scanner: %w", err)
 	}
 	if err := g.Scan(ctx, g.Policy.Scanner, &patch); err != nil {
@@ -308,6 +371,7 @@ const commitLine = "commit "
 
 type addedHunk struct {
 	commit, path string
+	parents      int
 	start        int
 	text         string
 }
@@ -337,7 +401,8 @@ func addedHunks(patch string) []addedHunk {
 		case kind != contract.HeaderLine:
 		case strings.HasPrefix(line, commitLine):
 			end()
-			current.commit = strings.TrimPrefix(line, commitLine)
+			ids := strings.Fields(strings.TrimPrefix(line, commitLine))
+			current.commit, current.parents = strings.Join(ids[:min(len(ids), 1)], ""), len(ids)-1
 		case strings.HasPrefix(line, "+++ "):
 			end()
 			current.path = strings.TrimPrefix(contract.DiffPath(line[4:]), "b/")

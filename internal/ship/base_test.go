@@ -28,7 +28,7 @@ func TestEachQuestionForTheBaseHasTheSameLimit(t *testing.T) {
 		want string
 	}{
 		"push": {func(ctx context.Context, git Git, fetch FetchBase, _ string) error {
-			return Push(ctx, PushOptions{Git: git, Base: base, FetchBase: fetch})
+			return Push(ctx, PushOptions{Branch: jobBranch, Git: git, Base: base, FetchBase: fetch})
 		}, "pushed nothing, because " + want},
 		"check": {func(ctx context.Context, git Git, fetch FetchBase, control string) error {
 			_, err := RunChecks(ctx, ChecksOptions{Git: git, Base: base, FetchBase: fetch, Control: control})

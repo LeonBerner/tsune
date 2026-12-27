@@ -7,11 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
+
+// stepGitTimeout leaves time for a push of large files.
+var stepGitTimeout = 15 * time.Minute
 
 // StepGit is the git of a command in a step, such as tsune push. It has the token,
 // so it takes no setting that an earlier step wrote into the repository.
@@ -31,6 +36,8 @@ var lfsFilter = [][2]string{
 // OpenStepGit finds the repository around directory. Git gets commits and files
 // only from repository, the one of the job.
 func OpenStepGit(ctx context.Context, directory, repository string) (git StepGit, remove func(), err error) {
+	ctx, cancel := context.WithTimeout(ctx, stepGitTimeout)
+	defer cancel()
 	top, err := filepath.Abs(directory)
 	if err != nil {
 		return StepGit{}, nil, err
@@ -99,7 +106,12 @@ func (g StepGit) Run(ctx context.Context, stdout io.Writer, args ...string) (str
 }
 
 func (g StepGit) RunWith(ctx context.Context, input []byte, stdout io.Writer, args ...string) (string, error) {
-	stderr, err := g.runSaying(ctx, input, stdout, args...)
+	limited, cancel := context.WithTimeout(ctx, stepGitTimeout)
+	defer cancel()
+	stderr, err := g.runSaying(limited, input, stdout, args...)
+	if err != nil && ctx.Err() == nil && limited.Err() != nil {
+		return "", fmt.Errorf("git did not end in %s", stepGitTimeout)
+	}
 	if err == nil && g.config != "" {
 		err = g.saveBranches(ctx)
 	}
@@ -110,16 +122,78 @@ func (g StepGit) RunWith(ctx context.Context, input []byte, stdout io.Writer, ar
 // branch when branch is empty. Git notes the commit in the folder of Tsune, so no
 // ref of the repository changes or counts.
 func (g StepGit) FetchBranch(ctx context.Context, branch string) (string, error) {
-	source := "HEAD"
-	if branch != "" {
-		source = "refs/heads/" + branch
+	return g.fetch(ctx, sourceOf(branch))
+}
+
+// FetchBranchAndHistory also gets the history that a shallow clone left out. From then
+// on this git sees the whole history, and the workspace stays shallow.
+func (g StepGit) FetchBranchAndHistory(ctx context.Context, branch string) (string, error) {
+	return g.fetchAndHistory(ctx, sourceOf(branch))
+}
+
+// FetchHistory is FetchBranchAndHistory for a commit, and gets nothing newer.
+func (g StepGit) FetchHistory(ctx context.Context, commit string) (string, error) {
+	return g.fetchAndHistory(ctx, commit)
+}
+
+// IsShallow is also true when the list of the ends cannot be read, and FetchHistory then
+// says why.
+func (g StepGit) IsShallow() bool {
+	ends, err := g.historyEnds()
+	return err != nil || len(ends) > 0
+}
+
+func sourceOf(branch string) string {
+	if branch == "" {
+		return "HEAD"
 	}
+	return "refs/heads/" + branch
+}
+
+func (g StepGit) fetchAndHistory(ctx context.Context, source string) (string, error) {
+	ends, err := g.historyEnds()
+	if err != nil {
+		return "", err
+	}
+	if len(ends) == 0 {
+		return g.fetch(ctx, source)
+	}
+	// Git removes this copy, which stands in for the link to the file of the workspace.
+	shallow := filepath.Join(g.folder, "shallow")
+	if err := os.Remove(shallow); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	if err := os.WriteFile(shallow, ends, 0o644); err != nil {
+		return "", err
+	}
+	return g.fetch(ctx, source, "--unshallow")
+}
+
+// historyEnds is the list of the commits where the history of a shallow clone ends.
+func (g StepGit) historyEnds() ([]byte, error) {
+	root, err := os.OpenRoot(g.common)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	ends, err := ReadRegular(root, "shallow", maxControlFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read where the history of the workspace ends: %w", err)
+	}
+	return ends, nil
+}
+
+func (g StepGit) fetch(ctx context.Context, source string, options ...string) (string, error) {
 	if err := os.WriteFile(filepath.Join(g.folder, "HEAD"), []byte("ref: refs/heads/.invalid\n"), 0o644); err != nil {
 		return "", err
 	}
 	git := g.workspaceGit
 	git.place = []string{"GIT_DIR=" + g.folder}
-	if err := git.run(ctx, nil, "fetch", "--quiet", "--no-tags", "--refmap=", "--upload-pack=git-upload-pack", "origin", source); err != nil {
+	args := append([]string{"fetch", "--quiet", "--no-tags", "--refmap=", "--upload-pack=git-upload-pack"}, options...)
+	if err := git.run(ctx, nil, append(args, "origin", source)...); err != nil {
 		return "", err
 	}
 	fetched, err := os.ReadFile(filepath.Join(g.folder, "FETCH_HEAD"))

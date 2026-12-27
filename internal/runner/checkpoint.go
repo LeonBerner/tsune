@@ -200,7 +200,7 @@ func saveChange(ctx context.Context, git workspaceGit, base *gateBase, cp *runne
 		return fmt.Errorf("read git HEAD: %w", err)
 	}
 	cp.HeadSHA, cp.BaseRef = head, base.ref
-	clean, removeClean, err := openCleanGit(ctx, git, base.remote, false)
+	clean, removeClean, err := openCleanGit(ctx, git, base.remote, readObjects)
 	if err != nil {
 		return err
 	}
@@ -384,7 +384,7 @@ func restoreCheckpoint(ctx context.Context, workspace Workspace, checkpoint *run
 			return fmt.Errorf("resolve checkpoint base commit %s: %w", sha, err)
 		}
 	}
-	clean, removeClean, err := openCleanGit(ctx, git, git.remote, true)
+	clean, removeClean, err := openCleanGit(ctx, git, git.remote, writeObjects)
 	if err != nil {
 		return err
 	}

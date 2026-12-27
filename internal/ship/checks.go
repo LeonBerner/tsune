@@ -157,7 +157,7 @@ func RunChecks(ctx context.Context, options ChecksOptions) (RepositoryChecks, er
 	if err != nil {
 		return RepositoryChecks{}, fmt.Errorf("checked nothing, because %w", err)
 	}
-	if err := requireWork(ctx, options.Git, base, shown); err != nil {
+	if err := requireWork(ctx, options.Git, base, "HEAD", shown); err != nil {
 		return RepositoryChecks{}, err
 	}
 	declared, err := repositoryChecksAt(ctx, options.Git, base, contract.ShownRef(shown))

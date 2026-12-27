@@ -64,6 +64,8 @@ var staticGitOverrides = [][2]string{
 	{"diff.ignoreSubmodules", "all"},
 	{"status.submoduleSummary", "false"},
 	{"core.alternateRefsCommand", ""},
+	// Before 2.42, git takes this setting before GIT_NO_REPLACE_OBJECTS.
+	{"core.useReplaceRefs", "false"},
 	// A step can write a false commit-graph or a false bitmap.
 	{"core.commitGraph", "false"},
 	{"pack.useBitmaps", "false"},

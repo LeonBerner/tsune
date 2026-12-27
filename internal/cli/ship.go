@@ -94,13 +94,16 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 		Use:   "push",
 		Short: "Check the change and push the job's branch to origin, inside a step",
 		Long: "Push the job's branch in these steps:\n" +
-			"  1. Get the job's base branch from the forge. An eval job has a fixed base, so the command gets nothing.\n" +
-			"  2. If the branch has no commits beyond the base branch, push nothing and end with exit code 3. No other " +
+			"  1. Get the job's base branch from the forge. An eval job has a fixed base, so the command gets only the " +
+			"history that a shallow clone left out.\n" +
+			"  2. If $TSUNE_BRANCH is not checked out, push nothing and fail.\n" +
+			"  3. If the branch has no commits beyond the base branch, push nothing and end with exit code 3. No other " +
 			"result has this code.\n" +
-			"  3. Name $TSUNE_STARTED_BY as co-author on the job's commits that are not on origin yet.\n" +
-			"  4. Check what the branch changes beyond the base branch against the pipeline's push guard.\n" +
-			"  5. Push HEAD to origin and track it.\n" +
-			"  6. If the branch moved on origin during the run, fetch it, rebase the job's new commits onto it, check the " +
+			"  4. Name $TSUNE_STARTED_BY as co-author on the job's commits that are not on origin yet.\n" +
+			"  5. Check what the branch changes beyond the base branch against the pipeline's push guard. If git objects " +
+			"of the change are missing or false, push nothing and fail. Nobody can allow this.\n" +
+			"  6. Push the commit that was checked to $TSUNE_BRANCH on origin and track it.\n" +
+			"  7. If the branch moved on origin during the run, fetch it, rebase the job's new commits onto it, check the " +
 			"change again and push once more.\n\n" +
 			"The command does not rebase a merge, a signed commit or a commit that someone else made. If the rebase " +
 			"fails, the push fails and the job's commits stay as they were.\n\n" +
@@ -126,15 +129,16 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 			}
 			defer closeGit()
 			_, _ = io.WriteString(options.stderr, git.LeftOut())
-			base, fetchBase := stepBase(git)
+			base, fetchBase := pushBase(git)
 			guard, err := pushGuard(base, options)
 			if err != nil {
 				return err
 			}
-			guard.Git = git.RunWith
+			guard.Git, guard.Genuine = git.RunWith, genuineObjects(git)
 			err = ship.Push(command.Context(), ship.PushOptions{
 				Git:       git.Run,
 				Log:       options.stdout,
+				Branch:    os.Getenv(contract.BranchEnv),
 				Patch:     filepath.Join(control, contract.PatchFile),
 				Base:      base,
 				FetchBase: fetchBase,
@@ -207,6 +211,27 @@ func baseOf(git runner.StepGit, branch string) (string, ship.FetchBase) {
 		return commit, nil
 	}
 	return contract.BaseRef(branch), func(ctx context.Context) (string, error) { return git.FetchBranch(ctx, branch) }
+}
+
+// pushBase is stepBase with the whole history, because the guard must find where the branch left its base.
+func pushBase(git runner.StepGit) (string, ship.FetchBase) {
+	if commit := os.Getenv(contract.BaseSHAEnv); commit != "" && git.IsShallow() {
+		return commit, func(ctx context.Context) (string, error) { return git.FetchHistory(ctx, commit) }
+	} else if commit != "" {
+		return commit, nil
+	}
+	branch := os.Getenv(contract.BaseBranchEnv)
+	return contract.BaseRef(branch), func(ctx context.Context) (string, error) { return git.FetchBranchAndHistory(ctx, branch) }
+}
+
+func genuineObjects(git runner.StepGit) ship.OpenGenuineObjects {
+	return func(ctx context.Context) (ship.GenuineObjects, error) {
+		objects, remove, err := git.OpenGenuineObjects(ctx)
+		if err != nil {
+			return ship.GenuineObjects{}, err
+		}
+		return ship.GenuineObjects{Git: objects.RunWith, TakeHistory: objects.TakeHistory, TakeObjects: objects.TakeObjects, Remove: remove}, nil
+	}
 }
 
 func pushGuard(base string, options *commandOptions) (*ship.Guard, error) {

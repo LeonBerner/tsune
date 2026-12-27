@@ -30,7 +30,7 @@ func partialStep(t *testing.T, newer, work string) (directory, origin string) {
 		t.Setenv(name, value)
 	}
 	for name, value := range map[string]string{
-		"TSUNE_DIR": t.TempDir(), "TSUNE_JOB_ID": "j_1", "TSUNE_REPO": gittest.ForgeRepository, "TSUNE_BASE_BRANCH": "main", "TSUNE_REPLAY_PR": "3",
+		"TSUNE_DIR": t.TempDir(), "TSUNE_JOB_ID": "j_1", contract.BranchEnv: "tsune/j_1", "TSUNE_REPO": gittest.ForgeRepository, "TSUNE_BASE_BRANCH": "main", "TSUNE_REPLAY_PR": "3",
 		"GIT_COMMITTER_NAME": "tester", "GIT_COMMITTER_EMAIL": "tester@example.test", contract.BaseSHAEnv: "",
 		contract.BaseRefEnv: contract.BaseRef("main"), contract.PushGuardEnv: "", contract.PushAllowedByEnv: "",
 	} {
