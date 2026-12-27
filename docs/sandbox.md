@@ -363,7 +363,9 @@ folder in `sandbox.write`, such as `~/work/cache` in place of `~/work`. You can 
   [free ports](#the-ports-of-this-machine-on-macos).
 - **IP on Linux**: any host, including services that listen on the host's `localhost`. The runner's proxy
   refuses private addresses, but a step can connect without the proxy.
-- **Names on macOS**: a step cannot look up a name itself. The proxy looks it up.
+- **Names on macOS**: a step itself finds `localhost` and `broadcasthost`, which macOS has in `/etc/hosts`. On
+  some versions of macOS, it also finds the name of its own machine. Nobody tried a line that a person adds to
+  `/etc/hosts`. The proxy looks up every other name.
 - **Unix sockets on macOS**: no socket outside its run and its `sandbox.write` paths. A local tmux server or
   gpg agent stays out of reach only while no path in `sandbox.write` has its socket. Do not name `/tmp` there.
 - **Unix sockets on Linux**: a socket at any path that the step can see, the paths in
@@ -597,8 +599,9 @@ runner that gives the level, or lower the pipeline's `isolation:`.
   `SSL_CERT_FILE` set to that file, because the file takes the place of `/etc/ssl/cert.pem`.
 - **Multicast on macOS**: a step cannot join a multicast group. So a program that finds others in this way does
   not work, such as Bonjour or the discovery of a cluster.
-- **Names on macOS**: most tools in a step find neither `app.localhost` nor a name that ends in `.local`, such as
-  the name of the machine. Use `localhost`, or the address in `sandbox.reach`.
+- **Names on macOS**: most tools in a step find neither `app.localhost` nor a name that ends in `.local`. The one
+  exception is the `.local` name of the machine itself: a step finds it on macOS 15, but not on macOS 27. Use
+  `localhost`, or the address in `sandbox.reach`.
 - **A port that was in use, on macOS**: it stays closed for the whole step, also when the other program stops.
   Let a test take a free port, with port 0. In rare cases, the system gives it a closed port, and the test
   fails. Then run the job again. A tool that tries the next port when one is in use can stop at a closed port,
