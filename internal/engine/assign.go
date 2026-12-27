@@ -88,8 +88,8 @@ func (e *Engine) AssignMany(ctx context.Context, runnerName string, hello runner
 
 func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed resolved, hello runnerv1.Hello) (*runnerv1.RunRequest, error) {
 	cfg := claimed.cfg
-	if reason := e.startRefusal(ctx, claim.Job); reason != "" {
-		return nil, e.refuse(ctx, claim.Run.ID, reason)
+	if ending := e.startRefusal(ctx, claim.Job); ending.Refused != "" {
+		return nil, e.refuseWith(ctx, claim.Run.ID, ending)
 	}
 	if claimed.fallback != nil && claim.Job.Eval {
 		// An eval run with any factory but its candidate would compare nothing.
@@ -107,6 +107,13 @@ func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed res
 	if !ok {
 		message := fmt.Sprintf("Pipeline %q no longer has a merge gate run, so nothing judges the pull request.", claim.Job.Agent)
 		return nil, e.refuse(ctx, claim.Run.ID, message)
+	}
+	changed, err := e.changedInQueue(ctx, claim, claimed)
+	if err != nil {
+		return nil, e.refuse(ctx, claim.Run.ID, "Tsune could not load the saved checkpoint for this run.")
+	}
+	if changed != "" {
+		return nil, e.refuse(ctx, claim.Run.ID, changed)
 	}
 	budget := jobBudget(claim.Job, pipeline)
 	if refused, err := e.refusedForBudget(ctx, claim.Run.ID, claim.Job, budget); refused {

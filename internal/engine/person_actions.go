@@ -5,6 +5,8 @@ import (
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/factory"
+	"github.com/LeonBerner/tsune/internal/jobs"
+	"github.com/LeonBerner/tsune/internal/jobs/record"
 )
 
 const maxMessageBytes = 4 << 10
@@ -15,6 +17,43 @@ type PersonActions struct {
 	Jobs   interface {
 		LatestCheckpoint(ctx context.Context, jobID string) (string, *runnerv1.Checkpoint, error)
 	}
-	Factory func() *factory.Factory
+	Judge   JobJudge
 	Signals JobSignals
+}
+
+type JobJudge interface {
+	JobFactory(ctx context.Context, job record.Job) (*factory.Factory, error)
+	// Answers is what Tsune would take from a person now.
+	Answers(ctx context.Context, job record.Job) (Answers, error)
+}
+
+type Answers struct {
+	// ApprovalRefused says why Tsune refuses an approval, with the way that is left.
+	ApprovalRefused string
+	// SendBackTo is empty when the gate cannot send the job back.
+	SendBackTo string
+	// RerunSteps are the steps from which a failed job can run again, in order.
+	RerunSteps []string
+	// RerunFrom is the one of RerunSteps that the text of Tsune names, or empty for a run from the first step.
+	RerunFrom string
+}
+
+// JobFactory gives a *RefusedError when nobody can read the candidate factory of an eval job.
+func (e *Engine) JobFactory(ctx context.Context, job record.Job) (*factory.Factory, error) {
+	cfg, err := e.configForJob(ctx, job)
+	if err != nil {
+		return nil, refused(StateForbids, "%s", small(candidateRefusal(err)))
+	}
+	return cfg.factory, nil
+}
+
+func (e *Engine) Answers(ctx context.Context, job record.Job) (Answers, error) {
+	if job.State != jobs.Waiting && job.State != jobs.Failed {
+		return Answers{}, nil
+	}
+	judged, err := e.judge(ctx, job.ID)
+	if err != nil {
+		return Answers{}, err
+	}
+	return judged.answers(), nil
 }

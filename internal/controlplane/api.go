@@ -17,7 +17,6 @@ import (
 	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
 	"github.com/LeonBerner/tsune/internal/apicall"
 	"github.com/LeonBerner/tsune/internal/engine"
-	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/identity"
 )
@@ -51,10 +50,9 @@ func (s *Server) jobViews() jobViews {
 func (s *Server) jobAPI() jobAPI {
 	access := engine.JobAccess{Jobs: s.store, Access: s.access}
 	forges := func() forge.Forges { return s.current.Settings().Forges }
-	loaded := func() *factory.Factory { return s.current.Settings().Factory }
 	return jobAPI{
 		jobViews:     s.jobViews(),
-		actions:      engine.PersonActions{Access: access, Jobs: s.store, Factory: loaded, Signals: s.orchestrator},
+		actions:      engine.PersonActions{Access: access, Jobs: s.store, Judge: s.engine, Signals: s.orchestrator},
 		merge:        engine.PersonMerge{Access: access, Jobs: s.store, Runs: s.store, People: s.access, Forges: forges, Signals: s.orchestrator, Log: s.log},
 		intake:       s.intake,
 		orchestrator: s.orchestrator,

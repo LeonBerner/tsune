@@ -46,11 +46,11 @@ func (c decisionCase) args(more ...string) []string {
 func decisionCases() map[string]decisionCase {
 	const message = "Use the other API"
 	return map[string]decisionCase{
-		"approve":   {"approve", nil, atAGateToDecide, atTheNextGate, "--run", lastRun, &tsunev1.ApproveGateRequest{JobId: jobID, RunId: lastRun}, "approved", 9},
+		"approve":   {"approve", nil, atAGateToDecide, atTheNextGate, "--run", lastRun, &tsunev1.ApproveGateRequest{JobId: jobID, RunId: lastRun}, "approved", 14},
 		"deny":      {"deny", nil, atAGateToDecide, atTheNextGate, "--run", lastRun, &tsunev1.DenyGateRequest{JobId: jobID, RunId: lastRun}, "denied", 9},
 		"send-back": {"send-back", []string{"--message", message}, atAGateToDecide, atTheNextGate, "--run", lastRun, &tsunev1.SendBackGateRequest{JobId: jobID, RunId: lastRun, Message: message}, "sent back", 9},
 		"merge":     {"merge", nil, judgedJob, judgedAgain, "--commit", judgedCommit, &tsunev1.MergePullRequestRequest{JobId: jobID, HeadSha: judgedCommit}, "merged", 12},
-		"held push": {"rerun", []string{"--allow-held-push"}, heldJob, heldAgain, "--run", lastRun, &tsunev1.RerunJobRequest{JobId: jobID, FromStep: "publish", AllowHeldPush: true, RunId: lastRun}, "runs again", 13},
+		"held push": {"rerun", []string{"--allow-held-push"}, heldJob, heldAgain, "--run", lastRun, &tsunev1.RerunJobRequest{JobId: jobID, FromStep: "publish", AllowHeldPush: true, RunId: lastRun}, "runs again", 14},
 	}
 }
 
@@ -92,6 +92,7 @@ func heldJob() *tsunev1.GetJobResponse {
 	page := failedJob()
 	page.Job.HeldPush = &tsunev1.HeldPush{Step: "publish", RunId: lastRun, Findings: []string{"changes protected path go.mod", "changes protected path .github/ci.yml"}}
 	page.Runs = []*tsunev1.Run{runIn(lastRun, tsunev1.RunState_RUN_STATE_FAILED)}
+	page.RerunSteps, page.RerunFrom = []string{"plan", "publish"}, "publish"
 	return page
 }
 

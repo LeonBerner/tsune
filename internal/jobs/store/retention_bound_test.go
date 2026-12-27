@@ -46,7 +46,7 @@ func busyJob(t *testing.T, store *Store, key string, perStep int) record.Job {
 	job := createJob(t, store, key)
 	run := func(steps ...string) string {
 		t.Helper()
-		if _, err := store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, nil, 0); err != nil {
+		if _, err := store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, nil, 0, resumeSteps(t, store, job.ID)); err != nil {
 			t.Fatal(err)
 		}
 		claim, err := store.ClaimRun(ctx, "runner-1", []string{runnerv1.StepsHarness}, store.now().Add(time.Hour), func(_ record.Run, candidate record.Job) bool {

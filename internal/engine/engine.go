@@ -200,16 +200,12 @@ func (e *Engine) queueNextRun(ctx context.Context, job record.Job) error {
 	if _, waits := e.waitsToRetry(job); waits {
 		return nil
 	}
-	cfg := e.currentConfig()
-	var err error
-	if job.Eval {
-		// An eval job runs every time with the candidate factory it was made for.
-		if cfg, err = e.configByHash(ctx, job.FactorySnapshot); err != nil {
-			if reason := candidateLost(err); reason != "" {
-				return &cannotRunError{reason}
-			}
-			return err
+	cfg, err := e.configForJob(ctx, job)
+	if err != nil {
+		if reason := candidateLost(err); reason != "" {
+			return &cannotRunError{reason}
 		}
+		return err
 	}
 	pipeline, ok := cfg.factory.Pipeline(job.Agent)
 	if !ok {
@@ -219,7 +215,11 @@ func (e *Engine) queueNextRun(ctx context.Context, job record.Job) error {
 	if cfg.hash != "" && e.Snapshots != nil {
 		snapshot = e.Snapshots.ForRun(cfg.hash, cfg.body)
 	}
-	_, err = e.Store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, snapshot, e.queueTimeout(pipeline))
+	part := pipeline.BeforeMergeGate()
+	_, err = e.Store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, snapshot, e.queueTimeout(pipeline), stepList(part))
+	if left, ok := errors.AsType[*jobs.GateLeftOutError](err); ok {
+		return e.startRefused(ctx, job, part, left)
+	}
 	if errors.Is(err, jobs.ErrNotWorking) || errors.Is(err, jobs.ErrNoRunDue) {
 		return nil
 	}
@@ -642,7 +642,11 @@ func (e *Engine) cannotRun(ctx context.Context, jobID, reason string) error {
 }
 
 func (e *Engine) refuse(ctx context.Context, runID, reason string) error {
-	job, moved, err := e.Store.CompleteRun(ctx, record.Completion{RunID: runID, Status: runs.Failed}, jobs.Ending{Refused: reason}, nil, nil)
+	return e.refuseWith(ctx, runID, jobs.Ending{Refused: reason})
+}
+
+func (e *Engine) refuseWith(ctx context.Context, runID string, ending jobs.Ending) error {
+	job, moved, err := e.Store.CompleteRun(ctx, record.Completion{RunID: runID, Status: runs.Failed}, ending, nil, nil)
 	if moved {
 		e.changed(job.ID)
 	}

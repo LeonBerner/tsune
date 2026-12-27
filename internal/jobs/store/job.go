@@ -185,6 +185,7 @@ func toJob(row jobRow, err error) (record.Job, error) {
 		Decision:     jobs.GateDecision(row.GateDecision),
 		Reason:       row.GateReason,
 		Head:         row.GateHead,
+		Outdated:     row.GateOutdated != 0,
 	}
 	if gate != (jobs.Gate{}) {
 		job.Gate = &gate
@@ -320,6 +321,7 @@ func saveJob(ctx context.Context, q queries, id string, job jobs.Job) error {
 		GateDecision:        string(gate.Decision),
 		GateReason:          gate.Reason,
 		GateHead:            gate.Head,
+		GateOutdated:        flag(gate.Outdated),
 		RemainingTimeoutMs:  remaining,
 		ResumeFromStep:      job.ResumeFromStep,
 		ResumeCheckpointRun: job.ResumeCheckpointRun,

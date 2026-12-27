@@ -17,6 +17,11 @@ export function HeldPushPanel({ job, push, canRun, canRerunFromStep, hasChange }
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
         <AllowPush job={job} push={push} canAllow={canAllow} primary />
         {canRun && !push.runId && <NobodyCanAllow fromStep={canRerunFromStep ? push.step : ""} />}
+        {canRun && push.runId && !canAllow && <p data-push-refused className="max-w-(--size-prose) text-sm text-pretty text-text-secondary">
+          {hasChange
+            ? <>Nobody can allow this push now, because <Code>{push.step}</Code> is no longer in the pipeline, or a gate before it has no approval for this change.</>
+            : "Nobody can allow this push, because its run did not save the change."}
+        </p>}
         {canAllow && <p className="text-sm text-pretty text-text-secondary">Or reply with what to change, and the job runs again</p>}
       </div>
     </PanelSection>

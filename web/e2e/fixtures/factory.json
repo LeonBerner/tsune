@@ -7201,6 +7201,7 @@
           "costUsd": 0.74,
           "elapsed": "678s"
         },
+        "rerunSteps": ["install", "implement", "test"],
         "steps": [
           {
             "name": "checkout"

@@ -19,7 +19,15 @@ func EndRun(t testing.TB, store *jobstore.Store, jobID string, ended jobs.RunEnd
 		t.Fatal(err)
 	}
 	if !queued {
-		if run, err = store.QueueRun(ctx, jobID, "claude", nil, 0); err != nil {
+		job, err := store.Job(ctx, jobID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var steps []jobs.Step
+		if job.ResumeFromStep != "" {
+			steps = []jobs.Step{{Name: job.ResumeFromStep}}
+		}
+		if run, err = store.QueueRun(ctx, jobID, "claude", nil, 0, steps); err != nil {
 			t.Fatal(err)
 		}
 	}

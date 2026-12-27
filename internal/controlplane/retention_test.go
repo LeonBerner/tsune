@@ -97,7 +97,7 @@ func TestRetentionPruneDeletesFactorySnapshotsNoRunNeeds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := p.Stores.Jobs.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, p.Stores.Factory.ForRun(hash, []byte(hash)), 0); err != nil {
+		if _, err := p.Stores.Jobs.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, p.Stores.Factory.ForRun(hash, []byte(hash)), 0, nil); err != nil {
 			t.Fatal(err)
 		}
 		if hash == "unused" {

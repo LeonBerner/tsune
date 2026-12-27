@@ -117,6 +117,34 @@ If the checkout has no branch of `origin` that Tsune knows as the base, the base
 checkout left. The gate then shows only the commits after it. To see all of them, fetch the base branch
 in `checkout`.
 
+## When the pipeline changes
+
+**A run starts after a gate only if a person approved that gate for the change that the run starts from.**
+The steps before the gate must also be the same. If Tsune is not sure, it starts nothing, keeps the change
+and says what to do. Each run keeps the list of its steps for this, and Tsune compares it with the pipeline
+as it is now.
+
+| What you see | What to do |
+| --- | --- |
+| **Approve** is off, and the **Gate** panel says why | Press **Send back** and write a message. The job keeps its change and goes on from the step that the panel names. It then asks at each gate |
+| **Approve** is off, and there is no **Send back** | Put the pipeline back to keep the change. Or cancel the job, and run it again without the change |
+| The job failed, and the text names a step | Use `tsune job rerun <job> --from <step>` with that step. The job keeps its change, and asks at each gate after that step |
+| The job failed, and the text names a trigger step | That step starts its jobs again if you run the job from the named step. Cancel the jobs that you do not need twice |
+| The job failed while its run was in the queue | Use `tsune job rerun <job> --from <step>` with the step that the text names. If it names none, run the job from the start |
+| Nobody can allow a held push, because the pipeline changed | `tsune job show <job>` prints the command that keeps the change. The push guard then looks at the change again |
+| The job failed, and nothing judged its pull request | Run the job again, or merge the pull request on the forge. The pull request stays open |
+
+`tsune job show <job>` prints the command with the same step as the text. If the pipeline is gone, put it back first.
+If the command still has no `--from`, run the job from the start. This is also true when Tsune did not start the
+approved run, because commits came to the branch.
+
+- Tsune checks this for each run that starts from saved work. This includes a rerun from a step, an allowed
+  push, a retry and the end of a usage limit.
+- It checks again when a runner takes the run from the queue. If a step up to the last gate is new, gone,
+  moved or has a new name, the run does not start. This is also true for a run that starts at the first step.
+- A step that you removed before an approved gate can also stop a job. Approve the gate again.
+- A run that Tsune queued before it kept lists has no list. Tsune then counts no gate before it as approved.
+
 ## When a job fails at a gate
 
 The run fails at the gate, before a person sees it, when Tsune cannot save a change that a later run can
@@ -152,14 +180,14 @@ stops the job.
 | `message` | Required. A string that is not empty, valid UTF-8, with no NUL bytes and at most `1024` bytes. Tsune trims it |
 | `timeout` | Optional. A Go duration of `1s` or more, such as `24h` or `72h`. Without it, a job from the web app, the Run API, GitHub Issues or Linear waits until a person approves, denies or cancels it |
 | `details` | Optional. One file name in `$TSUNE_DIR` that matches `^[A-Za-z0-9][A-Za-z0-9_.-]*$`, with no `/`, no `..` and no symlink |
-| `send_back_to` | Optional. The step that a job goes back to when a person sends it back. Without it, that is the last `agent:` step before the gate |
+| `send_back_to` | Optional. The step that a job goes back to when a person sends it back. Without it, that is the last `agent:` step before the gate. If Tsune refuses an approval, the job can go back to [another step](#when-the-pipeline-changes) |
 
 - The step in `send_back_to` must be a `run` or `agent` step after `checkout` and before the gate. It
   cannot be the first step of the pipeline.
 - No trigger can come between that step and the gate, because the trigger would start its jobs
   again. The factory refuses a `send_back_to` that breaks one of these rules.
 - If a gate has no `send_back_to` and no such `agent:` step before it, it takes only an approval or
-  a denial.
+  a denial. A changed pipeline is the exception.
 - `gate` cannot go with `run`, `agent` or `trigger` in one step.
 - Tsune reads the `details` file as a regular file of up to `64 KiB`. If no step wrote it,
   `details` is empty. If it is not a regular file, or it is over `64 KiB`, the run fails.
@@ -184,7 +212,8 @@ stops the job.
   `checkout`, then restores the exact commits of the checkpoint. A push to `main` after the
   pause therefore never swaps the code that a person approved. The runner also removes each file that
   the gate did not save, except a file that git ignores.
-- **Send back.** A run resumes at the step in `send_back_to`, from the same checkpoint. The agent
+- **Send back.** A run resumes at the step in `send_back_to`, from the same checkpoint. If the pipeline
+  changed, it can be [another step](#when-the-pipeline-changes). The agent
   therefore works on the change that the person read. Its prompt ends with the person's message and
   comments. Each comment has its path, its line and the code of that line.
 - **Deny, time out or cancel.** The job goes from `waiting` to `cancelled`, and starts no other run.
@@ -197,8 +226,12 @@ any number of times. Each time starts its [budget](budgets.md) from zero, as a r
 - Tsune does not pause a job that it cannot resume. A run also fails when its runner reports a pause
   with no checkpoint, or at a step that is not a gate. Tsune does not retry such a run.
 - If the saved change of a waiting job is gone, cancel the job and run it again.
-- Tsune uses the pipeline as it is when you answer. If the gate is no longer in it, you can only
-  deny the gate or cancel the job.
+- Tsune knows a step only by its name. A new command, message or timeout under the same name keeps an
+  approval. A trigger step with a new name can start its jobs again.
+- Tsune does not run a new step that has no gate after it and comes before the step where the run starts.
+  If a gate comes after the start, it asks a person about a change without that step.
+- A new gate does not stop a run that a runner already works on, or a pull request that waits to merge.
+  To stop the run, cancel the job. To stop the merge, turn off auto-merge.
 - Tsune does not look for secrets inside binary files. In the control files, it replaces each secret with
   `***`.
 - Of the files in `$TSUNE_DIR`, a checkpoint keeps only the

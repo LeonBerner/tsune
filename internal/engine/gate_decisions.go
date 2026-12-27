@@ -80,7 +80,7 @@ func (p PersonActions) GateChange(ctx context.Context, job record.Job) (GateChan
 	}
 	run, checkpoint, err := p.Jobs.LatestCheckpoint(ctx, job.ID)
 	if errors.Is(err, jobs.ErrNoCheckpoint) {
-		return GateChange{}, &RefusedError{Because: StateForbids, err: jobs.ErrNoGateChange}
+		return GateChange{}, errNoGateChange
 	}
 	if err != nil {
 		return GateChange{}, err
@@ -92,7 +92,14 @@ func (p PersonActions) GateTriggers(ctx context.Context, job record.Job) ([]Gate
 	if job.State != jobs.Waiting {
 		return nil, nil
 	}
-	pipeline, ok := p.Factory().Pipeline(job.Agent)
+	loaded, err := p.Judge.JobFactory(ctx, job)
+	if errors.As(err, new(*RefusedError)) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	pipeline, ok := loaded.Pipeline(job.Agent)
 	if !ok {
 		return nil, nil
 	}
@@ -104,11 +111,6 @@ func (p PersonActions) GateTriggers(ctx context.Context, job record.Job) ([]Gate
 		return nil, err
 	}
 	return GateTriggers(pipeline.WithAgentOptions(job.AgentOptions), checkpoint), nil
-}
-
-// SendBackStep is empty when the gate cannot send the job back.
-func (p PersonActions) SendBackStep(job record.Job) string {
-	return sendBackStep(p.Factory(), job)
 }
 
 type SendBack struct {
@@ -141,8 +143,16 @@ func (p PersonActions) SendBack(ctx context.Context, id, by string, actsFor jobs
 	if err != nil {
 		return record.Job{}, err
 	}
-	toStep := p.SendBackStep(job)
-	if toStep == "" {
+	answers, err := p.Judge.Answers(ctx, job)
+	if err != nil {
+		return record.Job{}, err
+	}
+	toStep := answers.SendBackTo
+	switch {
+	case toStep != "":
+	case answers.ApprovalRefused != "":
+		return record.Job{}, refused(StateForbids, "%s", small(answers.ApprovalRefused))
+	default:
 		return record.Job{}, errNoSendBack(job)
 	}
 	if back.Run != "" && back.Run != change.Run {
@@ -167,6 +177,8 @@ func (p PersonActions) SendBack(ctx context.Context, id, by string, actsFor jobs
 }
 
 var (
+	errNoGateChange error = &RefusedError{Because: StateForbids, err: jobs.ErrNoGateChange}
+
 	errChangeRead = refused(StateForbids, "the job ran again since you read its change; read the change again")
 	errGateRead   = refused(StateForbids, "the job ran again since you read this gate; read the gate again")
 	errPushRead   = refused(StateForbids, "the job ran again since you read what the push guard found; read the findings again")

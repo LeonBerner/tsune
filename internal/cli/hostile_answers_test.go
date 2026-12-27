@@ -126,7 +126,7 @@ func waitForADecision(page *tsunev1.GetJobResponse, filled apiAnswers) {
 	}
 	job.State = stateWaiting
 	if job.Gate != nil {
-		job.Gate.Decision = tsunev1.GateDecision_GATE_DECISION_UNSPECIFIED
+		job.Gate.Decision, job.Gate.ApprovalRefused = tsunev1.GateDecision_GATE_DECISION_UNSPECIFIED, ""
 	}
 	filled[tsunev1connect.JobServiceGetGateChangeProcedure].(*tsunev1.GetGateChangeResponse).NoRepository = false
 }

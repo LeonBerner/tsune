@@ -395,7 +395,7 @@ test("a failed job runs again from the picked step, after checkout and up to the
     steps: [ok(StepState.SUCCEEDED, "checkout"), ok(StepState.SUCCEEDED, "implement"), ok(StepState.FAILED, "review", undefined, { error: "exit 1" }), ok(StepState.SKIPPED, "publish")],
     ...init,
   });
-  const view = detail({ state: JobState.FAILED }, { steps: planned, runs: [failedRun()] });
+  const view = detail({ state: JobState.FAILED }, { steps: planned, runs: [failedRun()], rerunSteps: ["implement", "review"] });
   const api = jobApi().on(JobService.method.getJob, () => view).on(JobService.method.rerunJob, () => ({}));
   await render(React.createElement(JobPage, { jobID: "j_1" }));
   await eventually(() => query("[data-step-panel]"));
@@ -433,7 +433,7 @@ test("a failed job whose last run ended early offers the change that a person ap
   const planned = pipelineOf("checkout", "implement", "approve", "deploy");
   const atGate = run({ id: "run_1", state: RunState.WAITING, hasCheckpoint: true, startedAt: now, endedAt: now, steps: [ok(StepState.SUCCEEDED, "checkout"), ok(StepState.SUCCEEDED, "implement"), ok(StepState.WAITING, "approve", undefined, { kind: StepKind.GATE }), ok(StepState.SKIPPED, "deploy")] });
   const early = (init: Parameters<typeof run>[0] = {}) => run({ id: "run_2", state: RunState.FAILED, resumeFromStep: "deploy", failedStep: "deploy", startedAt: now, endedAt: now, steps: [ok(StepState.SUCCEEDED, "checkout"), ok(StepState.SKIPPED, "implement", undefined, { resumed: true }), ok(StepState.SKIPPED, "approve", undefined, { resumed: true }), ok(StepState.FAILED, "deploy", undefined, { error: "restore checkpoint: no space left on device" })], ...init });
-  const view = (last = early()) => detail({ state: JobState.FAILED }, { steps: planned, runs: [atGate, last] });
+  const view = (last = early()) => detail({ state: JobState.FAILED }, { steps: planned, runs: [atGate, last], rerunSteps: ["implement", "approve"] });
   const api = jobApi().on(JobService.method.getJob, () => view()).on(JobService.method.rerunJob, () => ({}));
   await render(React.createElement(JobPage, { jobID: "j_1" }));
   await eventually(() => query("[data-step-panel]"));
@@ -451,7 +451,7 @@ test("a failed job whose last run ended early offers the change that a person ap
 test("a held push says what was found before anything else, and only someone who may run jobs can allow it", () => {
   const steps = pipelineOf("checkout", "implement", "publish");
   const heldRun = (hasCheckpoint: boolean, init: Parameters<typeof run>[0] = {}) => run({ id: "run_1", state: RunState.FAILED, failedStep: "publish", hasCheckpoint, startedAt: now, endedAt: now, steps: [ok(StepState.SUCCEEDED, "checkout"), ok(StepState.SUCCEEDED, "implement"), ok(StepState.FAILED, "publish", undefined, { error: "Push held: changes protected path go.mod" })], ...init });
-  const page = (role: UserRole, hasCheckpoint = true) => staticView(detail({ state: JobState.FAILED, heldPush: { runId: "run_1", step: "publish", findings: ["changes protected path go.mod"] } }, { steps, runs: [heldRun(hasCheckpoint)], history: [entry(1, HistoryKind.MESSAGE, "Push held: changes protected path go.mod.")] }), role);
+  const page = (role: UserRole, hasCheckpoint = true) => staticView(detail({ state: JobState.FAILED, heldPush: { runId: "run_1", step: "publish", findings: ["changes protected path go.mod"] } }, { steps, runs: [heldRun(hasCheckpoint)], rerunSteps: hasCheckpoint ? ["implement", "publish"] : [], history: [entry(1, HistoryKind.MESSAGE, "Push held: changes protected path go.mod.")] }), role);
   const html = page(UserRole.MEMBER);
   expect(html).toMatch(/data-push-held/);
   expect(html, "the panel stands in for Why it failed").not.toMatch(/data-job-failure/);
@@ -463,14 +463,23 @@ test("a held push says what was found before anything else, and only someone who
   expect(page(UserRole.VIEWER)).not.toMatch(/Allow this push/);
   expect(page(UserRole.MEMBER, false), "with no saved workspace there is nothing to push").not.toMatch(/Allow this push|Or reply/);
 
+  const refusal = /<p data-push-refused[^>]*>(.*?)<\/p>/;
+  expect(html).not.toMatch(refusal);
+  expect(page(UserRole.MEMBER, false).match(refusal)?.[1]).toBe("Nobody can allow this push, because its run did not save the change.");
+  expect(page(UserRole.VIEWER, false)).not.toMatch(refusal);
+  const changed = staticView(detail({ state: JobState.FAILED, heldPush: { runId: "run_1", step: "publish", findings: ["changes protected path go.mod"] } }, { steps, runs: [heldRun(true)], rerunSteps: ["implement"] }));
+  expect(changed).not.toMatch(/Allow this push/);
+  expect(changed.match(refusal)?.[1].replace(/<[^>]+>/g, "")).toBe("Nobody can allow this push now, because publish is no longer in the pipeline, or a gate before it has no approval for this change.");
+
   const second = heldRun(false, { id: "run_2", resumeFromStep: "publish" });
-  const older = staticView(detail({ state: JobState.FAILED, heldPush: { runId: "run_2", step: "publish", findings: ["changes protected path go.sum"] } }, { steps, runs: [heldRun(true), second] }));
+  const older = staticView(detail({ state: JobState.FAILED, heldPush: { runId: "run_2", step: "publish", findings: ["changes protected path go.sum"] } }, { steps, runs: [heldRun(true), second], rerunSteps: ["implement", "publish"] }));
   expect(older, "the findings are about the change of the last run, so an older change is not allowed").not.toMatch(/Allow this push/);
   expect(older, "the older change still runs again").toMatch(/Rerun from publish/);
 });
 
 const holding = (runId: string, finding: string) => detail({ state: JobState.FAILED, heldPush: { runId, step: "publish", findings: [finding] } }, {
   steps: pipelineOf("checkout", "implement", "publish"),
+  rerunSteps: ["implement", "publish"],
   runs: [run({ id: runId, state: RunState.FAILED, failedStep: "publish", hasCheckpoint: true, startedAt: now, endedAt: now, steps: [ok(StepState.SUCCEEDED, "checkout"), ok(StepState.SUCCEEDED, "implement"), ok(StepState.FAILED, "publish")] })],
 });
 const allowingOnPage = () => jobApi().on(JobService.method.rerunJob, ({ runId }) => runId === "run_1" ? connectFailure("failed_precondition", "the job ran again since you read these findings; read them again") : {});
@@ -502,6 +511,7 @@ test("a held push that names no run names its step only when the job can run aga
   const lost = holding("run_1", "changes protected path go.mod");
   if (lost.job?.heldPush) lost.job.heldPush.runId = "";
   for (const each of lost.runs) each.hasCheckpoint = false;
+  lost.rerunSteps = [];
   await render(React.createElement(JobView, { detail: lost, role: UserRole.MEMBER }));
   const panel = query("[data-push-held]").textContent;
   expect(panel).toMatch(/run the job again, and then read/i);
@@ -554,6 +564,7 @@ test("a refused allowance stays on the job page when nobody can allow the push o
   await openPush();
   view = holding("run_2", "changes protected path go.sum");
   for (const each of view.runs) each.hasCheckpoint = false;
+  view.rerunSteps = [];
   await confirmPush();
   await eventually(() => expect(query("[data-push-held]").textContent).toMatch(/go\.sum/));
   expect(query("[data-push-held]").textContent).not.toMatch(/Allow this push/);

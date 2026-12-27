@@ -43,6 +43,7 @@ type Run struct {
 	CheckpointRunID string
 	CancelRequested bool
 	FactorySnapshot string
+	Steps           []jobs.Step
 	Head            string
 	Home            Home
 	QueuedAt        *time.Time

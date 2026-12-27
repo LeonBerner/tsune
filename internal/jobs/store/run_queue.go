@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/LeonBerner/tsune/internal/database"
+	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	"github.com/LeonBerner/tsune/internal/jobs/store/internal/sqlitedb"
 	"github.com/LeonBerner/tsune/internal/runs"
@@ -23,6 +24,7 @@ type newRun struct {
 	// QueueTimeout is how long the run may wait for a runner before it fails
 	// its job. Zero waits without limit.
 	QueueTimeout time.Duration
+	Steps        []jobs.Step
 }
 
 // The caller of enqueueRun holds the row of the job in the same transaction. It
@@ -34,6 +36,10 @@ func enqueueRun(ctx context.Context, tx transaction, run newRun, now time.Time) 
 		return record.Run{}, err
 	}
 	id = "run_" + id
+	steps, err := encodeSteps(run.Steps)
+	if err != nil {
+		return record.Run{}, err
+	}
 	var timeoutAt sql.NullString
 	if run.QueueTimeout > 0 {
 		timeoutAt = stamp(now.Add(run.QueueTimeout))
@@ -50,6 +56,7 @@ func enqueueRun(ctx context.Context, tx transaction, run newRun, now time.Time) 
 		HeadSha:         run.Head,
 		QueuedAt:        stamp(now),
 		QueueTimeoutAt:  timeoutAt,
+		Steps:           steps,
 	}); err != nil {
 		return record.Run{}, err
 	}

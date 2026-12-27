@@ -29,12 +29,12 @@ func TestRunningJobsAndTheQueue(t *testing.T) {
 	running := createJob(t, store, "api:1")
 	claim := claimRun(t, store, running)
 	waiting := createJob(t, store, "api:2")
-	if _, err := store.QueueRun(t.Context(), waiting.ID, "codex", nil, 0); err != nil {
+	if _, err := store.QueueRun(t.Context(), waiting.ID, "codex", nil, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(time.Minute)
 	later := createJob(t, store, "api:3")
-	if _, err := store.QueueRun(t.Context(), later.ID, "codex", nil, 0); err != nil {
+	if _, err := store.QueueRun(t.Context(), later.ID, "codex", nil, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -106,13 +106,13 @@ func TestTheQueueListsEachQueuedRunWithItsJob(t *testing.T) {
 	var want []string
 	for index := range 3 {
 		job := createJob(t, store, fmt.Sprint("queued-", index))
-		run, err := store.QueueRun(t.Context(), job.ID, "steps", nil, 0)
+		run, err := store.QueueRun(t.Context(), job.ID, "steps", nil, 0, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		want = append(want, run.ID+" of "+job.ID)
 	}
-	if _, err := store.QueueRun(t.Context(), createJob(t, store, "other harness").ID, "codex", nil, 0); err != nil {
+	if _, err := store.QueueRun(t.Context(), createJob(t, store, "other harness").ID, "codex", nil, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	queue, err := store.Queue(t.Context(), []string{"steps"})
@@ -146,7 +146,7 @@ func TestRunningOnCountsOnlyTheRunsARunnerHolds(t *testing.T) {
 		t.Fatalf("running before any claim = %d", got)
 	}
 	claimRun(t, store, createJob(t, store, "api:1"))
-	if _, err := store.QueueRun(t.Context(), createJob(t, store, "api:2").ID, "claude", nil, 0); err != nil {
+	if _, err := store.QueueRun(t.Context(), createJob(t, store, "api:2").ID, "claude", nil, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := count("runner-1"); got != 1 {

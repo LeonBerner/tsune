@@ -45,7 +45,7 @@ covers:
   - internal/jobs/store/run_jobs.go#countActiveRuns
   - internal/jobs/store/run_jobs.go#mayQueueRun
   - internal/jobs/store/queries/runs_shared.sql
-sync_commit: 25d1eb2fa8303c015e3d9e9b8b42ed3d422d63f0
+sync_commit: 83650eb9fb42489de450fd633d98f1fa78ab5f1c
 ---
 
 # Run leases
@@ -204,7 +204,8 @@ about a run that no longer runs.
 These never renew a lease or count a lost runner:
 
 - a refused run (`Engine.refuse` fails the job)
-- a job that fails before it queues a run (`jobstore.CannotRun`), as when its pipeline is gone
+- a job that fails before it queues a run (`jobstore.CannotRun`), as when its pipeline is gone or nobody
+  approved a gate for its change
 - a queued run's queue timeout (`jobstore.TimeOutQueue`)
 - step output (`IngestEvents`, which `lockRunning` guards as it guards a completion)
 - `RefreshToken`

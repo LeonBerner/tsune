@@ -21,7 +21,7 @@ func queuedJob(t *testing.T, store *Store, key, repo string) record.Job {
 	if err != nil || !created {
 		t.Fatalf("created = %v, err = %v", created, err)
 	}
-	if _, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 0); err != nil {
+	if _, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	return job
@@ -89,7 +89,7 @@ func TestTheLaterRunsOfAJobThatHoldsAPlaceAreClaimedAtTheCap(t *testing.T) {
 	if _, _, err := store.CompleteRun(t.Context(), record.Completion{RunID: history[0].ID, Status: runs.Succeeded}, judged.Ending, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	gateRun, err := store.QueueRun(t.Context(), holder.ID, "claude", nil, 0)
+	gateRun, err := store.QueueRun(t.Context(), holder.ID, "claude", nil, 0, nil)
 	if err != nil || gateRun.Head != "abc123" {
 		t.Fatalf("merge gate run = %+v, err = %v", gateRun, err)
 	}
@@ -99,7 +99,7 @@ func TestTheLaterRunsOfAJobThatHoldsAPlaceAreClaimedAtTheCap(t *testing.T) {
 	}
 
 	completeRun(t, store, gateRun.ID, jobs.Working)
-	if _, err := store.QueueRun(t.Context(), holder.ID, "claude", nil, 0); err != nil {
+	if _, err := store.QueueRun(t.Context(), holder.ID, "claude", nil, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := claimedJob(t, store, oneAtOnce); got != holder.ID {

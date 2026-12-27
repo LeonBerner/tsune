@@ -34,7 +34,11 @@ var operatorCallTimeout = 30 * time.Second
 
 var clientRevision = revision.Client()
 
-type controlPlane struct{ url, token, tokenFile, configPath string }
+type controlPlane struct {
+	url, token, tokenFile, configPath string
+	// revision is the API revision of the server, or 0 before checkRevision reads it.
+	revision int32
+}
 
 type serverFlags struct{ url, token string }
 
@@ -166,7 +170,7 @@ func (p controlPlane) failed(err error) *failure {
 // anyRevision is for a command that works with each server that this program accepts.
 const anyRevision int32 = 0
 
-func (p controlPlane) checkRevision(ctx context.Context, needs int32) error {
+func (p *controlPlane) checkRevision(ctx context.Context, needs int32) error {
 	asking := tsunev1connect.NewServerServiceClient(httpClient(operatorCallTimeout), p.url+"/api")
 	response, err := asking.GetServer(ctx, connect.NewRequest(&tsunev1.GetServerRequest{}))
 	if connect.CodeOf(err) == connect.CodeUnimplemented {
@@ -178,6 +182,7 @@ func (p controlPlane) checkRevision(ctx context.Context, needs int32) error {
 		return failed
 	}
 	server := revision.Side{Revision: response.Msg.ApiRevision, OldestAccepted: response.Msg.OldestClientRevision}
+	p.revision = server.Revision
 	client := clientRevision
 	client.OldestAccepted = max(client.OldestAccepted, needs)
 	switch revision.Check(client, server) {
@@ -209,7 +214,8 @@ func dialControlPlane(ctx context.Context, options *commandOptions, flags server
 	if err != nil {
 		return controlPlane{}, err
 	}
-	return plane, plane.checkRevision(ctx, needs)
+	err = plane.checkRevision(ctx, needs)
+	return plane, err
 }
 
 func findControlPlane(options *commandOptions, flags serverFlags) (controlPlane, error) {

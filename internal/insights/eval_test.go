@@ -59,7 +59,7 @@ func (c *evalClock) trial(t *testing.T, hash string, original record.Job, trial 
 
 func (c *evalClock) start(t *testing.T, jobID string) string {
 	t.Helper()
-	if _, err := c.store.QueueRun(t.Context(), jobID, "claude", nil, 0); err != nil {
+	if _, err := c.store.QueueRun(t.Context(), jobID, "claude", nil, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	claim, err := c.store.ClaimRun(t.Context(), "runner", []string{"claude"}, c.at.Add(time.Hour), nil, nil)
