@@ -37,6 +37,9 @@ func scriptStatus(t *testing.T, script, directory, origin string, environment ..
 echo "$*" >> '` + notes + `'
 case "$1" in
 checkout) [ -d .git ] || git clone --quiet '` + origin + `' . ;;
+base)
+  [ "${BASE_STATUS:-0}" != 0 ] || echo 1234567890123456789012345678901234567890
+  exit "${BASE_STATUS:-0}" ;;
 check) exit "${CHECK_STATUS:-0}" ;;
 push) exit "${PUSH_STATUS:-0}" ;;
 gate) exit "${GATE_STATUS:-0}" ;;

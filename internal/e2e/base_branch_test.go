@@ -113,7 +113,7 @@ func TestEndToEndCustomBaseBranchCheckoutPublishMergeGateAndRerun(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(mergeGateArgs), "refs/remotes/origin/HEAD:.tsune/merge-policy.md") ||
+	if !strings.Contains(string(mergeGateArgs), ":.tsune/merge-policy.md") ||
 		!strings.Contains(string(mergeGateArgs), "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...HEAD") {
 		t.Fatalf("merge-gate prompt missing expected policy/diff instructions:\n%s", mergeGateArgs)
 	}

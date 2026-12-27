@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -100,5 +101,29 @@ func TestAStepThatOnlyPushesFailsWithNoWork(t *testing.T) {
 				t.Errorf("pushed = %v", pushed)
 			}
 		})
+	}
+}
+
+func TestTheMergeGateReadsTheWorkWhateverRefsAReviewerWrote(t *testing.T) {
+	const judged = `git diff --name-only "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...HEAD" > `
+	s := startWith(t, options{
+		factory: func(t *testing.T, directory string) {
+			body, err := os.ReadFile(filepath.Join("..", "..", "examples", "pipelines", "cross-model-review.yaml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			one := strings.NewReplacer("    harness: codex\n", "", "    model: gpt-5-codex\n", "").Replace(string(body))
+			writeFile(t, filepath.Join(directory, "pipelines", "cross-model-review.yaml"), one, 0o600)
+		},
+		claude: func(output string) string {
+			return "#!/bin/sh\ncase \"$*\" in\n*\"Your step is to review the change\"*) " + refsOfTheAgent + ";;\n" +
+				"*\"Your step is to judge whether this change is safe to auto-merge\"*) " + judged + output + "/judged;;\nesac\n" +
+				stateClaude("echo more >> state.txt")(output)
+		},
+	})
+	created := s.createPromptJob(t, "api:reviewer-refs", "cross-model-review", "Change the state")
+	s.waitForState(t, created.Id, jobs.Done)
+	if judged := s.read(t, "judged"); strings.TrimSpace(judged) != "state.txt" || len(s.github.Merged()) != 1 {
+		t.Errorf("the judge saw %q, merged = %v", judged, s.github.Merged())
 	}
 }

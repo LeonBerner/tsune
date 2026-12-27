@@ -57,3 +57,17 @@ func requireWork(ctx context.Context, git Git, base, shown string) error {
 	}
 	return nil
 }
+
+type BaseOptions struct {
+	Git Git
+	// Base and FetchBase are as in PushOptions.
+	Base      string
+	FetchBase FetchBase
+	Log       io.Writer
+}
+
+// FindBase gives the commit that the work of the branch starts from. Without work
+// beyond it, it returns a NoWorkError.
+func FindBase(context.Context, BaseOptions) (string, error) {
+	return "", errors.New("the base is not looked up yet")
+}

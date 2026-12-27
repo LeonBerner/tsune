@@ -135,29 +135,36 @@ func emptyCommit(t *testing.T) string {
 	return runGitCLI(t, ".", "commit-tree", "-m", "Empty", runGitCLI(t, ".", "mktree"))
 }
 
+var movedRefs = []struct{ name, kinds, base, script string }{
+	{"nothing", "unsafe safe", "main", ""},
+	{"nothing, with the default branch", "unsafe safe", "", ""},
+	{"the base", "unsafe safe", "main", "update-ref refs/remotes/origin/main HEAD"},
+	{"the base, at another commit", "unsafe safe", "main", "update-ref refs/remotes/origin/main EMPTY"},
+	{"the base is not there", "unsafe", "main", "update-ref -d refs/remotes/origin/main"},
+	{"the base of the default branch", "unsafe", "", "update-ref refs/remotes/origin/main HEAD"},
+	{"the default branch", "unsafe safe", "", "symbolic-ref refs/remotes/origin/HEAD refs/heads/tsune/j_1"},
+	{"the default branch is not there", "unsafe", "", "symbolic-ref --delete refs/remotes/origin/HEAD"},
+	{"a tag", "unsafe", "main", "tag origin/main HEAD"},
+	{"a branch", "unsafe", "main", "update-ref refs/heads/main HEAD"},
+	{"a replaced commit", "unsafe", "main", "replace refs/remotes/origin/main EMPTY"},
+	{"the place of a fetched branch", "unsafe", "main", "config remote.origin.fetch +refs/heads/tsune/j_1:refs/remotes/origin/main"},
+}
+
+func moveRef(t *testing.T, script string) {
+	t.Helper()
+	if script != "" {
+		runGitCLI(t, ".", strings.Fields(strings.ReplaceAll(script, "EMPTY", emptyCommit(t)))...)
+	}
+}
+
 func TestNoRefOfTheWorkspaceDecidesWhatIsChecked(t *testing.T) {
-	for _, test := range []struct{ name, kinds, base, script string }{
-		{"nothing", "unsafe safe", "main", ""},
-		{"nothing, with the default branch", "unsafe safe", "", ""},
-		{"the base", "unsafe safe", "main", "update-ref refs/remotes/origin/main HEAD"},
-		{"the base, at another commit", "unsafe safe", "main", "update-ref refs/remotes/origin/main EMPTY"},
-		{"the base is not there", "unsafe", "main", "update-ref -d refs/remotes/origin/main"},
-		{"the base of the default branch", "unsafe", "", "update-ref refs/remotes/origin/main HEAD"},
-		{"the default branch", "unsafe safe", "", "symbolic-ref refs/remotes/origin/HEAD refs/heads/tsune/j_1"},
-		{"the default branch is not there", "unsafe", "", "symbolic-ref --delete refs/remotes/origin/HEAD"},
-		{"a tag", "unsafe", "main", "tag origin/main HEAD"},
-		{"a branch", "unsafe", "main", "update-ref refs/heads/main HEAD"},
-		{"a replaced commit", "unsafe", "main", "replace refs/remotes/origin/main EMPTY"},
-		{"the place of a fetched branch", "unsafe", "main", "config remote.origin.fetch +refs/heads/tsune/j_1:refs/remotes/origin/main"},
-	} {
+	for _, test := range movedRefs {
 		for _, kind := range strings.Fields(test.kinds) {
 			t.Run(test.name+"/"+kind, func(t *testing.T) {
 				control, _ := checkedStep(t, kind)
 				t.Setenv(contract.BaseBranchEnv, test.base)
 				t.Setenv(contract.BaseRefEnv, contract.BaseRef(test.base))
-				if test.script != "" {
-					runGitCLI(t, ".", strings.Fields(strings.ReplaceAll(test.script, "EMPTY", emptyCommit(t)))...)
-				}
+				moveRef(t, test.script)
 				requireChecked(t, control, kind)
 			})
 		}
