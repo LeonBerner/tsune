@@ -32,40 +32,45 @@ func branchMoved(stderr string) bool {
 }
 
 // rebaseOntoMoved fetches the job's branch and puts the job's new commits on
-// top of it. After an error, HEAD is the commit that it was, and no file that
-// the step left in the workspace is lost.
-func rebaseOntoMoved(ctx context.Context, options PushOptions, log io.Writer) error {
+// top of it. It gives the new head. After an error, HEAD is the commit that it
+// was, and no file that the step left in the workspace is lost.
+func rebaseOntoMoved(ctx context.Context, options PushOptions, head string, log io.Writer) (rebased string, err error) {
 	git := options.Git
+	if now, err := jobHead(ctx, git, options.Branch); err != nil {
+		return "", err
+	} else if now != head {
+		return "", fmt.Errorf("the branch moved from %s to %s in the workspace after the check", shortSHA(head), shortSHA(now))
+	}
 	ref, err := gitOutput(ctx, git, "symbolic-ref", "--quiet", "HEAD")
 	if err != nil {
-		return errors.New("HEAD is on no branch")
+		return "", errors.New("HEAD is on no branch")
 	}
 	branch := strings.TrimPrefix(ref, "refs/heads/")
 	old, err := gitOutput(ctx, git, "rev-parse", "--verify", "--quiet", originRefs+branch+"^{commit}")
 	if err != nil {
-		return fmt.Errorf("the job did not start from origin/%s", branch)
+		return "", fmt.Errorf("the job did not start from origin/%s", branch)
 	}
 	if _, err := gitOutput(ctx, git, "merge-base", "--is-ancestor", old, "HEAD"); err != nil {
-		return fmt.Errorf("the job's work is not on top of origin/%s at %s", branch, shortSHA(old))
+		return "", fmt.Errorf("the job's work is not on top of origin/%s at %s", branch, shortSHA(old))
 	}
 	count, err := checkRebase(ctx, options, old+"..HEAD")
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	fmt.Fprintln(log, "▸ Fetch the branch, which moved during the run")
 	if err := fetchMoved(ctx, options, branch, log); err != nil {
-		return fmt.Errorf("fetch origin/%s: %w", branch, err)
+		return "", fmt.Errorf("fetch origin/%s: %w", branch, err)
 	}
 	moved, err := gitOutput(ctx, git, "rev-parse", "--verify", originRefs+branch+"^{commit}")
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	fmt.Fprintf(log, "▸ Rebase the job's work from %s onto %s\n", shortSHA(old), shortSHA(moved))
 	name, err := gitOutput(ctx, git, "log", "-1", "--format=%cn", "HEAD")
 	if err != nil {
-		return err
+		return "", err
 	}
 	// A step can write .git/config, so each setting that changes what a rebase
 	// does has its value here.
@@ -82,10 +87,10 @@ func rebaseOntoMoved(ctx context.Context, options PushOptions, log io.Writer) er
 		if err := abortRebase(ctx, git, ref); err != nil {
 			fmt.Fprintf(log, "tsune: the rebase was not aborted cleanly: %v\n", err)
 		}
-		return failed
+		return "", failed
 	}
 	fmt.Fprintf(log, "Rebased %s onto %s.\n", plural(count, "commit"), shortSHA(moved))
-	return nil
+	return jobHead(ctx, git, options.Branch)
 }
 
 // checkRebase counts the commits. A rebase makes each one again, so all of them
