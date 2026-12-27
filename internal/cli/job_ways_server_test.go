@@ -108,6 +108,7 @@ func TestTheTextAndTheCommandsNameTheSameWayOnARealControlPlane(t *testing.T) {
 		{waiting, "a renamed step", "checkout spec g1b? build publish", false, "g1b"},
 		{waiting, "a step that is gone", "checkout g1? build publish", false, "g1"},
 		{waiting, "a pipeline that is gone", noPipeline, false, ""},
+		{waiting, newCommits, oneGate, true, ""},
 		{waiting, nothingSaved, oneGate, false, ""},
 
 		{failed, "no change", oneGate, false, "build"},
@@ -117,6 +118,7 @@ func TestTheTextAndTheCommandsNameTheSameWayOnARealControlPlane(t *testing.T) {
 		{failed, "a renamed step", "checkout spec g1? compile publish", false, "compile"},
 		{failed, "a step that is gone", "checkout spec g1? publish", false, "publish"},
 		{failed, "a pipeline that is gone", noPipeline, false, ""},
+		{failed, newCommits, oneGate, false, "g1"},
 		{failed, nothingSaved, oneGate, false, ""},
 
 		{held, "no change", oneGate, true, "publish"},
@@ -126,6 +128,7 @@ func TestTheTextAndTheCommandsNameTheSameWayOnARealControlPlane(t *testing.T) {
 		{held, "a renamed step", "checkout spec g1? build ship", false, "ship"},
 		{held, "a step that is gone", "checkout spec g1? build", false, "build"},
 		{held, "a pipeline that is gone", noPipeline, false, ""},
+		{held, newCommits, oneGate, false, "g1"},
 		{held, nothingSaved, oneGate, false, ""},
 
 		{queued, "a new gate", "checkout spec new? g1? build publish", false, "new"},
@@ -133,8 +136,8 @@ func TestTheTextAndTheCommandsNameTheSameWayOnARealControlPlane(t *testing.T) {
 		{queued, "a renamed step", "checkout spec g1b? build publish", false, "g1b"},
 		{queued, "a step that is gone", "checkout g1? build publish", false, "g1"},
 		{queued, "a pipeline that is gone", noPipeline, false, ""},
-		{queued, newCommits, oneGate, false, ""},
-		{queued, newCommits + " and a new gate", "checkout spec new? g1? build publish", false, ""},
+		{queued, newCommits, oneGate, false, "g1"},
+		{queued, newCommits + " and a new gate", "checkout spec new? g1? build publish", false, "new"},
 	} {
 		t.Run(test.job+"/"+test.change, func(t *testing.T) {
 			job := at.StartJob(t, planetest.NewJob(test.job+test.change)).Id
@@ -157,7 +160,14 @@ func TestTheTextAndTheCommandsNameTheSameWayOnARealControlPlane(t *testing.T) {
 			if test.change == nothingSaved {
 				at.forgets(t)
 			}
-			if test.job == queued {
+			refused := test.job == queued
+			if test.change == newCommits && (test.job == failed || test.job == held) {
+				page := at.Job(t, job)
+				planetest.Must(t, at.Operator.Jobs.RerunJob, &tsunev1.RerunJobRequest{JobId: job, FromStep: page.RerunFrom, AllowHeldPush: test.job == held, RunId: page.Job.HeldPush.GetRunId()})
+				at.Queued(t, job)
+				refused = true
+			}
+			if refused {
 				runner := *at.runner
 				if run := now.RunnerWith(runner.Name, runner.Token).Ask(t, 0); run != nil {
 					t.Fatalf("a runner gets %+v, want no run", run)
@@ -182,6 +192,9 @@ func TestTheTextAndTheCommandsNameTheSameWayOnARealControlPlane(t *testing.T) {
 				if !test.answers {
 					requireSays(t, says("approve", job, "--yes"), refusal[1:])
 				}
+				if test.change == newCommits {
+					requireSays(t, says("approve", job, "--yes"), "tsune/"+job)
+				}
 				planetest.Must(t, at.Operator.Jobs.CancelJob, &tsunev1.CancelJobRequest{JobId: job})
 				return
 			}
@@ -197,14 +210,14 @@ func TestTheTextAndTheCommandsNameTheSameWayOnARealControlPlane(t *testing.T) {
 				_, err := planetest.Call(t, now.Operator.Jobs.RerunJob, &tsunev1.RerunJobRequest{JobId: job, FromStep: fromTheText})
 				requireStep(t, "the server", stepOfAText, err.Error(), test.from)
 			}
-			if test.job == queued {
+			if refused {
 				requireStep(t, "the text of the run", stepOfAText, shown, test.from)
 			}
 			if test.job == held {
 				if strings.Contains(shown, "--allow-held-push") != test.answers {
 					t.Errorf("show offers an allowance: %t, want %t", !test.answers, test.answers)
 				}
-				if !test.answers {
+				if !test.answers && !refused {
 					requireStep(t, "the refused allowance", stepOfACommand, says("rerun", job, "--allow-held-push", "--yes"), test.from)
 				}
 			}

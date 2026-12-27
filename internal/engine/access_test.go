@@ -202,7 +202,7 @@ func TestTsuneMergesOnlyForWhoMayStillWrite(t *testing.T) {
 }
 
 func TestAnApprovalCoversOnlyTheHeadItWasGivenFor(t *testing.T) {
-	const branch = "before"
+	branch := strings.Repeat("2", 40)
 	for _, test := range []struct {
 		name  string
 		after func(*forgetest.Forge, string)
@@ -212,7 +212,7 @@ func TestAnApprovalCoversOnlyTheHeadItWasGivenFor(t *testing.T) {
 		{"a push", func(f *forgetest.Forge, name string) {
 			f.SetCommit("owner/repo", "after", nil)
 			f.SetBranch("owner/repo", name, "after")
-		}, "Commits were pushed to"},
+		}, "The branch has commits that this gate did not show"},
 		{"no answer", func(f *forgetest.Forge, _ string) {
 			f.BlobsFunc = func(context.Context, forge.RepoRef, string, []string) (string, map[string]string, error) {
 				return "", nil, forge.Classify(forge.Transient, errors.New("HTTP 502"))
