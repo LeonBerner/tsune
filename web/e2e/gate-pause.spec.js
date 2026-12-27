@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { loadScenario, respond } from "./fixtures.js";
-import { open, viewports } from "./app.js";
+import { hold, middle, open, until, viewports } from "./app.js";
 
 const fixtures = loadScenario("factory");
 const refused = { code: "failed_precondition", message: "the job ran again since you read this gate; read the gate again" };
@@ -31,25 +31,6 @@ async function movedOn(page, { listed } = {}) {
   });
   return decided;
 }
-
-// Moves the clock of the page until the check holds, so that no test depends on the speed of the machine.
-async function until(page, check) {
-  await expect(async () => {
-    await page.clock.runFor(20);
-    await check();
-  }).toPass({ intervals: [20] });
-}
-
-async function hold(page) {
-  await page.clock.install();
-  await page.clock.pauseAt(Date.now() + 60_000);
-}
-
-const middle = async button => {
-  await button.scrollIntoViewIfNeeded();
-  const { x, y, width, height } = await button.boundingBox();
-  return [x + width / 2, y + height / 2];
-};
 
 const places = {
   "the job page": { hash: "#/jobs/j_gate", gate: "[data-gate]" },

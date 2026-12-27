@@ -17,7 +17,7 @@ func (a jobAPI) MergePullRequest(ctx context.Context, request *connect.Request[t
 	if err != nil {
 		return nil, apicall.Error(err)
 	}
-	record, err := a.merge.Merge(ctx, id, caller.Name, actsFor, "")
+	record, err := a.merge.Merge(ctx, id, caller.Name, actsFor, request.Msg.GetHeadSha())
 	if err != nil {
 		return nil, apicall.LookupError("job", id, err)
 	}

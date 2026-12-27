@@ -8,10 +8,6 @@ export function repeatWords(repeat: Repeat): string {
   return `${repeat.tool} ${repeat.failed ? "failed the same way" : "got the same result"} ${repeat.count} times`;
 }
 
-export function shortSha(sha: string): string {
-  return sha.slice(0, 7);
-}
-
 export function runDuration(run: Pick<Run, "startedAt" | "endedAt">, now = Date.now()): string {
   const start = timestampMillis(run.startedAt);
   const end = run.endedAt ? timestampMillis(run.endedAt) : now;

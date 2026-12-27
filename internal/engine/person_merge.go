@@ -51,12 +51,18 @@ func (m PersonMerge) Merge(ctx context.Context, id, by string, actsFor jobs.Acts
 		return record.Job{}, err
 	}
 	if job.SentMerge != nil {
+		if err := checkReadHead(job, readHead, job.SentMerge.Head); err != nil {
+			return record.Job{}, err
+		}
 		if merged, landed, err := m.sentMergeLanded(ctx, job); err != nil || landed {
 			return merged, err
 		}
 	}
 	head, err := m.judgedHead(ctx, job)
 	if err != nil {
+		return record.Job{}, err
+	}
+	if err := checkReadHead(job, readHead, head); err != nil {
 		return record.Job{}, err
 	}
 	host, repo, err := m.Forges().Resolve(job.Repo)
@@ -182,6 +188,13 @@ func (m PersonMerge) judgedHead(ctx context.Context, job record.Job) (string, er
 		}
 	}
 	return refuse("the merge gate did not judge pull request #%d, so merge it on the forge", job.PRNumber)
+}
+
+func checkReadHead(job record.Job, readHead, judgedHead string) error {
+	if readHead == "" || readHead == judgedHead {
+		return nil
+	}
+	return refused(StateForbids, "the merge gate judged another commit since you read pull request #%d, so read it again", job.PRNumber)
 }
 
 func forgeRefusal(pull forge.Pull, asked string, err error) error {

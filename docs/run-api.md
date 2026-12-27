@@ -539,9 +539,14 @@ It also fails so when the job ran again after you read the change.
 a job is `JOB_STATE_PR_READY` without `pullRequest.waitsForChecks`, and a merge gate judged its
 pull request. The `hold` of `GetJob` says why the pull request waits.
 
+`headSha` names the commit that you read, as the full ID of the commit. It is the `headSha` of the
+last run in `GetJob` that has one. If the merge gate judged another commit since, the call merges
+nothing. Then read the job again. `headSha` is optional. Without it, the call merges the commit that
+the merge gate judged last, also when you never saw that commit.
+
 <!-- tsune.v1.JobService/MergePullRequest request -->
 ```json
-{"jobId": "j_cc205867de0efc0e"}
+{"jobId": "j_cc205867de0efc0e", "headSha": "1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d"}
 ```
 
 <!-- tsune.v1.JobService/MergePullRequest response -->
@@ -559,8 +564,12 @@ as after a merge on the forge. The call fails with `failed_precondition` in thes
 
 - The pull request does not wait for a person.
 - No merge gate judged it.
+- The merge gate judged another commit than `headSha`.
 - Someone pushed commits after the merge gate judged it.
 - The forge refuses the merge. Its reason follows the code.
+
+`headSha` names a commit and not a verdict. If the merge gate judges the same commit again with
+another result, the merge still counts.
 
 ## Cancel a job
 

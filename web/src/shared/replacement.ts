@@ -8,7 +8,7 @@ export function gateKey(gate: Gate | undefined): string {
   return `${gate?.runId ?? ""}:${gate?.step ?? ""}:${timestampISO(gate?.waitingSince)}`;
 }
 
-// A click that was on its way to one gate must not decide another one that took its place on the screen.
+// A click that was on its way to one gate or commit must not decide another one that took its place on the screen.
 export function usePauseAfterReplacement(places: string[]): boolean {
   const [shown, setShown] = useState(places);
   const [replacements, setReplacements] = useState(0);
@@ -25,19 +25,19 @@ export function usePauseAfterReplacement(places: string[]): boolean {
   return replacements !== over;
 }
 
-// Spread the result on the element that shows the gate, and mark the parent of the buttons that decide with data-decides.
-export function useFocusAtNextGate<E extends HTMLElement>(gate: string) {
+// Spread the result on the element that shows the gate or the commit, and mark the parent of the buttons that decide with data-decides.
+export function useFocusAfterReplacement<E extends HTMLElement>(shown: string) {
   const ref = useRef<E>(null);
   const inside = useRef(false);
-  const before = useRef(gate);
+  const before = useRef(shown);
   useLayoutEffect(() => {
-    if (before.current === gate) return;
-    before.current = gate;
+    if (before.current === shown) return;
+    before.current = shown;
     const active = document.activeElement;
     const lost = inside.current && (!active || active === document.body);
     const decides = ref.current?.contains(active) && active?.closest("[data-decides]");
     if (lost || decides) ref.current?.focus({ preventScroll: true });
-  }, [gate]);
+  }, [shown]);
   return {
     ref,
     tabIndex: -1,

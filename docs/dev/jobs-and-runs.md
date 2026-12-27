@@ -150,6 +150,10 @@ An approval or a denial can name the run whose gate the person read. `jobs.Decid
 job waits at the gate of another run (`Gate.Run`). An interface that shows a gate names the run that it
 shows, and not the run of a new read. It shows no change of another run than the one that its gate names.
 
+A merge by a person can name the commit that they read. `PersonMerge.Merge` refuses it when the merge gate
+judged another commit last. An interface that offers the merge names the commit that it shows, with the
+verdict from the same read.
+
 A gate's approval covers the head that the person saw. `Assign` refuses the next run when the branch
 moved after it.
 

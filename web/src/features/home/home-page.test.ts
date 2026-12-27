@@ -277,6 +277,22 @@ test("a merge that is refused because the job ran again keeps the dialog on Home
   expect(mergeDialog().textContent).toMatch(/Couldn’t merge\. Job j_review has no pull request that waits for a person/);
 });
 
+test("another commit has its pause also when the dialog knew no commit for a moment", async () => {
+  const heldAt = (headSha: string) => getJob({ job: beforeRerun(), runs: [run({ id: "run_2", state: RunState.SUCCEEDED, headSha })], hold: "Left open." });
+  let shown = heldAt(readCommit);
+  const api = await openFromHome(() => shown);
+  await eventually(() => expect(mergeDialog().textContent).toContain(readCommit.slice(0, 7)));
+  shown = getJob({ job: beforeRerun() });
+  api.on(JobService.method.mergePullRequest, () => connectFailure("failed_precondition", "no pull request waits"));
+  await click(buttonNamed("Merge pull request", mergeDialog()));
+  await eventually(() => buttonNamed("Retry", mergeDialog()));
+  shown = heldAt(nextCommit);
+  await click(buttonNamed("Retry", mergeDialog()));
+  await eventually(() => expect(mergeDialog().textContent).toContain(nextCommit.slice(0, 7)));
+  await click(buttonNamed("Merge pull request", mergeDialog()));
+  expect(api.calls(JobService.method.mergePullRequest).map(call => call.wire.headSha)).toStrictEqual([readCommit]);
+});
+
 test("the side column counts the runners that hold a job, sums up the week and names the next automations", async () => {
   fromFixtures();
   await openApp("#/home");
