@@ -73,7 +73,6 @@ func TestWatchSaysHowAStepReachesTheNetwork(t *testing.T) {
 		want, not []string
 	}{
 		"only the network":       {[]string{network}, []string{"only through the proxy", "sandbox.reach"}, []string{"sandbox.read"}},
-		"a file and the network": {[]string{network, file}, []string{"only through the proxy", "sandbox.reach", "sandbox.read"}, nil},
 		"a file, and no network": {[]string{file}, []string{"sandbox.read"}, []string{"sandbox.reach"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -133,7 +132,7 @@ func TestWatchHintsWhenTheLogCannotBeRead(t *testing.T) {
 	t.Cleanup(func() { streamLog, watchStart = original, start })
 	streamLog = func(string) *exec.Cmd { return exec.Command(filepath.Join(t.TempDir(), "no-log")) }
 	got := watchUnifiedLog(Policy{Tag: "tsune-tag"})(true)
-	if !strings.HasPrefix(got, "tsune: could not read what the sandbox denied (") || !strings.Contains(got, `log stream --style compact --predicate 'senderImagePath ENDSWITH "/Sandbox" AND eventMessage ENDSWITH "tsune-tag"'`) || strings.Count(got, "\n") != 1 {
+	if !strings.HasPrefix(got, "tsune: could not read what the sandbox denied (") || !strings.Contains(got, `log stream --style compact --predicate 'senderImagePath ENDSWITH "/Sandbox" AND eventMessage ENDSWITH "tsune-tag"'`) || !strings.Contains(got, "sandbox.reach") || strings.Count(got, "\n") != 1 {
 		t.Fatalf("missing log: %q", got)
 	}
 

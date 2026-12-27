@@ -6,41 +6,75 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
-	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
 
-func TestAStepDoesNotStartWhenTheRunnerCannotSeeThePortsInUse(t *testing.T) {
+func TestAStepStartsOnlyWhenTheRunnerSeesThePortsInUse(t *testing.T) {
 	original := listSockets
 	t.Cleanup(func() { listSockets = original })
 	policy := Policy{Network: Network{Proxy: 4000}, backend: &seatbelt, launcher: SandboxExec}
-	const proxy = "tcp4 127.0.0.1:4000<->*:*,Listen,\n"
+	const (
+		proxy   = "tcp4 127.0.0.1:4000<->*:*,Listen,\n"
+		first   = "mkdir \"$0/looked\" 2>/dev/null"
+		unclear = "Run the job again. If it fails again, run `/usr/bin/nettop -n -x -L 1 -J state` on this machine"
+	)
 	for name, test := range map[string]struct {
-		script  string
-		started bool
+		script       string
+		closed, free []string
+		refusal      string
 	}{
-		"the list has the proxy":        {"printf '" + proxy + "udp6 *.*<->*.*,\n'", true},
-		"no program":                    {"exec /nowhere/list", false},
-		"a failure after a whole list":  {"printf '" + proxy + "'; exit 1", false},
-		"an empty list":                 {"", false},
-		"a list without the proxy":      {"printf 'tcp4 127.0.0.1:4001<->*:*,Listen,\n'", false},
-		"the proxy only as a client":    {"printf 'tcp4 127.0.0.1:4000<->127.0.0.1:80,Established,\n'", false},
-		"its port at another address":   {"printf 'tcp6 ::1.4000<->*.*,Listen,\n'", false},
-		"a port that is not a number":   {"printf '" + proxy + "tcp4 127.0.0.1:http<->*:*,Listen,\n'", false},
-		"a port that is not in a range": {"printf '" + proxy + "tcp4 127.0.0.1:70000<->*:*,Listen,\n'", false},
+		"the list has the proxy":           {script: "printf '" + proxy + "udp6 *.*<->*.*,\n'"},
+		"each look shows another port":     {script: "printf '" + proxy + "'; if " + first + "; then echo 'tcp4 *:5001<->*:*,Listen,'; else echo 'udp4 *:5002<->*:*,,'; fi", closed: []string{"5001", "5002"}},
+		"the first look fails":             {script: "if " + first + "; then exit 1; fi; printf '" + proxy + "'"},
+		"names that look like sockets":     {script: "printf '" + proxy + "udp4 a:b<->c.611,,\nudp6 *.5003<->*.612,,\nudp4 a<->,,\nc.613,,\n'", free: []string{"5003"}},
+		"a name that looks like the proxy": {script: "printf 'tcp4 127.0.0.1:4000<->*:*,Listen,.614,,\n'", refusal: unclear},
+		"a list near its limit":            {script: "printf '" + proxy + "'; for port in $(/usr/bin/seq 10001 12950); do echo \"udp4 *:$port<->*:*,,\"; done", refusal: "too many"},
+		"no program":                       {script: "exec /nowhere/list", refusal: unclear},
+		"a failure after a whole list":     {script: "printf '" + proxy + "'; exit 1", refusal: unclear},
+		"an empty list":                    {refusal: unclear},
+		"a list without the proxy":         {script: "printf 'tcp4 127.0.0.1:4001<->*:*,Listen,\n'", refusal: unclear},
+		"the proxy only as a client":       {script: "printf 'tcp4 127.0.0.1:4000<->127.0.0.1:80,Established,\n'", refusal: unclear},
+		"its port at another address":      {script: "printf 'tcp6 ::1.4000<->*.*,Listen,\n'", refusal: unclear},
+		"a port that is not a number":      {script: "printf '" + proxy + "tcp4 127.0.0.1:http<->*:*,Listen,\n'", refusal: unclear},
+		"a port that is not in a range":    {script: "printf '" + proxy + "tcp4 127.0.0.1:70000<->*:*,Listen,\n'", refusal: unclear},
 	} {
 		t.Run(name, func(t *testing.T) {
-			listSockets = func(ctx context.Context) *exec.Cmd { return exec.CommandContext(ctx, "/bin/sh", "-c", test.script) }
-			args, err := policy.WrapStep([]string{"/usr/bin/true"})
-			if started := err == nil && len(args) > 0; started != test.started {
-				t.Fatalf("WrapStep = %q, %v, want the step to start: %v", args, err, test.started)
+			looks := t.TempDir()
+			listSockets = func(ctx context.Context) *exec.Cmd {
+				return exec.CommandContext(ctx, "/bin/sh", "-c", test.script, looks)
 			}
-			if err != nil && !strings.Contains(err.Error(), "which ports of this machine are in use") {
-				t.Errorf("message %q lacks the reason", err)
+			args, err := policy.WrapStep([]string{"/usr/bin/true"})
+			if started := err == nil && len(args) > 0; started != (test.refusal == "") {
+				t.Fatalf("the step starts: %v, %v, want the refusal %q", started, err, test.refusal)
+			}
+			if err != nil {
+				for _, want := range []string{"which ports of this machine are in use", test.refusal} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("message %q lacks %q", err, want)
+					}
+				}
+				if strings.Contains(err.Error(), "sandbox.enabled") {
+					t.Errorf("message %q tells a person to turn the sandbox off", err)
+				}
+			}
+			for _, port := range test.closed {
+				if !closes(args, port) {
+					t.Errorf("port %s is in use, and the step can use it", port)
+				}
+			}
+			for _, port := range test.free {
+				if closes(args, port) {
+					t.Errorf("port %s is free, and the step cannot use it", port)
+				}
 			}
 		})
 	}
+}
+
+func closes(args []string, port string) bool {
+	return strings.Contains(strings.Join(args, " "), `"*:`+port+`"`)
 }
 
 func TestNoOpenPortOpensAClosedPort(t *testing.T) {
@@ -103,12 +137,13 @@ func TestTheRunnerSeesEachPortInUse(t *testing.T) {
 		t.Cleanup(func() { _ = opened.Close() })
 		inUse[each.network] = netip.MustParseAddrPort(address.String()).Port()
 	}
-	seen, err := Network{Proxy: inUse["tcp4"]}.besideServices()
+	policy := Policy{Network: Network{Proxy: inUse["tcp4"]}, backend: &seatbelt, launcher: SandboxExec}
+	args, err := policy.WrapStep([]string{"/usr/bin/true"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for network, port := range inUse {
-		if !slices.Contains(seen.busy, port) {
+		if !closes(args, strconv.Itoa(int(port))) {
 			t.Errorf("a program uses port %d over %s, and the runner does not see it", port, network)
 		}
 	}

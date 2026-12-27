@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -80,8 +81,33 @@ var ways = map[string]func(address string) error{
 		defer syscall.Close(socket)
 		return syscall.Sendto(socket, []byte{8, 0, 0xf7, 0xff, 0, 0, 0, 0}, 0, &syscall.SockaddrInet4{Addr: netip.MustParseAddr(address).As4()})
 	},
-	"to a test server of its own at": func(host string) error {
-		listener, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
+	"to the port of the proxy at": func(host string) error {
+		proxy, err := url.Parse(os.Getenv("HTTPS_PROXY"))
+		if err != nil {
+			return err
+		}
+		return ask(nil, host+":"+proxy.Port())
+	},
+	"to a UDP test server of its own at": func(address string) error {
+		server, err := net.ListenPacket("udp", address)
+		if err != nil {
+			return err
+		}
+		defer server.Close()
+		go serveEcho(server, nil)
+		conn, err := net.Dial("udp", server.LocalAddr().String())
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		return echo(conn, func() error { _, err := conn.Write([]byte("ask")); return err })
+	},
+	"to a test server of its own at": func(address string) error {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		listener, err := net.Listen("tcp", address)
 		if err != nil {
 			return err
 		}
@@ -245,17 +271,33 @@ func (s *service) startUDP(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	go func() {
-		body := make([]byte, 16)
-		for {
-			size, from, err := conn.ReadFrom(body)
-			if err != nil {
-				return
-			}
-			s.asked.Add(1)
-			_, _ = conn.WriteTo(body[:size], from)
+	go serveEcho(conn, &s.asked)
+}
+
+func serveEcho(conn net.PacketConn, asked *atomic.Int64) {
+	body := make([]byte, 16)
+	for {
+		size, from, err := conn.ReadFrom(body)
+		if err != nil {
+			return
 		}
-	}()
+		if asked != nil {
+			asked.Add(1)
+		}
+		_, _ = conn.WriteTo(body[:size], from)
+	}
+}
+
+func interfaceThatIsDown(t *testing.T) string {
+	t.Helper()
+	tunnel, err := net.InterfaceByName("gif0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tunnel.Flags&net.FlagUp != 0 {
+		t.Fatal("gif0 is up, so this test could reach another machine")
+	}
+	return strconv.Itoa(tunnel.Index)
 }
 
 func addressesInTheNetwork(t *testing.T) []string {
@@ -311,15 +353,24 @@ func TestTheProxyIsTheOnlyWayOutOfASandboxedStep(t *testing.T) {
 	for name, sandboxed := range map[string]bool{"with the sandbox": true, "without the sandbox": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
-			plane, busy, udp, opened := freeService(t), freeService(t), freeService(t), freeService(t)
+			plane, busy, udp, opened, nobody := freeService(t), freeService(t), freeService(t), freeService(t), freeService(t)
+			down := interfaceThatIsDown(t)
 			before := []expectation{
 				{attempt{"over UDP to", udp.at("127.0.0.1")}, closed},
 				{attempt{"over UDP with no connection to", udp.at("127.0.0.1")}, closed},
 				{attempt{"directly to", opened.at("localhost")}, open},
 				{attempt{"through the proxy to", opened.at("localhost")}, open},
-				{attempt{"to a test server of its own at", "localhost"}, open},
-				{attempt{"to a test server of its own at", "127.0.0.1"}, open},
-				{attempt{"to a test server of its own at", "::1"}, open},
+				{attempt{"to a test server of its own at", "localhost:0"}, open},
+				{attempt{"to a test server of its own at", "127.0.0.1:0"}, open},
+				{attempt{"to a test server of its own at", "[::1]:0"}, denied},
+				{attempt{"to a test server of its own at", udp.at("127.0.0.1")}, open},
+				{attempt{"to a UDP test server of its own at", busy.at("127.0.0.1")}, open},
+				{attempt{"to a UDP test server of its own at", plane.at("127.0.0.1")}, denied},
+				{attempt{"over UDP to", plane.at("127.0.0.1")}, denied},
+				{attempt{"directly to", nobody.at("[fe80::1%25" + down + "]")}, denied},
+				{attempt{"directly to", opened.at("[fe80::1%25" + down + "]")}, denied},
+				{attempt{"to the port of the proxy at", "[fe80::1%25" + down + "]"}, denied},
+				{attempt{"over UDP to", nobody.at("[fe80::1%" + down + "]")}, denied},
 				{attempt{"directly to", outside + ":80"}, denied},
 				{attempt{"directly to", outsideIPv6 + ":80"}, denied},
 				{attempt{"over UDP to", outside + ":53"}, denied},

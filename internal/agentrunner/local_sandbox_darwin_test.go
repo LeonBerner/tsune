@@ -73,7 +73,7 @@ func TestSandboxedStepThatFailsRecordsWhatTheSandboxDenied(t *testing.T) {
 	requireLogStream(t)
 	s := newSandboxedRunner(t, Sandbox{}, "")
 	secret := filepath.Join(s.home, ".ssh", "id_ed25519")
-	request := sandboxedRequest("cat " + quote(secret) + " || exit 1")
+	request := sandboxedRequest("curl -sS -m 5 --noproxy '*' http://" + outside + "; cat " + quote(secret) + " || exit 1")
 	result := s.local.Execute(t.Context(), request)
 	if result.State != runner.StateFailed || !strings.Contains(result.Error, "Operation not permitted") {
 		t.Fatalf("result = %+v", result)
@@ -83,25 +83,11 @@ func TestSandboxedStepThatFailsRecordsWhatTheSandboxDenied(t *testing.T) {
 		"tsune: sandbox denied ",
 		"  file-read-data " + secret + " (cat)\n",
 		"Allow paths with sandbox.read / sandbox.write in runner.yaml.\n",
+		"only through the proxy",
+		"sandbox.reach",
 	} {
 		if !strings.Contains(recorded, want) {
 			t.Fatalf("recorded stderr lacks %q:\n%s", want, recorded)
-		}
-	}
-}
-
-func TestAStepThatCannotReachAnAddressLearnsWhichSettingOpensIt(t *testing.T) {
-	s := newSandboxedRunner(t, Sandbox{}, "")
-	service := freeService(t)
-	service.start(t)
-	request := sandboxedRequest("curl -sS -m 5 http://" + service.at("127.0.0.1"))
-	if result := s.local.Execute(t.Context(), request); result.State != runner.StateFailed || service.asked.Load() != 0 {
-		t.Fatalf("result = %+v, and the service got %d requests", result, service.asked.Load())
-	}
-	recorded := s.recordedStderr(t, request.RunID)
-	for _, want := range []string{"only through the proxy", "sandbox.reach"} {
-		if !strings.Contains(recorded, want) {
-			t.Errorf("the step says %q, want %q in it", recorded, want)
 		}
 	}
 }
