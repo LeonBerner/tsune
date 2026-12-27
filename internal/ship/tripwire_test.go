@@ -70,6 +70,24 @@ func TestCheckTripwireCatchesProtectedPathsAndSkippedTests(t *testing.T) {
 				".tsune/verify/outbox-delivery/outbox.cfg",
 				".tsune/verify.md",
 				"db/migrations/004_drop_users.sql",
+				".github",
+				".github/workflows",
+				".github/actions",
+				".forgejo",
+				".forgejo/workflows",
+				".forgejo/actions",
+				".gitea",
+				".Gitea/workflows",
+				".gitea/actions",
+				".claude",
+				".codex",
+				".tsune",
+				".tsune/verify",
+				"migrations",
+				"services/billing/migrations",
+				".github-old",
+				".claude-notes",
+				"bin/db",
 				"pkg/calc/calc_test.go",
 				"web/app.test.js",
 				"src/__tests__/widget.js",
@@ -127,6 +145,21 @@ func TestCheckTripwireCatchesProtectedPathsAndSkippedTests(t *testing.T) {
 		"modifies formal check .tsune/verify/outbox-delivery/SKILL.md",
 		"modifies formal check .tsune/verify/outbox-delivery/outbox.cfg",
 		"modifies migration db/migrations/004_drop_users.sql",
+		"modifies protected folder .github",
+		"modifies protected folder .github/workflows",
+		"modifies protected folder .github/actions",
+		"modifies protected folder .forgejo",
+		"modifies protected folder .forgejo/workflows",
+		"modifies protected folder .forgejo/actions",
+		"modifies protected folder .gitea",
+		"modifies protected folder .Gitea/workflows",
+		"modifies protected folder .gitea/actions",
+		"modifies protected folder .claude",
+		"modifies protected folder .codex",
+		"modifies protected folder .tsune",
+		"modifies protected folder .tsune/verify",
+		"modifies protected folder migrations",
+		"modifies protected folder services/billing/migrations",
 		"skips tests in pkg/calc/calc_test.go (t.Skip)",
 		"skips tests in web/app.test.js (test.skip)",
 		"skips tests in web/app.test.js (xit)",
@@ -265,6 +298,33 @@ func TestCheckTripwireCatchesSkipsInAFileMovedIntoATestName(t *testing.T) {
 	}
 }
 
+func TestCheckTripwireCatchesALinkOrASubmoduleAtAProtectedFolder(t *testing.T) {
+	for _, test := range []struct {
+		name, base, work string
+		want             []string
+	}{
+		{"links", ``, `link tools/claude .claude; link ../tools .tsune/verify; link ../tools db/migrations`,
+			[]string{"modifies protected folder .claude", "modifies protected folder .tsune/verify", "modifies protected folder db/migrations"}},
+		{"submodules", `
+printf '[submodule "c"]\n\tpath = .codex\n\turl = ./c\n\tignore = all\n' > .gitmodules; git add .gitmodules
+module .codex 7`, `module .codex 8; module .github/actions 7`,
+			[]string{"modifies protected folder .codex", "modifies protected folder .github/actions"}},
+		{"a folder that becomes a link", `mkdir .forgejo; echo x > .forgejo/notes.md; git add .forgejo`, `git rm -rq .forgejo; link tools .forgejo`,
+			[]string{"modifies protected folder .forgejo"}},
+		{"links and submodules at other paths", `module lib 7`, `link tools .claude-notes; link ../tools infra/tools; module lib 8; module docs 7`, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			found, err := CheckTripwire(t.Context(), repoGit(linkRepo(t, test.base, test.work)), "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(found, test.want) {
+				t.Fatalf("findings = %q, want %q", found, test.want)
+			}
+		})
+	}
+}
+
 func TestTripwireFindingsReadsEveryPathAForgesDiffNames(t *testing.T) {
 	cases := map[string]struct {
 		diff string
@@ -289,6 +349,28 @@ func TestTripwireFindingsReadsEveryPathAForgesDiffNames(t *testing.T) {
 		"a formal check deleted": {
 			"diff --git a/.tsune/verify/leases/SKILL.md b/.tsune/verify/leases/SKILL.md\ndeleted file mode 100644\n--- a/.tsune/verify/leases/SKILL.md\n+++ /dev/null\n@@ -1 +0,0 @@\n----\n",
 			[]string{"modifies formal check .tsune/verify/leases/SKILL.md"},
+		},
+		"a link at a protected folder": {
+			"diff --git a/.claude b/.claude\nnew file mode 120000\nindex 0000000..4b6a2f1\n--- /dev/null\n+++ b/.claude\n@@ -0,0 +1 @@\n+tools/claude\n\\ No newline at end of file\n",
+			[]string{"modifies protected folder .claude"},
+		},
+		"a link renamed to a protected folder": {
+			"diff --git a/tools/link b/.codex\nsimilarity index 100%\nrename from tools/link\nrename to .codex\n",
+			[]string{"modifies protected folder .codex"},
+		},
+		"a submodule at a protected folder": {
+			"diff --git a/db/migrations b/db/migrations\nindex 1f7a7a4..8c2be51 160000\n--- a/db/migrations\n+++ b/db/migrations\n@@ -1 +1 @@\n-Subproject commit 1f7a7a472abf3dd9643fd615f6da379c4acb3e3a\n+Subproject commit 8c2be51d5a1f0ce1c0c7a3d1f8a1f3c6b0a4e9d2\n",
+			[]string{"modifies protected folder db/migrations"},
+		},
+		"a file above a protected folder": {
+			"diff --git a/.tsune b/.tsune\nnew file mode 100644\nindex 0000000..587be6b\n--- /dev/null\n+++ b/.tsune\n@@ -0,0 +1 @@\n+x\n",
+			[]string{"modifies protected folder .tsune"},
+		},
+		"a link, a submodule and a file at other paths": {
+			"diff --git a/.claude-notes b/.claude-notes\nnew file mode 120000\nindex 0000000..4b6a2f1\n--- /dev/null\n+++ b/.claude-notes\n@@ -0,0 +1 @@\n+tools/claude\n\\ No newline at end of file\n" +
+				"diff --git a/docs b/docs\nindex 1f7a7a4..8c2be51 160000\n--- a/docs\n+++ b/docs\n@@ -1 +1 @@\n-Subproject commit 1f7a7a472abf3dd9643fd615f6da379c4acb3e3a\n+Subproject commit 8c2be51d5a1f0ce1c0c7a3d1f8a1f3c6b0a4e9d2\n" +
+				"diff --git a/bin/db b/bin/db\nindex 587be6b..975fbec 100755\n--- a/bin/db\n+++ b/bin/db\n@@ -1 +1 @@\n-x\n+y\n",
+			nil,
 		},
 		"mode only": {
 			"diff --git a/.gitea/workflows/x.yml b/.gitea/workflows/x.yml\nold mode 100644\nnew mode 100755\n",

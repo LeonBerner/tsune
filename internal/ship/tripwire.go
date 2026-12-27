@@ -100,6 +100,8 @@ func RunTripwire(ctx context.Context, options TripwireOptions) ([]string, error)
 //   - changes to formal checks (.tsune/verify/), so no change weakens a
 //     property without a person seeing it
 //   - changes to database/SQL migration files
+//   - changes of a protected folder itself, or of a folder above one, whatever
+//     is at that path. For migrations, only the folder itself counts.
 //   - added skipped/disabled tests in test files
 func CheckTripwire(ctx context.Context, git Git, base string) ([]string, error) {
 	if base == "" {
@@ -173,15 +175,33 @@ var agentInstructionFiles = []string{"agents.md", "agents.override.md", "claude.
 // codeOwnersPaths holds every place GitHub, Forgejo and Gitea read CODEOWNERS.
 var codeOwnersPaths = []string{"codeowners", ".github/codeowners", "docs/codeowners", ".forgejo/codeowners", ".gitea/codeowners"}
 
+type protectedFolder struct {
+	path          string
+	insideFinding string
+}
+
+var protectedFolders = []protectedFolder{
+	{path: ".github/workflows", insideFinding: "modifies workflow file "},
+	{path: ".forgejo/workflows", insideFinding: "modifies workflow file "},
+	{path: ".gitea/workflows", insideFinding: "modifies workflow file "},
+	{path: ".github/actions", insideFinding: "modifies CI action "},
+	{path: ".forgejo/actions", insideFinding: "modifies CI action "},
+	{path: ".gitea/actions", insideFinding: "modifies CI action "},
+	{path: ".claude", insideFinding: "modifies agent settings "},
+	{path: ".codex", insideFinding: "modifies agent settings "},
+	{path: VerifyDir, insideFinding: "modifies formal check "},
+}
+
 func protectedPathReason(name string) string {
 	clean := filepath.ToSlash(strings.TrimPrefix(name, "./"))
 	lower := strings.ToLower(clean)
+	for _, folder := range protectedFolders {
+		if strings.HasPrefix(lower, folder.path+"/") {
+			return folder.insideFinding + clean
+		}
+	}
 	switch {
-	case strings.HasPrefix(lower, ".github/workflows/"), strings.HasPrefix(lower, ".forgejo/workflows/"), strings.HasPrefix(lower, ".gitea/workflows/"):
-		return "modifies workflow file " + clean
-	case strings.HasPrefix(lower, ".github/actions/"), strings.HasPrefix(lower, ".forgejo/actions/"), strings.HasPrefix(lower, ".gitea/actions/"):
-		return "modifies CI action " + clean
-	case strings.HasPrefix(lower, ".claude/"), lower == ".mcp.json", strings.HasPrefix(lower, ".codex/"):
+	case lower == ".mcp.json":
 		return "modifies agent settings " + clean
 	case slices.Contains(agentInstructionFiles, path.Base(lower)):
 		return "modifies agent instructions " + clean
@@ -193,13 +213,19 @@ func protectedPathReason(name string) string {
 		return "modifies warm workspace setup " + clean
 	case lower == RepositoryChecksPath:
 		return "modifies repository checks " + clean
-	case strings.HasPrefix(lower, VerifyDir+"/"):
-		return "modifies formal check " + clean
 	case isMigrationPath(lower):
 		return "modifies migration " + clean
+	case isOrHoldsProtectedFolder(lower):
+		return "modifies protected folder " + clean
 	default:
 		return ""
 	}
+}
+
+func isOrHoldsProtectedFolder(lower string) bool {
+	return path.Base(lower) == "migrations" || slices.ContainsFunc(protectedFolders, func(folder protectedFolder) bool {
+		return strings.HasPrefix(folder.path+"/", lower+"/")
+	})
 }
 
 func isMigrationPath(lower string) bool {
