@@ -56,7 +56,8 @@ Kit, the white fox, is large when no job needs you, and when there is no server 
 done. In a window of at least 49 columns, a small Kit stands beside the headline, if no job loses its line. On
 a light background, Kit is dark.
 
-It cannot answer a question yet. Answer with [a command](#decide-about-a-job) or in the web app.
+At a gate, you can [approve or deny](#answer-a-gate) there. Answer each other question with
+[a command](#decide-about-a-job) or in the web app.
 
 The mark of a step shows its state, also without colors:
 
@@ -168,6 +169,42 @@ At a [gate](gates.md), Enter also shows the change that the question is about, b
 Tsune reads the change when you press Enter, and it reads it again after you opened another job. After a read, the first
 screen shows the counts until you open another job. The place in the text stays when the window gets another size.
 
+### Answer a gate
+
+1. Press Enter to read the whole question.
+2. Press `a` to approve or `d` to deny. Tsune reads the question again and shows a confirmation.
+3. Read the confirmation. To send the answer, press `y`. To go back, press `n` or Esc.
+
+```text
+  Approve the gate of j_plan?
+
+  │ Plan the move of the reports
+  repo │ harbor/api
+  The change   3 files, +12 −5, 1 commit
+
+  step │ approve
+  The job goes on with the step after the gate
+  An approval starts 2 jobs
+  ────────────────────────────────────────────────────────────────────────────
+  y approve   esc back   q quit
+```
+
+- The answer counts only for the question that you read. If the job asks something else now, the screen shows the
+  new question, and nothing goes out. After the confirmation shows, the server compares only the run of the gate.
+- A `y` counts only if it stands alone. Wait 0.3 seconds after the confirmation shows, and press no other key directly
+  before or after it. A pasted text never sends an answer.
+- `a` and `d` work only after Tsune read the job, the jobs that it starts and its change, and only with a connection.
+  If they do not work, the screen says why.
+- If the confirmation does not fit in the window, `a` and `d` do nothing, and the screen says that the window is too
+  small. A window of 80 columns needs 11 lines for most jobs. Below 29 columns, no window takes an answer.
+- In a window with fewer than 37 columns, the last line does not name `a` and `d`. They work there too.
+- If nobody can approve the gate now, the screen shows the reason of the server. You can still deny it.
+- Some gates need the web app, for example if nobody can know the change here. The screen then shows the address of
+  the job there.
+- If Tsune refuses the answer, the screen says why, and how the job stands now.
+- If no answer comes back, the screen says so, and the terminal never sends yours again. Tsune may still act on it, so
+  look at the state of the job before you answer once more.
+
 ### The keys
 
 | Key | What it does |
@@ -179,6 +216,9 @@ screen shows the counts until you open another job. The place in the text stays 
 | Space and Page Down | Show the next page of the whole question |
 | `b` and Page Up | Show the page before |
 | `n` and `p` | In the whole question at a gate, go to the next or the previous file of the change |
+| `a` and `d` | In the whole question at a gate, ask to approve or to deny it |
+| `y` | In the confirmation, send the answer |
+| `n` and Esc | In the confirmation, go back. Nothing goes out |
 | `?` | Show the keys |
 | Ctrl+Z | Pause. `fg` in the shell brings the screen back |
 | `q` and Ctrl+C | End |
@@ -201,7 +241,8 @@ screen shows the counts until you open another job. The place in the text stays 
 If stdin or stdout is not a terminal, `tsune` prints the help. It also does so when `TERM` is `dumb`, empty or not
 set. `tsune --help` always prints it.
 
-The exit code is 0 after `q` and Ctrl+C, 130 after a signal and 1 after a fault in Tsune. It is 2 when the use is
+The exit code is 0 after `q` and Ctrl+C, 130 after a signal and 1 after a fault in Tsune. It is also 1 if `tsune` ended
+while an answer was on its way. The last line on stderr then names the job and the command that shows its state. It is 2 when the use is
 wrong, such as a `--url` that is not a URL.
 
 ## Commands of a person
