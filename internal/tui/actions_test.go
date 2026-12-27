@@ -29,12 +29,23 @@ func situationsWithEachAction(t *testing.T) map[string]*person {
 	all["an address"] = sit(t, 120, 40, inboxOf(readyPull()))
 	all["an address"] = all["an address"].afterTheTimersOf(t, pressedFor("o"))
 	all["an address"].gets(t, pullOpened{1, Opening{Reason: "Tsune opens no browser over SSH"}})
+	all["a failed step"] = sit(t, 120, 40, withSteps(fiveJobs()[3], "checkout=4s check=failed publish=skipped"))
+	all["a question with steps"] = sit(t, 120, 40, withSteps(fiveJobs()[3], works))
+	all["a question with steps"].types(t, "enter")
+	all["an output"] = readsOutputOf(t, 120, 24, OutputGoesOn, printed(numbered(1, 100)))
+	all["the middle of an output"] = readsOutputOf(t, 120, 24, OutputGoesOn, printed(numbered(1, 100)))
+	all["the middle of an output"].types(t, "p")
+	all["the middle of an output"].gets(t, withOutput(all["the middle of an output"].now.inbox, "checkout", OutputComplete, printed(numbered(1, 100))))
+	all["the middle of an output"].types(t, "b")
 	return all
 }
 
 func pressedFor(name string) tea.KeyPressMsg {
 	if name == "ctrl+c" || name == "ctrl+z" {
 		return pressed(rune(name[len(name)-1]), tea.ModCtrl)
+	}
+	if key, found := map[string]rune{"home": tea.KeyHome, "end": tea.KeyEnd}[name]; found {
+		return tea.KeyPressMsg{Code: key}
 	}
 	return keyOf(name)
 }
@@ -144,7 +155,7 @@ func TestTheLastLineAndTheHelpKnowEachAction(t *testing.T) {
 	person := sit(t, 120, 40, inboxOf(letters("AB")...))
 	person.types(t, "?")
 	help := person.sees()
-	inHelp := map[string]string{"↑↓": "↑ ↓", "p": "n p", "1": "1 2 3"}
+	inHelp := map[string]string{"↑↓": "↑ ↓", "p": "n p", "G": "g G", "1": "1 2 3"}
 	for _, one := range actions {
 		if one.command == nil && one.name == "" || one.works == nil {
 			t.Errorf("the action %q has no word or no condition", one.inHelp.name)
@@ -164,7 +175,9 @@ func TestTheLastLineAndTheHelpKnowEachAction(t *testing.T) {
 		"nothing is known": "q quit", "a pull request": "1-2 open   s skip   enter the whole question   o open #212   ? keys   q quit", "an address": "esc back   q quit", "all done": "? keys   q quit", "the help": "esc back   q quit", "a job that left": "? keys   q quit   any other key goes on",
 		"a number": "enter go to job 1   1 and another digit   esc drop the number   q quit", "a job": "1-13 open   s skip   enter the whole question   ? keys   q quit", "one job": "enter the whole question   ? keys   q quit",
 		"no rows": "s skip   enter the whole question   ? keys   q quit", "no numbers": "enter read  q quit", "a long line": "1-7 open   s skip   ↑↓ move   enter the whole question   ? keys   q quit", "a change that fits": "a approve   d deny   esc back   ? keys   q quit",
-		"a change that scrolls": "a approve  d deny  space next  b prev  ↑↓ move  n file  p prev file  esc back  ? keys  q quit",
+		"a failed step": "enter the whole question   l output   ? keys   q quit", "an output": "b previous page   ↑↓ move   g start   p previous step   esc back   ? keys   q quit",
+		"the middle of an output": "space next page   b previous page   ↑↓ move   g start   G end   n next step   esc back   ? keys   q quit",
+		"a change that scrolls":   "a approve  d deny  space next  b prev  ↑↓ move  n file  p prev file  esc back  ? keys  q quit",
 	} {
 		person, found := situationsWithEachAction(t)[name]
 		if !found {

@@ -101,6 +101,7 @@ func (v *textView) rows() int {
 func (l textLine) room(columns int) int { return columns - termtext.Width(l.gutter(columns, true)) }
 
 func (l textLine) gutter(columns int, first bool) string {
+	first = first && !l.goesOn
 	end := bar
 	if !first {
 		end = barOfTheRest

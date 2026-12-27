@@ -57,6 +57,7 @@ type state struct {
 	attempts int
 	quiet    quiet
 	pull     pull
+	output   output
 }
 
 // questionOfJob names one question of a job. A skipped one lasts until the job asks something new.
@@ -249,7 +250,12 @@ func (s state) opensQuestion() state {
 }
 
 // onePage keeps one line of the old one, so that a person finds their place.
-func (s state) onePage() int { return max(s.linesOfQuestion()-1, 1) }
+func (s state) onePage() int {
+	if s.readsOutput() {
+		return max(s.outputView().rows-1, 1)
+	}
+	return max(s.linesOfQuestion()-1, 1)
+}
 
 func (s state) goesToFile(by int) state {
 	above := s.rowsOfQuestion() - s.change.rows()
@@ -260,6 +266,9 @@ func (s state) goesToFile(by int) state {
 }
 
 func (s state) scrolls(by int) state {
+	if s.readsOutput() {
+		return s.scrollsOutput(by)
+	}
 	if s.reads {
 		s.readAbove += by
 	} else {
@@ -322,7 +331,7 @@ func (s state) opensNext() state {
 
 func (s state) opens(job *tsunev1.Job) state {
 	s.open, s.page, s.above, s.reads, s.readAbove, s.kitLeft = job, nil, 0, false, 0, false
-	s.planned, s.wantsChange, s.change, s.changeRead = nil, false, nil, nil
+	s.planned, s.wantsChange, s.change, s.changeRead, s.output = nil, false, nil, nil, output{}
 	return s.takesPage()
 }
 
@@ -410,7 +419,7 @@ func (s state) inWindow() state {
 		s = s.laidOut()
 		s.readAbove = between(0, s.readAbove, s.rowsOfQuestion()-s.linesOfQuestion())
 	}
-	return s
+	return s.takesOutput()
 }
 
 // laidOut gives the long texts their rows, which each key would count again.

@@ -25,6 +25,8 @@ type Server interface {
 	Open(job string)
 	// ReadChange names the gate of the next Change by its job and its run, and it gets empty names when nobody reads one.
 	ReadChange(job, run string)
+	// ReadOutput names the run and the step of the next Output, and it gets empty names when nobody reads one.
+	ReadOutput(run, step string)
 	// Ask reads the question of a gate again, and it ends when ctx ends. With no Question, NoQuestion says why.
 	Ask(ctx context.Context, job string, decision jobwords.Decision) (Question, NoQuestion)
 }
@@ -43,6 +45,8 @@ type Inbox struct {
 	Page  Page
 	// Change is empty until the person reads the question of a gate.
 	Change Change
+	// Output is empty until the person reads a step.
+	Output Output
 }
 
 // Page is the last answer about the job that is open, and Read holds the text of others.
@@ -60,6 +64,31 @@ type Change struct {
 	Job, Run string
 	Read     *tsunev1.GetGateChangeResponse
 	// Reason says why there is no Read, and it is safe to show on a terminal.
+	Reason string
+	// Ended says that no new try can repair Reason.
+	Ended bool
+}
+
+type OutputState int
+
+const (
+	// OutputNotRead says that no answer came yet.
+	OutputNotRead OutputState = iota
+	// OutputHasMore says that the server has more than Printed.
+	OutputHasMore
+	// OutputGoesOn says that the run can still print.
+	OutputGoesOn
+	OutputComplete
+	// OutputGone says that the server has no output of the whole run, and that the run ended.
+	OutputGone
+)
+
+// Output is what a step of a run printed until now.
+type Output struct {
+	Run, Step string
+	Printed   Printed
+	State     OutputState
+	// Reason says why the last read failed, and it is safe to show on a terminal.
 	Reason string
 	// Ended says that no new try can repair Reason.
 	Ended bool
@@ -112,6 +141,7 @@ type program struct {
 	now     state
 	opened  string
 	asked   [2]string
+	reads   [2]string
 	// called is the last step of an answer that had a call, and leave ends the call of Ask.
 	called [2]int
 	leave  context.CancelFunc
@@ -159,6 +189,10 @@ func (p *program) Update(message tea.Msg) (after tea.Model, next tea.Cmd) {
 	if job, run := p.now.changeToRead(); [2]string{job, run} != p.asked {
 		p.asked = [2]string{job, run}
 		p.server.ReadChange(job, run)
+	}
+	if read := [2]string{p.now.output.run, p.now.output.step}; read != p.reads {
+		p.reads = read
+		p.server.ReadOutput(read[0], read[1])
 	}
 	return after, tea.Batch(p.guarded(next), p.guarded(p.calls()), p.guarded(p.opensPull()))
 }

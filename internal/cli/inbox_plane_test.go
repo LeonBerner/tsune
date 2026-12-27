@@ -19,6 +19,7 @@ type inboxPlane struct {
 	tsunev1connect.UnimplementedJobServiceHandler
 	tsunev1connect.UnimplementedServerServiceHandler
 	tsunev1connect.UnimplementedIdentityServiceHandler
+	tsunev1connect.UnimplementedRunServiceHandler
 
 	mu       sync.Mutex
 	revision int32
@@ -38,6 +39,7 @@ type inboxPlane struct {
 
 	pages   pageReads
 	atGates changeReads
+	outputs outputReads
 }
 
 func newInboxPlane(jobs ...*tsunev1.Job) *inboxPlane {
@@ -57,6 +59,7 @@ func (p *inboxPlane) handler() http.Handler {
 	mux.Handle(tsunev1connect.NewJobServiceHandler(p))
 	mux.Handle(tsunev1connect.NewServerServiceHandler(p))
 	mux.Handle(tsunev1connect.NewIdentityServiceHandler(p))
+	mux.Handle(tsunev1connect.NewRunServiceHandler(p))
 	return http.StripPrefix("/api", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p.locked(func() bool { return p.down }) {
 			panic(http.ErrAbortHandler)

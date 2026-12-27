@@ -37,6 +37,8 @@ type textLine struct {
 	number, digits int
 	// raw is the text of an added or a removed line as the server gives it.
 	raw string
+	// goesOn says that the line starts in the textLine before.
+	goesOn bool
 	// ascii says that each byte of the text takes one column.
 	ascii bool
 }

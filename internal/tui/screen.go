@@ -157,6 +157,8 @@ func (s state) body(at time.Time) []string {
 		return s.noJob()
 	case s.answer.ending.hasWords:
 		return s.endingScreen(at)
+	case s.readsOutput():
+		return s.outputScreen()
 	case s.reads:
 		head, _ := s.headOfQuestion(at)
 		return append(head, s.rowsFrom(s.readAbove, s.linesOfQuestion())...)
@@ -697,12 +699,17 @@ func (s state) withoutChange() []string {
 
 func (s state) inPlaceOf(heading, text string, again bool) []string {
 	const most = 40
+	return append(s.indented(bold(nil), heading), s.sentence(text, again, most)...)
+}
+
+// sentence has a bar before each later row, because the reason of a server can stand there.
+func (s state) sentence(text string, again bool, most int) []string {
 	second := s.palette().second
 	lines, _ := linesWithMark(text, s.columns()-termtext.Width(barOfTheRest), most)
 	for i := range lines[1:] {
 		lines[i+1] = painted(second, barOfTheRest) + lines[i+1]
 	}
-	lines = append(s.indented(bold(nil), heading), s.indented(nil, lines...)...)
+	lines = s.indented(nil, lines...)
 	if again {
 		lines = append(lines, s.indented(second, cut("Tsune tries again", s.columns()))...)
 	}
