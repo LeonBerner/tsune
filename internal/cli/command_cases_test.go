@@ -177,6 +177,16 @@ func refuseWith(code connect.Code, message string) http.HandlerFunc {
 
 var printsNoTextOfTheServer = map[string]bool{"project add": true, "project remove": true}
 
+var asksFirst = map[string]bool{"job approve": true, "job deny": true, "job send-back": true, "job merge": true}
+
+func requireOnlyItsQuestion(t *testing.T, path string, got commandRun) {
+	t.Helper()
+	requireNoControls(t, got.stderr)
+	if asksFirst[path] != (got.stderr != "") || strings.Contains(got.stderr, "tsune: ") {
+		t.Errorf("tsune %s: stderr = %q, want what the person decides about there: %t", path, got.stderr, asksFirst[path])
+	}
+}
+
 var addsNotes = map[string]bool{"job list": true, "job log": true}
 
 type commandCase struct {
@@ -218,7 +228,7 @@ func commandCases(t *testing.T) map[string]commandCase {
 	}
 	page := jobIn(jobID, tsunev1.JobState_JOB_STATE_WAITING, tsunev1.JobGroup_JOB_GROUP_NEEDS_PERSON)
 	page.Job.Title = hostile
-	page.Job.Gate = &tsunev1.Gate{Step: "approve", Message: hostile}
+	page.Job.Gate = &tsunev1.Gate{Step: "approve", Message: hostile, RunId: lastRun, SendBackTo: "work"}
 	page.Runs = []*tsunev1.Run{runIn(lastRun, tsunev1.RunState_RUN_STATE_WAITING)}
 	one := int32(1)
 	listed := &tsunev1.ListJobsResponse{Jobs: []*tsunev1.Job{page.Job}, Counts: &tsunev1.JobCounts{NeedsPerson: 1}, Total: 1, Limit: 20, DoneLimit: &one, DoneTotal: new(int32)}
@@ -230,7 +240,21 @@ func commandCases(t *testing.T) map[string]commandCase {
 	acts := func(command, procedure string, answer proto.Message, more ...string) commandCase {
 		return commandCase{append([]string{"job", command, jobID}, more...), apiAnswers{getJob: page, procedure: answer}, answer}
 	}
+	decides := func(command, procedure string, answer proto.Message, more ...string) commandCase {
+		call := acts(command, procedure, answer, append(more, "--yes")...)
+		call.answers[tsunev1connect.JobServiceGetGateChangeProcedure] = &tsunev1.GetGateChangeResponse{RunId: lastRun, Uncommitted: []*tsunev1.FileChange{{Path: hostile}}}
+		return call
+	}
+	merges := decides("merge", tsunev1connect.JobServiceMergePullRequestProcedure, &tsunev1.MergePullRequestResponse{Job: page.Job})
+	judged := judgedJob()
+	judged.Job.Title, judged.Job.MergeGate.Reason = hostile, hostile
+	merges.answers[getJob] = judged
 	return map[string]commandCase{
+		"job approve":   decides("approve", tsunev1connect.JobServiceApproveGateProcedure, &tsunev1.ApproveGateResponse{Job: page.Job}),
+		"job deny":      decides("deny", tsunev1connect.JobServiceDenyGateProcedure, &tsunev1.DenyGateResponse{Job: page.Job}),
+		"job send-back": decides("send-back", tsunev1connect.JobServiceSendBackGateProcedure, &tsunev1.SendBackGateResponse{Job: page.Job}, "--message", "Use the other API"),
+		"job merge":     merges,
+
 		"job start":      {[]string{"job", "start", "--repo", "owner/repo", "Fix it"}, apiAnswers{tsunev1connect.JobServiceCreateJobProcedure: begun}, begun},
 		"project list":   {[]string{"project", "list"}, apiAnswers{tsunev1connect.SetupServiceGetSetupProcedure: shownSetup}, shownSetup},
 		"project add":    {[]string{"project", "add", "owner/repo"}, apiAnswers{tsunev1connect.SetupServiceAddProjectProcedure: added}, added},

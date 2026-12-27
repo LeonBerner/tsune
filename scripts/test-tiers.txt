@@ -8,6 +8,7 @@ unit api/tsune/revision
 unit internal/apidoc
 unit internal/config
 unit internal/database/dsn
+unit internal/decision
 unit internal/forge
 unit internal/forge/labeltracker
 unit internal/harness

@@ -217,9 +217,10 @@ func TestACommandWithJSONMakesNoFolderAndNoDatabase(t *testing.T) {
 			args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return strings.HasPrefix(arg, "--config=") })
 		}
 		got := runCommand(t, commandCase{args: args, answers: call.answers}.at(server.URL, "--json")...)
-		if got.code != 0 || got.stderr != "" {
-			t.Errorf("tsune %s: got %+v, want an answer and no note", name, got)
+		if got.code != 0 {
+			t.Errorf("tsune %s: got %+v, want an answer", name, got)
 		}
+		requireOnlyItsQuestion(t, name, got)
 		wantAbsent(t, folder)
 	}
 }
