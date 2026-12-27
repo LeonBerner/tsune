@@ -251,6 +251,9 @@ stderr.
   whatever scripts and build files an agent changed in the workspace. Keep pushing out of your
   agents' prompts, as the shipped ones do. Let the tripwire and the forge's branch rules hold the
   merge.
+- A process that an earlier step left running can have the same rights as `tsune push`. The guard does not hold
+  against such a process. [The sandbox on Linux](sandbox.md#how-a-step-sees-the-sandbox-on-linux) ends each
+  process of a step with the step.
 - The search for secrets reads the text of files and the messages of commits. It does not read the names of
   files, or the author and the other headers of a commit. It does not find a secret that is encoded, or in text
   with another encoding than UTF-8.
