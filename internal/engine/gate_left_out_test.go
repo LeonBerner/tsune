@@ -423,6 +423,17 @@ func TestAChangeBetweenTheApprovalAndTheRunStopsTheJob(t *testing.T) {
 	})
 }
 
+func TestALostRunnerIsNoApproval(t *testing.T) {
+	e, job := jobWithGates(t, gated("checkout spec g1? build deploy"))
+	waitsAt(t, e, startsAt(t, e, ""), "g1")
+	changePipeline(t, e, gateShape{steps: "checkout build spec g1? deploy", sendBack: map[string]string{"g1": "build"}})
+	signal(t, e, job, orchestrator.SendBackGate{By: "alice", Message: "Build it again."})
+	loseRunner(t, e, startsAt(t, e, "build"))
+	changePipeline(t, e, gated("checkout spec g1? build deploy"))
+	later(e, time.Minute)
+	stopsWith(t, e, job, `Nobody approved gate "g1" for this change. Run the job again from step "g1" to keep its change.`)
+}
+
 func TestAnApprovalNeedsTheWorkThatThePersonSaw(t *testing.T) {
 	const moved = "checkout spec draft g1? build g2? deploy"
 	t.Run("an approval", func(t *testing.T) {

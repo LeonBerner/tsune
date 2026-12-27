@@ -7,6 +7,7 @@ import (
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/forge"
+	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	"github.com/LeonBerner/tsune/internal/runs"
 )
@@ -165,6 +166,28 @@ func TestAJobUnderOnPRStartsWhenThePullRequestOpens(t *testing.T) {
 	children := s.children(t, api.ID)
 	if len(children) != 2 || children[0].Repo != "acme/home" || children[0].MergeSHA != "apimerge" || children[1].ID != storefront.ID {
 		t.Fatalf("children after the merge = %+v", children)
+	}
+}
+
+func TestALaterRunStartsNoSecondJobUnderOnPR(t *testing.T) {
+	s := newLinkedSetup(t)
+	parent, err := s.plan(t, runs.Succeeded, runnerv1.LinkedJob{
+		Repo: "acme/payments-api", Prompt: "Add currency.",
+		OnPR: []runnerv1.LinkedJob{{Repo: "acme/storefront", Prompt: "Show it."}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := s.only(t, parent.ID)
+	s.finish(t, api, runs.Succeeded, openPR())
+	first := s.only(t, api.ID)
+	*s.clock = s.clock.Add(time.Hour)
+	if _, err := s.store.Reply(t.Context(), api.ID, "alice", "", []jobs.Comment{{Body: "Rename the field."}}); err != nil {
+		t.Fatal(err)
+	}
+	s.finish(t, api, runs.Succeeded, openPR())
+	if again := s.only(t, api.ID); again.ID != first.ID {
+		t.Fatalf("job = %s, want %s", again.ID, first.ID)
 	}
 }
 
