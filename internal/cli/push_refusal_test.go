@@ -147,3 +147,24 @@ func TestTheCommitWithTheStarterIsCheckedAndPushed(t *testing.T) {
 		t.Errorf("the forge has the message %q, want the starter", message)
 	}
 }
+
+func TestAReplacementInTheWorkspaceDoesNotCount(t *testing.T) {
+	for _, object := range []string{"HEAD", "HEAD^{tree}", "HEAD:dev.env"} {
+		t.Run(object, func(t *testing.T) {
+			_, remote := pushStep(t)
+			commitFile(t, ".", "dev.env", stepSecretLine)
+			commitFile(t, ".", ".github/workflows/ci.yml", "on: push\n")
+			shell(t, `git config core.useReplaceRefs true
+case "$OBJECT" in HEAD) now=main;; *:*) now=HEAD:work.txt;; *) now=main^{tree};; esac
+git replace "$(git rev-parse "$OBJECT")" "$(git rev-parse "$now")"`, "OBJECT="+object)
+			before := forgeRefs(t, remote)
+			code, stdout, stderr := push(t)
+			requireNothingPushed(t, remote, before, code, stdout, stderr)
+			for _, want := range []string{secretChange, protectedChange} {
+				if !strings.Contains(stderr, want) {
+					t.Errorf("stderr = %s, want %q", stderr, want)
+				}
+			}
+		})
+	}
+}
