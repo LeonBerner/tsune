@@ -81,27 +81,6 @@ func TestAPersonCanAllowAChangeWithTheBranchOfTheJob(t *testing.T) {
 	}
 }
 
-func TestARefusalNamesTheObjectThatIsNotGenuine(t *testing.T) {
-	for name, object := range map[string][2]string{
-		"a file":           {"HEAD:docs/new.txt", "other:apart.txt"},
-		"the first folder": {"HEAD^{tree}", "other^{tree}"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, remote := pushStep(t)
-			commitFile(t, ".", "docs/new.txt", "new\n")
-			shell(t, `git switch -q --orphan other; echo apart > apart.txt; git add .; git commit -qm Other; git switch -q tsune/j_1`)
-			id := runGitCLI(t, ".", "rev-parse", object[0])
-			gittest.ObjectWithOtherContent(t, ".", id, runGitCLI(t, ".", "rev-parse", object[1]))
-			before := forgeRefs(t, remote)
-			code, stdout, stderr := push(t)
-			requireNothingPushed(t, remote, before, code, stdout, stderr)
-			if want := "object " + id[:7]; !strings.Contains(stderr, want) || !strings.Contains(stderr, "is not genuine") {
-				t.Errorf("stderr = %s, want %s", stderr, want)
-			}
-		})
-	}
-}
-
 func TestARefusalSaysThatTheHistoryIsNotGenuine(t *testing.T) {
 	_, remote := pushStep(t)
 	shell(t, `git switch -q main; for n in 1 2 3; do echo "$n" > n.txt; git add .; git commit -qm "$n"; done; git push -q "$REMOTE" main

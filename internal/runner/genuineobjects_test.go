@@ -85,15 +85,31 @@ func TestAnObjectWithOtherContentIsNotCopiedUnderItsID(t *testing.T) {
 	}
 }
 
-func TestAFolderWhoseEntriesAreNotInOrderIsRefused(t *testing.T) {
+func TestADamagedFolderIsNotCopied(t *testing.T) {
 	t.Parallel()
 	directory, _ := gittest.Repository(t)
-	tree := shell(t, directory, `
-entry() { printf "100644 $1\0"; git rev-parse HEAD:README.md | xxd -r -p; }
-{ entry b; entry a; } | git hash-object -t tree -w --stdin --literally`)
-	objects := openGenuineObjects(t, directory)
-	if err := objects.TakeObjects(t.Context(), []string{tree}); err == nil || !strings.Contains(err.Error(), "treeNotSorted") {
-		t.Errorf("err = %v, want a refusal", err)
+	for _, test := range []struct {
+		name, entries string
+		damaged       bool
+	}{
+		{"entries out of order", `entry 100644 b "$file"; entry 100644 a "$file"`, true},
+		{"a folder before a file that comes first", `entry 40000 a "$folder"; entry 100644 a.txt "$file"`, true},
+		{"the same name twice", `entry 100644 a "$file"; entry 100644 a "$file"`, true},
+		{"a file and a folder with the same name", `entry 100644 a "$file"; entry 100644 a.txt "$file"; entry 40000 a "$folder"`, true},
+		{"an empty name", `entry 40000 "" "$folder"`, true},
+		{"a name with a slash", `entry 100644 a/b "$file"`, true},
+		{"a folder after a file that comes first", `entry 100644 a.txt "$file"; entry 40000 a "$folder"; entry 100644 a0 "$file"`, false},
+		{"modes that start with a zero", `entry 100644 .gitattributes "$file"; entry 040000 a "$folder"`, false},
+		{"files with settings of git", `entry 100644 .gitattributes "$file"; entry 100644 .gitmodules "$file"`, false},
+		{"no entries", `:`, false},
+	} {
+		tree := shell(t, directory, `
+file=$(git rev-parse HEAD:README.md); folder=$(git rev-parse "HEAD^{tree}")
+entry() { printf '%s %s\0' "$1" "$2"; echo "$3" | xxd -r -p; }
+{ `+test.entries+`; } | git hash-object -t tree -w --stdin --literally`)
+		if err := openGenuineObjects(t, directory).TakeObjects(t.Context(), []string{tree}); (err != nil) != test.damaged {
+			t.Errorf("%s: err = %v, want an error: %v", test.name, err, test.damaged)
+		}
 	}
 }
 

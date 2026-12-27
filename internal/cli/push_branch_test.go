@@ -120,6 +120,44 @@ func TestAPushSendsTheCommitThatTheGuardChecked(t *testing.T) {
 	}
 }
 
+func TestARefOfTheWorkspaceDoesNotChangeTheCommitThatIsPushed(t *testing.T) {
+	const starter = "alice"
+	for _, test := range []struct{ name, ref, save, startedBy string }{
+		{"a branch", "refs/heads/$ID", `git update-ref "$ref" "$other"`, ""},
+		{"a packed branch", "refs/heads/$ID", `git update-ref "$ref" "$other"; git pack-refs --all`, ""},
+		{"a tag", "refs/tags/$ID", `git update-ref "$ref" "$other"`, ""},
+		{"a packed tag", "refs/tags/$ID", `git update-ref "$ref" "$other"; git pack-refs --all`, ""},
+		{"a name that git does not make", "refs/heads/$ID^{commit}", `mkdir -p .git/refs/heads; echo "$other" > ".git/$ref"`, ""},
+		{"a branch, with the starter of the job in the commit", "refs/heads/$ID", `git update-ref "$ref" "$other"`, starter},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, remote := pushStep(t)
+			runGitCLI(t, ".", "commit", "--quiet", "--amend", "--reset-author", "--no-edit")
+			before, checked := forgeRefs(t, remote), runGitCLI(t, ".", "rev-parse", "HEAD")
+			if test.startedBy != "" {
+				t.Setenv(contract.StartedByEnv, test.startedBy)
+				t.Setenv(contract.StartedByEmailEnv, test.startedBy+"@example.test")
+				uncredited := checked
+				if code, stdout, stderr := push(t); code != 0 {
+					t.Fatalf("code = %d, stdout = %s, stderr = %s", code, stdout, stderr)
+				}
+				if checked = pushedBranch(t, remote); checked == uncredited {
+					t.Fatal("the commit does not name the starter")
+				}
+				runGitCLI(t, remote, "update-ref", "-d", "refs/heads/tsune/j_1")
+				runGitCLI(t, ".", "update-ref", "-d", "refs/remotes/origin/tsune/j_1")
+				runGitCLI(t, ".", "reset", "--quiet", "--hard", uncredited)
+			}
+			shell(t, `git switch -q --detach; echo other > other.txt; git add .; git commit -qm Other; other=$(git rev-parse HEAD); git switch -q tsune/j_1
+ref="`+test.ref+`"; `+test.save, "ID="+checked)
+			code, stdout, stderr := push(t)
+			if after := forgeRefs(t, remote); (code != 0 || after != before+"\nrefs/heads/tsune/j_1 "+checked) && (code == 0 || after != before) {
+				t.Errorf("code = %d, the forge has\n%s\nwant only %s on the branch of the job, or nothing new\n%s%s", code, after, checked, stdout, stderr)
+			}
+		})
+	}
+}
+
 func TestTheBranchOfTheJobIsPushedAndFollowsTheForge(t *testing.T) {
 	for name, script := range map[string]string{
 		"a clone":                   `:`,

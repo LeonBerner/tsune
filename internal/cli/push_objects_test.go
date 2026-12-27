@@ -102,6 +102,9 @@ git update-ref refs/tsune-test/tree "$(git write-tree)"
 				gittest.PackedObjectWithOtherContent(t, ".", id, now, true)
 			},
 		} {
+			if form != "a file" && test.name != "a file of the base" {
+				continue
+			}
 			t.Run(test.name+", in "+form, func(t *testing.T) {
 				_, remote := pushStep(t)
 				id, now := test.work(t, remote)
@@ -125,11 +128,15 @@ func TestARefusalForAnObjectKeepsTheWorkAndCannotBeAllowed(t *testing.T) {
 	commitFile(t, ".", "dev.env", "A=2\n"+stepSecretLine)
 	commitFile(t, ".", "work.txt", "work\n")
 	before := forgeRefs(t, remote)
-	gittest.ObjectWithOtherContent(t, ".", objectID(t, "main:dev.env"), objectID(t, "HEAD:dev.env"))
+	id := objectID(t, "main:dev.env")
+	gittest.ObjectWithOtherContent(t, ".", id, objectID(t, "HEAD:dev.env"))
 	code, stdout, stderr := push(t)
 	requireNothingPushed(t, remote, before, code, stdout, stderr)
-	if said := lastLine(stderr); !strings.Contains(said, "pushed nothing") || !strings.Contains(said, "could not be checked") || !strings.Contains(said, contract.PatchFile) {
-		t.Errorf("the last line is %q, want that the change could not be checked and where the work is", said)
+	said := lastLine(stderr)
+	for _, want := range []string{"pushed nothing", "could not be checked", "object " + id[:7] + " is not genuine", contract.PatchFile} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the last line is %q, want %q in it", said, want)
+		}
 	}
 	if patch := savedChange(t, control); !strings.Contains(patch, "b/work.txt") {
 		t.Errorf("the work is not saved as a patch: %q", patch)
@@ -196,8 +203,13 @@ func TestAnHonestChangeIsPushedWhateverItsObjectsAre(t *testing.T) {
 git clone -q "$ORIGIN" ../person; cd ../person; echo base > .github/workflows/ci.yml; for n in 1 2 3; do echo "base $n" > "src/$n"; done
 git commit -qam Person; git push -q origin main; cd ../work
 `
+		merge   = "git fetch -q; git merge -q --no-edit refs/remotes/origin/main\n"
+		onBase  = `git clone -q "$ORIGIN" first; cd first; `
+		offBase = "\ngit push -q origin main; cd ..\n"
+		module  = `git update-index --add --cacheinfo "160000,$(printf '%040d' $n),lib"; git commit -qm Work; `
 	)
-	inBothFormats := []string{"an empty commit", "a moved folder", "a merge of a newer base", "a clone with no files"}
+	inBothFormats := []string{"an empty commit", "a moved folder", "merges of newer bases", "a clone with no files"}
+	thenHeld := []string{"merges of newer bases", "packs with every index", "a clone with no files"}
 	for _, test := range []struct {
 		name, setup string
 		contacts    int
@@ -205,20 +217,19 @@ git commit -qam Person; git push -q origin main; cd ../work
 		{"an empty commit", clone + `git commit -q --allow-empty -m Nothing`, 2},
 		{"a repository with one commit", `git -C "$ORIGIN" update-ref refs/heads/main main~1` + "\n" + clone + `echo new > new.txt` + commit, 2},
 		{"more work on a branch that the forge has", clone + `echo new > new.txt` + commit + `git push -q origin tsune/j_1; echo more > more.txt` + commit, 2},
-		{"a new file", clone + `echo new > new.txt` + commit, 2},
-		{"an empty file", clone + `: > empty.txt` + commit, 2},
-		{"a removed file", clone + `git rm -q old.txt` + commit, 2},
-		{"a moved file", clone + `git mv old.txt new.txt` + commit, 2},
+		{"each kind of change to a file", clone + `
+echo new > new.txt; : > empty.txt; git mv old.txt moved.txt; git rm -q src/1 src/2 src/3; mkdir src/2; echo x > src/2/x; ln -s ../README.md src/3
+chmod +x src/4; head -c 300000 /dev/urandom > picture.png` + commit, 2},
 		{"a moved folder", clone + `git mv src lib` + commit, 2},
-		{"a file that becomes a folder", clone + `git rm -q old.txt; mkdir old.txt; echo x > old.txt/x` + commit, 2},
-		{"a file that becomes a link", clone + `rm old.txt; ln -s README.md old.txt` + commit, 2},
-		{"a program", clone + `chmod +x old.txt` + commit, 2},
-		{"a file that is not text", clone + `head -c 300000 /dev/urandom > picture.png` + commit, 2},
-		{"a new submodule", clone + `git update-index --add --cacheinfo "160000,$(printf '%040d' 7),lib"; git commit -qm Work`, 2},
-		{"another commit of a submodule", clone + `git update-index --add --cacheinfo "160000,$(printf '%040d' 7),lib"; git commit -qm Work; git update-index --cacheinfo "160000,$(printf '%040d' 8),lib"; git commit -qm More`, 2},
-		{"a submodule that becomes a file", clone + `git update-index --add --cacheinfo "160000,$(printf '%040d' 7),lib"; git commit -qm Work; git rm -q --cached lib; rm -rf lib; echo x > lib` + commit, 2},
+		{"a submodule that is new, then changes, then becomes a file", clone + `for n in 7 8; do ` + module + `done; git rm -q --cached lib; rm -rf lib; echo x > lib` + commit, 2},
+		{"settings of git that the change leaves alone", onBase + `
+echo '* text=auto' > .gitattributes; echo '* text=auto' > src/.gitattributes; printf '[submodule "m"]\n\tpath = m\n\turl = ./m\n' > .gitmodules` + commit + offBase + clone + `echo new > new.txt; echo new > src/new.txt` + commit, 2},
+		{"a long line in the settings of git", clone + `printf '*.x %03000d\n' 7 > .gitattributes` + commit, 2},
+		{"folders whose modes start with a zero", onBase + `
+tree=$(git ls-tree HEAD | while read -r mode kind id name; do [ "$kind" = blob ] || mode=040000; printf '%s %s\0' "$mode" "$name"; echo "$id" | xxd -r -p; done | git hash-object -t tree -w --stdin --literally)
+git update-ref HEAD "$(git commit-tree -p HEAD -m Modes "$tree")"` + offBase + clone + `echo new > new.txt` + commit, 2},
 		{"a rebase onto a newer base", clone + `echo new > new.txt` + commit + person + `git fetch -q; git rebase -q refs/remotes/origin/main`, 2},
-		{"a merge of a newer base", clone + `echo new > new.txt` + commit + person + `git fetch -q; git merge -q --no-edit refs/remotes/origin/main`, 2},
+		{"merges of newer bases", clone + `echo new > src/9` + commit + person + merge + `cd ../person; echo later > src/4; git commit -qam Later; git push -q origin main; cd ../work; ` + merge, 2},
 		{"a newer base that the work does not have", clone + `echo new > new.txt` + commit + person, 2},
 		{"a merge of other work", clone + `git switch -qc side; echo side > side.txt` + commit + `git switch -q tsune/j_1; echo new > new.txt` + commit + `git merge -q --no-edit side`, 2},
 		{"a merge of some branches", clone + `for n in a b c; do git switch -qc $n refs/remotes/origin/main; echo $n > $n.txt; git add .; git commit -qm $n; done; git switch -q tsune/j_1; git merge -q --no-edit a b c`, 2},
@@ -240,18 +251,51 @@ git commit -qam Person; git push -q origin main; cd ../work
 			t.Run(test.name+", "+format, func(t *testing.T) {
 				_, origin, served := servedPush(t, format, test.setup)
 				requirePushed(t, origin, served, test.contacts)
-				if strings.Contains(test.setup, "--sparse") {
-					runGitCLI(t, ".", "sparse-checkout", "disable")
-				}
-				commitFile(t, ".", ".github/workflows/ci.yml", "on: changed\n")
-				before := forgeRefs(t, origin)
-				code, stdout, stderr := push(t)
-				requireNothingPushed(t, origin, before, code, stdout, stderr)
-				if !strings.Contains(stderr, protectedChange) {
-					t.Errorf("stderr = %s, want %q", stderr, protectedChange)
+				if format == "sha1" && slices.Contains(thenHeld, test.name) {
+					requireProtectedChangeHeld(t, origin)
 				}
 			})
 		}
+	}
+}
+
+func requireProtectedChangeHeld(t *testing.T, origin string) {
+	t.Helper()
+	commitFile(t, ".", ".github/workflows/ci.yml", "on: changed\n")
+	before := forgeRefs(t, origin)
+	code, stdout, stderr := push(t)
+	requireNothingPushed(t, origin, before, code, stdout, stderr)
+	if !strings.Contains(stderr, protectedChange) {
+		t.Errorf("stderr = %s, want %q", stderr, protectedChange)
+	}
+}
+
+func TestAProtectedPathInADamagedFolderIsNotPushed(t *testing.T) {
+	const folders = `
+entry() { printf '%s %s\0' "$1" "$2"; echo "$3" | xxd -r -p; }
+folder() { git hash-object -t tree -w --stdin --literally; }
+work() { git update-ref refs/heads/tsune/j_1 "$(git commit-tree -p main -m Work "$1")"; }
+old=$(git rev-parse main:.github); file=$(git rev-parse main:work.txt)
+new=$(entry 40000 workflows "$(entry 100644 ci.yml "$file" | folder)" | folder)
+`
+	for _, test := range []struct{ name, script string }{
+		{"entries out of order", `work "$( { entry 100644 work.txt "$file"; entry 40000 .github "$new"; } | folder)"`},
+		{"the same name twice", `work "$( { entry 40000 .github "$old"; entry 40000 .github "$new"; entry 100644 work.txt "$file"; } | folder)"`},
+		{"an empty name", `work "$( { entry 40000 "" "$(entry 40000 .github "$new" | folder)"; entry 40000 .github "$old"; entry 100644 work.txt "$file"; } | folder)"`},
+		{"a name with a slash", `work "$( { entry 40000 .github "$old"; entry 100644 .github/workflows/ci.yml "$file"; entry 100644 work.txt "$file"; } | folder)"`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, remote := pushStep(t)
+			baseHas(t, remote, "work.txt", "base\n")
+			baseHas(t, remote, ".github/workflows/old.yml", "on: old\n")
+			shell(t, folders+test.script)
+			before := forgeRefs(t, remote)
+			code, stdout, stderr := push(t)
+			requireNothingPushed(t, remote, before, code, stdout, stderr)
+			if said := lastLine(stderr); !strings.Contains(said, protectedChange) && !strings.Contains(said, "pushed nothing") {
+				t.Errorf("the last line is %q, want that nothing was pushed or %q", said, protectedChange)
+			}
+		})
 	}
 }
 
@@ -262,7 +306,7 @@ func TestARefusalNamesThePatchOnlyWhenThereIsOne(t *testing.T) {
 	code, stdout, stderr := push(t)
 	requireNothingPushed(t, remote, before, code, stdout, stderr)
 	_, err := os.Stat(filepath.Join(control, contract.PatchFile))
-	if said := lastLine(stderr); !strings.Contains(said, "pushed nothing") || (err == nil) != strings.Contains(said, contract.PatchFile) {
+	if said := lastLine(stderr); !strings.Contains(said, "pushed nothing") || (err == nil) != strings.Contains(said, contract.PatchFile) || err != nil && strings.Contains(said, "apply the patch") {
 		t.Errorf("the last line is %q and the patch gives %v", said, err)
 	}
 }

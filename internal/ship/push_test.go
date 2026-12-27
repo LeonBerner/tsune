@@ -12,15 +12,36 @@ import (
 	"testing"
 )
 
+const (
+	jobBranch  = "tsune/j_1"
+	headOfTest = "1234567890123456789012345678901234567890"
+)
+
+func onJobBranch(git Git) Git {
+	return func(ctx context.Context, stdout io.Writer, args ...string) (string, error) {
+		switch args[0] {
+		case "symbolic-ref":
+			_, err := io.WriteString(stdout, branchRefs+jobBranch+"\n")
+			return "", err
+		case "rev-parse":
+			_, err := io.WriteString(stdout, headOfTest+"\n")
+			return "", err
+		case "config":
+			return "", nil
+		}
+		return git(ctx, stdout, args...)
+	}
+}
+
 func fakeGit(stderr string, err error, calls *[]string) Git {
-	return func(_ context.Context, stdout io.Writer, args ...string) (string, error) {
+	return onJobBranch(func(_ context.Context, stdout io.Writer, args ...string) (string, error) {
 		*calls = append(*calls, strings.Join(args, " "))
 		if args[0] == "rev-list" {
 			io.WriteString(stdout, "1\n")
 			return "", nil
 		}
 		return stderr, err
-	}
+	})
 }
 
 func afterTheCount(calls []string) []string {
@@ -30,7 +51,7 @@ func afterTheCount(calls []string) []string {
 }
 
 func patchGit(patch string, formatErr error, calls *[]string) Git {
-	return func(_ context.Context, stdout io.Writer, args ...string) (string, error) {
+	return onJobBranch(func(_ context.Context, stdout io.Writer, args ...string) (string, error) {
 		*calls = append(*calls, strings.Join(args, " "))
 		if args[0] == "push" {
 			return " ! [remote rejected] HEAD -> tsune/j_1 (no workflows)\n", errors.New("exit status 1")
@@ -48,17 +69,26 @@ func patchGit(patch string, formatErr error, calls *[]string) Git {
 			return "fatal: bad revision 'origin/HEAD..HEAD'\n", formatErr
 		}
 		return "", nil
-	}
+	})
 }
 
 func TestPushPushesTheBranch(t *testing.T) {
 	var calls []string
 	var log bytes.Buffer
-	if err := Push(t.Context(), PushOptions{Git: fakeGit("", nil, &calls), Log: &log}); err != nil {
+	if err := Push(t.Context(), PushOptions{Branch: jobBranch, Git: fakeGit("", nil, &calls), Log: &log}); err != nil {
 		t.Fatal(err)
 	}
-	if sent := afterTheCount(calls); len(sent) != 1 || sent[0] != "push -u origin HEAD" {
+	if sent := afterTheCount(calls); len(sent) != 1 || !strings.HasPrefix(sent[0], "push origin "+headOfTest) || !strings.HasSuffix(sent[0], ":"+branchRefs+jobBranch) {
 		t.Fatalf("calls = %v", calls)
+	}
+}
+
+func TestAPushWithoutABranchIsAnError(t *testing.T) {
+	repo := guardRepo(t)
+	commitFiles(t, repo, map[string]string{"notes.txt": "changed\n"})
+	pushed, _, _, err := pushRepo(t, repo, func(options *PushOptions) { options.Branch = "" })
+	if _, held := errors.AsType[*PushHeldError](err); err == nil || held || pushed {
+		t.Errorf("pushed = %v, err = %v, want an error and no push", pushed, err)
 	}
 }
 
@@ -86,7 +116,7 @@ func TestPushFailsWithWhatGitHubAnswered(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var calls []string
 			var log bytes.Buffer
-			err := Push(t.Context(), PushOptions{Git: fakeGit(test.stderr, errors.New("exit status 128"), &calls), Log: &log})
+			err := Push(t.Context(), PushOptions{Branch: jobBranch, Git: fakeGit(test.stderr, errors.New("exit status 128"), &calls), Log: &log})
 			var rejected *PushRejectedError
 			if !errors.As(err, &rejected) || err.Error() != test.want {
 				t.Fatalf("err = %v\nwant %s", err, test.want)
@@ -100,7 +130,7 @@ func TestPushFailsWithWhatGitHubAnswered(t *testing.T) {
 
 func TestPushCapsALongAnswer(t *testing.T) {
 	var calls []string
-	err := Push(t.Context(), PushOptions{Git: fakeGit(" ! [rejected] "+strings.Repeat("é", 400)+"\n", errors.New("exit status 1"), &calls)})
+	err := Push(t.Context(), PushOptions{Branch: jobBranch, Git: fakeGit(" ! [rejected] "+strings.Repeat("é", 400)+"\n", errors.New("exit status 1"), &calls)})
 	var rejected *PushRejectedError
 	if !errors.As(err, &rejected) || len(rejected.Reason) > maxReason+len("…") || !strings.HasSuffix(rejected.Reason, "…") {
 		t.Fatalf("reason = %q", rejected.Reason)
@@ -112,12 +142,13 @@ func TestARejectedPushSavesTheChangeAsAPatch(t *testing.T) {
 	var log bytes.Buffer
 	path := filepath.Join(t.TempDir(), "change.patch")
 	patch := "From 1234 Mon Sep 17 00:00:00 2001\nSubject: [PATCH] Use Postgres\n"
-	err := Push(t.Context(), PushOptions{Git: patchGit(patch, nil, &calls), Log: &log, Patch: path, Base: "origin/HEAD"})
+	err := Push(t.Context(), PushOptions{Branch: jobBranch, Git: patchGit(patch, nil, &calls), Log: &log, Patch: path, Base: "origin/HEAD"})
 	var rejected *PushRejectedError
 	if !errors.As(err, &rejected) {
 		t.Fatalf("err = %v", err)
 	}
-	if strings.ReplaceAll(strings.Join(afterTheCount(calls), "; "), " --ignore-submodules=none", "") != "push -u origin HEAD; rev-list --merges --count origin/HEAD..HEAD; format-patch --stdout origin/HEAD..HEAD" {
+	saved := strings.ReplaceAll(strings.Join(afterTheCount(calls)[1:], "; "), " --ignore-submodules=none", "")
+	if change := "origin/HEAD.." + headOfTest; saved != "rev-list --merges --count "+change+"; format-patch --stdout "+change {
 		t.Fatalf("calls = %v", calls)
 	}
 	if body, err := os.ReadFile(path); err != nil || string(body) != patch {
@@ -141,7 +172,7 @@ func TestAPatchThatCannotBeMadeIsNotLeftBehind(t *testing.T) {
 			var calls []string
 			var log bytes.Buffer
 			path := filepath.Join(t.TempDir(), "change.patch")
-			err := Push(t.Context(), PushOptions{Git: patchGit(test.patch, test.err, &calls), Log: &log, Patch: path, Base: "origin/HEAD"})
+			err := Push(t.Context(), PushOptions{Branch: jobBranch, Git: patchGit(test.patch, test.err, &calls), Log: &log, Patch: path, Base: "origin/HEAD"})
 			var rejected *PushRejectedError
 			if !errors.As(err, &rejected) {
 				t.Fatalf("err = %v", err)
@@ -159,7 +190,7 @@ func TestAPatchThatCannotBeMadeIsNotLeftBehind(t *testing.T) {
 func TestAPushThatWorksSavesNoPatch(t *testing.T) {
 	var calls []string
 	path := filepath.Join(t.TempDir(), "change.patch")
-	if err := Push(t.Context(), PushOptions{Git: fakeGit("", nil, &calls), Patch: path, Base: "origin/HEAD"}); err != nil {
+	if err := Push(t.Context(), PushOptions{Branch: jobBranch, Git: fakeGit("", nil, &calls), Patch: path, Base: "origin/HEAD"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) || len(afterTheCount(calls)) != 1 {

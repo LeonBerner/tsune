@@ -623,7 +623,7 @@ func requireAPushWithoutForce(t *testing.T) {
 		}
 		return "", nil
 	}
-	if err := Push(t.Context(), PushOptions{Git: git}); err != nil || pushes == 0 {
+	if err := Push(t.Context(), PushOptions{Branch: jobBranch, Git: onJobBranch(git)}); err != nil || pushes == 0 {
 		t.Fatalf("err = %v, and git got %d pushes", err, pushes)
 	}
 }

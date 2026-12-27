@@ -57,105 +57,66 @@ func protects(patterns ...string) func(*runnerv1.PushGuard) {
 	return func(policy *runnerv1.PushGuard) { policy.Protect = patterns }
 }
 
-func allows(patterns ...string) func(*runnerv1.PushGuard) {
-	return func(policy *runnerv1.PushGuard) { policy.Allow = patterns }
+func TestTheFoldersOfAPatternAreItsBeginningsThatNameAFolder(t *testing.T) {
+	for pattern, want := range map[string]string{
+		".*/**":               ".*",
+		"infra/prod/**":       "infra infra/prod",
+		"infra/prod/main.tf":  "infra infra/prod",
+		"infra/prod/*.tf":     "infra infra/prod",
+		"infra/prod":          "infra",
+		"infra/prod/":         "infra infra/prod",
+		"./infra/prod/**":     "infra infra/prod",
+		"apps/*/deploy/**":    "apps apps/* apps/*/deploy",
+		"*/config/**":         "* */config",
+		"env-[ab]/**":         "env-[ab]",
+		"infra/**/*.tf":       "infra infra/**",
+		"**/secrets/**":       "**/secrets",
+		"**/secrets/*/key":    "**/secrets **/secrets/*",
+		"**/**/config/app.js": "**/**/config",
+		"**/package.json":     "",
+		"**/**/AGENTS.md":     "",
+		"go.mod":              "",
+		"*.lock":              "",
+	} {
+		if got := strings.Join(foldersOf(pattern), " "); got != want {
+			t.Errorf("the folders of %s are %q, want %q", pattern, got, want)
+		}
+	}
 }
 
-func TestALinkOrASubmoduleInThePlaceOfAProtectedFolderIsHeld(t *testing.T) {
-	prod := protects("infra/prod/**")
+func TestOnlyALinkOrASubmoduleInThePlaceOfAProtectedFolderIsHeld(t *testing.T) {
 	for _, test := range []struct {
 		name, base, work string
 		policy           func(*runnerv1.PushGuard)
 		want             []string
 	}{
-		{"a new link", ``, `link tools/claude .claude`, nil, []string{".claude"}},
-		{"a new link to a file", ``, `link notes.txt .editorconfig`, nil, []string{".editorconfig"}},
-		{"a new link to nothing", ``, `link nowhere .claude`, nil, []string{".claude"}},
-		{"a new link out of the repository", ``, `link ../other .claude`, nil, []string{".claude"}},
-		{"a new submodule", ``, `module .claude 7`, nil, []string{".claude"}},
-		{"a submodule that git ignores", ``, `printf '[submodule "c"]\n\tpath = .claude\n\turl = ./c\n\tignore = all\n' > .gitmodules; git add .; module .claude 7`, nil, []string{".claude"}},
-		{"a link and a submodule", ``, `link tools/claude .claude; module .codex 7`, nil, []string{".claude", ".codex"}},
-		{"a link beside ordinary work", ``, `echo more >> notes.txt; git add .; link tools/claude .claude`, nil, []string{".claude"}},
-		{"a file that becomes a link", `echo x > .claude; git add .`, `rm .claude; link tools/claude .claude`, nil, []string{".claude"}},
-		{"a file that becomes a submodule", `echo x > .claude; git add .`, `module .claude 7`, nil, []string{".claude"}},
+		{"new links and submodules", ``, `
+link tools/claude .claude; link notes.txt .editorconfig; link nowhere .gone; link ../other .out
+printf '[submodule "c"]\n\tpath = .quiet\n\turl = ./c\n\tignore = all\n[submodule "l"]\n\tpath = lib\n\turl = ./l\n' > .gitmodules; echo x > .gitignore; git add .
+module .codex 7; module .quiet 7; module lib 7; link .github ci; link ../tools docs/.claude; link ../notes.txt docs/latest.txt`,
+			nil, []string{".claude", ".codex", ".editorconfig", ".gone", ".out", ".quiet"}},
+		{"links and submodules of the base", `
+link tools .target; module .commit 7; echo x > .file; echo x > .plain; git add .; link tools .link; module .module 7
+link tools/claude .behind; link tools .removed; module .gone 7; link tools .text; link claude .away; link claude tools/link; link ../tools docs/tools; module lib 7`, `
+link tools/claude .target; module .commit 8; rm .file; link tools .file; module .plain 7; module .link 8; git rm -rq --cached .module; link tools .module
+echo '{"a":1}' > tools/claude/settings.json; git rm -rq --cached .removed .gone; rm .removed .text; echo x > .text; git add .text tools
+git mv .away tools/away; git mv tools/link .here; link ../infra docs/tools; module lib 8`,
+			nil, []string{".target", ".commit", ".file", ".plain", ".link", ".module", ".here"}},
 		{"a folder that becomes a link", ``, `git rm -rq .github; link tools .github`, nil, []string{".github", ".github/workflows/ci.yml"}},
-		{"a folder that becomes a submodule", ``, `git rm -rq .github; module .github 7`, nil, []string{".github", ".github/workflows/ci.yml"}},
-		{"a link with a new target", `link tools .claude`, `link tools/claude .claude`, nil, []string{".claude"}},
-		{"a submodule with a new commit", `module .claude 7`, `module .claude 8`, nil, []string{".claude"}},
-		{"a link that becomes a submodule", `link tools .claude`, `module .claude 8`, nil, []string{".claude"}},
-		{"a submodule that becomes a link", `module .claude 7`, `git rm -rq --cached .claude; link tools .claude`, nil, []string{".claude"}},
-		{"a link that moves to the place", `link claude tools/link`, `git mv tools/link .claude`, nil, []string{".claude"}},
-		{"a link that moves from one such place to another", `link tools/claude .claude`, `git mv .claude .codex`, nil, []string{".codex"}},
-		{"the folder of a pattern", ``, `link dev infra/prod`, prod, []string{"infra/prod"}},
-		{"the folder of a pattern, as a submodule", ``, `module infra/prod 7`, prod, []string{"infra/prod"}},
-		{"a folder above it", ``, `git rm -rq infra; link tools infra`, prod, []string{"infra"}},
-		{"a folder above it, as a submodule", ``, `git rm -rq infra; module infra 7`, prod, []string{"infra"}},
-		{"names with other letters", ``, `git rm -rq infra; named tools INFRA; module Apps/Prod 7`, protects("infra/PROD/**", "aPPS/prod/**"), []string{"INFRA", "Apps/Prod"}},
-		{"the folder of a file", ``, `link dev infra/prod`, protects("infra/prod/main.tf"), []string{"infra/prod"}},
-		{"a folder above a file", ``, `git rm -rq infra; link tools infra`, protects("infra/prod/main.tf"), []string{"infra"}},
-		{"a pattern that is a folder", ``, `link dev infra/prod`, protects("infra/prod"), []string{"infra/prod"}},
-		{"a pattern that ends with a slash", ``, `link dev infra/prod`, protects("infra/prod/"), []string{"infra/prod"}},
-		{"a pattern that starts at the current folder", ``, `link dev infra/prod; link tools docs`, protects("./infra/prod/**"), []string{"infra/prod"}},
-		{"the folder of a pattern with one star", ``, `link dev infra/prod`, protects("infra/prod/*.tf"), []string{"infra/prod"}},
-		{"a wildcard in the folder", ``, `link src apps/web/deploy`, protects("apps/*/deploy/**"), []string{"apps/web/deploy"}},
-		{"a wildcard in the folder above", ``, `link web apps/shop`, protects("apps/*/deploy/**"), []string{"apps/shop"}},
-		{"a folder above the wildcard", ``, `git rm -rq apps; link tools apps`, protects("apps/*/deploy/**"), []string{"apps"}},
-		{"a wildcard for one letter", ``, `link tools env-1; link tools env-b; link tools env-10`, protects("env-?/**"), []string{"env-1", "env-b"}},
-		{"a wildcard for some letters", ``, `link tools env-a; link tools env-c`, protects("env-[ab]/**"), []string{"env-a"}},
-		{"a wildcard for each folder at the top", ``, `link tools docs; link ../tools apps/tools`, protects("*/config/**"), []string{"docs"}},
-		{"any folder below the one of a pattern", ``, `link dev infra/prod; link ../../tools infra/a/b`, protects("infra/**/*.tf"), []string{"infra/a/b", "infra/prod"}},
-		{"a folder above any folder", ``, `git rm -rq infra; link tools infra`, protects("infra/**/*.yml"), []string{"infra"}},
-		{"a folder with this name in any folder", ``, `link ../tools apps/secrets; module secrets 7; link ../tools apps/public`, protects("**/secrets/**"), []string{"apps/secrets", "secrets"}},
-		{"a folder with this name below another one", ``, `link ../../../tools apps/web/secrets/live`, protects("**/secrets/*/key"), []string{"apps/web/secrets/live"}},
-		{"some patterns with the same folder", ``, `link dev infra/prod`, protects("infra/prod/**", "infra/prod/*.tf", "infra/**"), []string{"infra/prod"}},
-		{"another name is allowed", ``, `link tools/claude .claude`, allows(".codex", "**/package.json"), []string{".claude"}},
-		{"only a folder below is allowed", ``, `link dev infra/prod`, func(policy *runnerv1.PushGuard) {
-			policy.Protect, policy.Allow = []string{"infra/prod/**"}, []string{"infra/prod/docs/**"}
-		}, []string{"infra/prod"}},
+		{"the folders of a team", ``, `
+link dev infra/prod; link dev infra/test; link tools infra-prod; link ../../tools infra/dev/prod
+link src apps/web/deploy; link src apps/web/public; link web apps/shop
+link tools env-a; link tools env-c; link tools env-ab; named tools CONFIG; module secrets 7; link ../tools docs/secrets; link ../tools docs/public`,
+			protects("infra/prod/**", "infra/prod/*.tf", "apps/*/deploy/**", "env-[ab]/**", "config/**", "**/secrets/**", "**/package.json"),
+			[]string{"infra/prod", "apps/web/deploy", "apps/shop", "env-a", "CONFIG", "secrets", "docs/secrets"}},
+		{"a folder above the one of a pattern", ``, `git rm -rq infra; link tools infra; link ../../tools apps/a/b`, protects("infra/prod/**", "apps/**/*.tf"), []string{"infra", "apps/a/b"}},
+		{"names that the policy allows", ``, `link tools/claude .claude; module .codex 7; link tools .other; link dev infra/prod; link dev infra/test`, func(policy *runnerv1.PushGuard) {
+			policy.Protect, policy.Allow = []string{".*/**", "infra/prod/**", "infra/test/**"}, []string{".C*", "infra/prod/docs/**", "infra/test"}
+		}, []string{".other", "infra/prod"}},
+		{"no protected paths", ``, `link tools/claude .claude; module .codex 7`, protects(), nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			wantProtected(t, findings(t, guardOf(linkRepo(t, test.base, test.work), test.policy)), test.want...)
-		})
-	}
-}
-
-func TestALinkOrASubmoduleInAnotherPlaceGoesThrough(t *testing.T) {
-	prod := protects("infra/prod/**")
-	for _, test := range []struct {
-		name, base, work string
-		policy           func(*runnerv1.PushGuard)
-	}{
-		{"a link to a folder", ``, `link ../tools docs/tools`, nil},
-		{"a link to a file", ``, `link ../notes.txt docs/latest.txt`, nil},
-		{"a link to a protected folder", ``, `link .github ci`, nil},
-		{"a link below the top whose name starts with a dot", ``, `link ../tools docs/.claude`, nil},
-		{"files at the top whose names start with a dot", ``, `echo x > .gitignore; echo y > .editorconfig; git add .`, nil},
-		{"a file with the name of a folder", ``, `echo x > .claude; git add .`, nil},
-		{"a new submodule", ``, `printf '[submodule "lib"]\n\tpath = lib\n\turl = ./lib\n' > .gitmodules; git add .; module lib 7`, nil},
-		{"a submodule with a new commit", `module lib 7`, `module lib 8`, nil},
-		{"a link with a new target", `link ../tools docs/tools`, `link ../infra docs/tools`, nil},
-		{"a removed link", `link tools/claude .claude`, `git rm -q .claude`, nil},
-		{"a removed submodule", `module .claude 7`, `git rm -rq --cached .claude`, nil},
-		{"a link that becomes a file", `link tools/claude .claude`, `rm .claude; echo x > .claude; git add .`, nil},
-		{"a link that moves away", `link claude .claude`, `git mv .claude tools/link`, nil},
-		{"a change behind a link of the base", `link tools/claude .claude`, `echo '{"a":1}' > tools/claude/settings.json; git add .`, nil},
-		{"links beside the folder of a pattern", ``, `link dev infra/test; link infra infra-prod; link tools prod; link ../infra docs/infra`, prod},
-		{"a file in the place of the folder", ``, `echo x > infra/prod; git add .`, prod},
-		{"a file in the folder above", ``, `echo x > infra/dev/more.tf; git add .`, prod},
-		{"a link beside a wildcard", ``, `link src apps/web/public`, protects("apps/*/deploy/**")},
-		{"a pattern for a file at the top", ``, `link tools docs`, protects("go.mod", "*.lock")},
-		{"a pattern for a file in any folder", ``, `link tools docs; link ../tools infra/web; module lib 7`, protects("**/package.json", "**/**/AGENTS.md")},
-		{"a folder above a name in any folder", ``, `link tools docs; link ../tools apps/public`, protects("**/secrets/**")},
-		{"no protected paths", ``, `link tools/claude .claude; module .codex 7`, protects()},
-		{"a name that the policy allows", ``, `link tools/claude .claude`, allows(".claude")},
-		{"a name that the policy allows, with other letters", ``, `link tools/claude .claude`, allows(".CLAUDE")},
-		{"names that the policy allows with a wildcard", ``, `link tools/claude .claude; module .codex 7`, allows(".c*")},
-		{"a folder of a pattern that the policy allows", ``, `link dev infra/prod`, func(policy *runnerv1.PushGuard) {
-			policy.Protect, policy.Allow = []string{"infra/prod/**"}, []string{"infra/prod"}
-		}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			wantProtected(t, findings(t, guardOf(linkRepo(t, test.base, test.work), test.policy)))
 		})
 	}
 }

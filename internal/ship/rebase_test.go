@@ -66,7 +66,7 @@ func pushMoved(t *testing.T, repo string, change func(*PushOptions)) movedPush {
 	var result movedPush
 	var log bytes.Buffer
 	patch := filepath.Join(t.TempDir(), "change.patch")
-	options := PushOptions{Git: realGit(repo), Log: &log, Patch: patch, Base: "origin/main", Committer: "job@example.com"}
+	options := PushOptions{Branch: jobBranch, Git: realGit(repo), Log: &log, Patch: patch, Base: "origin/main", Committer: "job@example.com"}
 	if change != nil {
 		change(&options)
 	}
