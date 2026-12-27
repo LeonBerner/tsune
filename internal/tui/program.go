@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
+	"github.com/LeonBerner/tsune/internal/jobwords"
 )
 
 // Server is the server that the person named, or the one of this machine.
@@ -24,6 +25,8 @@ type Server interface {
 	Open(job string)
 	// ReadChange names the gate of the next Change by its job and its run, and it gets empty names when nobody reads one.
 	ReadChange(job, run string)
+	// Ask reads the question of a gate again, and it ends when ctx ends. With no Question, NoQuestion says why.
+	Ask(ctx context.Context, job string, decision jobwords.Decision) (Question, NoQuestion)
 }
 
 // Inbox is what is known now. List holds the text of others, and Address and Reason are safe to show on a terminal.
@@ -48,6 +51,8 @@ type Page struct {
 	Read *tsunev1.GetJobResponse
 	// Reason says why the last read failed, and then Read has the answer before it.
 	Reason string
+	// WebApp is the address of the job in the web app, and it is safe to show on a terminal.
+	WebApp string
 }
 
 // Change is the last answer about the change of a gate, and Read holds the text of others.
