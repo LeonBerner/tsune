@@ -35,6 +35,7 @@ func TestAFolderInTheConfigFlagIsRefusedBeforeAnyServerIsAsked(t *testing.T) {
 		{[]string{"admin", "export-events", "j_1"}, server},
 		{[]string{"runner", "start"}, runner},
 		{[]string{"runner", "check", "--repo", "owner/name"}, runner},
+		{[]string{"runner", "set-token"}, runner},
 		{[]string{"kubernetes", "install"}, runner},
 		{[]string{"init"}, ""},
 	} {

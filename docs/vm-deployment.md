@@ -13,14 +13,26 @@ webhooks.
 
 Until the first release, [build from source](#build-from-source-instead).
 
-To keep the configuration in git, make `/home/tsune/.tsune` a checkout of your repository before
-you run the script. `tsune init` keeps files that exist.
+1. To keep the configuration in git, make the account `tsune` and a checkout of your repository in its
+   home. Do this as root on a new VM, before you run the script. The script keeps files that exist:
 
-1. As root, on Ubuntu or Debian, run the setup script. Replace `v0.9.0` with the published release tag that you want:<!-- x-release-please-version -->
+   ```sh
+   apt-get update
+   apt-get install -y git
+   useradd --create-home --shell /bin/bash tsune
+   chmod 0700 /home/tsune
+   env -i PATH="$PATH" HOME=/home/tsune runuser -P -u tsune -- git clone https://github.com/OWNER/REPOSITORY.git /home/tsune/.tsune
+   ```
+
+2. As root, on Ubuntu or Debian, download the setup script and run it. Replace `v0.9.0` with the published release tag that you want:<!-- x-release-please-version -->
 
    <!-- x-release-please-start-version -->
    ```sh
-   TSUNE_VERSION=v0.9.0 bash scripts/setup-vm.sh
+   apt-get update
+   apt-get install -y ca-certificates curl
+   export TSUNE_VERSION=v0.9.0
+   curl -fsSLo setup-vm.sh "https://raw.githubusercontent.com/LeonBerner/tsune/$TSUNE_VERSION/scripts/setup-vm.sh" &&
+     bash setup-vm.sh
    ```
    <!-- x-release-please-end -->
 
@@ -34,7 +46,7 @@ To run code from `main` that is not in a release yet, build Tsune on the VM. The
 not turn on the [sandbox](#the-sandbox-on-a-vm), which the script turns on.
 
 1. As root, with Go and Node.js installed at the versions in
-   [`.tool-versions`](../.tool-versions), run:
+   [`.tool-versions`](../.tool-versions), run these commands one at a time. If a command fails, stop there:
 
    ```sh
    apt-get install -y ca-certificates curl git gh
@@ -45,12 +57,16 @@ not turn on the [sandbox](#the-sandbox-on-a-vm), which the script turns on.
    useradd --create-home --shell /bin/bash tsune
    useradd --create-home --shell /bin/bash tsune-runner
    chmod 0700 /home/tsune /home/tsune-runner
-   runuser -u tsune-runner -- env HOME=/home/tsune-runner bash -c 'cd && curl -fsSLo claude-install.sh https://claude.ai/install.sh && bash claude-install.sh'
-   runuser -u tsune -- env HOME=/home/tsune bash -c 'cd && tsune init'
-   install -d -o tsune-runner -g tsune-runner -m 0700 /home/tsune-runner/.tsune /home/tsune-runner/.tsune/state
-   install -o tsune-runner -g tsune-runner -m 0600 /home/tsune/.tsune/runner.yaml /home/tsune-runner/.tsune/runner.yaml
-   install -o tsune-runner -g tsune-runner -m 0600 /home/tsune/.tsune/state/runner.token /home/tsune-runner/.tsune/state/runner.token
-   rm /home/tsune/.tsune/runner.yaml /home/tsune/.tsune/state/runner.token
+   install -d -m 0755 /opt/tsune-agents
+   env -u SUDO_USER HOME=/opt/tsune-agents bash -o pipefail -c 'umask 022 && curl -fsSL https://claude.ai/install.sh | bash'
+   env -i PATH="$PATH" HOME=/home/tsune runuser -P -u tsune -- tsune init
+   env -i PATH="$PATH" bash -o pipefail -c '
+     setsid --wait runuser -u tsune -- cat /home/tsune/.tsune/runner.yaml |
+       setsid --wait runuser -u tsune-runner -- sh -c "umask 077 && mkdir /home/tsune-runner/.tsune && cat > /home/tsune-runner/.tsune/runner.yaml" &&
+     setsid --wait runuser -u tsune -- cat /home/tsune/.tsune/state/runner.token |
+       setsid --wait runuser -u tsune-runner -- env HOME=/home/tsune-runner tsune runner set-token &&
+     setsid --wait runuser -u tsune -- rm /home/tsune/.tsune/runner.yaml /home/tsune/.tsune/state/runner.token
+   ' </dev/null 2>&1 | cat
    install -d -m 0700 /etc/tsune
    install -m 0600 /dev/null /etc/tsune/control-plane.env
    install -m 0600 /dev/null /etc/tsune/runner.env
@@ -65,7 +81,7 @@ not turn on the [sandbox](#the-sandbox-on-a-vm), which the script turns on.
 Each step runs in the sandbox with a private home. A Claude login saved in `~/.claude` does not
 reach it, so the runner needs a key or a token for the agent.
 
-1. Run `su - tsune`. The configuration is in `/home/tsune/.tsune`.
+1. Run `su -P - tsune`. The configuration is in `/home/tsune/.tsune`.
 2. In `config.yaml`, set `github.handle`, and list the repositories that jobs can work on in
    `github.repositories`.
 3. Set up a [GitHub App](github-app.md). Each run then gets a token for its own repository that
@@ -73,7 +89,7 @@ reach it, so the runner needs a key or a token for the agent.
 4. Put the app's key at `/home/tsune/.tsune/state/github-app.pem`, and add `github.app` to
    `config.yaml`. The key can also come from a
    [password manager](github-app.md#read-the-key-from-a-password-manager).
-5. Run `exit`, and then `su - tsune-runner`. The configuration is in `/home/tsune-runner/.tsune`.
+5. Run `exit`, and then `su -P - tsune-runner`. The configuration is in `/home/tsune-runner/.tsune`.
 6. In `runner.yaml`, keep `ANTHROPIC_API_KEY` in `credentials`. For a Claude subscription, run
    `/opt/tsune-agents/.local/bin/claude setup-token`, and name `CLAUDE_CODE_OAUTH_TOKEN` there
    instead.
@@ -81,9 +97,13 @@ reach it, so the runner needs a key or a token for the agent.
    it from the steps, as [Credentials](credentials.md) describes.
 8. Without a GitHub App, put `GH_TOKEN` for the bot in both files that
    [Credential files](#credential-files) lists.
-9. Without a GitHub App, check that the runner reaches a repository:
-   `su - tsune-runner -c 'set -a; . /etc/tsune/runner.env; tsune runner check --repo owner/name'`.
-10. Start both services and check them. If the control plane ran before, use `systemctl restart` for it:
+9. Without a GitHub App, check as root that the runner reaches a repository:
+
+   ```sh
+   env -i PATH="$PATH" bash -c 'set -a; . /etc/tsune/runner.env; HOME=/home/tsune-runner; cd / && exec runuser -P -u tsune-runner -- tsune runner check --repo owner/name'
+   ```
+
+10. Start both services and check them. If one of them ran before, use `systemctl restart` for it:
 
     ```sh
     systemctl enable --now tsune-control-plane tsune-runner
@@ -103,7 +123,7 @@ reach it, so the runner needs a key or a token for the agent.
 2. On the VM, create a token for yourself. The command prints it once, so copy it:
 
    ```sh
-   su - tsune -c 'tsune token create your-name'
+   su -P - tsune -c 'tsune token create your-name'
    ```
 
 3. Open `http://127.0.0.1:7331` and sign in with the token.
@@ -138,7 +158,7 @@ If the job fails, the job page shows which step failed and why.
 2. Reload the control plane:
 
    ```sh
-   su - tsune -c 'tsune reload'
+   su -P - tsune -c 'tsune reload'
    ```
 
    The reload does not restart the control plane or interrupt running jobs.
@@ -153,8 +173,8 @@ If the job fails, the job page shows which step failed and why.
 2. If you do not set `public_url`, also set `auth.allow_token_only_public: true`. To put HTTPS in
    front instead, read [Reach Tsune from another device](remote-access.md).
 3. Create a token for the runner with `tsune token create <name> --runner`.
-4. On the other machine, set `control_plane` and `token_file` in `runner.yaml`. If you set
-   `public_url`, use its name or an IP address, because
+4. On the other machine, set `control_plane` and `token_file` in `runner.yaml`, and save the token with
+   `tsune runner set-token`. If you set `public_url`, use its name or an IP address, because
    [another name gets 421](runners.md#the-address-of-the-control-plane).
    [Runners](runners.md) describes the other settings.
 
@@ -162,31 +182,45 @@ The runner dials out, so it needs no inbound route.
 
 ## Replace a lost runner token
 
-Do this only when `/home/tsune-runner/.tsune/state/runner.token` is missing, because the old token `local` stops
-working.
+Do this when the token file of the runner is missing, or when the control plane refuses the token in it. Do it
+also when the setup script stops because a token is revoked, and then run the script again. If `control_plane` in the
+`runner.yaml` of the runner names another machine, make the token there, as in
+[Add a runner on another machine](#add-a-runner-on-another-machine).
 
-1. As root, make a new token:
+The script and the commands here follow two rules. Root opens no file in the home of an account. A program of
+another account gets no terminal of root.
+
+1. As root, make a new token and save it for the runner. If a token already had the name `local-2`, take
+   another name:
 
    ```sh
-   su - tsune -c 'tsune init'
+   env -i PATH="$PATH" bash -o pipefail -c '
+     setsid --wait runuser -u tsune-runner -- test -e /home/tsune-runner/.tsune/runner.yaml &&
+     setsid --wait runuser -u tsune -- env HOME=/home/tsune tsune token create local-2 --runner |
+       setsid --wait runuser -u tsune-runner -- env HOME=/home/tsune-runner tsune runner set-token &&
+     setsid --wait runuser -u tsune -- rm -f /home/tsune/.tsune/state/runner.token
+   ' </dev/null 2>&1 | cat
    ```
 
-   If this stops and prints a command that makes a token, run `su - tsune`, that command, and `exit`.
-2. Move the new token to the runner, and restart the runner:
+   If this prints nothing, the runner has no `runner.yaml`, and no token changed. Run the setup script again, and
+   then this step.
+
+   `tsune runner set-token` saves the token in the file that `token_file` in `runner.yaml` names. The last
+   command removes a token that `tsune init` made and that the script did not move yet. Else the next run of the
+   script would put it in place of the new one.
+2. If the setup script stopped, or the runner has no `runner.yaml`, do not restart the runner here. Run the
+   script again in place of this step. Else, if the command printed `saved` and the path of the file, restart the runner:
 
    ```sh
-   install -o tsune-runner -g tsune-runner -m 0600 /home/tsune/.tsune/state/runner.token /home/tsune-runner/.tsune/state/runner.token
-   rm -f /home/tsune/.tsune/runner.yaml /home/tsune/.tsune/state/runner.token
    systemctl restart tsune-runner
    ```
 
-   The first step makes a `runner.yaml` that the runner does not use, so this step removes it.
-
-The setup script also makes a new token `local` each time that it runs, and moves it to the runner.
+3. Run `su -P - tsune -c 'tsune token list'`. If it shows the old token as active, revoke it with
+   `su -P - tsune -c 'tsune token revoke <name>'`. The first token of the script has the name `local`.
 
 ## Update Claude Code and Codex
 
-1. As root, run the setup script again.
+1. As root, download and run the setup script again, as in [Install with the script](#install-with-the-script).
 
 Claude Code and Codex do not update themselves, because the runner's user cannot write where they
 are installed.
@@ -273,6 +307,19 @@ The script installs Tsune, Git and the GitHub CLI. It installs Claude Code and C
 `tsune-runner` user. It runs `tsune init` as the `tsune` user, which writes to
 `/home/tsune/.tsune`. It moves `runner.yaml` and the runner's token to `/home/tsune-runner/.tsune`.
 Then it installs the hardened systemd services, which read those directories.
+
+You can run the script again, such as for an update. It downloads all that it needs first, so a failed
+download changes no token. For the token of the runner, it asks `tsune runner set-token --check`:
+
+| The runner | What the script does |
+| --- | --- |
+| Has no token | Runs `tsune init`, and moves the new token to the runner |
+| Has a token | Keeps it, and does not run `tsune init`. The script cannot see if the token still works |
+| Has no `runner.yaml`, also after `tsune init` | Stops and says what to do, because the steps would run without the sandbox |
+| Has a `control_plane` in `runner.yaml` that is not a loopback address | Leaves the token alone, does not run `tsune init`, and says so. For a control plane on this VM too, run `tsune init` as `tsune` |
+
+If a token waits in `/home/tsune/.tsune/state/runner.token`, the script moves it to the runner, also when the
+runner has one. It does not do this for a `control_plane` on another machine.
 
 ### The sandbox on a VM
 

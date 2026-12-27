@@ -26,23 +26,16 @@ dependencies in place.
    tsune token create mac-mini --runner
    ```
 
-2. On the machine of the runner, make the folder of Tsune. The second command hides the state from git, if
-   you keep the folder in git:
+2. On the machine of the runner, save the printed token as the runner's user. Paste the token after this
+   command, and press Enter and then Ctrl-D:
 
    ```sh
-   mkdir -p -m 700 ~/.tsune ~/.tsune/state
-   echo '*' > ~/.tsune/state/.gitignore
+   tsune runner set-token
    ```
 
-3. Save the printed token in the file that `token_file` names, by default `~/.tsune/state/runner.token`. Make
-   the file readable only by the runner's user. Paste the token after this command, and press Enter and then
-   Ctrl-D:
-
-   ```sh
-   (umask 077; cat > ~/.tsune/state/runner.token)
-   ```
-
-4. Write `~/.tsune/runner.yaml`:
+   The command makes `~/.tsune` and saves the token in `~/.tsune/state/runner.token`. If `runner.yaml` exists
+   and names another `token_file`, the command saves the token there.
+3. Write `~/.tsune/runner.yaml`:
 
    ```yaml
    control_plane: http://10.0.0.5:7331
@@ -55,18 +48,18 @@ dependencies in place.
        hosts: [api.anthropic.com]
    ```
 
-5. Set `GH_TOKEN` to a token for the bot.
-6. If the control plane has no [GitHub App](github-app.md), set `TSUNE_READ_TOKEN` to a second
+4. Set `GH_TOKEN` to a token for the bot.
+5. If the control plane has no [GitHub App](github-app.md), set `TSUNE_READ_TOKEN` to a second
    token that only reads the same repositories. The runs' agents get it in place of `GH_TOKEN`
    ([Which token an agent gets](credentials.md#which-token-an-agent-gets)).
-7. Check the runner:
+6. Check the runner:
 
    ```sh
    tsune runner check --repo owner/name
    ```
 
    The check runs one step that reaches the repository with the runner's token.
-8. Start the runner:
+7. Start the runner:
 
    ```sh
    tsune runner start

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -72,6 +73,10 @@ const (
 	TokenPrefix              = "mch_"
 	tokenPrefixDisplayLength = len(TokenPrefix) + 4
 )
+
+var tokenForm = regexp.MustCompile(`^` + TokenPrefix + `[0-9a-f]{64}$`)
+
+func HasTokenForm(text string) bool { return tokenForm.MatchString(text) }
 
 func newToken() (token, prefix string, err error) {
 	secret, err := randomHex(32)

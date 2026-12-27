@@ -70,6 +70,8 @@ jobs:
       - uses: ./.github/actions/go
       - name: Run the tests that read the docs
         run: go test -count=1 $(grep -v -e '^#' -e '^$' scripts/docs-tests.txt | sed 's|^|./|')
+      - name: Run the commands of the VM page
+        run: python3 -m unittest discover -s deploy/systemd -p 'test_*.py'
 
   # Advisory: it annotates the pull request, and `check` does not need it.
   prose:

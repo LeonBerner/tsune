@@ -81,6 +81,7 @@ func newRunnerCommand(options *commandOptions) *cobra.Command {
 	check.Flags().StringVar(&repository, "repo", "", "repository to reach, as owner/name on GitHub or host/owner/name")
 	_ = check.MarkFlagRequired("repo")
 	root.AddCommand(check)
+	root.AddCommand(newSetTokenCommand(options))
 	return root
 }
 

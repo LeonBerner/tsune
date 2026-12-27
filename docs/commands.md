@@ -241,6 +241,7 @@ wrong, such as a `--url` that is not a URL.
 | `tsune api describe <name>` | Describe a method, a service, a message or an enum of the API | Yes |
 | `tsune runner start` | Start a [runner](runners.md) | No |
 | `tsune runner check` | Run one step, to prove that the runner works | No |
+| `tsune runner set-token` | [Save the token of the runner](#save-the-token-of-a-runner), which it reads from stdin | No |
 | `tsune token create <name>` | Create a [token](people.md), and print it once | No |
 | `tsune token list` | List the tokens | No |
 | `tsune token revoke <name>` | Revoke a token | No |
@@ -609,6 +610,31 @@ curl -H "Authorization: Bearer $TSUNE_TOKEN" -H "Content-Type: application/json"
   shows.
 - The API revision is that of the program. A control plane of another version can have other methods.
 - The [runner protocol](runner-protocol.md) is not part of this, because only a runner uses it.
+
+## Save the token of a runner
+
+`tsune runner set-token` reads one token from stdin and saves it in the file that `token_file` in `runner.yaml`
+names. The new token replaces the old one. If the command stops with an error, the old token stays. Restart the
+runner after this command.
+
+```sh
+tsune runner set-token < token.txt
+```
+
+The command makes the folder of the file, and only your account can read the file. It never shows a token. It
+refuses a `token_file` that is a link, and a folder on the way to it that is a link of another account. A link of
+root is allowed.
+
+With `--check`, the command does not read stdin and changes nothing. It prints one word:
+
+| Word | Meaning |
+| --- | --- |
+| `present` | The runner has a token. The command does not ask the control plane if the token works |
+| `missing` | The runner has no token |
+| `elsewhere` | `control_plane` is not a loopback address, so only a token of that control plane works |
+
+The exit code is 0, also for `missing` and `elsewhere`. It is 2 for each error, such as a `runner.yaml` that is not
+valid or an empty token file.
 
 ## Exit codes
 

@@ -625,3 +625,28 @@ func TestANumberedTokenTakesTheFirstFreeName(t *testing.T) {
 		t.Errorf("name = %q, secret = %t, err = nil; want the refusal of a name that no token can have", name, secret != "")
 	}
 }
+
+func TestOnlyAWholeTokenHasTheFormOfAToken(t *testing.T) {
+	store, _ := openAuthTestStore(t)
+	token, err := store.CreateToken(t.Context(), "local", RoleRunner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !HasTokenForm(token) {
+		t.Errorf("a new token does not have the form of a token")
+	}
+	for name, text := range map[string]string{
+		"nothing":         "",
+		"one short":       token[:len(token)-1],
+		"one too many":    token + "0",
+		"a line after it": token + "\n",
+		"a word before":   "x" + token,
+		"capitals":        TokenPrefix + strings.Repeat("A", 64),
+		"other letters":   TokenPrefix + strings.Repeat("g", 64),
+		"other prefix":    "abc_" + strings.TrimPrefix(token, TokenPrefix),
+	} {
+		if HasTokenForm(text) {
+			t.Errorf("%s has the form of a token", name)
+		}
+	}
+}

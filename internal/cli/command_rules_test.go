@@ -48,6 +48,7 @@ var withoutJSON = map[string]string{
 	"invite revoke":       movesToTheAPI,
 	"kubernetes install":  "it changes a cluster and has no answer",
 	"runner check":        "it prints the output of the step that it runs",
+	"runner set-token":    "it writes one file, and --check prints one word for a script",
 	"runner start":        "it runs until somebody stops it",
 	"setup eject":         "it writes one file and has no answer",
 	"start":               "it runs until somebody stops it",
