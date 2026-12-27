@@ -422,40 +422,6 @@ func TestPullDiffReadsThePullRequestsDiffWhole(t *testing.T) {
 	}
 }
 
-func TestUnmetRulesLeaveOutTheStartersOwnApproval(t *testing.T) {
-	starter := forge.Account{ID: strconv.FormatInt(fakeforgejo.UserID("ana"), 10), Login: "ana"}
-	approved := func(login string) fakeforgejo.Review { return fakeforgejo.Review{Login: login, State: "APPROVED"} }
-	stale, dismissed, unofficial := approved("ben"), approved("ben"), approved("ben")
-	stale.Stale, dismissed.Dismissed, unofficial.Unofficial = true, true, true
-	own := []string{forge.OwnApproval}
-	for _, test := range []struct {
-		name     string
-		starter  forge.Account
-		required int
-		reviews  []fakeforgejo.Review
-		want     []string
-	}{
-		{"only the starter", starter, 1, []fakeforgejo.Review{approved("ana")}, own},
-		{"another too", starter, 1, []fakeforgejo.Review{approved("ana"), approved("ben")}, nil},
-		{"another twice", starter, 2, []fakeforgejo.Review{approved("ana"), approved("ben"), approved("ben")}, own},
-		{"a stale one", starter, 1, []fakeforgejo.Review{approved("ana"), stale}, own},
-		{"a dismissed one", starter, 1, []fakeforgejo.Review{approved("ana"), dismissed}, own},
-		{"one that does not count", starter, 1, []fakeforgejo.Review{approved("ana"), unofficial}, own},
-		{"none by the starter", starter, 1, []fakeforgejo.Review{stale}, nil},
-		{"none required", starter, 0, []fakeforgejo.Review{approved("ana")}, nil},
-		{"no starter", forge.Account{}, 1, []fakeforgejo.Review{approved("ana")}, nil},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			server, app := newServer(t)
-			pull := server.AddPull(app, "tsune/j_1", "main")
-			app.RequiredApprovals, pull.Reviews = test.required, test.reviews
-			if got, err := newForge(server).UnmetRules(t.Context(), repo, pull.Number, test.starter); err != nil || !slices.Equal(got, test.want) {
-				t.Fatalf("unmet = %q, %v; want %q", got, err, test.want)
-			}
-		})
-	}
-}
-
 func TestCreditOnAServerThatAsksEveryoneToSignIn(t *testing.T) {
 	server, _ := newServer(t)
 	id := server.AddAccount("Ana")
@@ -468,21 +434,19 @@ func TestCreditOnAServerThatAsksEveryoneToSignIn(t *testing.T) {
 
 // Forgejo reads status_check_contexts as globs, and needs each to match a
 // status of the head.
-func TestUnmetRulesNameARequiredContextWithNoStatus(t *testing.T) {
+func TestAStatusMeetsARequiredContextThatIsAGlob(t *testing.T) {
 	server, app := newServer(t)
 	pull := server.AddPull(app, "tsune/j_1", "main")
 	pull.HeadSHA = "head"
 	app.Statuses["head"] = []fakeforgejo.Status{{Context: "lint / unit", State: "success"}, {Context: "ci / test", State: "failure"}}
 	app.RequiredChecks = []string{"build", "lint*", "ci / *", "deploy/{eu,us}"}
-	app.RequiredApprovals = 1
-	pull.Reviews = []fakeforgejo.Review{{Login: "ana", State: "APPROVED"}}
-	starter := forge.Account{ID: strconv.FormatInt(fakeforgejo.UserID("ana"), 10), Login: "ana"}
-	want := []string{forge.NotRunRule("build"), forge.NotRunRule("deploy/{eu,us}"), forge.OwnApproval}
-	if got, err := newForge(server).UnmetRules(t.Context(), repo, pull.Number, starter); err != nil || !slices.Equal(got, want) {
-		t.Fatalf("unmet = %q, %v; want %q", got, err, want)
+	host := newForge(server)
+	required, err := host.RequiredChecks(t.Context(), repo, pull.Number)
+	if err != nil {
+		t.Fatal(err)
 	}
-	want = want[:2]
-	if got, err := newForge(server).UnmetRules(t.Context(), repo, pull.Number, forge.Account{}); err != nil || !slices.Equal(got, want) {
-		t.Fatalf("unmet with no starter = %q, %v; want %q", got, err, want)
+	checks, err := host.Checks(t.Context(), repo, pull.Number)
+	if want := []string{"build", "deploy/{eu,us}"}; err != nil || !slices.Equal(forge.NotRun(required, checks), want) {
+		t.Fatalf("not run = %q, %v; want %q", forge.NotRun(required, checks), err, want)
 	}
 }

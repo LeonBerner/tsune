@@ -183,6 +183,7 @@ type mergeCall struct {
 // Diff, Merge and UpdateBranch answer from script, in the order the look calls
 // them, so the search can try each answer.
 type fakePull struct {
+	forge.Pull
 	pull
 	script []int
 	asked  []int
@@ -212,8 +213,6 @@ func (f *fakePull) Read(context.Context) (forge.PullRequest, error) {
 }
 
 func (f *fakePull) Checks(context.Context) ([]forge.Check, error) { return f.checks.list(), nil }
-
-func (*fakePull) UnmetRules(context.Context, forge.Account) ([]string, error) { return nil, nil }
 
 func (*fakePull) RequiredChecks(context.Context) ([]forge.RequiredCheck, error) { return nil, nil }
 

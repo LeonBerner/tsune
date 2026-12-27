@@ -1,16 +1,27 @@
+import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { StatusBadge } from "@/components/ui/badge";
 import { PanelSection } from "@/components/ui/panel";
 import { StatusIcon } from "@/components/ui/status-icon";
 import { TextLink } from "@/components/ui/text-link";
 import type { Job } from "@/gen/tsune/v1/jobs_pb";
-import { mergeGate, mergesFromTsune } from "@/shared/jobs";
+import { mergeGate } from "@/shared/jobs";
 import { Linked } from "@/components/linked";
 import { Section } from "@/components/section";
-import { MergeButton, Verdict } from "@/components/job/merge-button";
+import { RiskBadge } from "@/components/risk-badge";
 
-export function HeldMerge({ job, canRun = false }: { job: Job; canRun?: boolean }) {
+function Verdict({ job }: { job: Job }) {
+  const gate = mergeGate(job);
+  if (!gate?.decision && !gate?.risk) return null;
+  const approved = gate.decision?.value === "approve";
+  return <>
+    {gate.decision && <StatusBadge data-merge-decision state={approved ? "done" : "attention"} icon={approved ? ShieldCheck : ShieldAlert}>{gate.decision.label}</StatusBadge>}
+    <RiskBadge job={job} />
+  </>;
+}
+
+export function HeldMerge({ job }: { job: Job }) {
   const gate = mergeGate(job);
   const pr = job.pullRequest;
-  const merges = canRun && mergesFromTsune(job);
   return <section data-merge-held data-merge-gate={Boolean(gate) || undefined} data-decision={gate?.decision?.value || undefined} data-risk={gate?.risk?.level || undefined} aria-labelledby="merge-held" className="min-w-0 rounded-container border border-(--status-attention) bg-background-surface shadow-(--shadow-low)">
     <header className="flex min-h-(--size-row-default) flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border-subtle bg-(--status-attention-tint) px-4 py-2">
       <div className="flex min-w-0 items-center gap-2">
@@ -21,10 +32,7 @@ export function HeldMerge({ job, canRun = false }: { job: Job; canRun?: boolean 
     </header>
     <PanelSection>
       {gate?.reason && <p className="max-w-(--size-prose) text-base text-pretty"><Linked text={gate.reason} /></p>}
-      {(merges || pr?.url) && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {merges && <MergeButton job={job} primary />}
-        {pr?.url && <p className="text-sm"><TextLink href={pr.url} external>Review pull request #{pr.number}</TextLink></p>}
-      </div>}
+      {pr?.url && <p className="text-sm"><TextLink href={pr.url} external>Review pull request #{pr.number}</TextLink></p>}
     </PanelSection>
   </section>;
 }

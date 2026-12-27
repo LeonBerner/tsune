@@ -269,7 +269,6 @@ func (a automationAPI) automationMessages(ctx context.Context) ([]*tsunev1.Autom
 	for _, user := range users {
 		logins[user.ID] = user.GitHubLogin()
 	}
-	members := memberNames(users)
 	loaded := a.current.Settings().Factory
 	automations := make([]*tsunev1.Automation, 0, len(statuses))
 	for _, status := range statuses {
@@ -286,7 +285,7 @@ func (a automationAPI) automationMessages(ctx context.Context) ([]*tsunev1.Autom
 		}
 		// The automation may be one that moved here from a repository they may not read.
 		if last := status.LastJob; last != nil && readable.Has(last.Job.Repo) {
-			job := a.views.jobMessage(last.Job, jobStateOf(last.Job.State, running[last.ID]), effectiveRunsOnFrom(loaded, last.Job), members)
+			job := a.views.jobMessage(last.Job, jobStateOf(last.Job.State, running[last.ID]), effectiveRunsOnFrom(loaded, last.Job))
 			automation.LastJob = &tsunev1.LastJob{Job: job, Outcome: last.Outcome}
 		}
 		automations = append(automations, automation)

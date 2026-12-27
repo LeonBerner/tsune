@@ -11,15 +11,13 @@ func (s *Server) getBranch(w http.ResponseWriter, r *http.Request, repo *Repo) {
 		writeError(w, http.StatusNotFound, "The target couldn't be found.")
 		return
 	}
-	required, contexts := 0, []string{}
+	contexts := []string{}
 	if branch == repo.DefaultBranch {
-		required = repo.RequiredApprovals
 		contexts = append(contexts, repo.RequiredChecks...)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"name":                  branch,
 		"protected":             (repo.Protected || len(contexts) > 0) && branch == repo.DefaultBranch,
-		"required_approvals":    required,
 		"enable_status_check":   len(contexts) > 0,
 		"status_check_contexts": contexts,
 		"commit":                map[string]string{"id": repo.revParse(branch)},

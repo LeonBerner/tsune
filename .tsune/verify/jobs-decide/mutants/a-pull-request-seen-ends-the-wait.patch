@@ -1,0 +1,11 @@
+Breaks: a look that sees the pull request open ends the wait for the job that started this one, so a merge Tsune makes no longer waits for that job.
+Expect: a held merge waits until a look ends the wait: "pull request seen" changed the job a merge waits for
+
+diff --git a/internal/jobs/decide.go b/internal/jobs/decide.go
+--- a/internal/jobs/decide.go
++++ b/internal/jobs/decide.go
+@@ -756,3 +756,4 @@
+ 	if e.State == PROpen {
++		next.AwaitsMerge = ""
+ 		if e.Number != job.PRNumber || job.PRState != PROpen {
+ 			next.PRNumber, next.PRState, next.PRStateAt, next.UpdatedAt = e.Number, PROpen, &at, now

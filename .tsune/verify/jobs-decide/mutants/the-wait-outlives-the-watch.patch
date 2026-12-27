@@ -4,7 +4,7 @@ Expect: no illegal transition is accepted: a pr_ready job waits for another job'
 diff --git a/internal/jobs/decide.go b/internal/jobs/decide.go
 --- a/internal/jobs/decide.go
 +++ b/internal/jobs/decide.go
-@@ -23,7 +23,7 @@
+@@ -23,6 +23,6 @@
  	if next.State != Working && next.State != Waiting {
  		next.FixingCheck = nil
  	}
@@ -12,4 +12,3 @@ diff --git a/internal/jobs/decide.go b/internal/jobs/decide.go
 +	if next.State != PRReady {
  		next.AwaitsMerge = ""
  	}
- 	if next.State != PRReady && next.State != Done || next.PRNumber != job.PRNumber {

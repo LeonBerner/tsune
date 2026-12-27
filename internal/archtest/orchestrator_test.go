@@ -25,7 +25,7 @@ const (
 
 var commands = []string{
 	"CreateJob", "ApproveGate", "DenyGate", "SendBackGate", "RunAgain", "Rerun", "RerunFromStep",
-	"Reply", "RecordMerge", "RecordMergeSent", "Cancel",
+	"Reply", "Cancel",
 }
 
 const orchestratorFile = "internal/engine/orchestrator.go"

@@ -31,7 +31,7 @@ func newJobCommand(options *commandOptions) *cobra.Command {
 	group := newGroup("job", "Start, follow and change jobs", "Start jobs on a control plane, look at them, and change them.")
 	group.AddCommand(newJobStartCommand(options), newJobListCommand(options), newJobShowCommand(options), newJobLogCommand(options), newJobWaitCommand(options))
 	addJobChangeCommands(group, options)
-	group.AddCommand(newJobApproveCommand(options), newJobDenyCommand(options), newJobSendBackCommand(options), newJobMergeCommand(options))
+	group.AddCommand(newJobApproveCommand(options), newJobDenyCommand(options), newJobSendBackCommand(options))
 	return group
 }
 

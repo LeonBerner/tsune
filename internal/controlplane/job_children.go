@@ -10,7 +10,6 @@ import (
 	"github.com/LeonBerner/tsune/internal/apicall"
 	"github.com/LeonBerner/tsune/internal/engine"
 	"github.com/LeonBerner/tsune/internal/factory"
-	"github.com/LeonBerner/tsune/internal/identity"
 	"github.com/LeonBerner/tsune/internal/insights"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
@@ -23,7 +22,6 @@ type jobViews struct {
 	callers  apicall.Callers
 	store    *jobstore.Store
 	insights *insights.Insights
-	identity *identity.Store
 	engine   *engine.Engine
 	serverID string
 }
@@ -36,10 +34,6 @@ func (v jobViews) childJobs(ctx context.Context, parentID string) ([]*tsunev1.Ch
 	children, ids := make([]record.Job, len(linked)), make([]string, len(linked))
 	for index, child := range linked {
 		children[index], ids[index] = child.Job, child.ID
-	}
-	members, err := v.mergers(ctx, children...)
-	if err != nil {
-		return nil, err
 	}
 	decisions, err := v.store.GateDecisions(ctx, ids...)
 	if err != nil {
@@ -84,7 +78,7 @@ func (v jobViews) childJobs(ctx context.Context, parentID string) ([]*tsunev1.Ch
 			GateMessage:    gateMessage,
 			Repo:           child.Repo,
 			ParentId:       child.ParentJobID,
-			PullRequest:    v.pullRequestMessage(child.Job, members),
+			PullRequest:    v.pullRequestMessage(child.Job),
 		}
 		for _, later := range child.LaterJobs {
 			view.Later = append(view.Later, &tsunev1.LaterJob{Repo: later.Repo, Title: later.Title, When: later.When, WillNotStart: later.WillNotStart})

@@ -81,10 +81,6 @@ func (e *Engine) Signal(ctx context.Context, jobID string, signal orchestrator.S
 			return record.Job{}, err
 		}
 		return e.Store.Reply(ctx, jobID, s.By, s.ActsFor, s.Comments)
-	case orchestrator.Merged:
-		return e.Store.RecordMerge(ctx, jobID, s.By, s.User, s.Login, s.Number, s.Head)
-	case orchestrator.MergeSent:
-		return e.Store.RecordMergeSent(ctx, jobID, s.By, s.User, s.Login, s.Number, s.Head)
 	}
 	return record.Job{}, fmt.Errorf("unknown signal %T", signal)
 }

@@ -61,8 +61,6 @@ type Store interface {
 	SetPRState(ctx context.Context, listed record.Job, update record.PRUpdate) (record.Job, bool, error)
 	ActOnPRComments(ctx context.Context, listed record.Job, batch jobs.CommentBatch) (record.Job, bool, error)
 	StewardRequeue(ctx context.Context, listed record.Job, request record.StewardRequeueRequest) (record.Job, bool, error)
-	RecordMerge(ctx context.Context, jobID, by, user, login string, number int, head string) (record.Job, error)
-	RecordMergeSent(ctx context.Context, jobID, by, user, login string, number int, head string) (record.Job, error)
 
 	// Linked jobs and issues
 	ChildJobs(ctx context.Context, parentID string) ([]record.Job, error)

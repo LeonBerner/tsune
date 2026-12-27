@@ -9,7 +9,6 @@ type Pull interface {
 	CheckOutput(ctx context.Context, check Check) (CheckOutput, error)
 	RerunCheck(ctx context.Context, check Check) error
 	RequiredChecks(ctx context.Context) ([]RequiredCheck, error)
-	UnmetRules(ctx context.Context, starter Account) ([]string, error)
 	// A host can merge a pull request and lose the answer. So Merge reads the
 	// pull request again after an error that can pass. A pull request merged at
 	// head returns its merge commit and no error. One in the merge queue at
@@ -53,10 +52,6 @@ func (p boundPull) RerunCheck(ctx context.Context, check Check) error {
 
 func (p boundPull) RequiredChecks(ctx context.Context) ([]RequiredCheck, error) {
 	return p.forge.RequiredChecks(ctx, p.repo, p.number)
-}
-
-func (p boundPull) UnmetRules(ctx context.Context, starter Account) ([]string, error) {
-	return p.forge.UnmetRules(ctx, p.repo, p.number, starter)
 }
 
 func (p boundPull) Merge(ctx context.Context, head string) (MergeResult, error) {

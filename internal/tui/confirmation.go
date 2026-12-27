@@ -31,9 +31,9 @@ func (s state) confirmationOf(job *tsunev1.Job, decision jobwords.Decision) (c c
 	}
 	title, columns := named(oneLine(job.GetTitle())), s.columns()-termtext.Width(quoteBar)
 	inFull, inOneLine := s.titleBehindBar(slices.Collect(wrapped(title, columns))), s.titleBehindBar([]string{cut(title, columns)})
-	question := s.indented(bold(s.palette().needs), slices.Collect(wrapped(decision.Asks(oneLine(job.GetId()), 0), s.columns()))...)
+	question := s.indented(bold(s.palette().needs), slices.Collect(wrapped(decision.Asks(oneLine(job.GetId())), s.columns()))...)
 	facts := append(s.labeled("repo", job.GetRepository()), margin+cut("The change   "+s.changeInShort(), s.columns()))
-	effect := append(s.labeled("step", job.GetGate().GetStep()), s.wrappedLines(decision.IfYes("", 0))...)
+	effect := append(s.labeled("step", job.GetGate().GetStep()), s.wrappedLines(decision.IfYes(""))...)
 	if decision == jobwords.Approval {
 		effect = append(effect, s.wrappedLines(jobsStarted(job.GetGate())...)...)
 	}
@@ -132,7 +132,7 @@ func (s state) whatBecame() string {
 	switch how := s.answer.ending; how.outcome {
 	case Taken:
 		done := map[jobwords.Decision]string{jobwords.Approval: "Approved. ", jobwords.Denial: "Denied. "}
-		return done[s.answer.decision] + s.answer.decision.IfYes("", 0)
+		return done[s.answer.decision] + s.answer.decision.IfYes("")
 	case Refused:
 		return "Tsune refused " + yours + ":"
 	case NotKnown, NotClear:

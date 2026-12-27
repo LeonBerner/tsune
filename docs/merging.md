@@ -129,12 +129,14 @@ when all of these are true:
 Anything else leaves the pull request open for a person. A `medium` or `high` risk change stays open
 with the gate's judgment on it as a comment.
 
-Where the base branch requires reviews, the starter's own approval does not count when a person
-merges from the web app. Someone else must approve too.
+A person merges the pull request on the forge. Tsune sees the merge within about a minute, and then
+the job is done. The rules of the forge decide who may merge, and which approvals count.
 
-The web app merges only the commit that its dialog shows. If the merge gate judged another commit since,
-Tsune refuses the merge, and the dialog then shows the new commit with its verdict.
-[`tsune job merge`](commands.md#decide-about-a-job) also merges only the commit that it shows.
+The verdict is for the commit that the comment of the merge gate names. If the pull request has later
+commits, review them before you merge. You can also let the forge dismiss old approvals after a push.
+
+The forge counts the approval of the person who started the job.
+[Merges by a person](../SECURITY.md#merges-by-a-person) says how to require one from another person.
 
 ## Outcome labels
 
@@ -166,7 +168,7 @@ The first thing a person does with a pull request answers the gate's verdict on 
 
 | What happened | The gate approved at low risk | Any other verdict |
 | --- | --- | --- |
-| A person merged it as it was judged, from Tsune or on the forge | Agreed | Too strict |
+| A person merged it as it was judged | Agreed | Too strict |
 | A person merged it after a person added commits to it | Too loose | Agreed |
 | A person replied to the job or ran it again | Too loose | Agreed |
 | A person closed it | Too loose | Agreed |

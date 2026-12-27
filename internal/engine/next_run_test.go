@@ -553,8 +553,6 @@ func TestACallQueuesNoRunForAJobThatAwaitsNone(t *testing.T) {
 			}
 			return job
 		}, reply, jobs.Working, []runs.State{runs.Failed}},
-		{"a job in review", jobInReview, orchestrator.MergeSent{By: "alice", Number: 42, Head: "sha1"}, jobs.PRReady, []runs.State{runs.Succeeded}},
-		{"a job whose pull request a person merged", jobInReview, orchestrator.Merged{By: "alice", Number: 42, Head: "sha1"}, jobs.PRReady, []runs.State{runs.Succeeded}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			db := newDurableDatabase(t)

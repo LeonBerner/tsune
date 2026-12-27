@@ -6,7 +6,7 @@ import type { HistoryEntry } from "@/gen/tsune/v1/jobs_pb";
 import { cn, focusRing } from "@/components/class-names";
 import { agentSummary } from "@/shared/agents";
 import { useHarnesses } from "@/shared/harnesses";
-import { shortSha } from "@/shared/short-sha";
+import { shortSha } from "./short-sha";
 import { contextTitle, noStepsNote, runContext, runDuration, runSpend, spendTitle } from "./run-words";
 import { type RunOutcome, type RunView, type StepView } from "@/shared/step-log";
 import { latestAction } from "./transcript-entries";

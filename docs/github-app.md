@@ -157,9 +157,9 @@ The command follows these rules:
 ## Keep the app off every bypass list
 
 Tsune merges with the app's token. If the app can bypass a rule, it can merge a pull request
-without the review or check that the rule asks for. This holds whoever asked for the merge. Never
-add Tsune's app to the **Bypass list** of a ruleset. Never add it to the people and apps that a
-branch protection rule lets past its requirements.
+without the review or check that the rule asks for. Never add Tsune's app to the
+**Bypass list** of a ruleset. Never add it to the people and apps that a branch protection rule lets
+past its requirements.
 
 1. In each repository, open **Settings > Rules > Rulesets**, and remove the app from every bypass
    list.
@@ -241,11 +241,6 @@ the first time that a run starts.
 Runners do not need `GH_TOKEN` with an app. A runner that still has one uses it only for a run that
 arrives without a token. It also uses it for `tsune runner check`, which runs without the control
 plane.
-
-Before a person merges from the web app, Tsune asks GitHub whether the required review and checks
-are there. It leaves out an approval by whoever [started the job](people.md#who-started-the-job).
-For a rule of another kind, Tsune has only GitHub's merge state. GitHub does not document whether
-that state counts a rule that the app can bypass, so keep the app off every bypass list.
 
 ## Limits
 

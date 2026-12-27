@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { loadScenario, now, respond } from "../../../e2e/fixtures.js";
+import { now } from "../../../e2e/fixtures.js";
 import { connectFailure } from "@/testing/api";
-import { AutomationService, getJob, job, JobListView, JobService, JobState, listJobs, MergeDecision, MergeRisk, PullRequestState, run, RunState } from "@/testing/fixtures";
+import { AutomationService, job, JobListView, JobService, JobState, listJobs } from "@/testing/fixtures";
 import { type Api, fromFixtures, gateJob, serve, unary } from "@/testing/factory-scenario";
 import { buttonNamed, click, eventually, fakeTime, openApp, pass, press, query, queryAll, setValue, soon } from "@/testing/dom";
 
@@ -193,104 +193,6 @@ test("Needs you shows a held pull request with its risk and a link to it, and a 
   expect([review.textContent, review.href]).toStrictEqual(["Review pull request #1287 (opens in a new tab)", "https://github.com/acme/web/pull/1287"]);
   expect(queryAll("[data-inbox-gate], [data-inbox-hold], [data-inbox-failed]").map(row => row.dataset.inboxGate ?? row.dataset.inboxHold ?? row.dataset.inboxFailed), "gates, then held pull requests, then my failures").toStrictEqual(["j_gate", "j_review", "j_failed"]);
   await eventually(() => expect(query('[data-inbox-failed="j_failed"]').textContent).toMatch(/checkout.*target base branch 'release\/2026\.06/));
-});
-
-test("a held pull request merges from Home once the dialog has read why it waits", async () => {
-  const fixtures = loadScenario("factory");
-  let answer = () => {};
-  const read = new Promise<void>(resolve => { answer = resolve; });
-  const api = fromFixtures()
-    .on(JobService.method.mergePullRequest, () => ({}))
-    .on(JobService.method.getJob, async (_, call) => {
-      await read;
-      const { status, body } = respond(fixtures, call.http, call.url);
-      return Response.json(body, { status });
-    });
-  await openApp("#/home");
-  await eventually(() => query('[data-inbox-hold="j_review"]'));
-  await click(buttonNamed("Merge", query('[data-inbox-hold="j_review"]')));
-  const dialog = () => query("[data-merge-dialog]");
-  expect(buttonNamed("Merge pull request", dialog()).disabled, "Merge waits for the reason").toBe(true);
-  answer();
-  await eventually(() => expect(query("[data-merge-hold]", dialog()).textContent).toMatch(/^Left open: merge gate requires human review \(medium risk\): Touches the delivery retry query/));
-  expect(buttonNamed("Merge pull request", dialog()).disabled).toBe(false);
-  expect(query("h2", dialog()).textContent).toBe("Merge pull request #1287");
-
-  await click(buttonNamed("Merge pull request", dialog()));
-  await eventually(() => expect(document.querySelector("[data-merge-dialog]")).toBe(null));
-  expect(api.calls(JobService.method.mergePullRequest).map(call => call.wire)).toStrictEqual([{ jobId: "j_review", headSha: "5c0f3b9a7e21d4866b1f0c9de8a27354f1b6d90e" }]);
-});
-
-const readCommit = "1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d";
-const nextCommit = "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432";
-const reviewed = (decision: MergeDecision, risk: MergeRisk, reason: string, init: Parameters<typeof job>[0] = {}) => job({
-  id: "j_review", title: "Drop the legacy column", state: JobState.PR_READY, repository: "acme/web", source: "web", updatedAt: "2026-06-01T10:58:20Z",
-  pullRequest: { number: 1287, state: PullRequestState.OPEN, url: "https://github.com/acme/web/pull/1287" }, mergeGate: { decision, risk, reason }, ...init,
-});
-const beforeRerun = () => reviewed(MergeDecision.APPROVE, MergeRisk.LOW, "Adds one column.");
-const openFromHome = async (detail: () => ReturnType<typeof getJob>) => {
-  const api = serve()
-    .on(JobService.method.listJobs, () => listJobs({ jobs: [beforeRerun()] }))
-    .on(JobService.method.getJob, detail)
-    .on(JobService.method.mergePullRequest, () => ({}));
-  api.refuse(JobService.method.watchJobs, () => connectFailure("unavailable", "the stream is down"));
-  await openApp("#/home");
-  await eventually(() => query('[data-inbox-hold="j_review"]'));
-  await click(buttonNamed("Merge", query('[data-inbox-hold="j_review"]')));
-  return api;
-};
-const mergeDialog = () => query("[data-merge-dialog]");
-
-test("on a Home that is old, the dialog shows the verdict on the commit that it names", async () => {
-  await openFromHome(() => getJob({
-    job: reviewed(MergeDecision.HUMAN_REVIEW, MergeRisk.HIGH, "Drops a column."),
-    runs: [run({ id: "run_2", state: RunState.SUCCEEDED, headSha: readCommit }), run({ id: "run_4", state: RunState.SUCCEEDED, headSha: nextCommit })],
-    hold: "Left open: merge gate requires human review (high risk): Drops a column.",
-  }));
-  await eventually(() => expect(mergeDialog().textContent).toContain(nextCommit.slice(0, 7)));
-  expect(query("[data-merge-decision]", mergeDialog()).textContent).toBe("Human review");
-  expect(query("[data-risk]", mergeDialog()).textContent).toMatch(/high/i);
-});
-
-test("on a Home that is old, Merge does nothing while the job waits for a new verdict", async () => {
-  const api = await openFromHome(() => getJob({
-    job: reviewed(MergeDecision.UNSPECIFIED, MergeRisk.UNSPECIFIED, "", { state: JobState.RUNNING }),
-    runs: [run({ id: "run_2", state: RunState.SUCCEEDED, headSha: readCommit }), run({ id: "run_4", state: RunState.RUNNING, headSha: nextCommit })],
-  }));
-  await eventually(() => expect(document.querySelector("[data-merge-dialog]")?.querySelector("[data-merge-hold], [role=alert], [data-slot=error-banner]") ?? null).not.toBe(null));
-  await click(buttonNamed("Merge pull request", mergeDialog()));
-  expect(api.calls(JobService.method.mergePullRequest)).toStrictEqual([]);
-});
-
-test("a merge that is refused because the job ran again keeps the dialog on Home open with the reason", async () => {
-  let ranAgain = false;
-  const api = await openFromHome(() => ranAgain
-    ? getJob({ job: reviewed(MergeDecision.UNSPECIFIED, MergeRisk.UNSPECIFIED, "", { state: JobState.RUNNING }), runs: [run({ id: "run_2", state: RunState.SUCCEEDED, headSha: readCommit }), run({ id: "run_3", state: RunState.RUNNING })] })
-    : getJob({ job: beforeRerun(), runs: [run({ id: "run_2", state: RunState.SUCCEEDED, headSha: readCommit })], hold: "Left open." }));
-  await eventually(() => expect(mergeDialog().textContent).toContain(readCommit.slice(0, 7)));
-  ranAgain = true;
-  api.on(JobService.method.listJobs, () => listJobs({ jobs: [] }));
-  api.on(JobService.method.mergePullRequest, () => connectFailure("failed_precondition", "job j_review has no pull request that waits for a person"));
-  await click(buttonNamed("Merge pull request", mergeDialog()));
-  await eventually(() => buttonNamed("Retry", mergeDialog()));
-  await new Promise(resolve => setTimeout(resolve, 100));
-  expect(mergeDialog().textContent).toMatch(/Couldn’t merge\. Job j_review has no pull request that waits for a person/);
-});
-
-test("another commit has its pause also when the dialog knew no commit for a moment", async () => {
-  const heldAt = (headSha: string) => getJob({ job: beforeRerun(), runs: [run({ id: "run_2", state: RunState.SUCCEEDED, headSha })], hold: "Left open." });
-  let shown = heldAt(readCommit);
-  const api = await openFromHome(() => shown);
-  await eventually(() => expect(mergeDialog().textContent).toContain(readCommit.slice(0, 7)));
-  shown = getJob({ job: beforeRerun() });
-  api.on(JobService.method.mergePullRequest, () => connectFailure("failed_precondition", "no pull request waits"));
-  await click(buttonNamed("Merge pull request", mergeDialog()));
-  await eventually(() => buttonNamed("Retry", mergeDialog()));
-  shown = heldAt(nextCommit);
-  await click(buttonNamed("Retry", mergeDialog()));
-  await eventually(() => expect(mergeDialog().textContent).toContain(nextCommit.slice(0, 7)));
-  await click(buttonNamed("Merge pull request", mergeDialog()));
-  expect(api.calls(JobService.method.mergePullRequest).map(call => call.wire.headSha)).toStrictEqual([readCommit]);
 });
 
 test("the side column counts the runners that hold a job, sums up the week and names the next automations", async () => {

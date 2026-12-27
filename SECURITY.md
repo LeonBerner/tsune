@@ -247,16 +247,18 @@ The merge gate's approval and the review's verdict are what the run asks for. Th
 agents that read the change they judge, so treat them as judgment, not proof. The deterministic
 checks above and the forge's branch protection hold, whatever the agents say.
 
-#### Merges from Tsune
+#### Merges by a person
 
-A person who merges from Tsune gets no way around the base branch's rules. Tsune's account makes
-the merge. So GitHub must first say that the pull request can merge, that no required
-review is missing, and that every required check passed. Tsune asks for the last two on their own.
-GitHub does not document whether its merge state leaves out rules that the asking app can bypass.
-Forgejo checks its own rules when it merges.
+A person merges a pull request only on the forge, with their own account. So the rules of the forge
+decide who may merge there. The forge gives no protection against these two cases by itself:
 
-Never put Tsune's app or login on
-[a ruleset's bypass list](docs/github-app.md#keep-the-app-off-every-bypass-list).
+- **The person who started the job approves its pull request.** The forge does not know who started
+  the job, so it counts this approval. Require two approvals, because then at least one comes from
+  another person. A person who works alone cannot have this protection. Auto-merge does not wait for
+  approvals. If they are missing when the checks pass, the pull request stays open for a person.
+- **Somebody pushes commits after the merge gate judged the pull request.** The verdict is for the
+  commit that the comment of the merge gate names. Review later commits before you merge. You can also
+  let the forge dismiss old approvals after a push.
 
 #### Auto-merge
 
@@ -266,6 +268,9 @@ request. Only an admin can turn it on.
 Tsune does not read whether branch protection requires a review. The setup checks on the Settings
 page warn when a default branch has no branch protection. They also warn when the bot's login is
 an admin and can get around it.
+
+Never put Tsune's app or login on
+[a ruleset's bypass list](docs/github-app.md#keep-the-app-off-every-bypass-list).
 
 Before you turn on a project's auto-merge, protect its default branch with required checks. If
 outsiders can write the issues or pull requests of a repository, leave auto-merge off there. Or

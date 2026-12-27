@@ -71,7 +71,7 @@ func newJobRerunCommand(options *commandOptions) *cobra.Command {
 			"that the job has. With only one of the two flags, the limit of the pipeline holds for the other unit, if it has one.\n\n" +
 			"If the push guard held the push of the job, it can hold the push of a new run too. With --allow-held-push, the job runs again from the step that held the push, and pushes the change.\n\n" +
 			"With --allow-held-push, a script must give --yes, because the command then asks. A rerun without that flag does not ask.\n\n" +
-			decisionHelp("With --allow-held-push, the command shows what the push guard found, and asks first.", runFlag),
+			decisionHelp("With --allow-held-push, the command shows what the push guard found, and asks first."),
 		Args: oneJob,
 		RunE: func(command *cobra.Command, args []string) error {
 			ctx, given := command.Context(), command.Flags().Changed
@@ -92,7 +92,7 @@ func newJobRerunCommand(options *commandOptions) *cobra.Command {
 				if given("from") {
 					return wrongUse(errors.New("--allow-held-push runs the job from the step that held the push, so leave out --from"))
 				}
-				if err := push.checkRead(command, runFlag); err != nil {
+				if err := push.checkRead(command); err != nil {
 					return err
 				}
 				push.budget = budget

@@ -47,19 +47,13 @@ func createJob(t *testing.T, store fixture, key string) record.Job {
 func mergeBy(t *testing.T, store fixture, job record.Job, who jobs.MergedBy, at time.Time) {
 	t.Helper()
 	ctx := t.Context()
-	switch who {
-	case jobs.MergedByPerson:
-		if _, err := store.RecordMerge(ctx, job.ID, "alice", "u-alice", "alice", openJob(t, store, job.ID).PRNumber, "abc123"); err != nil {
-			t.Fatal(err)
-		}
-	case jobs.MergedByTsune:
-		listed := openJob(t, store, job.ID)
+	listed := openJob(t, store, job.ID)
+	if who == jobs.MergedByTsune {
 		if _, taken, err := store.SetShipping(ctx, listed, record.Shipped{Merged: true, At: at}); err != nil || !taken {
 			t.Fatalf("Tsune's merge taken = %v, err = %v", taken, err)
 		}
 		return
 	}
-	listed := openJob(t, store, job.ID)
 	if _, _, err := store.SetPRState(ctx, listed, record.PRUpdate{Number: listed.PRNumber, State: jobs.PRMerged, At: at, Reviews: &jobs.Reviews{}}); err != nil {
 		t.Fatal(err)
 	}

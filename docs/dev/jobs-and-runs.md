@@ -27,7 +27,6 @@ job goes through `sources.Intake`, with a source key. A repeated key gives the j
 
 - `Cancel`: that the person may read the repository
   ([ADR 0027](../adr/0027-the-forge-decides-who-may-read-a-repositorys-jobs.md)).
-- The signals `Merged` and `MergeSent`: that the person may write.
 - `Engine.Complete`, `Engine.Heartbeat` and `Store.IngestEvents`: that the run belongs to the runner.
 
 `engine.New` refuses an engine with no `Access`. With no `Writer`, nobody reads a comment that says
@@ -165,10 +164,6 @@ on to another run meanwhile.
 An approval or a denial can name the run whose gate the person read. `jobs.Decide` refuses it when the
 job waits at the gate of another run (`Gate.Run`). An interface that shows a gate names the run that it
 shows, and not the run of a new read. It shows no change of another run than the one that its gate names.
-
-A merge by a person can name the commit that they read. `PersonMerge.Merge` refuses it when the merge gate
-judged another commit last. An interface that offers the merge names the commit that it shows, with the
-verdict from the same read.
 
 A person allows only the held push of the run whose findings they read. `RunAgain` with `AllowHeldPush`
 names that run, and `Job.CheckPushRead` refuses another one (`PushHeld.Run`). It also refuses when the job

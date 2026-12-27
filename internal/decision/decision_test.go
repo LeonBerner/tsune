@@ -17,13 +17,12 @@ const (
 	theJob     = "j_5be2d863b6ca1daf"
 	theRun     = "run_4a7d1ed414474e40"
 	earlierRun = "run_0cc175b9c0f1b6a8"
-	theCommit  = "1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d"
-	oldCommit  = "1a2b3c40000000000000000000000000000000ff"
 )
 
-var kinds = []Kind{Approve, Deny, SendBack, Merge, AllowPush}
+var kinds = []Kind{Approve, Deny, SendBack, AllowPush}
 
 type server struct {
+	Jobs
 	page    *tsunev1.GetJobResponse
 	change  *tsunev1.GetGateChangeResponse
 	fails   map[string]error
@@ -73,10 +72,6 @@ func (s *server) SendBackGate(_ context.Context, request *connect.Request[tsunev
 	return called(s, "SendBackGate", request, &tsunev1.SendBackGateResponse{Job: s.page.Job})
 }
 
-func (s *server) MergePullRequest(_ context.Context, request *connect.Request[tsunev1.MergePullRequestRequest]) (*connect.Response[tsunev1.MergePullRequestResponse], error) {
-	return called(s, "MergePullRequest", request, &tsunev1.MergePullRequestResponse{Job: s.page.Job})
-}
-
 func (s *server) RerunJob(_ context.Context, request *connect.Request[tsunev1.RerunJobRequest]) (*connect.Response[tsunev1.RerunJobResponse], error) {
 	return called(s, "RerunJob", request, &tsunev1.RerunJobResponse{Job: s.page.Job})
 }
@@ -105,7 +100,6 @@ func judged() *tsunev1.GetJobResponse {
 	page := jobAt(tsunev1.JobState_JOB_STATE_PR_READY, tsunev1.JobGroup_JOB_GROUP_NEEDS_PERSON)
 	page.Job.PullRequest = &tsunev1.PullRequest{Number: 7}
 	page.Job.MergeGate = &tsunev1.MergeGate{Decision: tsunev1.MergeDecision_MERGE_DECISION_HUMAN_REVIEW, Risk: tsunev1.MergeRisk_MERGE_RISK_HIGH}
-	page.Runs = []*tsunev1.Run{{Id: "run_1", HeadSha: oldCommit}, {Id: "run_2"}, {Id: "run_3", HeadSha: theCommit}, {Id: "run_4"}}
 	return page
 }
 
@@ -119,8 +113,6 @@ func held() *tsunev1.GetJobResponse {
 func asks(kind Kind) *server {
 	s := &server{change: &tsunev1.GetGateChangeResponse{RunId: theRun, Uncommitted: []*tsunev1.FileChange{{Path: "notes.md"}}}, fails: map[string]error{}}
 	switch kind {
-	case Merge:
-		s.page = judged()
 	case AllowPush:
 		s.page = held()
 	default:
@@ -148,7 +140,6 @@ func TestADecisionNamesWhatThePersonReadAlsoWhenTheJobMovedOn(t *testing.T) {
 		Approve:   {"ApproveGate", &tsunev1.ApproveGateRequest{JobId: theJob, RunId: theRun, Reason: "a text"}},
 		Deny:      {"DenyGate", &tsunev1.DenyGateRequest{JobId: theJob, RunId: theRun, Reason: "a text"}},
 		SendBack:  {"SendBackGate", &tsunev1.SendBackGateRequest{JobId: theJob, RunId: theRun, Message: "a text"}},
-		Merge:     {"MergePullRequest", &tsunev1.MergePullRequestRequest{JobId: theJob, HeadSha: theCommit}},
 		AllowPush: {"RerunJob", &tsunev1.RerunJobRequest{JobId: theJob, FromStep: "publish", AllowHeldPush: true, RunId: theRun, Budget: budget}},
 	} {
 		s := asks(kind)
@@ -181,11 +172,8 @@ func TestAQuestionHasAllThatThePersonDecidesAbout(t *testing.T) {
 	for _, kind := range kinds {
 		s := asks(kind)
 		question := mustAsk(t, s, kind)
-		want, calls := theRun, []string{"GetJob", "GetGateChange"}
-		if kind == Merge {
-			want = theCommit
-		}
-		if kind == Merge || kind == AllowPush {
+		calls := []string{"GetJob", "GetGateChange"}
+		if kind == AllowPush {
 			calls = calls[:1]
 			if question.Change != nil {
 				t.Errorf("kind %d has the change %v, which is not that of the decision", kind, question.Change)
@@ -193,8 +181,8 @@ func TestAQuestionHasAllThatThePersonDecidesAbout(t *testing.T) {
 		} else if !proto.Equal(question.Change, s.change) {
 			t.Errorf("kind %d has the change %v, want %v", kind, question.Change, s.change)
 		}
-		if question.Kind != kind || question.Read != want || !proto.Equal(question.Page, s.page) {
-			t.Errorf("kind %d gives %+v, want the page of the job and %s", kind, question, want)
+		if question.Kind != kind || question.Read != theRun || !proto.Equal(question.Page, s.page) {
+			t.Errorf("kind %d gives %+v, want the page of the job and %s", kind, question, theRun)
 		}
 		if !slices.Equal(s.calls, calls) {
 			t.Errorf("kind %d calls %v, want %v", kind, s.calls, calls)
@@ -217,7 +205,7 @@ func TestOnlyAJobThatWaitsForTheDecisionGetsTheQuestion(t *testing.T) {
 		"a gate with a step to send back to":     {waits("build"), []Kind{Approve, Deny, SendBack}},
 		"a gate with no step to send back to":    {waits(""), []Kind{Approve, Deny}},
 		"a gate that somebody decided":           {decided, nil},
-		"a judged pull request":                  {judged(), []Kind{Merge}},
+		"a judged pull request":                  {judged(), nil},
 		"a pull request that waits for checks":   {checks, nil},
 		"a pull request of an eval":              {eval, nil},
 		"a held push":                            {held(), []Kind{AllowPush}},
@@ -250,14 +238,10 @@ func TestADecisionThatNamesNothingIsNotAsked(t *testing.T) {
 		kind  Kind
 		spoil func(page *tsunev1.GetJobResponse)
 	}{
-		"approve, a gate with no run":            {Approve, func(page *tsunev1.GetJobResponse) { page.Job.Gate.RunId = "" }},
-		"deny, a gate with no run":               {Deny, func(page *tsunev1.GetJobResponse) { page.Job.Gate.RunId = "" }},
-		"send back, a gate with no run":          {SendBack, func(page *tsunev1.GetJobResponse) { page.Job.Gate.RunId = "" }},
-		"a push held before the update":          {AllowPush, func(page *tsunev1.GetJobResponse) { page.Job.HeldPush.RunId = "" }},
-		"a merge that no gate judged":            {Merge, func(page *tsunev1.GetJobResponse) { page.Job.MergeGate = nil }},
-		"a merge with no commit":                 {Merge, func(page *tsunev1.GetJobResponse) { page.Runs = []*tsunev1.Run{{Id: theRun}} }},
-		"a merge whose old runs are not there":   {Merge, func(page *tsunev1.GetJobResponse) { page.Runs = nil }},
-		"a merge with no gate and an old commit": {Merge, func(page *tsunev1.GetJobResponse) { page.Job.MergeGate, page.Runs = nil, page.Runs[:1] }},
+		"approve, a gate with no run":   {Approve, func(page *tsunev1.GetJobResponse) { page.Job.Gate.RunId = "" }},
+		"deny, a gate with no run":      {Deny, func(page *tsunev1.GetJobResponse) { page.Job.Gate.RunId = "" }},
+		"send back, a gate with no run": {SendBack, func(page *tsunev1.GetJobResponse) { page.Job.Gate.RunId = "" }},
+		"a push held before the update": {AllowPush, func(page *tsunev1.GetJobResponse) { page.Job.HeldPush.RunId = "" }},
 	} {
 		s := asks(test.kind)
 		test.spoil(s.page)
@@ -320,8 +304,7 @@ func TestTheErrorOfAReadStaysAsItIs(t *testing.T) {
 }
 
 func TestOnlyWhatTheQuestionShowsHasItsName(t *testing.T) {
-	run, commit := mustAsk(t, asks(Approve), Approve), mustAsk(t, asks(Merge), Merge)
-	push := mustAsk(t, asks(AllowPush), AllowPush)
+	run, push := mustAsk(t, asks(Approve), Approve), mustAsk(t, asks(AllowPush), AllowPush)
 	for name, test := range map[string]struct {
 		question *Question
 		read     string
@@ -334,15 +317,6 @@ func TestOnlyWhatTheQuestionShowsHasItsName(t *testing.T) {
 		"the start of the run":          {run, theRun[:12], false},
 		"no run":                        {run, "", false},
 		"a run and more":                {run, theRun + "0", false},
-		"the commit":                    {commit, theCommit, true},
-		"the start of the commit":       {commit, theCommit[:7], true},
-		"more of the commit":            {commit, theCommit[:12], true},
-		"too little of the commit":      {commit, theCommit[:6], false},
-		"no commit":                     {commit, "", false},
-		"the commit before":             {commit, oldCommit, false},
-		"the start of the one before":   {commit, oldCommit[:9], false},
-		"the middle of the commit":      {commit, theCommit[1:12], false},
-		"the commit and more":           {commit, theCommit + "0", false},
 	} {
 		err := test.question.Names(test.read)
 		if test.is && err != nil {
@@ -354,22 +328,8 @@ func TestOnlyWhatTheQuestionShowsHasItsName(t *testing.T) {
 	}
 }
 
-func TestAStartOfACommitIsSentAsTheWholeCommit(t *testing.T) {
-	s := asks(Merge)
-	question := mustAsk(t, s, Merge)
-	if err := question.Names(theCommit[:7]); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := question.Send(t.Context(), s, Answer{}); err != nil {
-		t.Fatal(err)
-	}
-	if got := s.sent[0].(*tsunev1.MergePullRequestRequest).HeadSha; got != theCommit {
-		t.Errorf("the server gets the commit %q, want %q", got, theCommit)
-	}
-}
-
 func TestADecisionThatFailsIsSentOneTime(t *testing.T) {
-	calls := map[Kind]string{Approve: "ApproveGate", Deny: "DenyGate", SendBack: "SendBackGate", Merge: "MergePullRequest", AllowPush: "RerunJob"}
+	calls := map[Kind]string{Approve: "ApproveGate", Deny: "DenyGate", SendBack: "SendBackGate", AllowPush: "RerunJob"}
 	for _, code := range []connect.Code{connect.CodeUnavailable, connect.CodeFailedPrecondition, connect.CodeDeadlineExceeded} {
 		for kind, call := range calls {
 			s := asks(kind)
@@ -385,7 +345,7 @@ func TestADecisionThatFailsIsSentOneTime(t *testing.T) {
 }
 
 func TestEachDecisionNeedsAServerThatShowsAndChecksIt(t *testing.T) {
-	for kind, want := range map[Kind]int32{Approve: 14, Deny: 9, SendBack: 9, Merge: 12, AllowPush: 14} {
+	for kind, want := range map[Kind]int32{Approve: 14, Deny: 9, SendBack: 9, AllowPush: 14} {
 		if got := kind.Revision(); got != want {
 			t.Errorf("kind %d needs revision %d, want %d", kind, got, want)
 		}

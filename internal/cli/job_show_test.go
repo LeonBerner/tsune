@@ -70,7 +70,7 @@ func TestShowSaysHowAJobStands(t *testing.T) {
 		}, []string{"working", "https://github.com/owner/repo/pull/7", "checks"}},
 		"done": {stateDone, inEnded, func(page *tsunev1.GetJobResponse) {
 			page.Figures.CostUsd = proto.Float64(1.25)
-			page.Job.PullRequest = &tsunev1.PullRequest{Number: 7, Url: "https://github.com/owner/repo/pull/7", State: tsunev1.PullRequestState_PULL_REQUEST_STATE_MERGED, MergedBy: "ana"}
+			page.Job.PullRequest = &tsunev1.PullRequest{Number: 7, Url: "https://github.com/owner/repo/pull/7", State: tsunev1.PullRequestState_PULL_REQUEST_STATE_MERGED, MergedBy: "tsune"}
 		}, []string{"done", "ended", "merged", "https://github.com/owner/repo/pull/7", "1.25"}},
 		"failed": {stateFailed, inFailed, func(page *tsunev1.GetJobResponse) { page.Runs = []*tsunev1.Run{failedAt("test", "exit status 2")} }, []string{"failed", "test", "exit status 2", lastRun}},
 		"failed with no step": {stateFailed, inFailed, func(page *tsunev1.GetJobResponse) {
@@ -135,7 +135,9 @@ func TestShowSaysWhatAGateAsksAndWhatAPersonCanDo(t *testing.T) {
 		t.Errorf("the page offers to send back a job whose gate names no step for it:\n%s", text)
 	}
 	requireSays(t, requireAnswer(t, runJob(t, planeWith(atAGateToDecide()).serve(t).URL, "show", jobID)), "tsune job send-back "+jobID)
-	requireSays(t, requireAnswer(t, runJob(t, planeWith(judgedJob()).serve(t).URL, "show", jobID)), "tsune job merge "+jobID)
+	merge := requireAnswer(t, runJob(t, planeWith(judgedJob()).serve(t).URL, "show", jobID))
+	requireLine(t, merge, "Merge  ", pullURL)
+	requireCommandsExist(t, merge)
 	requireCommandsExist(t, text)
 	if question, next := strings.Index(text, "Build this spec?"), strings.Index(text, url); next < question {
 		t.Errorf("the next step comes before the question:\n%s", text)

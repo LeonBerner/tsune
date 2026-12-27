@@ -325,7 +325,6 @@ wrong, such as a `--url` that is not a URL.
 | `tsune job approve <job>` | [Approve the gate](#decide-about-a-job) where a job waits, after a question | Yes |
 | `tsune job deny <job>` | Deny the gate where a job waits, after a question. The job ends | Yes |
 | `tsune job send-back <job>` | Send a job back from its gate with a message, after a question | Yes |
-| `tsune job merge <job>` | Merge the pull request of a job, after a question | Yes |
 | `tsune job cancel <job>` | [Cancel a job](#change-a-job) | Yes |
 | `tsune job rerun <job>` | Run a job that ended again, or [allow its held push](#decide-about-a-job) | Yes |
 | `tsune job reply <job> <message>` | Send a message to a job, which its next run reads | Yes |
@@ -539,7 +538,6 @@ When a job needs a person, these commands give it your answer:
 tsune job approve 5be2 --reason "The migration is safe"
 tsune job deny 5be2 --reason "Not before the freeze ends"
 tsune job send-back 5be2 --message "Fill the column in smaller batches"
-tsune job merge 5be2
 tsune job rerun 5be2 --allow-held-push
 ```
 
@@ -547,35 +545,34 @@ tsune job rerun 5be2 --allow-held-push
 - **Deny.** The job ends as cancelled.
 - **Send back.** The job runs again from an earlier step, which reads your message. Not every gate has such a step.
   To write a comment on a line, use the web app.
-- **Merge.** Tsune [merges the pull request](merging.md) at the commit that the merge gate judged. If no merge gate
-  judged it, merge it on the forge.
 - **Allow a held push.** The job runs again from the step whose push the [push guard](push-guard.md) held, and pushes
   the change.
+
+If a pull request waits for you, merge it on the forge. `tsune job show` prints its address.
 
 Each command first shows what you decide about, and then it asks. Only `y` or `yes` with Enter goes on. Each other
 answer changes nothing and exits with 4:
 
 ```text
 Title         Drop the legacy region column
-Pull request  #42
-              https://github.com/harbor/api/pull/42
-Commit        1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d
-Files         This command does not show them. Read them in the pull request
+Gate          approve-spec: Build this spec?
+              | It drops a column that nothing reads.
 
-Merge gate    High risk: The change drops a column, and nobody can undo that
-              after the deploy.
-On hold       merge gate requires human review (high risk)
+Change        The files below. Read their lines in the web app
+Commit        1a2b3c4 Write the spec
+  | added     +42 -0  specs/drop-region.md
 
 Job           j_5be2d863b6ca1daf
+Run           run_4a7d1ed414474e40
 Repository    harbor/api
 Web app       http://127.0.0.1:7331/#/jobs/j_5be2d863b6ca1daf
 
-If yes        If the forge allows it, Tsune merges it, and says so on #42
+If yes        The job goes on with the step after the gate
 
-Merge #42 of j_5be2d863b6ca1daf? [y/N]
+Approve the gate of j_5be2d863b6ca1daf? [y/N]
 ```
 
-**Your answer counts only for the run or the commit that the command showed.** If the job moves on before you answer,
+**Your answer counts only for the run that the command showed.** If the job moves on before you answer,
 the control plane refuses the answer and nothing changes. The command then says what happened, such as who approved
 the gate before you.
 
@@ -584,30 +581,29 @@ the gate before you.
 | `--reason` | `approve`, `deny` | Why you decide this, at most 1024 bytes. The job keeps it |
 | `--message` | `send-back` | What the job must change, at most 4096 bytes. `-` reads it from stdin |
 | `--run` | `approve`, `deny`, `send-back`, `rerun --allow-held-push` | The run that you read, by its whole ID |
-| `--commit` | `merge` | The commit that you read, by its ID or at least the first 7 characters of it |
 | `--allow-held-push` | `rerun` | Allow the push that the push guard held. You cannot use it with `--from` |
 | `--yes` | All of them | Do not ask |
 
 ### Decide in a script
 
-1. Read the job, and keep the run or the commit that you read:
+1. Read the job, and keep the run that you read:
 
    ```sh
    job=j_5be2d863b6ca1daf
    run=$(tsune job show "$job" --json | jq -r .job.gate.runId)
    ```
 
-   For a held push, the run is `.job.heldPush.runId`. For a merge, the commit is the last `headSha` in `.runs`.
+   For a held push, the run is `.job.heldPush.runId`.
 2. Show the job to the person who decides.
-3. Send the answer with this run or commit:
+3. Send the answer with this run:
 
    ```sh
    tsune job approve "$job" --run "$run" --yes
    ```
 
-If the job asks about another run or commit now, the command sends nothing and exits with 4.
+If the job asks about another run now, the command sends nothing and exits with 4.
 
-**Caution:** With `--yes` and without `--run` or `--commit`, the answer is for what the command finds at that moment.
+**Caution:** With `--yes` and without `--run`, the answer is for what the command finds at that moment.
 Possibly nobody read that. The command prints on stderr what it decided about.
 
 ### When a command does not ask
@@ -618,7 +614,6 @@ Possibly nobody read that. The command prints on stderr what it decided about.
 | [The pipeline changed](gates.md#when-the-pipeline-changes), so an approval does not count | Do what the text says. In most cases, you can send the job back, and it keeps its change |
 | Nobody can allow the held push now | Run the job again with the command in the text. If the command has `--from`, it keeps the change. If not, nothing is saved that a run can start from, and the job starts from the beginning |
 | The gate names no run | Decide in the web app |
-| No merge gate judged the pull request | Merge it on the forge |
 | Tsune held the push before an update | Run the job again from that step, and read what the push guard finds |
 | The server is too old, with exit code 7 | Update the server |
 

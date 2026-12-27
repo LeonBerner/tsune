@@ -8,7 +8,6 @@ import (
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/internal/controlplane/planetest"
-	"github.com/LeonBerner/tsune/internal/fakegh"
 	"github.com/LeonBerner/tsune/internal/identity"
 )
 
@@ -60,9 +59,6 @@ var writeCalls = map[string]func(*testing.T, *place) map[string]any{
 	"tsune.v1.JobService.DenyGate":    func(t *testing.T, at *place) map[string]any { return map[string]any{"jobId": at.waiting(t).Id} },
 	"tsune.v1.JobService.SendBackGate": func(t *testing.T, at *place) map[string]any {
 		return map[string]any{"jobId": at.waiting(t).Id, "message": "Use the helper."}
-	},
-	"tsune.v1.JobService.MergePullRequest": func(t *testing.T, at *place) map[string]any {
-		return map[string]any{"jobId": at.heldByItsMergeGate(t).Id}
 	},
 	"tsune.v1.AutomationService.CreateAutomation": func(t *testing.T, at *place) map[string]any {
 		return map[string]any{"name": "nightly", "spec": map[string]any{"repository": at.repository, "pipeline": "default", "prompt": "Look"}}
@@ -198,33 +194,5 @@ func (at *place) checkNothingHappened(t *testing.T, merged, jobs int) {
 	}
 	if at.countJobs(t) != jobs {
 		t.Fatal("a refused call started a job")
-	}
-}
-
-func TestAMergeFromTsuneNeedsTheBaseBranchsRulesMet(t *testing.T) {
-	for _, test := range []struct {
-		name string
-		set  func(*fakegh.GitHub)
-		want string
-	}{
-		{"a review is required", func(g *fakegh.GitHub) { g.SetReviewDecision("REVIEW_REQUIRED") }, "pull request #7 cannot merge yet"},
-		{"changes are requested", func(g *fakegh.GitHub) { g.SetReviewDecision("CHANGES_REQUESTED") }, "pull request #7 cannot merge yet"},
-		{"a required check runs", func(g *fakegh.GitHub) {
-			g.SetRequiredChecks([]map[string]string{{"name": "ci", "bucket": "pending", "state": "IN_PROGRESS"}})
-		}, "ci"},
-		{"GitHub does not say", func(g *fakegh.GitHub) { g.FailOn("pr checks", "gh: Server Error (HTTP 502)") }, "try again"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			at := newPlace(t, planetest.Repository)
-			job := at.heldByItsMergeGate(t)
-			test.set(at.GitHub)
-			_, err := planetest.Call(t, at.Operator.Jobs.MergePullRequest, &tsunev1.MergePullRequestRequest{JobId: job.Id})
-			if err == nil || !strings.Contains(err.Error(), test.want) {
-				t.Fatalf("err = %v, want it to say %q", err, test.want)
-			}
-			if merged := at.GitHub.Merged(); len(merged) != 0 {
-				t.Fatalf("merged = %v", merged)
-			}
-		})
 	}
 }

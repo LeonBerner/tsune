@@ -26,23 +26,18 @@ func printQuestion(out io.Writer, found foundJob, question *decision.Question, b
 	sheet := jobSheet{out: &page, terminal: terminalColumns(out, usualColumns)}
 	job := question.Page.GetJob()
 	sheet.row("Title", job.GetTitle())
-	switch question.Kind {
-	case decision.Merge:
-		sheet.merge(question)
-	case decision.AllowPush:
+	if question.Kind == decision.AllowPush {
 		sheet.heldPush(job.GetHeldPush())
-	default:
+	} else {
 		sheet.gate(question)
 	}
 	sheet.gap()
 	sheet.copied("Job", found.id)
-	if question.Kind != decision.Merge {
-		sheet.copied("Run", question.Read)
-	}
+	sheet.copied("Run", question.Read)
 	sheet.row("Repository", job.GetRepository())
 	sheet.copied("Web app", found.webPage())
 	sheet.gap()
-	sheet.row("If yes", wordsOf[question.Kind].IfYes(stepOf(question.Kind, job), job.GetPullRequest().GetNumber()))
+	sheet.row("If yes", wordsOf[question.Kind].IfYes(stepOf(question.Kind, job)))
 	if !budget.IsZero() {
 		sheet.row("New budget", budget.String()+"."+otherLimit(budget))
 	}
@@ -200,20 +195,6 @@ func sizeOf(file *tsunev1.FileChange) string {
 		}
 	}
 	return fmt.Sprintf("+%d -%d", added, removed)
-}
-
-func (s jobSheet) merge(question *decision.Question) {
-	job := question.Page.GetJob()
-	pull, gate := job.GetPullRequest(), job.GetMergeGate()
-	s.row("Pull request", fmt.Sprintf("#%d", pull.GetNumber()))
-	if pull.GetUrl() != "" {
-		s.copied("", pull.GetUrl())
-	}
-	s.copied("Commit", question.Read)
-	s.row("Files", "This command does not show them. Read them in the pull request")
-	s.gap()
-	s.said("Merge gate", cmp.Or(jobwords.Risk(gate.GetRisk()), "It names no risk"), gate.GetReason())
-	s.said("On hold", "", question.Page.GetHold())
 }
 
 func (s jobSheet) heldPush(held *tsunev1.HeldPush) {

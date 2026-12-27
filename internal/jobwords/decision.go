@@ -1,10 +1,6 @@
 package jobwords
 
-import (
-	"fmt"
-
-	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
-)
+import tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 
 // Decision is what a person decides about a job that waits for them.
 type Decision int
@@ -13,7 +9,6 @@ const (
 	Approval Decision = iota + 1
 	Denial
 	SendingBack
-	Merging
 	AllowingPush
 )
 
@@ -39,8 +34,8 @@ func (d Decision) Verb() string {
 	return "decide"
 }
 
-// Asks has no text of others, so nobody else can write a part of the question. Only Merging uses the pull request.
-func (d Decision) Asks(jobID string, pullRequest int32) string {
+// Asks has no text of others, so nobody else can write a part of the question.
+func (d Decision) Asks(jobID string) string {
 	switch d {
 	case Approval:
 		return "Approve the gate of " + jobID + "?"
@@ -48,14 +43,12 @@ func (d Decision) Asks(jobID string, pullRequest int32) string {
 		return "Deny the gate of " + jobID + "?"
 	case SendingBack:
 		return "Send " + jobID + " back?"
-	case Merging:
-		return fmt.Sprintf("Merge #%d of %s?", pullRequest, jobID)
 	}
 	return "Allow the push of " + jobID + "?"
 }
 
 // IfYes names the step where the job runs again, so clean the name first or clean the sentence.
-func (d Decision) IfYes(step string, pullRequest int32) string {
+func (d Decision) IfYes(step string) string {
 	switch d {
 	case Approval:
 		return "The job goes on with the step after the gate"
@@ -63,14 +56,12 @@ func (d Decision) IfYes(step string, pullRequest int32) string {
 		return "The job ends as cancelled, and does no later step"
 	case SendingBack:
 		return "The job runs again from step " + step + ", which reads your message"
-	case Merging:
-		return fmt.Sprintf("If the forge allows it, Tsune merges it, and says so on #%d", pullRequest)
 	}
 	return "The job runs again from step " + step + ", and pushes the change"
 }
 
 // Result goes on after the name of the job, and fact is its short form.
-func (d Decision) Result(step string, pullRequest int32, isMerged bool) (text, fact string) {
+func (d Decision) Result(step string) (text, fact string) {
 	switch d {
 	case Approval:
 		return "is approved, and goes on after the gate", "is approved"
@@ -78,12 +69,6 @@ func (d Decision) Result(step string, pullRequest int32, isMerged bool) (text, f
 		return "is denied, so it ended as cancelled", "is denied"
 	case SendingBack:
 		return "is sent back to step " + step + ", which reads your message", "is sent back"
-	case Merging:
-		if isMerged {
-			return fmt.Sprintf("is done, because the forge merged pull request #%d", pullRequest), "is merged"
-		}
-		return fmt.Sprintf("went to the forge. Pull request #%d is merged, or it waits in the merge queue", pullRequest),
-			"went to the forge, and its pull request is merged or waits in the merge queue"
 	}
 	return "runs again from step " + step + ", and may push the change that the push guard held", "runs again, and may push its change"
 }
@@ -91,10 +76,6 @@ func (d Decision) Result(step string, pullRequest int32, isMerged bool) (text, f
 // NotAsked says why the job does not wait for this decision.
 func (d Decision) NotAsked(job *tsunev1.Job) string {
 	switch {
-	case d == Merging && job.GetState() == tsunev1.JobState_JOB_STATE_FAILED && job.GetPullRequest() != nil:
-		return "the job failed, so Tsune does not merge its pull request"
-	case d == Merging:
-		return "it has no pull request that waits for a person to merge it"
 	case d == AllowingPush:
 		return "it has no push that the push guard held"
 	case d == SendingBack && NextOf(job) == DecideGate:

@@ -17,7 +17,6 @@ import (
 	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
 	"github.com/LeonBerner/tsune/internal/apicall"
 	"github.com/LeonBerner/tsune/internal/engine"
-	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/identity"
 )
 
@@ -44,16 +43,14 @@ func (s *Server) mountAPI(mux *http.ServeMux, role Role) {
 }
 
 func (s *Server) jobViews() jobViews {
-	return jobViews{current: s.current, callers: s.callers, store: s.store, insights: s.insights, identity: s.identity, engine: s.engine, serverID: s.serverID}
+	return jobViews{current: s.current, callers: s.callers, store: s.store, insights: s.insights, engine: s.engine, serverID: s.serverID}
 }
 
 func (s *Server) jobAPI() jobAPI {
 	access := engine.JobAccess{Jobs: s.store, Access: s.access}
-	forges := func() forge.Forges { return s.current.Settings().Forges }
 	return jobAPI{
 		jobViews:     s.jobViews(),
 		actions:      engine.PersonActions{Access: access, Jobs: s.store, Judge: s.engine, Signals: s.orchestrator},
-		merge:        engine.PersonMerge{Access: access, Jobs: s.store, Runs: s.store, People: s.access, Forges: forges, Signals: s.orchestrator, Log: s.log},
 		intake:       s.intake,
 		orchestrator: s.orchestrator,
 		feed:         s.feed,

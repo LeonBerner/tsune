@@ -92,10 +92,6 @@ func toJob(row jobRow, err error) (record.Job, error) {
 	if err != nil {
 		return record.Job{}, err
 	}
-	sent, err := decodeOptional[jobs.SentMerge](row.SentMerge, "sent merge")
-	if err != nil {
-		return record.Job{}, err
-	}
 	job := record.Job{
 		ID:              row.ID,
 		Source:          row.Source,
@@ -133,7 +129,6 @@ func toJob(row jobRow, err error) (record.Job, error) {
 			MergedAt:          database.ParseTime(row.MergedAt),
 			PRReadThrough:     database.ParseTime(row.PrReadThrough),
 			MergedBy:          jobs.MergedBy(row.MergedBy),
-			MergedByUser:      row.MergedByUser,
 			Shipping:          row.Shipping.String,
 			MergeGateDecision: row.MergeGateDecision,
 			MergeGateRisk:     row.MergeGateRisk,
@@ -155,7 +150,6 @@ func toJob(row jobRow, err error) (record.Job, error) {
 			PushHeld:            held,
 			FixingCheck:         fixing,
 			AwaitsMerge:         row.AwaitsMerge,
-			SentMerge:           sent,
 			PushAllowedBy:       row.PushAllowedBy,
 			PushAllowed:         optionalList(allowed),
 			Spent:               runs.Spend{Tokens: row.SpentTokens, USD: row.SpentUsd},
@@ -265,10 +259,6 @@ func saveJob(ctx context.Context, q queries, id string, job jobs.Job) error {
 	if err != nil {
 		return err
 	}
-	sent, err := encodeOptional(job.SentMerge)
-	if err != nil {
-		return err
-	}
 	var gate jobs.Gate
 	if job.Gate != nil {
 		gate = *job.Gate
@@ -291,7 +281,6 @@ func saveJob(ctx context.Context, q queries, id string, job jobs.Job) error {
 		PrOpenedAt:          nullStamp(job.PROpenedAt),
 		MergedAt:            nullStamp(job.MergedAt),
 		MergedBy:            string(job.MergedBy),
-		MergedByUser:        job.MergedByUser,
 		HumanReviews:        reviews,
 		FirstReviewAt:       firstReview,
 		Shipping:            orNull(job.Shipping),
@@ -329,7 +318,6 @@ func saveJob(ctx context.Context, q queries, id string, job jobs.Job) error {
 		PushHeld:            held,
 		FixingCheck:         fixing,
 		AwaitsMerge:         job.AwaitsMerge,
-		SentMerge:           sent,
 		PushAllowedBy:       job.PushAllowedBy,
 		PushAllowed:         allowed,
 		SpentTokens:         job.Spent.Tokens,

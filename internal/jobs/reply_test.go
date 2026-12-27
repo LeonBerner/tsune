@@ -99,13 +99,16 @@ func TestAReplyAtAGateWaitsForTheRunAfterIt(t *testing.T) {
 func TestAReplyToAJobWithNoRunGoingRunsItAgain(t *testing.T) {
 	for _, job := range []Job{
 		{State: PRReady, PRNumber: 7, PRState: PROpen, PRStateAt: at(t0), Shipping: "watch-1", UpdatedAt: t0},
-		{State: Done, PRNumber: 7, PRState: PRMerged, MergedAt: at(t0), UpdatedAt: t0},
+		{State: Done, PRNumber: 7, PRState: PRMerged, MergedAt: at(t0), MergedBy: MergedByTsune, UpdatedAt: t0},
 		{State: Failed, UpdatedAt: t0},
 		{State: Cancelled, UpdatedAt: t0},
 	} {
 		next, effects := decide(t, job, reply("Rename it."), now)
 		if next.State != Working || next.Replied || next.Shipping != "" {
 			t.Errorf("a %s job: became %+v, want working, its next run to read the reply", job.State, next)
+		}
+		if next.MergedBy != "" {
+			t.Errorf("a %s job: the next run has the merge by %q of the last pull request", job.State, next.MergedBy)
 		}
 		if !slices.Contains(effects, Effect(RecordTouch{Touch: TouchReply, By: "ana"})) {
 			t.Errorf("a %s job: effects = %v, want the reply recorded as a touch", job.State, effects)

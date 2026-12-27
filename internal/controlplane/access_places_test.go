@@ -95,24 +95,6 @@ func (at *place) changed(t *testing.T, merged bool) *tsunev1.Job {
 	return at.WaitForState(t, job.Id, tsunev1.JobState_JOB_STATE_DONE).Job
 }
 
-func (at *place) heldByItsMergeGate(t *testing.T) *tsunev1.Job {
-	t.Helper()
-	job := at.start(t, "held", "merging")
-	at.setPR(job, forge.PR{Number: 7})
-	report := func(summary string) *runnerv1.Report {
-		return &runnerv1.Report{Outcome: runnerv1.OutcomeNoChange, Summary: summary}
-	}
-	at.runner.Complete(t, at.runner.Next(t).RunID, runnerv1.Completion{State: string(runs.Succeeded), Report: report("Opened PR #7.")})
-	judged := at.runner.Next(t)
-	if judged.HeadSHA == "" {
-		t.Fatalf("run = %+v, want the merge gate's", judged)
-	}
-	at.runner.Complete(t, judged.RunID, runnerv1.Completion{State: string(runs.Succeeded), Report: report("Held for a person."), Ship: &runnerv1.Ship{
-		Verdict: runnerv1.ReviewAccepted, MergeGateDecision: "human_review", MergeGateRisk: "high", MergeGateReason: "Drops a column.", Head: judged.HeadSHA,
-	}})
-	return at.WaitForState(t, job.Id, tsunev1.JobState_JOB_STATE_PR_READY).Job
-}
-
 func (at *place) setPR(job *tsunev1.Job, pr forge.PR) {
 	branch := "tsune/" + job.Id
 	if at.repository == planetest.Repository {

@@ -58,12 +58,11 @@ type User struct {
 // Set a Repo's fields before requests reach it, or through Server.Update while
 // they may.
 type Repo struct {
-	ID                int64
-	Owner, Name       string
-	DefaultBranch     string
-	Remote            string
-	Protected         bool
-	RequiredApprovals int
+	ID            int64
+	Owner, Name   string
+	DefaultBranch string
+	Remote        string
+	Protected     bool
 	// RequiredChecks are the globs of status_check_contexts in the protection
 	// of the default branch. Forgejo sets enable_status_check when there are any.
 	RequiredChecks []string

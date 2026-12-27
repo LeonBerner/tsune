@@ -13,7 +13,6 @@ type Because int
 const (
 	StateForbids Because = iota
 	AskInvalid
-	ForgeSilent
 )
 
 func (e *RefusedError) Error() string { return e.err.Error() }

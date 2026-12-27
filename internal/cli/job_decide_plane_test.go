@@ -49,7 +49,6 @@ func decisionCases() map[string]decisionCase {
 		"approve":   {"approve", nil, atAGateToDecide, atTheNextGate, "--run", lastRun, &tsunev1.ApproveGateRequest{JobId: jobID, RunId: lastRun}, "approved", 14},
 		"deny":      {"deny", nil, atAGateToDecide, atTheNextGate, "--run", lastRun, &tsunev1.DenyGateRequest{JobId: jobID, RunId: lastRun}, "denied", 9},
 		"send-back": {"send-back", []string{"--message", message}, atAGateToDecide, atTheNextGate, "--run", lastRun, &tsunev1.SendBackGateRequest{JobId: jobID, RunId: lastRun, Message: message}, "sent back", 9},
-		"merge":     {"merge", nil, judgedJob, judgedAgain, "--commit", judgedCommit, &tsunev1.MergePullRequestRequest{JobId: jobID, HeadSha: judgedCommit}, "merged", 12},
 		"held push": {"rerun", []string{"--allow-held-push"}, heldJob, heldAgain, "--run", lastRun, &tsunev1.RerunJobRequest{JobId: jobID, FromStep: "publish", AllowHeldPush: true, RunId: lastRun}, "runs again", 14},
 	}
 }
@@ -77,14 +76,6 @@ func judgedJob() *tsunev1.GetJobResponse {
 	judged := runIn(lastRun, tsunev1.RunState_RUN_STATE_SUCCEEDED)
 	judged.HeadSha = judgedCommit
 	page.Runs = []*tsunev1.Run{runIn(firstRun, tsunev1.RunState_RUN_STATE_SUCCEEDED), judged}
-	return page
-}
-
-func judgedAgain() *tsunev1.GetJobResponse {
-	page := judgedJob()
-	judged := runIn(nextRun, tsunev1.RunState_RUN_STATE_SUCCEEDED)
-	judged.HeadSha = nextCommit
-	page.Runs = append(page.Runs, judged)
 	return page
 }
 
@@ -222,25 +213,6 @@ func (p *decisionsPlane) DenyGate(_ context.Context, request *connect.Request[ts
 func (p *decisionsPlane) SendBackGate(_ context.Context, request *connect.Request[tsunev1.SendBackGateRequest]) (*connect.Response[tsunev1.SendBackGateResponse], error) {
 	job, err := p.decide(request.Msg.JobId, request.Msg, stateQueued, waitsForRun(request.Msg.RunId))
 	answer := &tsunev1.SendBackGateResponse{Job: job}
-	p.answered = answer
-	return connect.NewResponse(answer), err
-}
-
-func (p *decisionsPlane) MergePullRequest(_ context.Context, request *connect.Request[tsunev1.MergePullRequestRequest]) (*connect.Response[tsunev1.MergePullRequestResponse], error) {
-	job, err := p.decide(request.Msg.JobId, request.Msg, stateDone, func(page *tsunev1.GetJobResponse) string {
-		judged := ""
-		for _, run := range page.Runs {
-			judged = cmp.Or(run.HeadSha, judged)
-		}
-		switch {
-		case page.Job.State != statePRReady:
-			return "no pull request of the job waits for a merge"
-		case request.Msg.HeadSha != "" && request.Msg.HeadSha != judged:
-			return "the merge gate judged another commit since you read pull request #7, so read it again"
-		}
-		return ""
-	})
-	answer := &tsunev1.MergePullRequestResponse{Job: job}
 	p.answered = answer
 	return connect.NewResponse(answer), err
 }

@@ -177,7 +177,7 @@ func refuseWith(code connect.Code, message string) http.HandlerFunc {
 
 var printsNoTextOfTheServer = map[string]bool{"project add": true, "project remove": true}
 
-var asksFirst = map[string]bool{"job approve": true, "job deny": true, "job send-back": true, "job merge": true}
+var asksFirst = map[string]bool{"job approve": true, "job deny": true, "job send-back": true}
 
 func requireOnlyItsQuestion(t *testing.T, path string, got commandRun) {
 	t.Helper()
@@ -245,17 +245,12 @@ func commandCases(t *testing.T) map[string]commandCase {
 		call.answers[tsunev1connect.JobServiceGetGateChangeProcedure] = &tsunev1.GetGateChangeResponse{RunId: lastRun, Uncommitted: []*tsunev1.FileChange{{Path: hostile}}}
 		return call
 	}
-	merges := decides("merge", tsunev1connect.JobServiceMergePullRequestProcedure, &tsunev1.MergePullRequestResponse{Job: page.Job})
-	judged := judgedJob()
-	judged.Job.Title, judged.Job.MergeGate.Reason = hostile, hostile
-	merges.answers[getJob] = judged
 	merged := withPull(isDone(), pullIsMerged)
 	merged.Job.PullRequest.Url = hostile
 	return map[string]commandCase{
 		"job approve":   decides("approve", tsunev1connect.JobServiceApproveGateProcedure, &tsunev1.ApproveGateResponse{Job: page.Job}),
 		"job deny":      decides("deny", tsunev1connect.JobServiceDenyGateProcedure, &tsunev1.DenyGateResponse{Job: page.Job}),
 		"job send-back": decides("send-back", tsunev1connect.JobServiceSendBackGateProcedure, &tsunev1.SendBackGateResponse{Job: page.Job}, "--message", "Use the other API"),
-		"job merge":     merges,
 
 		"job start":      {[]string{"job", "start", "--repo", "owner/repo", "Fix it"}, apiAnswers{tsunev1connect.JobServiceCreateJobProcedure: begun}, begun},
 		"project list":   {[]string{"project", "list"}, apiAnswers{tsunev1connect.SetupServiceGetSetupProcedure: shownSetup}, shownSetup},

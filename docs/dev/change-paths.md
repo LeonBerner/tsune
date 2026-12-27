@@ -167,14 +167,12 @@ gate and the review is in `internal/step/contract`.
    `api/runner/v1/merge.go`. The step, the control plane and Insights share it.
 3. Look at each caller in `internal/engine`: `pulls.go`, `merge_gate.go`, `merge_order.go`, and
    `Complete` in `engine.go`.
-4. Look at a person's merge in `internal/engine/person_merge.go`. A person can overrule Tsune's
-   judgment, but never the rules of the forge.
-5. If a factory can set the rule, change `MergePolicy` in `internal/factory/merge.go`.
-6. Add the case to `merge_rule_test.go` in `internal/ship` and in `internal/engine`. These tests search
+4. If a factory can set the rule, change `MergePolicy` in `internal/factory/merge.go`.
+5. Add the case to `merge_rule_test.go` in `internal/ship` and in `internal/engine`. These tests search
    histories of a pull request against the real code.
-7. Update `.tsune/verify/merge-rule`: `SKILL.md`, `sync_commit` and a mutant. Then run
+6. Update `.tsune/verify/merge-rule`: `SKILL.md`, `sync_commit` and a mutant. Then run
    `just verify-mutants merge-rule`.
-8. Document the rule in `docs/merging.md`.
+7. Document the rule in `docs/merging.md`.
 
 Judge a pull request at one head, and merge that head only. An answer about an older head merges nothing.
 

@@ -66,13 +66,6 @@ func (g *guardedPull) RequiredChecks(ctx context.Context) ([]forge.RequiredCheck
 	return g.inner.RequiredChecks(ctx)
 }
 
-func (g *guardedPull) UnmetRules(ctx context.Context, starter forge.Account) ([]string, error) {
-	if g.stopped {
-		return nil, errShippingStopped
-	}
-	return g.inner.UnmetRules(ctx, starter)
-}
-
 // In checkMayWrite, no answer from the forge is transient, so the next look
 // asks again.
 func (g *guardedPull) checkMayWrite(ctx context.Context) error {
@@ -220,11 +213,6 @@ func (e *Engine) checkPR(ctx context.Context, listed record.Job) error {
 			} else {
 				update.PeopleCommits = &count
 			}
-		}
-	}
-	if state == jobs.PRMerged && listed.SentMerge != nil && pr.Number == listed.PRNumber {
-		if err := e.creditSentMerge(ctx, listed, pr.Number); err != nil {
-			return fmt.Errorf("job %s (%s): pull request #%d: %w", listed.ID, listed.Repo, pr.Number, err)
 		}
 	}
 	if state == jobs.PRMerged && listed.State != jobs.Cancelled {
@@ -504,22 +492,6 @@ func (e *Engine) closeEvalPR(ctx context.Context, job record.Job, pr forge.PR) e
 		}
 	}
 	return host.Close(ctx, repo, pr.Number)
-}
-
-// The forge can merge a pull request and lose its answer. A merge at the head
-// that a person sent from Tsune is then still theirs.
-func (e *Engine) creditSentMerge(ctx context.Context, job record.Job, number int) error {
-	host, repo, err := e.forges().Resolve(job.Repo)
-	if err != nil {
-		return err
-	}
-	pr, err := forge.PullOn(host, repo, number).Read(ctx)
-	if err != nil || pr.State != forge.PRMerged || pr.HeadSHA != job.SentMerge.Head {
-		return err
-	}
-	sent := job.SentMerge
-	_, err = e.Store.RecordMerge(ctx, job.ID, sent.By, sent.User, sent.Login, number, sent.Head)
-	return err
 }
 
 // lookUpPR finds the pull request of a job, which merges the job's branch

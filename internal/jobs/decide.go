@@ -26,9 +26,6 @@ func Decide(job Job, event Event, now time.Time) (Job, []Effect, error) {
 	if next.State != PRReady || next.Shipping == "" {
 		next.AwaitsMerge = ""
 	}
-	if next.State != PRReady && next.State != Done || next.PRNumber != job.PRNumber {
-		next.SentMerge = nil
-	}
 	next = agreement(job, next, event, now)
 	next.Replied = next.Replied && next.State.InTurn()
 	if next.State != Failed {
@@ -279,35 +276,6 @@ func transition(job Job, event Event, now time.Time) (Job, []Effect, error) {
 		}
 		next, effects, err := checksSeen(job, event, now)
 		return next, withNotice(next, effects), err
-
-	case Merged:
-		if job.PRNumber == 0 || job.PRNumber != event.Number {
-			return illegal(ErrNotItsPR)
-		}
-		next := job
-		next.UpdatedAt = now
-		next.MergedBy, next.MergedByUser = MergedByPerson, event.User
-		next.SentMerge = nil
-		merged := "Merged from Tsune."
-		if event.Login != "" {
-			merged = fmt.Sprintf("Merged from Tsune by @%s.", event.Login)
-		}
-		return next, []Effect{
-			Note{By: event.By, Comment: Comment{Body: fmt.Sprintf("Merged pull request #%d.", event.Number)}},
-			PRComment{Body: merged},
-		}, nil
-
-	case MergeSent:
-		switch {
-		case job.State != PRReady:
-			return illegal(ErrNotInReview)
-		case job.PRNumber == 0 || job.PRNumber != event.Number:
-			return illegal(ErrNotItsPR)
-		}
-		next := job
-		next.UpdatedAt = now
-		next.SentMerge = &SentMerge{By: event.By, User: event.User, Login: event.Login, Head: event.Head}
-		return next, nil, nil
 
 	case StewardRequeue:
 		if job.State != PRReady || job.Shipping == "" || !job.in(event.Listed) {
@@ -684,7 +652,7 @@ func runAgain(job Job, e RunAgain, now time.Time) Job {
 	next.UpdatedAt = now
 	if finishedPR(job) {
 		next.PreviousPRNumber = max(job.PreviousPRNumber, job.PRNumber)
-		next.PRNumber, next.MergedAt, next.MergedBy, next.MergedByUser, next.PROpenedAt, next.Reviews = 0, nil, "", "", nil, nil
+		next.PRNumber, next.MergedAt, next.MergedBy, next.PROpenedAt, next.Reviews = 0, nil, "", nil, nil
 	}
 	return next
 }
@@ -834,9 +802,7 @@ func checksSeen(job Job, e ChecksSeen, now time.Time) (Job, []Effect, error) {
 	case e.Merged:
 		at := e.At
 		next.State, next.PRState, next.PRStateAt = Done, PRMerged, &at
-		if next.MergedBy == "" {
-			next.MergedBy = MergedByTsune
-		}
+		next.MergedBy = MergedByTsune
 		if next.MergedAt == nil {
 			next.MergedAt = &at
 		}

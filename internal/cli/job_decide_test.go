@@ -109,13 +109,9 @@ func TestYesSendsAndPrintsWhatTheCommandItselfRead(t *testing.T) {
 	}
 }
 
-func TestARunOrACommitThatTheJobLeftSendsNothing(t *testing.T) {
+func TestARunThatTheJobLeftSendsNothing(t *testing.T) {
 	for name, call := range decisionCases() {
-		wrong := []string{firstRun, nextRun, call.read[:len(call.read)-1], call.read + "0", otherJob}
-		if call.command == "merge" {
-			wrong = []string{nextCommit, nextCommit[:7], judgedCommit[:9] + "0", judgedCommit + "0", judgedCommit[1:20]}
-		}
-		for _, read := range wrong {
+		for _, read := range []string{firstRun, nextRun, call.read[:len(call.read)-1], call.read + "0", otherJob} {
 			t.Run(name+"/"+read, func(t *testing.T) {
 				plane := decisionsOf(call.page())
 				url := plane.serve(t).URL
@@ -138,20 +134,9 @@ func TestARunOrACommitThatTheJobLeftSendsNothing(t *testing.T) {
 	}
 }
 
-func TestAStartOfTheCommitMergesTheWholeCommit(t *testing.T) {
-	call := decisionCases()["merge"]
-	for _, start := range []string{judgedCommit[:7], judgedCommit[:12], judgedCommit} {
-		plane := decisionsOf(call.page())
-		if got := decideAt(t, plane.serve(t).URL, call.args("--commit", start, "--yes")...); got.code != 0 {
-			t.Errorf("--commit %s gives %+v, want exit code 0", start, got)
-		}
-		plane.requireOnly(t, call.request)
-	}
-}
-
 func TestAWrongFlagOfADecisionSendsNothing(t *testing.T) {
-	const gate, merge, push = "gate", "merge", "push"
-	pages := map[string]func() *tsunev1.GetJobResponse{gate: atAGateToDecide, merge: judgedJob, push: heldJob}
+	const gate, push = "gate", "push"
+	pages := map[string]func() *tsunev1.GetJobResponse{gate: atAGateToDecide, push: heldJob}
 	for name, test := range map[string]struct {
 		page string
 		args []string
@@ -161,11 +146,6 @@ func TestAWrongFlagOfADecisionSendsNothing(t *testing.T) {
 		"deny, an empty run":                 {gate, []string{"deny", jobID, "--run", ""}, "--run"},
 		"send back, an empty run":            {gate, []string{"send-back", jobID, "--message", "No", "--run", ""}, "--run"},
 		"held push, an empty run":            {push, []string{"rerun", jobID, "--allow-held-push", "--run", ""}, "--run"},
-		"merge, an empty commit":             {merge, []string{"merge", jobID, "--commit", ""}, "--commit"},
-		"merge, a commit that is too short":  {merge, []string{"merge", jobID, "--commit", judgedCommit[:6]}, "7"},
-		"merge, a branch":                    {merge, []string{"merge", jobID, "--commit", "tsune/work"}, "--commit"},
-		"merge, a run":                       {merge, []string{"merge", jobID, "--run", lastRun}, "run"},
-		"approve, a commit":                  {gate, []string{"approve", jobID, "--commit", judgedCommit}, "commit"},
 		"approve, a reason that is cut":      {gate, []string{"approve", jobID, "--reason", strings.Repeat("a", 1025)}, "1024"},
 		"deny, a reason that is cut":         {gate, []string{"deny", jobID, "--reason", strings.Repeat("ü", 513)}, "1024"},
 		"deny, a reason that is not UTF-8":   {gate, []string{"deny", jobID, "--reason", "caf\xe9"}, "UTF-8"},
@@ -178,7 +158,7 @@ func TestAWrongFlagOfADecisionSendsNothing(t *testing.T) {
 		"held push, a wrong budget":          {push, []string{"rerun", jobID, "--allow-held-push", "--budget-usd", "-1"}, "budget"},
 		"a rerun that allows nothing, a run": {push, []string{"rerun", jobID, "--run", lastRun}, "--allow-held-push"},
 		"no job":                             {gate, []string{"approve"}, "tsune job approve"},
-		"two jobs":                           {gate, []string{"merge", jobID, otherJob}, "tsune job merge"},
+		"two jobs":                           {gate, []string{"deny", jobID, otherJob}, "tsune job deny"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			plane := decisionsOf(pages[test.page]())
@@ -298,27 +278,23 @@ func TestAGateThatTimedOutInBetweenIsNotCalledADenial(t *testing.T) {
 }
 
 func TestAnEarlierGateIsNoReasonForARefusal(t *testing.T) {
-	for _, name := range []string{"merge", "held push"} {
-		t.Run(name, func(t *testing.T) {
-			call := decisionCases()[name]
-			before, after := call.page(), call.moved()
-			for _, page := range []*tsunev1.GetJobResponse{before, after} {
-				page.Job.Gate = &tsunev1.Gate{Decision: tsunev1.GateDecision_GATE_DECISION_APPROVED, DecidedBy: "bea", DecidedAt: timestamppb.New(startedAt)}
-			}
-			plane := decisionsOf(before)
-			got, screen := askedPerson{typed: "y\n", whenAsked: func() { plane.becomes(after) }}.decides(t, plane.serve(t).URL, call.args()...)
-			plane.requireOnly(t, call.request)
-			said := lastError(t, screen)
-			requireSays(t, said, "The state of the job is now "+stateWord(after.Job.State))
-			for _, wrong := range []string{"bea", "approved", "You read the gate", "Since then"} {
-				if strings.Contains(said, wrong) {
-					t.Errorf("the command says %q, and the gate was decided long before the question", said)
-				}
-			}
-			if got.code != 4 {
-				t.Errorf("exit code = %d, want 4", got.code)
-			}
-		})
+	call := decisionCases()["held push"]
+	before, after := call.page(), call.moved()
+	for _, page := range []*tsunev1.GetJobResponse{before, after} {
+		page.Job.Gate = &tsunev1.Gate{Decision: tsunev1.GateDecision_GATE_DECISION_APPROVED, DecidedBy: "bea", DecidedAt: timestamppb.New(startedAt)}
+	}
+	plane := decisionsOf(before)
+	got, screen := askedPerson{typed: "y\n", whenAsked: func() { plane.becomes(after) }}.decides(t, plane.serve(t).URL, call.args()...)
+	plane.requireOnly(t, call.request)
+	said := lastError(t, screen)
+	requireSays(t, said, "The state of the job is now "+stateWord(after.Job.State))
+	for _, wrong := range []string{"bea", "approved", "You read the gate", "Since then"} {
+		if strings.Contains(said, wrong) {
+			t.Errorf("the command says %q, and the gate was decided long before the question", said)
+		}
+	}
+	if got.code != 4 {
+		t.Errorf("exit code = %d, want 4", got.code)
 	}
 }
 
@@ -346,7 +322,7 @@ func TestADecisionThatTheJobDoesNotWaitForIsNotAsked(t *testing.T) {
 		"a gate": atAGateToDecide(), "a pull request": judgedJob(), "a held push": heldJob(), "a decided gate": decided,
 		"a running job": jobIn(jobID, stateRunning, inWorking), "a job that is done": jobIn(jobID, stateDone, inEnded), "a failed job": failedJob(),
 	}
-	fits := map[string]string{"approve": "a gate", "deny": "a gate", "send-back": "a gate", "merge": "a pull request", "held push": "a held push"}
+	fits := map[string]string{"approve": "a gate", "deny": "a gate", "send-back": "a gate", "held push": "a held push"}
 	try := func(t *testing.T, call decisionCase, page *tsunev1.GetJobResponse) {
 		plane := decisionsOf(page)
 		url := plane.serve(t).URL
@@ -358,6 +334,9 @@ func TestADecisionThatTheJobDoesNotWaitForIsNotAsked(t *testing.T) {
 		} {
 			requireSays(t, said, jobID, stateWord(page.Job.State))
 			requireNextCommands(t, said, configPath, "tsune job show "+jobID)
+			if pull := page.Job.PullRequest; pull != nil {
+				requireSays(t, said, "on the forge", pull.Url)
+			}
 		}
 		plane.requireNothing(t)
 	}
@@ -375,12 +354,11 @@ func TestADecisionThatCannotNameWhatThePersonReadSaysWhatToDo(t *testing.T) {
 	_, configPath := otherFolder(t)
 	for name, says := range map[string][]string{
 		"approve": {"names no run"}, "deny": {"names no run"}, "send-back": {"names no run"},
-		"merge": {"merge gate", "on the forge", pullURL}, "held push": {"before an update", "tsune job rerun " + jobID, "--from publish"},
+		"held push": {"before an update", "tsune job rerun " + jobID, "--from publish"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			call := decisionCases()[name]
 			page := call.page()
-			page.Job.MergeGate = nil
 			if page.Job.Gate != nil {
 				page.Job.Gate.RunId = ""
 			}

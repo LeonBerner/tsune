@@ -364,16 +364,6 @@ func (g *GitHub) SetChecks(checks []map[string]string) {
 	g.write("checks", checks)
 }
 
-func (g *GitHub) SetRequiredChecks(checks []map[string]string) {
-	g.t.Helper()
-	g.write("required-checks", checks)
-}
-
-func (g *GitHub) SetReviewDecision(decision string) {
-	g.t.Helper()
-	g.writeText("review-decision", decision)
-}
-
 func (g *GitHub) SetCheckRun(id int64, fields map[string]any, annotations ...map[string]any) {
 	g.t.Helper()
 	run := map[string]any{"id": id}
@@ -393,31 +383,12 @@ func (g *GitHub) SetJob(id int64, log string, steps ...map[string]any) {
 	g.writeText("job-log-"+strconv.FormatInt(id, 10), log)
 }
 
-func (g *GitHub) SetApprovals(protection, rulesets int, by ...int64) {
-	g.t.Helper()
-	reviews := []map[string]any{}
-	for _, id := range by {
-		reviews = append(reviews, map[string]any{"state": "APPROVED", "author": map[string]any{"databaseId": id}})
-	}
-	pull := map[string]any{"baseRefName": "main", "baseRef": map[string]any{"refUpdateRule": nil}, "latestOpinionatedReviews": map[string]any{"nodes": reviews}}
-	if protection > 0 {
-		pull["baseRef"] = map[string]any{"refUpdateRule": map[string]int{"requiredApprovingReviewCount": protection}}
-	}
-	g.write("approvals", map[string]any{"data": map[string]any{"repository": map[string]any{"pullRequest": pull}}})
-	rules := []map[string]any{{"type": "deletion"}}
-	if rulesets > 0 {
-		rules = append(rules, map[string]any{"type": "pull_request", "parameters": map[string]int{"required_approving_review_count": rulesets}})
-	}
-	g.setRules(func(kind any) bool { return kind != "required_status_checks" }, rules)
-}
-
 // SetRequiredRules sets the names of the checks that the classic branch
 // protection and the rulesets require, apart from the checks that ran. A
-// required check can thus have no run. Then gh pr checks --required leaves it
-// out, as the real gh does.
+// required check can thus have no run.
 func (g *GitHub) SetRequiredRules(protection, rulesets []string) {
 	g.t.Helper()
-	var rules []map[string]any
+	rules := []map[string]any{}
 	if len(rulesets) > 0 {
 		var checks []map[string]any
 		for _, name := range rulesets {
@@ -425,7 +396,7 @@ func (g *GitHub) SetRequiredRules(protection, rulesets []string) {
 		}
 		rules = append(rules, map[string]any{"type": "required_status_checks", "parameters": map[string]any{"strict_required_status_checks_policy": false, "required_status_checks": checks}})
 	}
-	g.setRules(func(kind any) bool { return kind == "required_status_checks" }, rules)
+	g.write("rules", [][]map[string]any{rules})
 	branch := map[string]any{"protected": true}
 	if found := g.read("branch"); found != "" {
 		if err := json.Unmarshal([]byte(found), &branch); err != nil {
@@ -443,24 +414,6 @@ func (g *GitHub) SetRequiredRules(protection, rulesets []string) {
 		branch["protection"] = map[string]any{"enabled": true, "required_status_checks": map[string]any{"enforcement_level": "everyone", "contexts": protection, "checks": checks}}
 	}
 	g.write("branch", branch)
-}
-
-// setRules puts rules in the place of the rules whose type replaced picks.
-func (g *GitHub) setRules(replaced func(kind any) bool, rules []map[string]any) {
-	g.t.Helper()
-	var pages [][]map[string]any
-	if found := g.read("rules"); found != "" {
-		if err := json.Unmarshal([]byte(found), &pages); err != nil {
-			g.t.Fatal(err)
-		}
-	}
-	var kept []map[string]any
-	for _, rule := range slices.Concat(pages...) {
-		if !replaced(rule["type"]) {
-			kept = append(kept, rule)
-		}
-	}
-	g.write("rules", [][]map[string]any{append(kept, rules...)})
 }
 
 func (g *GitHub) RefuseAssignees() {

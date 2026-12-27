@@ -43,10 +43,6 @@ export function groupOf(job: Pick<Job, "group">): GroupId {
   }
 }
 
-export function mergesFromTsune(job: Pick<Job, "state" | "group" | "pullRequest" | "mergeGate" | "source"> | undefined): boolean {
-  return jobState(job) === "needs_you" && Boolean(job?.pullRequest?.number) && Boolean(job?.mergeGate?.decision) && job?.source !== "eval";
-}
-
 export function isFinished(state: JobStateName): boolean {
   return state === "needs_you" || state === "closing" || state === "done" || state === "failed" || state === "cancelled";
 }

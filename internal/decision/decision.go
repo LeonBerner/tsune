@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -21,15 +20,12 @@ const (
 	Approve Kind = iota + 1
 	Deny
 	SendBack
-	Merge
 	AllowPush
 )
 
 // Revision is the oldest one whose server shows the whole question, and an older server hides a part with no word.
 func (k Kind) Revision() int32 {
 	switch k {
-	case Merge:
-		return 12
 	case Approve, AllowPush:
 		return 14
 	}
@@ -44,8 +40,6 @@ func (k Kind) Fits(job *tsunev1.Job) bool {
 		return next == jobwords.DecideGate || next == jobwords.DecideGateOrSendBack
 	case SendBack:
 		return next == jobwords.DecideGateOrSendBack
-	case Merge:
-		return next == jobwords.ReviewPullRequest
 	case AllowPush:
 		return next == jobwords.DecideHeldPush
 	}
@@ -53,10 +47,7 @@ func (k Kind) Fits(job *tsunev1.Job) bool {
 }
 
 func (k Kind) nameIn(page *tsunev1.GetJobResponse) string {
-	switch k {
-	case Merge:
-		return judgedCommit(page)
-	case AllowPush:
+	if k == AllowPush {
 		return page.GetJob().GetHeldPush().GetRunId()
 	}
 	return page.GetJob().GetGate().GetRunId()
@@ -79,25 +70,12 @@ func StepOfHeldPushRuns(page *tsunev1.GetJobResponse) bool {
 	return slices.Contains(page.GetRerunSteps(), page.GetJob().GetHeldPush().GetStep())
 }
 
-func judgedCommit(page *tsunev1.GetJobResponse) string {
-	if page.GetJob().GetMergeGate() == nil {
-		return ""
-	}
-	for _, run := range slices.Backward(page.GetRuns()) {
-		if run.GetHeadSha() != "" {
-			return run.GetHeadSha()
-		}
-	}
-	return ""
-}
-
 type Jobs interface {
 	GetJob(context.Context, *connect.Request[tsunev1.GetJobRequest]) (*connect.Response[tsunev1.GetJobResponse], error)
 	GetGateChange(context.Context, *connect.Request[tsunev1.GetGateChangeRequest]) (*connect.Response[tsunev1.GetGateChangeResponse], error)
 	ApproveGate(context.Context, *connect.Request[tsunev1.ApproveGateRequest]) (*connect.Response[tsunev1.ApproveGateResponse], error)
 	DenyGate(context.Context, *connect.Request[tsunev1.DenyGateRequest]) (*connect.Response[tsunev1.DenyGateResponse], error)
 	SendBackGate(context.Context, *connect.Request[tsunev1.SendBackGateRequest]) (*connect.Response[tsunev1.SendBackGateResponse], error)
-	MergePullRequest(context.Context, *connect.Request[tsunev1.MergePullRequestRequest]) (*connect.Response[tsunev1.MergePullRequestResponse], error)
 	RerunJob(context.Context, *connect.Request[tsunev1.RerunJobRequest]) (*connect.Response[tsunev1.RerunJobResponse], error)
 }
 
@@ -105,9 +83,9 @@ type Jobs interface {
 type Question struct {
 	Kind Kind
 	Page *tsunev1.GetJobResponse
-	// Change is nil for a merge and for a held push, because the API does not show their change.
+	// Change is nil for a held push, because the API does not show its change.
 	Change *tsunev1.GetGateChangeResponse
-	// Read is the run that the decision names, or for a merge the whole ID of the commit.
+	// Read is the run that the decision names.
 	Read string
 
 	jobID string
@@ -129,7 +107,7 @@ type NotAskedError struct {
 
 func (e *NotAskedError) Error() string { return "the job does not ask for this decision now" }
 
-// UnnamedError says that the server names no run or no commit, so the decision could count for another one.
+// UnnamedError says that the server names no run, so the decision could count for another one.
 type UnnamedError struct{ Page *tsunev1.GetJobResponse }
 
 func (e *UnnamedError) Error() string { return "the server does not name what the decision is about" }
@@ -143,13 +121,10 @@ type NotShownError struct {
 func (e *NotShownError) Error() string { return e.What }
 func (e *NotShownError) Unwrap() error { return e.Err }
 
-// MovedOnError says that the job asks about another run or commit than the one that the person read.
+// MovedOnError says that the job asks about another run than the one that the person read.
 type MovedOnError struct{ Read, Now string }
 
 func (e *MovedOnError) Error() string { return "the job moved on" }
-
-// ShortestCommit is the least of a commit ID that names one commit.
-const ShortestCommit = 7
 
 // Ask reads the question. After that, nothing reads it again.
 func Ask(ctx context.Context, jobs Jobs, jobID string, kind Kind) (*Question, error) {
@@ -197,10 +172,9 @@ func changeOf(ctx context.Context, jobs Jobs, jobID, run string) (*tsunev1.GetGa
 	return change, nil
 }
 
-// Names checks a run or a commit that the person read earlier. A commit can be the start of its ID.
+// Names checks a run that the person read earlier.
 func (q *Question) Names(read string) error {
-	startOfCommit := q.Kind == Merge && len(read) >= ShortestCommit && strings.HasPrefix(q.Read, strings.ToLower(read))
-	if read == q.Read || startOfCommit {
+	if read == q.Read {
 		return nil
 	}
 	return &MovedOnError{Read: read, Now: q.Read}
@@ -218,8 +192,6 @@ func (q *Question) Send(ctx context.Context, jobs Jobs, answer Answer) (proto.Me
 		return send(ctx, jobs.DenyGate, &tsunev1.DenyGateRequest{JobId: q.jobID, RunId: q.Read, Reason: answer.Text})
 	case SendBack:
 		return send(ctx, jobs.SendBackGate, &tsunev1.SendBackGateRequest{JobId: q.jobID, RunId: q.Read, Message: answer.Text})
-	case Merge:
-		return send(ctx, jobs.MergePullRequest, &tsunev1.MergePullRequestRequest{JobId: q.jobID, HeadSha: q.Read})
 	case AllowPush:
 		return send(ctx, jobs.RerunJob, &tsunev1.RerunJobRequest{
 			JobId: q.jobID, FromStep: q.Page.GetJob().GetHeldPush().GetStep(), AllowHeldPush: true, RunId: q.Read, Budget: answer.Budget,

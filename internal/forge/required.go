@@ -1,7 +1,6 @@
 package forge
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -33,11 +32,6 @@ func NotRun(required []RequiredCheck, checks []Check) []string {
 		}
 	}
 	return missing
-}
-
-// NotRunRule is how UnmetRules names a required check with no run.
-func NotRunRule(name string) string {
-	return fmt.Sprintf("the required check %q has not run", name)
 }
 
 // globPattern reads a glob as Forgejo does, where * and ? also match a slash.

@@ -40,8 +40,6 @@ const (
 	JobCancelled    Type = "job.cancelled"
 	JobRunAgain     Type = "job.run_again"
 	PRSeen          Type = "pr.seen"
-	PRMerged        Type = "pr.merged"
-	PRMergeSent     Type = "pr.merge_sent"
 	ChecksSeen      Type = "checks.seen"
 	StewardRequeued Type = "steward.requeued"
 	PRCommented     Type = "pr.commented"
@@ -261,24 +259,6 @@ type PullRequest struct {
 	State  string `json:"state"`
 }
 
-// Merged is a person merging the job's pull request from Tsune, with Tsune's
-// token, at the head the merge gate judged. The actor is the person. The job
-// moves when Tsune sees the merge, in the pr.seen event that follows.
-type Merged struct {
-	Move
-	Number int    `json:"number"`
-	Head   string `json:"head"`
-}
-
-// MergeSent is a person's merge from Tsune just before it goes to the forge.
-// The actor is the person. A pr.merged event follows once Tsune knows that the
-// merge landed, even when the forge lost its answer.
-type MergeSent struct {
-	Move
-	Number int    `json:"number"`
-	Head   string `json:"head"`
-}
-
 // Checks is one look at the checks of a pull request the job waits to ship.
 type Checks struct {
 	Move
@@ -333,8 +313,6 @@ func (TimedOut) Type() Type    { return GateTimedOut }
 func (Cancelled) Type() Type   { return JobCancelled }
 func (RunAgain) Type() Type    { return JobRunAgain }
 func (PullRequest) Type() Type { return PRSeen }
-func (Merged) Type() Type      { return PRMerged }
-func (MergeSent) Type() Type   { return PRMergeSent }
 func (Checks) Type() Type      { return ChecksSeen }
 func (Requeued) Type() Type    { return StewardRequeued }
 
@@ -351,7 +329,5 @@ func (TimedOut) Version() int    { return 1 }
 func (Cancelled) Version() int   { return 1 }
 func (RunAgain) Version() int    { return 1 }
 func (PullRequest) Version() int { return 1 }
-func (Merged) Version() int      { return 1 }
-func (MergeSent) Version() int   { return 1 }
 func (Checks) Version() int      { return 1 }
 func (Requeued) Version() int    { return 1 }

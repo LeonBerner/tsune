@@ -48,7 +48,7 @@ home repository, Tsune asks in the same places whether that person may read it.
 Tsune asks at these times:
 
 - when someone starts, reruns or replies to a job, or decides a gate
-- when someone merges a held pull request, or saves or runs an automation
+- when someone saves or runs an automation
 - at each scheduled start, and at each linked job
 - as each run starts, before each step of a local runner, and at each heartbeat of an active run
 - before Tsune merges

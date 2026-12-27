@@ -12,15 +12,15 @@ covers:
   - internal/jobs/effects.go
   - internal/jobs/retry.go
   - internal/jobs/usage_limit.go
-sync_commit: 83650eb9fb42489de450fd633d98f1fa78ab5f1c
+sync_commit: 89110679f185e2d879483c3d86eead23d92542d1
 ---
 
 # jobs.Decide
 
-This check holds eleven properties of `jobs.Decide` on every sequence of events that a job can
+This check holds ten properties of `jobs.Decide` on every sequence of events that a job can
 take. `TestDecideHoldsOnEveryBoundedSequence` in `internal/jobs/search_test.go` searches the
 sequences breadth first from a new job. At each step it calls the real `jobs.Decide` and checks
-the eleven properties. The test calls the code that it checks, so a change to `Decide` that breaks a
+the ten properties. The test calls the code that it checks, so a change to `Decide` that breaks a
 property fails here.
 
 ## Properties
@@ -47,7 +47,6 @@ Every move reaches a well-formed job:
 - A job that waits for a usage limit waits to retry.
 - Only a job in review waits to merge.
 - Only a job that waits to merge waits for another job's merge.
-- Only a job in review or done keeps a merge that a person sent.
 - Only a failed job has a held push, and the held push names its run.
 - Only a working or waiting job has a reply waiting.
 - No job both resumes and waits for a merge gate run.
@@ -185,27 +184,17 @@ runner.
 Harm if broken: a pull request merges before the change that it uses is on the base branch of the
 other repository. Or a job keeps a wait that nothing ends, and its pull request never merges.
 
-### A sent merge lasts until it counts
-
-A person's merge from Tsune goes on the job (`Job.SentMerge`, from `MergeSent`) before it goes to
-the forge. The forge can merge the pull request and lose its answer. So the job keeps the merge in
-review, and after Tsune sees the pull request merged. Only the person's merge (`Merged`) drops it
-there. A rerun, a cancel and another pull request drop it too. No other event changes it.
-
-Harm if broken: the forge merges and loses its answer, and Tsune then counts the merge as a merge
-on the forge. Its numbers on what people merged from Tsune are then wrong.
-
 ## Bounds
 
 The search starts from three jobs: a new job, a new automation's job and a new eval job. It tries
-71 events at every step:
+69 events at every step:
 
 - each way a run can end
 - each person's action
 - each look at the pull request and its checks, with stale and busy variants
 
-The search runs to a fixed point. It reaches about 141,500 states and 9,907,000 steps in about
-thirty seconds.
+The search runs to a fixed point. It reaches about 59,900 states and 4,075,000 steps in about
+ten seconds.
 
 Every run in the search spends nothing, so what a job has spent stays zero, and the states stay
 few. For the same reason, `decide_test.go` covers a person who raises the budget, and the search
@@ -243,4 +232,4 @@ The search does not cover these things:
 - how the engine finds the step after a gate (`judgedJob.stepAfterGate`), which each approval gives to
   `Decide`
 - events that arrive at once (the store takes the job's row for each, so they never do)
-- inputs outside the 71 events, such as other gate timeouts or retry policies
+- inputs outside the 69 events, such as other gate timeouts or retry policies

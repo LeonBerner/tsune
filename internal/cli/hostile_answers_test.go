@@ -120,10 +120,6 @@ func waitForADecision(page *tsunev1.GetJobResponse, filled apiAnswers) {
 		return
 	}
 	job.Group = inNeedsPerson
-	if _, merges := filled[tsunev1connect.JobServiceMergePullRequestProcedure]; merges {
-		job.State, job.HeldPush = statePRReady, nil
-		return
-	}
 	job.State = stateWaiting
 	if job.Gate != nil {
 		job.Gate.Decision, job.Gate.ApprovalRefused = tsunev1.GateDecision_GATE_DECISION_UNSPECIFIED, ""

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -20,22 +19,19 @@ import (
 )
 
 const (
-	runFlag    = "run"
-	commitFlag = "commit"
+	runFlag = "run"
 
 	// The control plane cuts a longer reason, and refuses a longer message.
 	maxReasonBytes  = 1024
 	maxMessageBytes = 4096
 )
 
-var startOfCommit = regexp.MustCompile(fmt.Sprintf(`^[0-9a-fA-F]{%d,64}$`, decision.ShortestCommit))
-
 type decisionCall struct {
 	kind   decision.Kind
 	server serverFlags
 	sure   confirmation
 	asJSON bool
-	// read is the run or the commit that the person read before this call, or empty.
+	// read is the run that the person read before this call, or empty.
 	read   string
 	text   string
 	budget runnerv1.Budget
@@ -57,10 +53,10 @@ func newGateAnswerCommand(options *commandOptions, kind decision.Kind, name, sho
 	command := &cobra.Command{
 		Use:   name + " <job>",
 		Short: short,
-		Long:  long + "\n\n" + decisionHelp(showsAndAsks, runFlag),
+		Long:  long + "\n\n" + decisionHelp(showsAndAsks),
 		Args:  oneJob,
 		RunE: func(command *cobra.Command, args []string) error {
-			if err := call.checkRead(command, runFlag); err != nil {
+			if err := call.checkRead(command); err != nil {
 				return err
 			}
 			switch reason := call.text; {
@@ -86,14 +82,14 @@ func newJobSendBackCommand(options *commandOptions) *cobra.Command {
 		Short: "Send a job back from its gate, with a message",
 		Long: "Send a job back from the gate where it waits. The job runs again from an earlier step, which reads your message, and then it reaches the gate again. " +
 			"To write a comment on a line, use the web app.\n\n" +
-			"Tsune stores the message, and each person who can read the repository can read it. Do not put a secret in it.\n\n" + decisionHelp(showsAndAsks, runFlag),
+			"Tsune stores the message, and each person who can read the repository can read it. Do not put a secret in it.\n\n" + decisionHelp(showsAndAsks),
 		Args: oneJob,
 		RunE: func(command *cobra.Command, args []string) error {
 			ctx := command.Context()
 			if !command.Flags().Changed(messageName) {
 				return wrongUse(errors.New("say what the job must change: --message with a text in quotes, or --message - for stdin"))
 			}
-			if err := call.checkRead(command, runFlag); err != nil {
+			if err := call.checkRead(command); err != nil {
 				return err
 			}
 			if err := call.sure.check(options, call.asJSON); err != nil {
@@ -116,31 +112,11 @@ func newJobSendBackCommand(options *commandOptions) *cobra.Command {
 	return command
 }
 
-func newJobMergeCommand(options *commandOptions) *cobra.Command {
-	call := &decisionCall{kind: decision.Merge}
-	command := &cobra.Command{
-		Use:   "merge <job>",
-		Short: "Merge the pull request of a job",
-		Long: "Merge the pull request of a job, at the commit that the merge gate judged. The rules of the forge still hold.\n\n" +
-			"The command does not show the files of the pull request. Read them on the forge first.\n\n" + decisionHelp(showsAndAsks, commitFlag),
-		Args: oneJob,
-		RunE: func(command *cobra.Command, args []string) error {
-			if err := call.checkRead(command, commitFlag); err != nil {
-				return err
-			}
-			return call.run(command.Context(), options, args[0])
-		},
-	}
-	call.addFlags(command)
-	command.Flags().StringVar(&call.read, commitFlag, "", fmt.Sprintf("the commit that you read, by its ID or at least the first %d characters of it", decision.ShortestCommit))
-	return command
-}
-
 const showsAndAsks = "The command shows what you decide about, and asks first."
 
-func decisionHelp(opening, flag string) string {
-	return opening + fmt.Sprintf(" Your answer counts only for the %[1]s that it shows. If the job moves on before you answer, nothing changes.\n\n"+
-		"In a script, give --yes, and --%[1]s with the %[1]s that you read. Without --%[1]s, the answer is for the %[1]s that the command finds, and possibly nobody read that one.\n\n", flag) + jobNameHelp
+func decisionHelp(opening string) string {
+	return opening + " Your answer counts only for the run that it shows. If the job moves on before you answer, nothing changes.\n\n" +
+		"In a script, give --yes, and --run with the run that you read. Without --run, the answer is for the run that the command finds, and possibly nobody read that one.\n\n" + jobNameHelp
 }
 
 func (d *decisionCall) addFlags(command *cobra.Command) {
@@ -149,14 +125,9 @@ func (d *decisionCall) addFlags(command *cobra.Command) {
 	d.server.add(command, runsJobs)
 }
 
-func (d *decisionCall) checkRead(command *cobra.Command, flag string) error {
-	switch {
-	case !command.Flags().Changed(flag):
-		return nil
-	case d.read == "":
-		return wrongUse(fmt.Errorf("--%s is empty. Give the %s that you read", flag, flag))
-	case flag == commitFlag && !startOfCommit.MatchString(d.read):
-		return wrongUse(fmt.Errorf("--commit must be the ID of a commit, or at least the first %d characters of it", decision.ShortestCommit))
+func (d *decisionCall) checkRead(command *cobra.Command) error {
+	if command.Flags().Changed(runFlag) && d.read == "" {
+		return wrongUse(errors.New("--run is empty. Give the run that you read"))
 	}
 	return nil
 }
@@ -182,7 +153,7 @@ func (d *decisionCall) run(ctx context.Context, options *commandOptions, name st
 	}
 	printQuestion(options.stderr, found, question, d.budget)
 	words, job := wordsOf[d.kind], question.Page.GetJob()
-	if err := d.sure.ask(ctx, options, "\n"+words.Asks(found.id, job.GetPullRequest().GetNumber())); err != nil {
+	if err := d.sure.ask(ctx, options, "\n"+words.Asks(found.id)); err != nil {
 		return err
 	}
 	answer, err := question.Send(ctx, found.client(), decision.Answer{Text: d.text, Budget: budgetMessage(d.budget)})
@@ -192,8 +163,7 @@ func (d *decisionCall) run(ctx context.Context, options *commandOptions, name st
 	if err != nil {
 		return found.notChanged(ctx, err, "The control plane may have taken your decision, and the command does not send it again")
 	}
-	merged, _ := answer.(*tsunev1.MergePullRequestResponse)
-	text, fact := words.Result(termtext.OneLine(stepOf(d.kind, job)), job.GetPullRequest().GetNumber(), merged.GetJob().GetState() == tsunev1.JobState_JOB_STATE_DONE)
+	text, fact := words.Result(termtext.OneLine(stepOf(d.kind, job)))
 	return printChange(options, d.asJSON, answer, found.fact(fact), func(out io.Writer) {
 		fmt.Fprintf(out, "%s %s.\n", found.named(), text)
 		printNewBudget(out, d.budget)
@@ -203,7 +173,7 @@ func (d *decisionCall) run(ctx context.Context, options *commandOptions, name st
 
 var wordsOf = map[decision.Kind]jobwords.Decision{
 	decision.Approve: jobwords.Approval, decision.Deny: jobwords.Denial, decision.SendBack: jobwords.SendingBack,
-	decision.Merge: jobwords.Merging, decision.AllowPush: jobwords.AllowingPush,
+	decision.AllowPush: jobwords.AllowingPush,
 }
 
 // stepOf is the step where the job runs again after the decision, and its name can hold escape sequences.
@@ -226,7 +196,11 @@ func notAsked(found foundJob, kind decision.Kind, err error) error {
 			reason := errors.New(termtext.OneLine(other.Reason))
 			return found.refused(refusal("%w%s %s", reason, fullStop(reason), wayOut(found, kind, toSee)))
 		}
-		return found.refused(refusal("%s. The state of the job is %s. %s", wordsOf[kind].NotAsked(other.Page.GetJob()), stateWord(other.Page.GetJob().GetState()), toSee))
+		job := other.Page.GetJob()
+		if url := job.GetPullRequest().GetUrl(); url != "" && jobwords.NextOf(job) == jobwords.ReviewPullRequest {
+			toSee = "A person merges its pull request on the forge (" + termtext.OneLine(url) + "). " + toSee
+		}
+		return found.refused(refusal("%s. The state of the job is %s. %s", wordsOf[kind].NotAsked(job), stateWord(job.GetState()), toSee))
 	}
 	if unnamed, ok := errors.AsType[*decision.UnnamedError](err); ok {
 		found.page = unnamed.Page
@@ -273,15 +247,7 @@ func fullStop(after error) string {
 }
 
 func withoutName(found foundJob, kind decision.Kind) string {
-	job := found.page.GetJob()
-	switch kind {
-	case decision.Merge:
-		why := "the control plane does not say which commit the merge gate judged"
-		if job.GetMergeGate() == nil {
-			why = "no merge gate judged the pull request"
-		}
-		return why + ", so merge it on the forge: " + termtext.OneLine(job.GetPullRequest().GetUrl())
-	case decision.AllowPush:
+	if kind == decision.AllowPush {
 		return "Tsune held this push before an update, so nobody can allow it. Run the job again, and then read what the push guard finds: " +
 			found.rerun(found.page.GetRerunFrom())
 	}

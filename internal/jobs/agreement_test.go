@@ -38,7 +38,6 @@ func TestWhatAPersonDoesWithAPullRequestSettlesItsVerdict(t *testing.T) {
 		allowed, held Agreement
 		waits         bool
 	}{
-		{"merged from Tsune", func(Job) Event { return Merged{By: "ana", Number: 7, Head: "abc123"} }, agreed, tooStrict, false},
 		{"merged with no person's commit", merged(new(0)), agreed, tooStrict, false},
 		{"merged with a person's commit", merged(new(1)), tooLoose, agreed, false},
 		{"merged, and nobody can tell who committed", merged(nil), Agreement{}, Agreement{}, false},
@@ -92,15 +91,6 @@ func needsShipping(event Event) bool {
 		return true
 	}
 	return false
-}
-
-func TestAMergeFromTsuneCountsOnce(t *testing.T) {
-	job := judged(t, Job{State: Working, UpdatedAt: t0}, allows)
-	job, _ = decide(t, job, Merged{By: "ana", Number: 7, Head: "abc123"}, now)
-	job, _ = decide(t, job, merged(new(0))(job), now)
-	if want := (Agreement{Agreed: 1}); job.State != Done || job.Agreement != want {
-		t.Fatalf("job = %+v, want done with agreement %+v", job, want)
-	}
 }
 
 func TestAJobCountsEveryVerdictAPersonAnswered(t *testing.T) {

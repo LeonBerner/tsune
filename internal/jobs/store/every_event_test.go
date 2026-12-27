@@ -187,10 +187,6 @@ func everyEvent(t *testing.T, store *Store) (ids []string) {
 	track(failing)
 	merged := start("walk:merged")
 	apply(merged, jobstest.RunEnd{State: jobs.PRReady, PRNumber: 9}.Ended())
-	if _, err := store.RecordMerge(ctx, merged.ID, "alice", "u-alice", "alice", 9, "sha9"); err != nil {
-		t.Fatal(err)
-	}
-	track(merged)
 	if _, ok, err := store.SetPRState(ctx, listed(merged), record.PRUpdate{Number: 9, State: jobs.PRMerged, At: clock, Reviews: &jobs.Reviews{Count: 2}}); err != nil || !ok {
 		t.Fatalf("SetPRState merged = %v, %v", ok, err)
 	}
@@ -279,7 +275,7 @@ func everyEvent(t *testing.T, store *Store) (ids []string) {
 	for _, kind := range []eventsv1.Type{
 		eventsv1.JobCreated, eventsv1.RunStarted, eventsv1.RunEnded, eventsv1.JobCannotRun, eventsv1.QueueTimedOut, eventsv1.InputAdded,
 		eventsv1.GateApproved, eventsv1.GateDenied, eventsv1.GateSentBack, eventsv1.GateTimedOut, eventsv1.JobCancelled, eventsv1.JobRunAgain,
-		eventsv1.PRSeen, eventsv1.PRMerged, eventsv1.ChecksSeen, eventsv1.StewardRequeued, eventsv1.PRCommented,
+		eventsv1.PRSeen, eventsv1.ChecksSeen, eventsv1.StewardRequeued, eventsv1.PRCommented,
 	} {
 		if !seen[kind] {
 			t.Errorf("no job in the walk logged a %s event", kind)

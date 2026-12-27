@@ -207,7 +207,7 @@ stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": The pipeline changed at step
 
 === approve at a judged pull request
 exit code 4
-stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it does not wait at a gate. The state of the job is pr_ready. To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
+stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it does not wait at a gate. The state of the job is pr_ready. A person merges its pull request on the forge (https://github.com/owner/repo/pull/7). To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
 
 === approve at a held push
 exit code 4
@@ -447,7 +447,7 @@ stderr: "If yes        The job ends as cancelled, and does no later step\n"
 
 === deny at a judged pull request
 exit code 4
-stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it does not wait at a gate. The state of the job is pr_ready. To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
+stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it does not wait at a gate. The state of the job is pr_ready. A person merges its pull request on the forge (https://github.com/owner/repo/pull/7). To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
 
 === deny at a held push
 exit code 4
@@ -621,187 +621,7 @@ stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it has no push that the push
 
 === held push at a judged pull request
 exit code 4
-stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it has no push that the push guard held. The state of the job is pr_ready. To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
-
-=== merge, yes
-exit code 0
-terminal: "Title         Add a retry\n"
-terminal: "Pull request  #7\n"
-terminal: "              https://github.com/owner/repo/pull/7\n"
-terminal: "Commit        1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d\n"
-terminal: "Files         This command does not show them. Read them in the pull request\n"
-terminal: "\n"
-terminal: "Merge gate    High risk: Drops a column.\n"
-terminal: "On hold       Left open: a person must look at the migration.\n"
-terminal: "\n"
-terminal: "Job           j_5be2d863b6ca1daf\n"
-terminal: "Repository    owner/repo\n"
-terminal: "Web app       http://plane/#/jobs/j_5be2d863b6ca1daf\n"
-terminal: "\n"
-terminal: "If yes        If the forge allows it, Tsune merges it, and says so on #7\n"
-terminal: "\n"
-terminal: "Merge #7 of j_5be2d863b6ca1daf? [y/N] y\n"
-stdout: "j_5be2d863b6ca1daf \"Add a retry\" is done, because the forge merged pull request #7.\n"
-stdout: "\n"
-stdout: "See how it stands:\n"
-stdout: "  tsune job show j_5be2d863b6ca1daf --url http://plane\n"
-stdout: "Read its output:\n"
-stdout: "  tsune job log j_5be2d863b6ca1daf --url http://plane\n"
-
-=== merge, no
-exit code 4
-terminal: "Title         Add a retry\n"
-terminal: "Pull request  #7\n"
-terminal: "              https://github.com/owner/repo/pull/7\n"
-terminal: "Commit        1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d\n"
-terminal: "Files         This command does not show them. Read them in the pull request\n"
-terminal: "\n"
-terminal: "Merge gate    High risk: Drops a column.\n"
-terminal: "On hold       Left open: a person must look at the migration.\n"
-terminal: "\n"
-terminal: "Job           j_5be2d863b6ca1daf\n"
-terminal: "Repository    owner/repo\n"
-terminal: "Web app       http://plane/#/jobs/j_5be2d863b6ca1daf\n"
-terminal: "\n"
-terminal: "If yes        If the forge allows it, Tsune merges it, and says so on #7\n"
-terminal: "\n"
-terminal: "Merge #7 of j_5be2d863b6ca1daf? [y/N] n\n"
-terminal: "tsune: nothing changed, because the answer was not yes\n"
-
-=== merge, and the job moves on
-exit code 4
-terminal: "Title         Add a retry\n"
-terminal: "Pull request  #7\n"
-terminal: "              https://github.com/owner/repo/pull/7\n"
-terminal: "Commit        1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d\n"
-terminal: "Files         This command does not show them. Read them in the pull request\n"
-terminal: "\n"
-terminal: "Merge gate    High risk: Drops a column.\n"
-terminal: "On hold       Left open: a person must look at the migration.\n"
-terminal: "\n"
-terminal: "Job           j_5be2d863b6ca1daf\n"
-terminal: "Repository    owner/repo\n"
-terminal: "Web app       http://plane/#/jobs/j_5be2d863b6ca1daf\n"
-terminal: "\n"
-terminal: "If yes        If the forge allows it, Tsune merges it, and says so on #7\n"
-terminal: "\n"
-terminal: "Merge #7 of j_5be2d863b6ca1daf? [y/N] y\n"
-terminal: "tsune: j_5be2d863b6ca1daf \"Add a retry\": the merge gate judged another commit since you read pull request #7, so read it again. The state of the job is now pr_ready. To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
-
-=== merge --yes
-exit code 0
-stdout: "j_5be2d863b6ca1daf \"Add a retry\" is done, because the forge merged pull request #7.\n"
-stdout: "\n"
-stdout: "See how it stands:\n"
-stdout: "  tsune job show j_5be2d863b6ca1daf --url http://plane\n"
-stdout: "Read its output:\n"
-stdout: "  tsune job log j_5be2d863b6ca1daf --url http://plane\n"
-stderr: "Title         Add a retry\n"
-stderr: "Pull request  #7\n"
-stderr: "              https://github.com/owner/repo/pull/7\n"
-stderr: "Commit        1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d\n"
-stderr: "Files         This command does not show them. Read them in the pull request\n"
-stderr: "\n"
-stderr: "Merge gate    High risk: Drops a column.\n"
-stderr: "On hold       Left open: a person must look at the migration.\n"
-stderr: "\n"
-stderr: "Job           j_5be2d863b6ca1daf\n"
-stderr: "Repository    owner/repo\n"
-stderr: "Web app       http://plane/#/jobs/j_5be2d863b6ca1daf\n"
-stderr: "\n"
-stderr: "If yes        If the forge allows it, Tsune merges it, and says so on #7\n"
-
-=== merge --yes --json
-exit code 0
-stdout: "{\n"
-stdout: "  \"job\": {\n"
-stdout: "    \"id\": \"j_5be2d863b6ca1daf\",\n"
-stdout: "    \"title\": \"Add a retry\",\n"
-stdout: "    \"state\": \"JOB_STATE_DONE\",\n"
-stdout: "    \"repository\": \"owner/repo\",\n"
-stdout: "    \"baseBranch\": \"\",\n"
-stdout: "    \"pipeline\": \"default\",\n"
-stdout: "    \"inputs\": {},\n"
-stdout: "    \"runsOn\": [],\n"
-stdout: "    \"source\": \"api\",\n"
-stdout: "    \"sourceUrl\": \"\",\n"
-stdout: "    \"createdBy\": \"ana\",\n"
-stdout: "    \"createdAt\": \"2026-12-01T09:00:00Z\",\n"
-stdout: "    \"updatedAt\": \"2026-12-01T10:00:00Z\",\n"
-stdout: "    \"parentId\": \"\",\n"
-stdout: "    \"pullRequest\": {\n"
-stdout: "      \"number\": 7,\n"
-stdout: "      \"state\": \"PULL_REQUEST_STATE_OPEN\",\n"
-stdout: "      \"url\": \"https://github.com/owner/repo/pull/7\",\n"
-stdout: "      \"waitsForChecks\": false,\n"
-stdout: "      \"mergedBy\": \"\"\n"
-stdout: "    },\n"
-stdout: "    \"mergeGate\": {\n"
-stdout: "      \"decision\": \"MERGE_DECISION_HUMAN_REVIEW\",\n"
-stdout: "      \"risk\": \"MERGE_RISK_HIGH\",\n"
-stdout: "      \"reason\": \"Drops a column.\"\n"
-stdout: "    },\n"
-stdout: "    \"forkedFrom\": \"\",\n"
-stdout: "    \"serverId\": \"\",\n"
-stdout: "    \"group\": \"JOB_GROUP_WORKING\"\n"
-stdout: "  }\n"
-stdout: "}\n"
-stderr: "Title         Add a retry\n"
-stderr: "Pull request  #7\n"
-stderr: "              https://github.com/owner/repo/pull/7\n"
-stderr: "Commit        1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d\n"
-stderr: "Files         This command does not show them. Read them in the pull request\n"
-stderr: "\n"
-stderr: "Merge gate    High risk: Drops a column.\n"
-stderr: "On hold       Left open: a person must look at the migration.\n"
-stderr: "\n"
-stderr: "Job           j_5be2d863b6ca1daf\n"
-stderr: "Repository    owner/repo\n"
-stderr: "Web app       http://plane/#/jobs/j_5be2d863b6ca1daf\n"
-stderr: "\n"
-stderr: "If yes        If the forge allows it, Tsune merges it, and says so on #7\n"
-
-=== merge, and the answer gets lost
-exit code 5
-stderr: "Title         Add a retry\n"
-stderr: "Pull request  #7\n"
-stderr: "              https://github.com/owner/repo/pull/7\n"
-stderr: "Commit        1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d\n"
-stderr: "Files         This command does not show them. Read them in the pull request\n"
-stderr: "\n"
-stderr: "Merge gate    High risk: Drops a column.\n"
-stderr: "On hold       Left open: a person must look at the migration.\n"
-stderr: "\n"
-stderr: "Job           j_5be2d863b6ca1daf\n"
-stderr: "Repository    owner/repo\n"
-stderr: "Web app       http://plane/#/jobs/j_5be2d863b6ca1daf\n"
-stderr: "\n"
-stderr: "If yes        If the forge allows it, Tsune merges it, and says so on #7\n"
-stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": could not reach control plane at http://plane: unavailable: unexpected EOF. The control plane may have taken your decision, and the command does not send it again. To see how j_5be2d863b6ca1daf stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
-
-=== merge with no name
-exit code 4
-stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": the control plane does not say which commit the merge gate judged, so merge it on the forge: https://github.com/owner/repo/pull/7\n"
-
-=== merge at a running job
-exit code 4
-stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it has no pull request that waits for a person to merge it. The state of the job is running. To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
-
-=== merge at a gate with no way back
-exit code 4
-stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it has no pull request that waits for a person to merge it. The state of the job is waiting. To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
-
-=== merge at a gate that takes no approval
-exit code 4
-stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it has no pull request that waits for a person to merge it. The state of the job is waiting. To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
-
-=== merge at a held push
-exit code 4
-stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it has no pull request that waits for a person to merge it. The state of the job is failed. To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
-
-=== merge at a failed job
-exit code 4
-stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it has no pull request that waits for a person to merge it. The state of the job is failed. To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
+stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it has no push that the push guard held. The state of the job is pr_ready. A person merges its pull request on the forge (https://github.com/owner/repo/pull/7). To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
 
 === send-back, yes
 exit code 0
@@ -1012,7 +832,7 @@ stderr: "If yes        The job runs again from step build, which reads your mess
 
 === send-back at a judged pull request
 exit code 4
-stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it does not wait at a gate. The state of the job is pr_ready. To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
+stderr: "tsune: j_5be2d863b6ca1daf \"Add a retry\": it does not wait at a gate. The state of the job is pr_ready. A person merges its pull request on the forge (https://github.com/owner/repo/pull/7). To see how it stands, use tsune job show j_5be2d863b6ca1daf --url http://plane\n"
 
 === send-back at a held push
 exit code 4

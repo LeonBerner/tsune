@@ -165,23 +165,6 @@ service JobService {
     option (tsune.v1.forge_permission) = FORGE_PERMISSION_WRITE;
   }
 
-  // MergePullRequest merges a job's pull request that waits for a person, at
-  // the head commit the merge gate judged, with Tsune's own token. The job's
-  // log and a comment on the pull request say who merged it. The job ends
-  // once Tsune sees the merge, as after a merge on the forge.
-  //
-  // It fails with these codes:
-  //   - NOT_FOUND when no job has that ID
-  //   - FAILED_PRECONDITION when the job's pull request does not wait for a
-  //     person, the merge gate did not judge it, it judged another commit than
-  //     head_sha, commits were pushed after it did, or the forge refuses the
-  //     merge, with the forge's reason
-  //   - UNAVAILABLE when the forge cannot be reached
-  rpc MergePullRequest(MergePullRequestRequest) returns (MergePullRequestResponse) {
-    option (tsune.v1.access) = ACCESS_RUN;
-    option (tsune.v1.forge_permission) = FORGE_PERMISSION_WRITE;
-  }
-
   // DeleteJob removes a job with its runs, logs and history, for good. It does
   // not change the job's pull request, and Tsune no longer follows it.
   //
@@ -1055,12 +1038,9 @@ message PullRequest {
   // waits_for_checks is true while Tsune holds the pull request until its
   // checks pass, to merge it. It is false when a person has to merge it.
   bool waits_for_checks = 5;
-  // merged_by is who merged it. It is "tsune" when Tsune merged it itself.
-  // Else it is the GitHub login of the team member who merged it from Tsune,
-  // or their email when they have no login. Tsune keeps the member's ID and
-  // reads their login when asked, so it follows a renamed account. It is empty
-  // while it is not merged, and for a token that acts for no team member. It is
-  // also empty for a merge on the forge, which Tsune cannot attribute.
+  // merged_by is "tsune" when Tsune merged it, or when the merge queue of the
+  // forge merged it while Tsune waited to merge it. It is empty while it is not
+  // merged, and for each other merge on the forge.
   string merged_by = 6;
 }
 
@@ -1565,22 +1545,6 @@ message SendBackGateRequest {
 
 // SendBackGateResponse is the job as it goes back to work.
 message SendBackGateResponse {
-  Job job = 1;
-}
-
-// MergePullRequestRequest names the job whose pull request to merge.
-message MergePullRequestRequest {
-  string job_id = 1;
-  // head_sha is the head_sha of the last merge gate run that you read, as the
-  // full ID of the commit. It is optional. If the merge gate judged another
-  // commit since, the call fails and merges nothing. Without it, the call
-  // merges the commit that the merge gate judged last.
-  string head_sha = 2;
-}
-
-// MergePullRequestResponse is the job once its pull request merged. It ends
-// when Tsune sees the merge, a moment later.
-message MergePullRequestResponse {
   Job job = 1;
 }
 
