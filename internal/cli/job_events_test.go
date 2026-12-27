@@ -111,6 +111,22 @@ func TestAFollowOfAJobThatEndsDuringAReadHasItsLastEvent(t *testing.T) {
 	})
 }
 
+func TestAFollowOfAJobThatEndsDuringABreakSaysThatTheConnectionIsBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		plane := newWaitedPlane(worksAt("implement"))
+		got := plane.events(t, func() {
+			time.Sleep(time.Minute)
+			plane.goesDown()
+			plane.becomes(isDone())
+			time.Sleep(time.Minute)
+			plane.comesBack()
+		}, "--follow")
+		got.requireEnd(t, 0, 5*time.Minute)
+		requireSeqs(t, got.stdout, 1, plane.seq)
+		onlyNotes(t, got, isLostNow, isBackAgain)
+	})
+}
+
 func TestTheEventsUntilNowEndAlsoWhileTheJobWorks(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		plane := newWaitedPlane(worksAt("implement"))

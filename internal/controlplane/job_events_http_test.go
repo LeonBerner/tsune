@@ -13,7 +13,7 @@ import (
 func TestThePagesOfAJobsEventsAreTheLogThatWatchJobSends(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
 	id := p.StartJob(t, planetest.NewJob("e-pages")).Id
-	for range 4 {
+	for range 5 {
 		flip(t, p, id)
 	}
 	last := lastSeq(t, p, id)

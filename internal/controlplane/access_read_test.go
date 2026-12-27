@@ -250,6 +250,11 @@ func TestStreamsShowOnlyTheJobsAPersonMayRead(t *testing.T) {
 	if unread, err := planetest.Watch(t, p.dev.Jobs.WatchJob, &tsunev1.WatchJobRequest{JobId: p.secret.Id}).End(); planetest.CodeOf(err) != connect.CodeNotFound || len(unread) != 0 {
 		t.Fatalf("watching the secret job = %v, %v, want not found", unread, err)
 	}
+	for _, after := range []int64{0, 1, 1000} {
+		if _, err := planetest.Call(t, p.dev.Jobs.ListJobEvents, &tsunev1.ListJobEventsRequest{JobId: p.secret.Id, AfterSeq: after}); planetest.CodeOf(err) != connect.CodeNotFound {
+			t.Errorf("the events of the secret job after %d = %v, want not found", after, err)
+		}
+	}
 	all := planetest.Watch(t, p.dev.Jobs.WatchJobs, &tsunev1.WatchJobsRequest{})
 	all.Next(func(message *tsunev1.WatchJobsResponse) bool { return message.JobId == "" })
 	one := planetest.Watch(t, p.dev.Jobs.WatchJob, &tsunev1.WatchJobRequest{JobId: p.open.Id})

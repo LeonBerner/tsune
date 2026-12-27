@@ -87,10 +87,11 @@ func follow[Update any](ctx context.Context, options *commandOptions, says func(
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
-		case err == nil && done:
-			return nil
 		case err == nil:
 			notes.answers(pace.connected)
+			if done {
+				return nil
+			}
 		case isOwnFailure(err) || endsWatch(err, true):
 			return err
 		default:

@@ -583,6 +583,8 @@ j_5be2d863b6ca1daf  needs-person  waiting  acme/shop   with-spec  Add a retry to
   prints nothing when the list is the same as before.
 - The list has the newest 20 jobs that failed. If there are more, the first line says `failed: 20 of 134`, and
   `tsune job list --group failed` has the rest.
+- If the forge does not answer, Tsune cannot check which jobs you can read. The list then leaves them out and does not
+  say so. `tsune job list` does the same.
 - Without `--once`, the command goes on until Ctrl+C, and then exits with 130. It tries again after a lost connection, as
   `tsune job events --follow` does.
 
