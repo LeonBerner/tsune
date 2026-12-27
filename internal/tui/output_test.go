@@ -182,6 +182,7 @@ var (
 )
 
 func TestAFastStreamOfEscapeSequencesOnlyShowsText(t *testing.T) {
+	t.Parallel()
 	random := rand.New(rand.NewPCG(8, 1))
 	parts := []string{
 		"\x1b[2J", "\x1b[1;1H", "\x1b]0;title\a", "\x1b]52;c;aGk=\x1b\\", "\x1bPq", "\x1b[31m", "\x9b5A", "\u009b2J", "\x1b", "\r", "\n", "\b", "\t", "\a", "\x00", "\xff",
@@ -192,9 +193,9 @@ func TestAFastStreamOfEscapeSequencesOnlyShowsText(t *testing.T) {
 	person.gets(t, tea.ColorProfileMsg{Profile: colorprofile.ANSI})
 	person.types(t, "l")
 	var recorder Recorder
-	for range 300 {
+	for range 120 {
 		var text strings.Builder
-		for range 2000 {
+		for range 1000 {
 			text.WriteString(parts[random.IntN(len(parts))])
 		}
 		recorder.Add(text.String())

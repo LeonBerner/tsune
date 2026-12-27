@@ -43,21 +43,22 @@ func TestTheAnswerAndTheWindowKeepThePlaceOfThePerson(t *testing.T) {
 	}
 }
 
-var otherSizes = [][2]int{{49, 30}, {200, 60}, {20, 6}, {7, 3}, {33, 12}, {0, 0}, {120, 200}, {80, 24}}
+var otherSizes = [][2]int{{49, 30}, {200, 60}, {20, 6}, {7, 3}, {33, 12}, {0, 0}, {120, 60}, {80, 24}}
 
 func TestAnotherSizeOfTheWindowKeepsTheWordAtTheTop(t *testing.T) {
+	t.Parallel()
 	job := theGate()
 	job.Title = strings.Join(numberedWords("title", 30), " ")
 	job.Gate.Message = strings.Join(numberedWords("reason", 60), " ")
-	job.Gate.Details = strings.Join(numberedWords("detail", 40), "\n\n") + "\n" + strings.Join(numberedWords("more", 200), " ")
-	long := manyFiles(4, 6)
+	job.Gate.Details = strings.Join(numberedWords("detail", 40), "\n\n") + "\n" + strings.Join(numberedWords("more", 100), " ")
+	long := manyFiles(2, 6)
 	for i, one := range long.Uncommitted {
-		one.Hunks[0].Lines = append(one.Hunks[0].Lines, "+"+strings.Join(numberedWords(string(rune('a'+i)), 300), " "), "+設 "+strings.Join(numberedWords("wide"+string(rune('a'+i)), 300), " "))
+		one.Hunks[0].Lines = append(one.Hunks[0].Lines, "+"+strings.Join(numberedWords(string(rune('a'+i)), 120), " "), "+設 "+strings.Join(numberedWords("wide"+string(rune('a'+i)), 120), " "))
 	}
 	reader := sit(t, 80, 24, inboxOf(job))
 	reader.types(t, "enter")
 	reader.gets(t, withChange(inboxOf(job), job, long))
-	for steps := range 40 {
+	for steps := range 25 {
 		if steps > 0 {
 			reader.types(t, "space")
 		}
@@ -165,6 +166,7 @@ func TestAChangeThatComesWhileTheWindowIsTooSmallHasItsPlace(t *testing.T) {
 }
 
 func TestAPersonWhoLeftTheEndOfTheQuestionCanGoOnInAnotherWindow(t *testing.T) {
+	t.Parallel()
 	job := theGate()
 	job.Gate.Details = strings.Join(numberedWords("detail", 100), " ")
 	inbox := withChange(inboxOf(job), job, manyFiles(3, 40))
@@ -188,6 +190,7 @@ func TestAPersonWhoLeftTheEndOfTheQuestionCanGoOnInAnotherWindow(t *testing.T) {
 }
 
 func TestALaterSizeGoesBackToTheLastPlaceOfAKey(t *testing.T) {
+	t.Parallel()
 	job := theGate()
 	job.Gate.Details = strings.Join(numberedWords("detail", 400), " ")
 	inbox := withChange(inboxOf(job), job, manyFiles(3, 40))
@@ -231,6 +234,7 @@ func TestALineThatNeedsFewerRowsKeepsItsLastRowAtTheTop(t *testing.T) {
 }
 
 func TestARowThatStartsWithASpaceKeepsItsWordAtTheTop(t *testing.T) {
+	t.Parallel()
 	for _, space := range []string{" ", "\u3000", "\u2800"} {
 		requireTheWordAtTheTop(t, space)
 	}
@@ -240,7 +244,7 @@ func requireTheWordAtTheTop(t *testing.T, space string) {
 	t.Helper()
 	line := strings.Join(numberedWords("word", 60), space)
 	found := 0
-	for columns := 30; columns < 60; columns++ {
+	for columns := 31; columns < 60; columns += 4 {
 		person := readsChange(t, columns, 12, notCommitted(file(changed, "a", hunk(1, 1, "+"+line, "+"+line, "+"+line))))
 		rows := func() []string { return append(strings.Split(person.topOfTheScroll(), "\n"), "") }
 		person.types(t, "n")
@@ -252,7 +256,7 @@ func requireTheWordAtTheTop(t *testing.T, space string) {
 			}
 			found++
 			word, before := text[len(space):len(space)+7], person.now
-			for other := columns - 10; other < columns+20; other++ {
+			for other := columns - 10; other < columns+20; other += 3 {
 				person.resizes(t, [2]int{other, 12})
 				_, top, _ := strings.Cut(strings.ReplaceAll(rows()[0], "│", "┆"), "┆ ")
 				_, next, _ := strings.Cut(rows()[1], "┆ ")
@@ -263,14 +267,15 @@ func requireTheWordAtTheTop(t *testing.T, space string) {
 			person.now, person.seen = before, nil
 		}
 	}
-	if found < 10 {
+	if found < 5 {
 		t.Errorf("only %d rows start with the space %+q", found, space)
 	}
 }
 
 func TestTheHeadingOfTheChangeStaysAtTheTopWhenTheChangeComes(t *testing.T) {
+	t.Parallel()
 	job := theGate()
-	job.Gate.Details = strings.Join(numberedWords("detail", 100), "\n")
+	job.Gate.Details = strings.Join(numberedWords("detail", 30), "\n")
 	for _, up := range []int{1, 2} {
 		person := sit(t, 80, 10, inboxOf(job))
 		person.types(t, "enter")

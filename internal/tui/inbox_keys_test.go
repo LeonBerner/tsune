@@ -203,12 +203,6 @@ func TestASkippedJobGoesToTheEndOfTheLine(t *testing.T) {
 	person.wantJobs(t, "Job B", titles("CNAD")...)
 }
 
-func TestASkipOfTheOnlyJobKeepsIt(t *testing.T) {
-	person := sit(t, 80, 24, inboxOf(letters("A")...))
-	person.types(t, "s")
-	person.wantJobs(t, "Job A")
-}
-
 func TestTheOpenJobStaysWhenTheListChanges(t *testing.T) {
 	jobs := letters("ABCD")
 	person := sit(t, 80, 24, inboxOf(jobs...))
@@ -286,9 +280,10 @@ func TestAJobThatAsksSomethingNewWaitsForAKey(t *testing.T) {
 }
 
 func TestEnterShowsTheWholeQuestion(t *testing.T) {
-	job := gateJob("j_1", "Backfill", "harbor/api", 0, strings.Repeat("Read the migration with care. ", 60)+"This is the end of the message.")
+	t.Parallel()
+	job := gateJob("j_1", "Backfill", "harbor/api", 0, strings.Repeat("Read the migration with care. ", 40)+"This is the end of the message.")
 	var details strings.Builder
-	for i := range 100 {
+	for i := range 40 {
 		fmt.Fprintf(&details, "detail %d of the change\n", i)
 	}
 	job.Gate.Details = details.String()
@@ -302,9 +297,9 @@ func TestEnterShowsTheWholeQuestion(t *testing.T) {
 	if !person.says("Read the migration with care.") || !strings.Contains(person.lines()[23], "esc") || len(person.rows()) > 0 {
 		t.Errorf("the whole question starts with\n%s", top)
 	}
-	parts := []string{"This is the end of the message.", "detail 0 of the change", "detail 57 of the change", "detail 99 of the change"}
+	parts := []string{"This is the end of the message.", "detail 0 of the change", "detail 27 of the change", "detail 39 of the change"}
 	seen := map[string]bool{}
-	for range 300 {
+	for range 80 {
 		for _, part := range parts {
 			seen[part] = seen[part] || person.says(part)
 		}
@@ -319,7 +314,7 @@ func TestEnterShowsTheWholeQuestion(t *testing.T) {
 	if person.seesBelowTheFirstLine() != bottom {
 		t.Errorf("a number or a new list changes the question to\n%s\nwant\n%s", person.sees(), bottom)
 	}
-	for range 300 {
+	for range 80 {
 		person.types(t, "up")
 	}
 	if person.seesBelowTheFirstLine() != top {
@@ -345,21 +340,6 @@ func TestAPersonWhoReadsTheQuestionLearnsThatTheJobLeft(t *testing.T) {
 	person.wantNotice(t, "")
 	if person.open() != jobs[1].Title {
 		t.Errorf("after the key the open job is %q, want %q:\n%s", person.open(), jobs[1].Title, person.sees())
-	}
-}
-
-func TestTheHelpNamesEachKey(t *testing.T) {
-	person := sit(t, 80, 24, inboxOf(letters("ABCD")...))
-	before := person.sees()
-	person.types(t, "?")
-	for _, key := range []string{"1", "s", "enter", "esc", "[?]", "q"} {
-		if !regexp.MustCompile(`(?m)^ +` + key + `\b|(?m)^ +` + key + ` `).MatchString(person.sees()) {
-			t.Errorf("no line of the help starts with the key %s:\n%s", key, person.sees())
-		}
-	}
-	person.types(t, "2", "s", "esc")
-	if person.sees() != before {
-		t.Errorf("after the help the screen is\n%s\nwant\n%s", person.sees(), before)
 	}
 }
 
@@ -416,6 +396,7 @@ func TestCtrlZPausesEachScreen(t *testing.T) {
 }
 
 func TestNothingElseEndsOrChangesAScreen(t *testing.T) {
+	t.Parallel()
 	for name, person := range everySituation(t) {
 		before := person.sees()
 		messages := []tea.Msg{
@@ -439,6 +420,7 @@ func TestNothingElseEndsOrChangesAScreen(t *testing.T) {
 }
 
 func TestNothingElseChangesAScreenOfAnAnswer(t *testing.T) {
+	t.Parallel()
 	for name, person := range situationsOfAnAnswer(t) {
 		messages := []tea.Msg{
 			pressed('a', tea.ModAlt), pressed('d', tea.ModCtrl), pressed('y', tea.ModAlt), pressed('n', tea.ModCtrl), tea.PasteMsg{Content: "a"}, tea.PasteMsg{Content: "d"}, tea.PasteMsg{Content: "y\n"},

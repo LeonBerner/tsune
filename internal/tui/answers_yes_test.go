@@ -59,6 +59,7 @@ func TestAYesWaitsAMomentBeforeItSends(t *testing.T) {
 }
 
 func TestAKeyOrAPasteDirectlyAfterAYesStopsIt(t *testing.T) {
+	t.Parallel()
 	messages := map[string]tea.Msg{
 		"alt+y": pressed('y', tea.ModAlt), "a y that repeats": tea.KeyPressMsg{Code: 'y', Text: "y", IsRepeat: true}, "ctrl+z": pressed('z', tea.ModCtrl),
 		"a paste": tea.PasteMsg{Content: "es"}, "a paste of a yes": tea.PasteMsg{Content: "y"}, "the start of a paste": tea.PasteStartMsg{},

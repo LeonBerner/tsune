@@ -370,6 +370,7 @@ func answersForAWhile(t *testing.T, seed uint64, steps int, counts map[string]in
 }
 
 func TestAnyOrderOfKeysNewsAndAnswersSendsOnlyWhatAPersonConfirmed(t *testing.T) {
+	t.Parallel()
 	const evenings, steps = 20, 400
 	counts := map[string]int{}
 	for seed := range uint64(evenings) {

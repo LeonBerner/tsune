@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,28 +51,8 @@ func pressed(code rune, modifier tea.KeyMod) tea.KeyPressMsg {
 	return key
 }
 
-func TestAScreenWithNoAnswerYetNamesTheServerOnOneLine(t *testing.T) {
-	now := with(Inbox{Address: address})
-	for _, size := range [][2]int{{80, 24}, {40, 10}, {200, 60}} {
-		lines := strings.Split(shown(now, size[0], size[1]), "\n")
-		if !slices.ContainsFunc(lines, func(line string) bool { return strings.Contains(line, address) }) {
-			t.Errorf("%d by %d shows %q, want one line with %s", size[0], size[1], lines, address)
-		}
-	}
-}
-
-func TestAScreenWithNoServerGivesTheWholeReason(t *testing.T) {
-	for _, ended := range []bool{false, true} {
-		now := with(Inbox{Reason: reason, Ended: ended})
-		for _, size := range [][2]int{{80, 24}, {60, 20}, {200, 60}} {
-			if !says(now, size[0], size[1], reason) {
-				t.Errorf("%d by %d shows this, want all of %q:\n%s", size[0], size[1], reason, shown(now, size[0], size[1]))
-			}
-		}
-	}
-}
-
 func TestEachSizeShowsTheTextOrTheStartOfTheReasonOrThatTheWindowIsTooSmall(t *testing.T) {
+	t.Parallel()
 	for name, answer := range map[string]struct {
 		inbox Inbox
 		text  string

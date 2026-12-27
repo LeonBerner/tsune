@@ -98,6 +98,7 @@ func (d *desk) rowsWhileItScrolls(t *testing.T, always ...string) (seen map[stri
 }
 
 func TestNoTextOfOthersMakesOrMovesALineOfTheConfirmation(t *testing.T) {
+	t.Parallel()
 	write := map[string]func(job *tsunev1.Job, text string){
 		"the title":       func(job *tsunev1.Job, text string) { job.Title = text },
 		"the message":     func(job *tsunev1.Job, text string) { job.Gate.Message = text },
@@ -181,6 +182,7 @@ func TestTheTextOfOthersCannotLookLikeAResult(t *testing.T) {
 }
 
 func TestAWindowShowsWhatAYesDoesOrTakesNoYes(t *testing.T) {
+	t.Parallel()
 	long := gateWith(startsTwoJobs)
 	long.Title = strings.Repeat("Load the config of each service ", 12)
 	longStep := gateWith(startsTwoJobs)
@@ -252,6 +254,7 @@ func TestASmallWindowStartsNoAnswer(t *testing.T) {
 }
 
 func TestALongConfirmationScrolls(t *testing.T) {
+	t.Parallel()
 	inBubble(func(t *testing.T) {
 		job := gateWith(startsTwoJobs)
 		job.Title = strings.Join(numberedWords("title", 40), " ")

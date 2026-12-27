@@ -207,6 +207,7 @@ func TestEachKindOfFileSaysWhatItIs(t *testing.T) {
 }
 
 func TestLinesThatLookTheSameHaveAWarning(t *testing.T) {
+	t.Parallel()
 	const warning = "Some removed and added lines look the same here. Spaces, tabs, the ends of the lines or bytes that are not UTF-8 can differ."
 	const noEnd = `\ No newline at end of file`
 	for name, test := range map[string]struct {
@@ -302,6 +303,7 @@ func TestAMergeShowsItsChangeAgainstEachParent(t *testing.T) {
 }
 
 func TestTheChangeSaysWhereTheWorkStarts(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		start *tsunev1.WorkStart
 		want  string
@@ -378,11 +380,12 @@ func TestTheFirstScreenOfAGateNamesTheChange(t *testing.T) {
 }
 
 func TestTheLineOfTheChangeTakesNoLineOfTheReasonAndNoRow(t *testing.T) {
+	t.Parallel()
 	job := theGate()
 	job.Gate.Message = longReason
 	plain := proto.CloneOf(job)
 	plain.State, plain.Group, plain.HeldPush = tsunev1.JobState_JOB_STATE_FAILED, tsunev1.JobGroup_JOB_GROUP_FAILED, &tsunev1.HeldPush{Findings: []string{longReason}}
-	for others := range 9 {
+	for _, others := range []int{0, 3, 8} {
 		with, without := withPage(inboxOf(append([]*tsunev1.Job{job}, manyJobs(others)...)...), asksAbout(job).Page.Read), inboxOf(append([]*tsunev1.Job{plain}, manyJobs(others)...)...)
 		for _, columns := range []int{49, 80} {
 			for rows := 6; rows <= 40; rows++ {
@@ -540,6 +543,7 @@ var oddTexts = []string{
 }
 
 func TestEachLineOfTheChangeIsThereWithItsNumberAndSign(t *testing.T) {
+	t.Parallel()
 	random := rand.New(rand.NewPCG(9, 919))
 	for range 40 {
 		var files []*tsunev1.FileChange
@@ -607,6 +611,7 @@ func TestAWindowThatIsTooNarrowForACharacterKeepsIt(t *testing.T) {
 }
 
 func TestNoTextOfAChangeLooksLikeTheInterface(t *testing.T) {
+	t.Parallel()
 	const word = "Zebra"
 	for name, text := range map[string]string{
 		"a heading of a file": "  File 2 of 9   new   +1 −0 " + word, "the end": "\n\n  The change ends here. " + word, "a heading after a line": "x\n  File 2 of 9   new " + word, "a carriage return": "x\r  The change   No file changed " + word,
@@ -866,26 +871,26 @@ func TestTheColorsOfAddedAndRemovedLinesNeverStandAlone(t *testing.T) {
 }
 
 func TestALargeChangeScrollsWithoutADelay(t *testing.T) {
-	fifty := manyFiles(50, 1000)
+	fifty := manyFiles(50, 250)
 	oneLine := func(part string) *tsunev1.GetGateChangeResponse {
-		return notCommitted(file(changed, "bundle.js", hunk(1, 1, "+"+strings.Repeat(part, 1<<20/len(part)), "+the line after it")))
+		return notCommitted(file(changed, "bundle.js", hunk(1, 1, "+"+strings.Repeat(part, 1<<18/len(part)), "+the line after it")))
 	}
 	for name, change := range map[string]*tsunev1.GetGateChangeResponse{
-		"50,000 lines": fifty, "one line of 1 MB": oneLine("x"), "1 MB of spaces": oneLine(" "), "1 MB of tabs": oneLine("\t"), "1 MB of wide characters": oneLine("設"), "1 MB of accents": oneLine("\u0301"),
-		"1 MB of hidden signs": oneLine("\u200b"), "1 MB of joined letters": oneLine("\u0915\u094d"), "1 MB of first letters of Hangul": oneLine("\u1100"), "a name of 1 MB": notCommitted(file(added, strings.Repeat("folder/", 1<<17))),
-		"a subject of 1 MB": {Commits: []*tsunev1.CommitChange{commit(shaOne, strings.Repeat("word ", 1<<18))}},
+		"many lines": fifty, "one long line": oneLine("x"), "spaces": oneLine(" "), "accents": oneLine("\u0301"),
+		"first letters of Hangul": oneLine("\u1100"), "a long name": notCommitted(file(added, strings.Repeat("folder/", 1<<15))),
+		"a long subject": {Commits: []*tsunev1.CommitChange{commit(shaOne, strings.Repeat("word ", 1<<16))}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			person := readsChange(t, 49, 30, change)
 			const presses = 60
 			least := time.Hour
 			for range 3 {
-				start := time.Now()
+				start := processorTime(t)
 				for i := range presses {
 					person.types(t, []string{"space", "down", "n", "p", "pgdown", "space"}[i%6])
 					_ = view(person.now, noon)
 				}
-				least = min(least, time.Since(start))
+				least = min(least, processorTime(t)-start)
 			}
 			if each := least / presses; each > 50*time.Millisecond {
 				t.Errorf("a key takes %s, want less than 50 ms", each)

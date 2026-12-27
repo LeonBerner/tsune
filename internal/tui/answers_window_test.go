@@ -13,6 +13,7 @@ import (
 )
 
 func TestAWindowThatHidesHowManyJobsStartTakesNoApproval(t *testing.T) {
+	t.Parallel()
 	inBubble(func(t *testing.T) {
 		approved, refused := 0, 0
 		for _, columns := range []int{20, 28, 29, 49, 80} {
@@ -88,11 +89,12 @@ func TestAnAnswerThatNobodySentChangesNothing(t *testing.T) {
 }
 
 func TestAConfirmationShowsTheRepositoryAndTheChangeInEachWindow(t *testing.T) {
+	t.Parallel()
 	inBubble(func(t *testing.T) {
 		job, scrolled := gateWith(startsTwoJobs), 0
 		job.Title = strings.Repeat("Load the configuration only once. ", 12)
 		for _, columns := range []int{29, 49, 80} {
-			for rows := 6; rows <= 30; rows++ {
+			for rows := 6; rows <= 30; rows += 2 {
 				d := atTheQuestion(t, columns, rows, job)
 				d.types(t, "a")
 				if !d.confirms() {

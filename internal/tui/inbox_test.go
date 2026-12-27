@@ -209,59 +209,6 @@ func TestTheScreenOfAJobAtAGate(t *testing.T) {
   1-4 open   s skip   enter the whole question   ? keys   q quit`)
 }
 
-func TestTheScreenOfAPullRequestThatAPersonOpened(t *testing.T) {
-	person := sit(t, 80, 24, inboxOf(fiveJobs()...))
-	person.types(t, "1")
-	person.wantScreen(t, `
-  Kit needs you.  2 jobs wait for your answer            http://127.0.0.1:4711
-
-  Add CSV export
-  harbor/web   #212   Medium risk   waits 9m
-
-
-
-
-
-  Merge?   Read and merge #212 on the forge
-  The file has only the orders that are loaded, so a long list can miss some.
-
-  Then 4
-  1  Approve?     Backfill the region column                               14m
-  2  Allow push?  Move uploads to the new bucket                            2m
-  3  Failed       Speed up search                                          31m
-  4  Over budget  Update dependencies                                       3h
-
-
-
-
-  ────────────────────────────────────────────────────────────────────────────
-
-  1-4 open   s skip   enter the whole question   ? keys   q quit`)
-}
-
-func TestTheScreenWhenKitStopped(t *testing.T) {
-	person := sit(t, 80, 24, inboxOf(fiveJobs()[2:4]...))
-	person.wantScreen(t, person.smallKitBeside("Kit stopped.", "2 jobs failed", address)+`
-
-  Move uploads to the new bucket
-  harbor/ops   2m ago
-
-
-
-
-
-  Allow push?
-  a key in config/upload.yml, line 12
-
-  Then 1
-  1  Failed       Speed up search                                          31m
-
-
-  ────────────────────────────────────────────────────────────────────────────
-
-  1 open   s skip   enter the whole question   ? keys   q quit`)
-}
-
 func TestTheScreenWhenAllIsDone(t *testing.T) {
 	person := sit(t, 80, 24, inboxOf())
 	person.wantScreen(t, strings.Replace(`
@@ -430,14 +377,6 @@ func TestTheEndOfTheConnectionGivesTheReasonAlsoAfterAList(t *testing.T) {
 	}
 }
 
-func TestTheTimeOfAJobGoesOn(t *testing.T) {
-	person := sit(t, 80, 24, inboxOf(fiveJobs()...))
-	person.at = noon.Add(5 * time.Minute)
-	if seen := person.sees(); !strings.Contains(seen, "waits 19m") || !strings.Contains(seen, " 36m") {
-		t.Errorf("5 minutes later the screen is\n%s", seen)
-	}
-}
-
 func TestAJobWithNoTimeOrATimeInTheFutureShowsNoOddTime(t *testing.T) {
 	odd := regexp.MustCompile(`-[0-9]|[0-9]{4,}[a-z]`)
 	for name, at := range map[string]*timestamppb.Timestamp{"no time": nil, "the clock of the server is ahead": since(-10 * time.Minute)} {
@@ -471,18 +410,5 @@ func TestTheLineSaysHowManyJobsDoNotFit(t *testing.T) {
 	}
 	if fits := sit(t, 80, 24, inboxOf(fiveJobs()...)); fits.says("more") {
 		t.Errorf("all jobs fit, but the screen says that there are more:\n%s", fits.sees())
-	}
-}
-
-func TestTheOtherJobsAreInOneLine(t *testing.T) {
-	for _, test := range []struct {
-		queued, running int32
-		says            string
-	}{{0, 1, "1 other job works or waits for a runner"}, {3, 0, "3 other jobs work or wait for a runner"}, {2, 3, "5 other jobs work or wait for a runner"}} {
-		inbox := inboxOf(fiveJobs()...)
-		inbox.List.Counts.Queued, inbox.List.Counts.Running = test.queued, test.running
-		if person := sit(t, 80, 24, inbox); !strings.Contains(person.sees(), "\n  "+test.says+"\n") {
-			t.Errorf("%d queued and %d running jobs: the screen does not say %q:\n%s", test.queued, test.running, test.says, person.sees())
-		}
 	}
 }

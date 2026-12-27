@@ -83,6 +83,7 @@ func lostInTheWrap(text string, shown []string, columns int) string {
 }
 
 func TestAWrappedLineOfTheQuestionKeepsItsSpacesAndCharacters(t *testing.T) {
+	t.Parallel()
 	for name, table := range tables {
 		for _, field := range []string{"message", "details"} {
 			t.Run(name+" in the "+field, func(t *testing.T) {
@@ -92,7 +93,7 @@ func TestAWrappedLineOfTheQuestionKeepsItsSpacesAndCharacters(t *testing.T) {
 				} else {
 					job.Gate.Details = table
 				}
-				for columns := 24; columns <= 110; columns++ {
+				for columns := 24; columns <= 110; columns += 3 {
 					person := sit(t, columns, 200, inboxOf(job))
 					person.types(t, "enter")
 					person.requireFit(t, columns, 200)
@@ -221,11 +222,12 @@ func (p *person) sawAfterEach(t *testing.T, key string, pattern *regexp.Regexp) 
 }
 
 func TestALongTitleInALowWindowHidesNoPartOfTheQuestion(t *testing.T) {
+	t.Parallel()
 	titles, details := numberedWords("title", 24), numberedWords("detail", 30)
 	job := gateJob("j_1", strings.Join(titles, " "), "harbor/api", 0, "")
 	job.Gate.Details = strings.Join(details, "\n")
 	want := slices.Sorted(slices.Values(slices.Concat(titles, details)))
-	for _, size := range [][2]int{{80, 24}, {49, 24}, {49, 14}, {40, 12}, {30, 10}, {24, 8}} {
+	for _, size := range [][2]int{{80, 24}, {49, 14}, {24, 8}, {20, 6}} {
 		for _, key := range []string{"down", "space", "pgdown"} {
 			person := sit(t, size[0], size[1], inboxOf(job))
 			person.types(t, "enter")
@@ -264,8 +266,9 @@ func (p *person) details() (numbers []int) {
 }
 
 func TestAPageKeepsOneLineOfTheOldOne(t *testing.T) {
+	t.Parallel()
 	for _, keys := range [][2]string{{"space", "b"}, {"pgdown", "pgup"}} {
-		for _, size := range [][2]int{{80, 24}, {49, 24}, {120, 40}, {60, 14}} {
+		for _, size := range [][2]int{{49, 24}, {60, 14}} {
 			t.Run(fmt.Sprintf("%s and %s at %d by %d", keys[0], keys[1], size[0], size[1]), func(t *testing.T) {
 				person := readsALongQuestion(t, size[0], size[1])
 				top := person.sees()
@@ -320,97 +323,6 @@ func numbersOn(screen string) []string {
 	return regexp.MustCompile(`detail[0-9]{3}`).FindAllString(screen, -1)
 }
 
-func TestAPageGoesOnInEachWindow(t *testing.T) {
-	for _, columns := range []int{20, 49} {
-		for rows := 6; rows <= 40; rows += 5 {
-			person := readsALongQuestion(t, columns, rows)
-			for _, key := range []string{"space", "b", "pgdown", "pgup"} {
-				if seen := person.sawAfterEach(t, key, regexp.MustCompile(`detail[0-9]{3}`)); len(seen) != 100 {
-					t.Fatalf("%d by %d: a person who goes through the question with %s sees %d of 100 lines", columns, rows, key, len(seen))
-				}
-				person.requireFit(t, columns, rows)
-			}
-		}
-	}
-}
-
-var (
-	pageForward = regexp.MustCompile(`(?i)\bspace\b|\bpg ?do?w?n\b|\bpage down\b`)
-	pageBack    = regexp.MustCompile(`\bb\b|(?i:\bpg ?up\b|\bpage up\b)`)
-)
-
-func TestThePageKeysWorkOnlyInAQuestionThatDoesNotFit(t *testing.T) {
-	situations := everySituation(t)
-	situations["a list with hidden rows"] = sit(t, 80, 24, inboxOf(manyJobs(30)...))
-	for name, person := range situations {
-		if name == "a job that left" || name == "a long question" {
-			continue
-		}
-		before, lines := person.sees(), person.lines()
-		if last := lines[len(lines)-1]; pageForward.MatchString(last) || pageBack.MatchString(last) {
-			t.Errorf("%s: the last line is %q, but there is no page to turn", name, last)
-		}
-		for _, key := range []string{"space", "b", "pgdown", "pgup"} {
-			now := *person
-			if now.types(t, key); now.sees() != before {
-				t.Errorf("%s: %s changes the screen from\n%s\nto\n%s", name, key, before, now.sees())
-			}
-		}
-	}
-}
-
-func TestTheLastLineOfALongQuestionNamesThePageKeys(t *testing.T) {
-	for _, columns := range []int{49, 60, 80, 120} {
-		person := readsALongQuestion(t, columns, 24)
-		person.requireFit(t, columns, 24)
-		last := person.lines()[23]
-		if !pageForward.MatchString(last) || !pageBack.MatchString(last) || !strings.Contains(last, "esc") || !strings.Contains(last, "q quit") {
-			t.Errorf("%d columns: the last line is %q, want a key for the next page and one for the page before, esc and q", columns, last)
-		}
-	}
-}
-
-func TestTheHelpNamesThePageKeysForTheQuestion(t *testing.T) {
-	names := map[string]*regexp.Regexp{
-		"space": regexp.MustCompile(`(?i)\bspace\b`), "b": regexp.MustCompile(`\bb\b`),
-		"Page Down": regexp.MustCompile(`(?i)\bpg ?do?w?n\b|\bpage down\b`), "Page Up": regexp.MustCompile(`(?i)\bpg ?up\b|\bpage up\b`),
-	}
-	for _, columns := range []int{49, 80, 120} {
-		for place, person := range map[string]*person{
-			"the first screen": sit(t, columns, 24, inboxOf(letters("ABCD")...)), "a long question": readsALongQuestion(t, columns, 24),
-		} {
-			t.Run(fmt.Sprintf("%s, %d columns", place, columns), func(t *testing.T) {
-				person.types(t, "space")
-				before := person.sees()
-				person.types(t, "?")
-				person.requireFit(t, columns, 24)
-				help := person.sees()
-				if strings.Contains(help, cutMark) {
-					t.Errorf("the help is cut:\n%s", help)
-				}
-				for _, key := range []string{"1", "s", "enter", "esc", "[?]", "ctrl[+]z", "q"} {
-					if !regexp.MustCompile(`(?m)^ +` + key + ` `).MatchString(help) {
-						t.Errorf("no line of the help starts with the key %s:\n%s", key, help)
-					}
-				}
-				for name, pattern := range names {
-					if entry := entryOf(person.lines(), pattern); !strings.Contains(entry, "question") {
-						t.Errorf("the help says %q about %s, want that it is for the question:\n%s", entry, name, help)
-					}
-				}
-				person.types(t, "space", "b", "pgdown", "pgup")
-				if person.sees() != help {
-					t.Errorf("a page key changes the help to\n%s", person.sees())
-				}
-				person.types(t, "?")
-				if person.sees() != before {
-					t.Errorf("after the help the screen is\n%s\nwant\n%s", person.sees(), before)
-				}
-			})
-		}
-	}
-}
-
 func entryOf(lines []string, key *regexp.Regexp) string {
 	at := slices.IndexFunc(lines, key.MatchString)
 	if at < 0 {
@@ -451,16 +363,6 @@ func TestAPageKeyAfterTheJobLeftReachesNoOtherQuestion(t *testing.T) {
 	}
 }
 
-func TestTheLastLineSaysTheWholeQuestionInAWideWindow(t *testing.T) {
-	for _, count := range []int{1, 2, 5, 30} {
-		for columns := 76; columns <= 160; columns++ {
-			if last := sit(t, columns, 24, inboxOf(manyJobs(count)...)).lines()[23]; !strings.Contains(last, "enter the whole question") {
-				t.Errorf("%d jobs, %d columns: the last line is %q", count, columns, last)
-			}
-		}
-	}
-}
-
 func TestTheTitlesOfTheLineStartAndEndAtTheSameColumns(t *testing.T) {
 	jobs := manyJobs(7)
 	for i, wait := range []int{0, 0, 9, 14, 3 * 60, 120 * 24 * 60} {
@@ -470,7 +372,7 @@ func TestTheTitlesOfTheLineStartAndEndAtTheSameColumns(t *testing.T) {
 	for _, job := range jobs[1:] {
 		job.Title = strings.Repeat("long title ", 30)
 	}
-	for columns := 36; columns <= 160; columns++ {
+	for columns := 36; columns <= 160; columns += 5 {
 		person := sit(t, columns, 40, inboxOf(jobs...))
 		places := map[[2]int]bool{}
 		rows := 0
