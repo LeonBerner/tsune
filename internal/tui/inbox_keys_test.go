@@ -448,7 +448,7 @@ func TestNothingElseChangesAScreenOfAnAnswer(t *testing.T) {
 		if !strings.HasPrefix(name, "a gate") {
 			messages = append(messages, pressed('a', 0), pressed('d', 0), pressed('s', 0), pressed('1', 0), pressed('?', 0), pressed(' ', 0), pressed('b', 0), keyOf("enter"))
 		}
-		if name != "an approval" && name != "a denial" && name != "the middle of a long confirmation" {
+		if name != "an approval" && name != "a denial" && name != "the middle of a long confirmation" && name != "an approval after a yes that did not stand alone" {
 			messages = append(messages, pressed('y', 0))
 		}
 		for _, message := range messages {
@@ -477,6 +477,7 @@ func TestTheLastLineHasOnlyKeysThatWork(t *testing.T) {
 	for name, keys := range map[string]string{
 		"a gate": "ad", "a gate in a small window": "ad", "a gate with no approval": "d", "the question is read again": "", "an approval": "y", "a denial": "y", "the middle of a long confirmation": "y",
 		"an approval on its way": "", "a denial on its way": "",
+		"an approval with no connection": "", "an approval with no connection for all time": "", "an approval after a yes that did not stand alone": "y",
 	} {
 		lines := answers[name].lines()
 		last := lines[len(lines)-1]

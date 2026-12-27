@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -141,6 +142,17 @@ func TestAGateThatOpensAgainClosesTheConfirmationOnARealControlPlane(t *testing.
 type proxied struct {
 	URL     string
 	refuses atomic.Pointer[http.HandlerFunc]
+	line    atomic.Pointer[line]
+}
+
+type line struct {
+	context.Context
+	cuts context.CancelFunc
+}
+
+func (p *proxied) connects() {
+	ctx, cuts := context.WithCancel(context.Background())
+	p.line.Store(&line{ctx, cuts})
 }
 
 func (at decidedPlane) behindAProxy(t *testing.T) *proxied {
@@ -150,9 +162,18 @@ func (at decidedPlane) behindAProxy(t *testing.T) *proxied {
 		t.Fatal(err)
 	}
 	proxy, forward := &proxied{}, httputil.NewSingleHostReverseProxy(to)
+	proxy.connects()
 	forward.FlushInterval = -1
 	forward.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, _ error) { w.WriteHeader(http.StatusBadGateway) }
 	proxy.URL = httptestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		line := proxy.line.Load()
+		if line.Err() != nil {
+			panic(http.ErrAbortHandler)
+		}
+		ctx, stop := context.WithCancel(r.Context())
+		defer stop()
+		defer context.AfterFunc(line, stop)()
+		r = r.WithContext(ctx)
 		if instead := proxy.refuses.Load(); instead != nil && r.URL.Path == "/api"+tsunev1connect.JobServiceApproveGateProcedure {
 			(*instead)(w, r)
 			return
@@ -201,14 +222,72 @@ func TestAServerThatIsGoneDuringAnAnswerIsNotAskedAgain(t *testing.T) {
 	at := twoGates(t)
 	job, _ := at.waitsAtTheFirstGate(t)
 	ownTerminal(t)
-	program := at.sits(t, at.URL)
+	proxy := at.behindAProxy(t)
+	var sent atomic.Int32
+	goes := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		sent.Add(1)
+		proxy.line.Load().cuts()
+		panic(http.ErrAbortHandler)
+	})
+	proxy.refuses.Store(&goes)
+	program := at.sits(t, proxy.URL)
 	program.asksToDecide(t, "a", "Approve the gate of "+job+"?")
-	if err := at.Stop(); err != nil {
-		t.Fatal(err)
-	}
 	program.Type(t, "y")
 	program.wantText(t, "may have")
 	time.Sleep(quietForAYes)
+	program.Type(t, "y")
+	time.Sleep(quietForAYes)
+	if sent.Load() != 1 {
+		t.Errorf("the server gets %d answers, want one", sent.Load())
+	}
+	program.quit(t)
+}
+
+func TestAConfirmationWaitsForTheConnectionToARealControlPlane(t *testing.T) {
+	at := twoGates(t)
+	job, _ := at.waitsAtTheFirstGate(t)
+	ownTerminal(t)
+	proxy := at.behindAProxy(t)
+	program := at.sits(t, proxy.URL)
+	program.asksToDecide(t, "a", "Approve the gate of "+job+"?")
+	proxy.line.Load().cuts()
+	program.wantText(t, "no connection")
+	time.Sleep(quietForAYes)
+	program.Type(t, "y")
+	time.Sleep(quietForAYes)
+	shown := program.display().Text()
+	if !strings.Contains(shown, "Approve the gate of "+job+"?") || strings.Contains(shown, "y approve") {
+		t.Errorf("want the confirmation with no y, and the screen is\n%s", shown)
+	}
+	if page := at.Job(t, job); page.Job.State != stateWaiting {
+		t.Errorf("the job is %s, want it still at its gate", page.Job.State)
+	}
+	proxy.connects()
+	program.wantText(t, "y approve")
+	if page := at.Job(t, job); page.Job.State != stateWaiting {
+		t.Errorf("the connection is back, and the job is %s with no new yes", page.Job.State)
+	}
+	time.Sleep(quietForAYes)
+	program.Type(t, "y")
+	program.wantText(t, "Approved.")
+	at.pause(t, job, "approve-prod")
+	program.quit(t)
+}
+
+func TestATextThatStartsWithAYesSendsNothingToARealControlPlane(t *testing.T) {
+	at := twoGates(t)
+	job, _ := at.waitsAtTheFirstGate(t)
+	ownTerminal(t)
+	program := at.sits(t, at.URL)
+	program.asksToDecide(t, "a", "Approve the gate of "+job+"?")
+	program.Type(t, "yes please\r")
+	program.wantText(t, "only y")
+	time.Sleep(quietForAYes)
+	if page := at.Job(t, job); page.Job.State != stateWaiting {
+		t.Errorf("the job is %s, want it still at its gate", page.Job.State)
+	}
+	program.Type(t, "y")
+	program.wantText(t, "Approved.")
 	program.quit(t)
 }
 
@@ -284,7 +363,7 @@ func TestTheEndOfTheProgramDuringAnAnswerNamesTheJob(t *testing.T) {
 }
 
 func TestTheEndOfTheProgramAtAConfirmationSaysNothing(t *testing.T) {
-	for name, keys := range map[string]string{"q": "q", "Ctrl+C": "\x03"} {
+	for name, keys := range map[string]string{"q": "q", "Ctrl+C": "\x03", "q directly after a yes": "yq", "Ctrl+C directly after a yes": "y\x03"} {
 		t.Run(name, func(t *testing.T) {
 			ownTerminal(t)
 			plane := decisionsOf(atAGateToDecide())

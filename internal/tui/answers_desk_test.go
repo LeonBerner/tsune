@@ -25,6 +25,8 @@ const (
 	denyIfYes    = "The job ends as cancelled, and does no later step"
 	tooEarly     = 290 * time.Millisecond
 	longEnough   = 310 * time.Millisecond
+	notYetSent   = 90 * time.Millisecond
+	sentByNow    = 110 * time.Millisecond
 )
 
 type askedFor struct {
@@ -210,6 +212,12 @@ func (d *desk) types(t *testing.T, keys ...string) {
 	for _, key := range keys {
 		d.gets(t, keyOf(key))
 	}
+}
+
+func (d *desk) saysYes(t *testing.T) {
+	t.Helper()
+	d.types(t, "y")
+	d.passes(t, sentByNow)
 }
 
 func (d *desk) person() *person        { return &person{now: d.program.now, at: noon} }

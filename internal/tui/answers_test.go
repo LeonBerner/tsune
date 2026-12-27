@@ -24,7 +24,7 @@ func TestAYesSendsTheDecisionOfTheConfirmation(t *testing.T) {
 			}
 			d.passes(t, longEnough)
 			d.wantSent(t)
-			d.types(t, "y")
+			d.saysYes(t)
 			d.wantSent(t, theAnswer(decision))
 			d.passes(t, time.Minute)
 			d.types(t, "y", "y")
@@ -149,7 +149,7 @@ func TestAQuestionWhoseJobsAreNotKnownTakesNoAnswer(t *testing.T) {
 				for _, key := range []string{"a", "d", "pgdown", "a", "d"} {
 					d.types(t, key)
 					d.passes(t, longEnough)
-					d.types(t, "y")
+					d.saysYes(t)
 					if d.keyWorks("a") || d.keyWorks("d") || d.keyWorks("y") {
 						t.Errorf("the last line is %q", d.lastLine())
 					}
@@ -161,7 +161,7 @@ func TestAQuestionWhoseJobsAreNotKnownTakesNoAnswer(t *testing.T) {
 				d.types(t, "a")
 				d.wantSays(t, approveAsks)
 				d.passes(t, longEnough)
-				d.types(t, "y")
+				d.saysYes(t)
 				d.wantSent(t, theAnswer(jobwords.Approval))
 			}))
 		}
@@ -194,7 +194,7 @@ func TestAKeyOfAnAnswerWorksOnNoOtherScreen(t *testing.T) {
 			}
 			d.types(t, "a", "d", "y")
 			d.passes(t, longEnough)
-			d.types(t, "y")
+			d.saysYes(t)
 			if len(d.asks) != 0 || len(d.sent) != 0 {
 				t.Errorf("the server is asked %v and gets %v", d.asks, d.sent)
 			}
@@ -216,7 +216,7 @@ func TestAGateThatNobodyCanApproveCanBeDenied(t *testing.T) {
 		}
 		d.types(t, "d")
 		d.passes(t, longEnough)
-		d.types(t, "y")
+		d.saysYes(t)
 		d.wantSent(t, theAnswer(jobwords.Denial))
 	})(t)
 }
@@ -246,9 +246,9 @@ func TestAQuestionThatIsNotTheSameShowsAndIsNotConfirmed(t *testing.T) {
 				d.wantNotSays(t, approveAsks, denyAsks)
 				d.wantSays(t, test.says)
 				d.passes(t, longEnough)
-				d.types(t, "y")
+				d.saysYes(t)
 				d.passes(t, longEnough)
-				d.types(t, "y")
+				d.saysYes(t)
 				d.wantSent(t)
 				d.gets(t, next)
 				d.passes(t, longEnough)
@@ -257,7 +257,7 @@ func TestAQuestionThatIsNotTheSameShowsAndIsNotConfirmed(t *testing.T) {
 					d.types(t, "enter", "d")
 				}
 				d.passes(t, longEnough)
-				d.types(t, "y")
+				d.saysYes(t)
 				d.wantSent(t, sentAnswer{"j_load", job.Gate.RunId, jobwords.Denial})
 			}))
 		}
@@ -275,7 +275,7 @@ func TestAQuestionOfANewRunNeedsTheChangeOfThatRun(t *testing.T) {
 		asks := len(d.asks)
 		d.types(t, "x", "a", "d")
 		d.passes(t, longEnough)
-		d.types(t, "y")
+		d.saysYes(t)
 		if d.wantSent(t); len(d.asks) != asks {
 			t.Errorf("the change of the new run is not there, and the server is asked again: %v", d.asks)
 		}
@@ -314,7 +314,7 @@ func TestAskThatFindsNoQuestion(t *testing.T) {
 			d.wantSays(t, "The server gave no answer in 30 seconds")
 			d.wantNotSays(t, approveAsks)
 			d.passes(t, longEnough)
-			d.types(t, "y")
+			d.saysYes(t)
 			d.none = nil
 			d.passes(t, longEnough)
 			if d.types(t, "x"); d.person().open() != "Load the config" || !d.says("The change") {
@@ -431,13 +431,13 @@ func TestAYesCountsOnlyAfterAQuietMoment(t *testing.T) {
 						d.gets(t, step.what)
 					}
 					d.passes(t, wait)
-					d.gets(t, yes)
+					d.saysYes(t)
 					d.wantSent(t)
-					d.passes(t, tooEarly)
-					d.gets(t, yes)
+					d.passes(t, tooEarly-sentByNow)
+					d.saysYes(t)
 					d.wantSent(t)
 					d.passes(t, longEnough)
-					d.gets(t, yes)
+					d.saysYes(t)
 					d.wantSent(t, theAnswer(map[string]jobwords.Decision{"a": jobwords.Approval, "d": jobwords.Denial}[key]))
 				}
 			}))
@@ -451,7 +451,7 @@ func TestNewsAndSizesDoNotStopAYes(t *testing.T) {
 		d.passes(t, tooEarly)
 		d.gets(t, d.inbox, tea.WindowSizeMsg{Width: 81, Height: 40}, d.inbox, timePassed{})
 		d.passes(t, longEnough-tooEarly)
-		d.types(t, "y")
+		d.saysYes(t)
 		d.wantSent(t, theAnswer(jobwords.Approval))
 	})(t)
 }
@@ -497,7 +497,7 @@ func TestNoAndEscGoBackToTheSameScreen(t *testing.T) {
 				t.Errorf("after %s the screen is\n%s\nwant\n%s", key, d.sees(), before)
 			}
 			d.passes(t, longEnough)
-			d.types(t, "y")
+			d.saysYes(t)
 			d.wantSent(t)
 			if d.types(t, "d"); !d.confirms() || !d.says(denyAsks) {
 				t.Errorf("d after %s shows no confirmation:\n%s", key, d.sees())
@@ -546,11 +546,11 @@ func TestNewsThatChangesTheQuestionClosesTheConfirmation(t *testing.T) {
 			before := d.sees()
 			for _, wait := range []time.Duration{0, tooEarly, longEnough, time.Minute} {
 				d.passes(t, wait)
-				if d.types(t, "y"); d.sees() != before {
+				if d.saysYes(t); d.sees() != before {
 					t.Fatalf("y goes past the notice after %s:\n%s", wait, d.sees())
 				}
 			}
-			d.passes(t, tooEarly)
+			d.passes(t, tooEarly-sentByNow)
 			if d.types(t, "x"); d.sees() != before {
 				t.Errorf("x goes past the notice too early:\n%s", d.sees())
 			}
@@ -564,7 +564,7 @@ func TestNewsThatChangesTheQuestionClosesTheConfirmation(t *testing.T) {
 				t.Errorf("x does not go past the notice:\n%s", d.sees())
 			}
 			d.passes(t, longEnough)
-			d.types(t, "y")
+			d.saysYes(t)
 			d.wantSent(t)
 		}))
 	}
@@ -584,7 +584,7 @@ func TestAConfirmationHoldsItsQuestion(t *testing.T) {
 		}
 		d.page = pageOf(gateWith(func(gate *tsunev1.Gate) { gate.RunId = "r_other" }), "")
 		d.passes(t, longEnough)
-		d.types(t, "y")
+		d.saysYes(t)
 		d.wantSent(t, theAnswer(jobwords.Approval))
 	})(t)
 }
@@ -600,7 +600,7 @@ func TestTheScreenDoesNotChangeWhatTheServerGave(t *testing.T) {
 		d := atTheConfirmation(t, "a", others...)
 		list, page := proto.CloneOf(d.inbox.List), proto.CloneOf(d.page)
 		d.passes(t, longEnough)
-		d.types(t, "y")
+		d.saysYes(t)
 		d.gets(t, d.inbox)
 		d.passes(t, longEnough)
 		d.types(t, "x")

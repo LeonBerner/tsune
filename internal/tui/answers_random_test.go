@@ -36,9 +36,15 @@ type evening struct {
 	quietSince time.Time
 	read       string
 	sends      int
-	expects    string
+	yes        saidYes
 	problem    string
 	last       []string
+}
+
+type saidYes struct {
+	to     string
+	at     time.Time
+	isSure bool
 }
 
 func (e *evening) name(id string) string { return fmt.Sprintf("%sx%d", id, e.gates[id].runs) }
@@ -86,6 +92,9 @@ func (e *evening) news() Inbox {
 }
 
 func (e *evening) hears(t *testing.T, news Inbox) {
+	if !news.LostSince.IsZero() {
+		e.stopsTheYes()
+	}
 	clear(e.told)
 	for _, job := range news.List.GetJobs() {
 		e.told[job.GetGate().GetRunId()] = job.GetGate().GetMessage()
@@ -154,14 +163,16 @@ func (q *askedOnce) Send(ctx context.Context) Answered {
 		e.fails("one question is sent two times")
 	case e.done[name]:
 		e.fails("an answer goes out for %s, which has one", name)
-	case what != e.expects:
-		e.fails("the server gets %q, and the person said yes to %q", what, e.expects)
+	case what != e.yes.to:
+		e.fails("the server gets %q, and the person said yes to %q", what, e.yes.to)
+	case time.Since(e.yes.at) < aloneForAYes:
+		e.fails("the server gets %q only %s after the yes", what, time.Since(e.yes.at))
 	case e.told["run-"+name] != "" && e.told["run-"+name] != q.page.GetJob().GetGate().GetMessage():
 		e.fails("the server gets an answer to %q, and the last news was %q", q.page.GetJob().GetGate().GetMessage(), e.told["run-"+name])
 	case e.read != "" && e.read != q.page.GetJob().GetGate().GetMessage():
 		e.fails("the server gets an answer to %q, and the person read %q", q.page.GetJob().GetGate().GetMessage(), e.read)
 	}
-	q.isSent = true
+	q.isSent, e.yes = true, saidYes{}
 	takes, isLost := e.delay(), e.random.IntN(6) == 0
 	e.turn.Unlock()
 	waits(ctx, takes)
@@ -219,6 +230,11 @@ func (e *evening) looks() {
 	if confirmed != "" && confirmed != e.confirmed && e.isResizing {
 		e.mayBeEarly = true
 	}
+	if confirmed == "" && e.isResizing {
+		e.yes.isSure = false
+	} else if confirmed != e.yes.to && e.yes.isSure && !strings.Contains(screen, "sendsyour") {
+		e.stopsTheYes()
+	}
 	e.confirmed = confirmed
 	if title := titleOnScreen.FindStringSubmatch(screen); title != nil && e.done[title[1]] && !resultOfSend.MatchString(screen) {
 		e.fails("the answered question %s is on the screen", title[1])
@@ -229,35 +245,42 @@ func (e *evening) looks() {
 }
 
 func (e *evening) presses(t *testing.T, key tea.KeyPressMsg) {
-	name, confirmed, sends := key.String(), e.confirmed, e.sends
+	name, confirmed := key.String(), e.confirmed
 	isQuiet, mayBeEarly := time.Since(e.quietSince) >= quietForAYes, e.mayBeEarly
 	e.mayBeEarly = false
-	e.expects = ""
+	e.stopsTheYes()
 	if name == "y" && confirmed != "" && isQuiet {
-		e.expects = confirmed
+		e.yes = saidYes{confirmed, time.Now(), !mayBeEarly}
 	}
 	if (name == "a" || name == "d") && e.keyWorks(name) {
 		e.read = textOnScreen.FindString(joined(e.sees()))
 	}
 	e.quietSince = time.Now()
 	e.gets(t, key)
-	switch {
-	case e.expects != "" && e.sends != sends+1 && !mayBeEarly:
-		e.fails("y on a quiet confirmation of %q sends nothing", confirmed)
-	case e.expects == "" && e.sends != sends:
-		e.fails("%s sends an answer. The confirmation was %q, and it was quiet: %v", name, confirmed, isQuiet)
-	case name == "y" && confirmed != "" && !isQuiet:
+	if name == "y" && confirmed != "" && !isQuiet {
 		e.counts["early"]++
 	}
-	e.expects = ""
 }
 
-const quietForAYes = 300 * time.Millisecond
+func (e *evening) stopsTheYes() {
+	if e.yes.to != "" {
+		e.counts["stopped"]++
+	}
+	e.yes = saidYes{}
+}
+
+const (
+	quietForAYes = 300 * time.Millisecond
+	aloneForAYes = 100 * time.Millisecond
+)
 
 func (e *evening) goesOneStep(t *testing.T) (what string) {
-	sends := e.sends
 	e.isResizing = false
-	switch kind := e.random.IntN(100); {
+	kind := e.random.IntN(100)
+	if e.yes.to != "" && e.random.IntN(2) == 0 {
+		kind = 50 + e.random.IntN(50)
+	}
+	switch {
 	case kind < 50:
 		key := []string{"a", "a", "a", "d", "d", "y", "y", "y", "y", "enter", "enter", "enter", "esc", "n", "s", "x", "1", "2", "?", "up", "down", "pgdown", "space", "b"}[e.random.IntN(24)]
 		if e.confirmed != "" && e.random.IntN(2) == 0 {
@@ -280,10 +303,11 @@ func (e *evening) goesOneStep(t *testing.T) (what string) {
 		what = "somebody changes a gate"
 	case kind < 94:
 		e.quietSince = time.Now()
+		e.stopsTheYes()
 		e.gets(t, tea.PasteMsg{Content: []string{"y", "y\n", "a\ny\n"}[e.random.IntN(3)]})
 		what = "a paste with marks"
 	case kind < 97:
-		text := []string{"say\ry\r", "a\ry\ry\r", "\ry", "dyy\r"}[e.random.IntN(4)]
+		text := []string{"say\ry\r", "a\ry\ry\r", "\ry", "dyy\r", "yes\r", "y\r"}[e.random.IntN(6)]
 		for _, letter := range text {
 			key := pressed(letter, 0)
 			if letter == '\r' {
@@ -298,8 +322,8 @@ func (e *evening) goesOneStep(t *testing.T) (what string) {
 		e.gets(t, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		what = fmt.Sprintf("%d by %d", size[0], size[1])
 	}
-	if e.sends != sends {
-		e.fails("%s sends an answer, and nobody pressed a key", what)
+	if e.yes.isSure && time.Since(e.yes.at) > aloneForAYes {
+		e.fails("a yes to %q stood alone for %s, and it sends nothing", e.yes.to, time.Since(e.yes.at))
 	}
 	return what
 }
@@ -328,7 +352,7 @@ func TestAnyOrderOfKeysNewsAndAnswersSendsOnlyWhatAPersonConfirmed(t *testing.T)
 			return
 		}
 	}
-	for name, least := range map[string]int{"confirmations": 25, "taken": 10, "refused": 1, "lost": 2, "early": 20} {
+	for name, least := range map[string]int{"confirmations": 25, "taken": 10, "refused": 1, "lost": 2, "early": 20, "stopped": 10} {
 		if counts[name] < least {
 			t.Errorf("only %d %s in %d evenings, want at least %d, so the test proves too little: %v", counts[name], name, evenings, least, counts)
 		}

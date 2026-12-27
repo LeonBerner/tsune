@@ -17,7 +17,7 @@ func afterTheAnswer(t *testing.T, key string, answered Answered, others ...*tsun
 	d := atTheConfirmation(t, key, others...)
 	d.answered = answered
 	d.passes(t, longEnough)
-	d.types(t, "y")
+	d.saysYes(t)
 	if len(d.sent) != 1 {
 		t.Fatalf("the server gets %v, want one answer", d.sent)
 	}
@@ -51,7 +51,7 @@ func (d *desk) goesOnOnlyAfterAQuietMoment(t *testing.T, open string) {
 		t.Fatalf("a key goes on too early after a paste:\n%s", d.sees())
 	}
 	d.passes(t, longEnough)
-	if d.types(t, "y"); d.sees() != before {
+	if d.saysYes(t); d.sees() != before {
 		t.Fatalf("y goes on:\n%s", d.sees())
 	}
 	d.passes(t, longEnough)
@@ -146,7 +146,7 @@ func TestANewGateOfAnAnsweredJobIsANewQuestion(t *testing.T) {
 		d.types(t, "enter", "a")
 		d.wantSays(t, "approve-release")
 		d.passes(t, longEnough)
-		d.types(t, "y")
+		d.saysYes(t)
 		d.wantSent(t, theAnswer(jobwords.Approval), sentAnswer{"j_load", "r_second", jobwords.Approval})
 	})(t)
 }
@@ -161,7 +161,7 @@ func TestTheScreenThatSendsStaysOnItsJob(t *testing.T) {
 			d := atTheConfirmation(t, "a", others...)
 			d.sendTake = 10 * time.Second
 			d.passes(t, longEnough)
-			d.types(t, "y")
+			d.saysYes(t)
 			d.wantSays(t, "sends", "Load the config")
 			d.gets(t, inbox)
 			d.wantSays(t, "sends", "Load the config")
@@ -237,7 +237,7 @@ func TestALostAnswerIsNotSentAgain(t *testing.T) {
 			d.wantNotSays(t, "Approved.", "refused")
 			d.passes(t, time.Hour)
 			d.gets(t, d.inbox)
-			d.types(t, "y")
+			d.saysYes(t)
 			d.passes(t, time.Hour)
 			d.wantSent(t, theAnswer(jobwords.Approval))
 			d.types(t, "x")
@@ -263,7 +263,7 @@ func TestAnAnswerAtOneJobLeavesTheOthersAsTheyAre(t *testing.T) {
 		d.gets(t, second)
 		d.types(t, "enter", "a")
 		d.passes(t, longEnough)
-		d.types(t, "y")
+		d.saysYes(t)
 		d.wantSent(t, theAnswer(jobwords.Denial), sentAnswer{"j_two", "r_j_two", jobwords.Approval})
 	})(t)
 }

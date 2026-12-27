@@ -151,6 +151,65 @@ func TestAnEndWhileAnAnswerIsOnItsWayNamesTheAnswer(t *testing.T) {
 	}
 }
 
+func TestAnEndDirectlyAfterAYesNamesNoAnswer(t *testing.T) {
+	for name, ends := range map[string]func(r *running){
+		"q": func(r *running) { r.types("q") }, "Ctrl+C": func(r *running) { r.types("\x03") }, "a signal": func(r *running) { r.stop() },
+		"q in the same write": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			runsAtTheQuestion(t, func(t *testing.T, r *running) {
+				r.types("a")
+				r.waits(time.Second)
+				if ends == nil {
+					r.types("yq")
+				} else {
+					r.types("y")
+					r.waits(50 * time.Millisecond)
+					ends(r)
+				}
+				r.waits(time.Second)
+				select {
+				case err := <-r.ended:
+					if err != nil || len(r.sent) != 0 || len(r.asks) != 1 {
+						t.Errorf("the error is %v, and after the questions %v the server gets %v, want one question and no answer", err, r.asks, r.sent)
+					}
+				default:
+					t.Error("the program does not end at once")
+				}
+			})
+		})
+	}
+}
+
+func TestATextThatStartsWithAYesSendsNothing(t *testing.T) {
+	for name, writes := range map[string][]string{
+		"one write": {"yes please\r"}, "a break after the yes": {"y", "es please\r"}, "a break in the yes": {"ye", "s please\r"}, "a break after the word": {"yes", " please\r"},
+		"y and Enter": {"y\r"}, "y and Enter in two writes": {"y", "\r"}, "marks behind a yes": {"y\x1b[200~es\x1b[201~"}, "a held y": strings.Split(strings.Repeat("y", 40), ""),
+	} {
+		for key, decision := range map[string]jobwords.Decision{"a": jobwords.Approval, "d": jobwords.Denial} {
+			t.Run(name+" "+key, func(t *testing.T) {
+				runsAtTheQuestion(t, func(t *testing.T, r *running) {
+					r.types(key)
+					r.waits(time.Second)
+					for _, text := range writes {
+						r.types(text)
+						r.waits(20 * time.Millisecond)
+					}
+					r.waits(5 * time.Second)
+					if len(r.sent) != 0 {
+						t.Fatalf("the text sends %v", r.sent)
+					}
+					r.types("y")
+					r.waits(time.Second)
+					if len(r.sent) != 1 || r.sent[0] != theAnswer(decision) {
+						t.Errorf("a yes that stands alone sends %v, want one answer", r.sent)
+					}
+				})
+			})
+		}
+	}
+}
+
 func TestAnEndWithNoAnswerOnItsWayIsNoError(t *testing.T) {
 	for name, before := range map[string]func(t *testing.T, r *running){
 		"at the question":        func(*testing.T, *running) {},

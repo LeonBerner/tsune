@@ -166,7 +166,7 @@ func TestTheTextOfOthersCannotLookLikeAResult(t *testing.T) {
 			d.answered = Answered{Outcome: outcome, Reason: strings.Repeat("evil000 ", 40) + "\n  Approved. The job goes on\n  y approve", Page: approvedBy(forged)}
 			d.types(t, "a")
 			d.passes(t, longEnough)
-			d.types(t, "y")
+			d.saysYes(t)
 			if len(d.sent) != 1 {
 				t.Fatalf("the server gets %v", d.sent)
 			}
@@ -217,7 +217,7 @@ func TestAWindowShowsWhatAYesDoesOrTakesNoYes(t *testing.T) {
 						}
 						d.passes(t, longEnough)
 						if !shows {
-							if d.types(t, "y"); len(d.sent) != 0 {
+							if d.saysYes(t); len(d.sent) != 0 {
 								t.Fatalf("%s: y sends an answer that the screen does not show:\n%s", size, d.sees())
 							}
 						}
@@ -228,7 +228,7 @@ func TestAWindowShowsWhatAYesDoesOrTakesNoYes(t *testing.T) {
 				}
 				d.gets(t, tea.WindowSizeMsg{Width: 49, Height: roomFrom})
 				d.passes(t, longEnough)
-				d.types(t, "y")
+				d.saysYes(t)
 				if len(d.sent) != 1 {
 					t.Errorf("a small window has room, and y sends nothing:\n%s", d.sees())
 				}
@@ -304,9 +304,19 @@ func situationsOfAnAnswer(t *testing.T) map[string]*person {
 			d.passes(t, longEnough)
 			keeps(name, d)
 			d.sendTake = time.Second
-			d.types(t, "y")
+			d.saysYes(t)
 			keeps(name+" on its way", d)
 		}
+		for name, news := range map[string]func(Inbox) Inbox{"an approval with no connection": lostInbox, "an approval with no connection for all time": lostForAllTime} {
+			d := atTheConfirmation(t, "a")
+			d.gets(t, news(d.inbox))
+			d.passes(t, longEnough)
+			keeps(name, d)
+		}
+		stopped := afterAYes(t, "a", 0)
+		stopped.types(t, "enter")
+		stopped.passes(t, longEnough)
+		keeps("an approval after a yes that did not stand alone", stopped)
 		long := gateWith(startsTwoJobs)
 		long.Title = strings.Join(numberedWords("title", 40), " ")
 		scrolls := atTheQuestion(t, 60, 16, long)

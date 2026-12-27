@@ -59,8 +59,7 @@ func TestAKeyWorksExactlyWhereItsActionSaysSo(t *testing.T) {
 		now := person.now.situation()
 		for _, one := range actions {
 			for _, key := range one.pressed {
-				after := *person
-				after.now, _ = update(person.now, pressedFor(key))
+				after := person.afterTheTimersOf(t, pressedFor(key))
 				does := slices.ContainsFunc(actions, func(other action) bool { return slices.Contains(other.pressed, key) && other.works(now) })
 				changes := after.rawScreen() != person.rawScreen()
 				if changes && !does && !slices.Contains(scrolls, key) {
@@ -79,6 +78,26 @@ func TestAKeyWorksExactlyWhereItsActionSaysSo(t *testing.T) {
 			}
 		}
 	}
+}
+
+func (p *person) afterTheTimersOf(t *testing.T, message tea.Msg) *person {
+	t.Helper()
+	after := *p
+	inBubble(func(*testing.T) {
+		for messages := []tea.Msg{message}; len(messages) > 0; messages = messages[1:] {
+			if commands, ok := commandsIn(messages[0]); ok {
+				for _, command := range commands {
+					messages = append(messages, command())
+				}
+				continue
+			}
+			var next tea.Cmd
+			if after.now, next = update(after.now, messages[0]); next != nil {
+				messages = append(messages, next())
+			}
+		}
+	})(t)
+	return &after
 }
 
 func (p *person) rawScreen() string { return view(p.now, p.at) }
