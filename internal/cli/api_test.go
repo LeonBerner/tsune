@@ -39,10 +39,10 @@ func TestTheListHasEachMethodOfTheAPI(t *testing.T) {
 		}
 	}
 	for _, want := range [][]string{
-		{"JobService.CreateJob", "run", "write", "CreateJob starts a job."},
-		{"JobService.GetJob", "read", "read", "GetJob returns everything about one job."},
-		{"TokenService.RevokeToken", "admin", "-", "RevokeToken ends a token for good."},
-		{"ForgeService.CreateReadToken", "forge", "-", "CreateReadToken makes a forge token that only reads one repository."},
+		{"JobService.CreateJob", "run", "write", "Starts a job."},
+		{"JobService.GetJob", "read", "read", "Returns everything about one job."},
+		{"TokenService.RevokeToken", "admin", "-", "Ends a token for good."},
+		{"ForgeService.CreateReadToken", "forge", "-", "Makes a forge token that only reads one repository."},
 	} {
 		if !slices.ContainsFunc(lines, func(line string) bool { return strings.Join(strings.Fields(line), " ") == strings.Join(want, " ") }) {
 			t.Errorf("no line has %q", want)
@@ -129,6 +129,7 @@ func TestADescriptionAsText(t *testing.T) {
 		"ListJobsResponse": "\n  doneTotal  optional int32\n    done_total ",
 		"RunEvent":         "\n  time  google.protobuf.Timestamp\n",
 		"JobState":         "\n  JOB_STATE_DONE = 5\n    JOB_STATE_DONE means the job ended well.\n",
+		"TokenRole":        "\n  TOKEN_ROLE_FORGE = 4\n",
 		"GetServer":        "API revision 40\n\nServerService.GetServer\n  GetServer says ",
 	} {
 		if got := runCommand(t, "api", "describe", name); !strings.Contains(got.stdout, want) {
@@ -222,7 +223,7 @@ func TestTheAPIFitsATerminal(t *testing.T) {
 func TestTheHelpShowsACallWithCurl(t *testing.T) {
 	path := readAPI(t).Only("tsune.v1.JobService.GetJob").Methods[0].Path
 	help := runCommand(t, "api", "--help").stdout
-	for _, want := range []string{"curl ", "$TSUNE_URL" + path + `"`, "Bearer $TSUNE_TOKEN"} {
+	for _, want := range []string{"curl ", "list of processes", "$TSUNE_URL" + path + `"`, "Bearer $TSUNE_TOKEN"} {
 		if !strings.Contains(help, want) || !strings.Contains(readCommandsPage(t), want) {
 			t.Errorf("the help and docs/commands.md do not both have %q", want)
 		}

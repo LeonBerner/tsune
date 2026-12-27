@@ -320,14 +320,14 @@ tsune api describe JobState
 ```
 
 To call a method, send its request as JSON to its path. This needs a [token](people.md), and the address of the
-control plane:
+control plane.
+
+**Caution:** If the machine has other users, write `-H @<(printf 'Authorization: Bearer %s' "$TSUNE_TOKEN")` in bash, in
+place of the first `-H` below. Otherwise, the list of processes can show them the token.
 
 ```sh
 curl -H "Authorization: Bearer $TSUNE_TOKEN" -H "Content-Type: application/json" -d '{"jobId": "j_5be2d863b6ca1daf"}' "$TSUNE_URL/api/tsune.v1.JobService/GetJob"
 ```
-
-**Caution:** The list of processes can show this token to other users of the machine. In bash,
-`-H @<(printf 'Authorization: Bearer %s' "$TSUNE_TOKEN")` keeps it out of the list.
 
 - `ACCESS` is the least [access](run-api.md#access) that the token needs. `FORGE` is the permission that its owner needs
   on the repository, on the forge. `tsune api describe Access` and `tsune api describe ForgePermission` have the

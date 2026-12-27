@@ -136,6 +136,7 @@ func TestAMessageHasItsFieldsWithTheirTypes(t *testing.T) {
 		"GetJobRequest":    {"jobId", "job_id", "string", false, false, ""},
 		"ListJobsRequest":  {"states", "states", "tsune.v1.JobState", true, false, ""},
 		"CreateJobRequest": {"inputs", "inputs", "map<string, string>", false, false, ""},
+		"StatsDay":         {"steps", "steps", "map<string, int32>", false, false, ""},
 		"ListJobsResponse": {"doneTotal", "done_total", "int32", false, true, ""},
 		"RunEvent":         {"time", "time", "google.protobuf.Timestamp", false, false, ""},
 		"GetJobResponse":   {"job", "job", "tsune.v1.Job", false, false, ""},

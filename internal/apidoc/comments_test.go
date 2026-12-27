@@ -2,6 +2,7 @@ package apidoc
 
 import (
 	"io/fs"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -46,6 +47,9 @@ message Unit {
     // message is a text.
     string message = 5;
   }
+  // type is a type.
+  string type = 6;
+  string ref = 7 [(rule) = {type: "x"}];
   // Part is inside.
   message Part {
     // name names it.
@@ -68,6 +72,8 @@ enum State {
 		"Unit.size":         "",
 		"Unit.kind":         "kind is one of two.",
 		"Unit.kind.message": "message is a text.",
+		"Unit.type":         "type is a type.",
+		"Unit.ref":          "",
 		"Unit.Part":         "Part is inside.",
 		"Unit.Part.name":    "name names it.",
 		"State":             "State is a state.",
@@ -87,8 +93,13 @@ enum State {
 }
 
 func TestTheSourcesHaveOnlyCommentsThatTheReaderReads(t *testing.T) {
+	noDeclaration := regexp.MustCompile(`^(\}|option |reserved |$)`)
 	for file, source := range sources(t) {
-		for number, line := range strings.Split(source, "\n") {
+		lines := strings.Split(source, "\n")
+		for number, line := range lines {
+			if next := strings.TrimSpace(append(lines, "")[number+1]); strings.HasPrefix(strings.TrimSpace(line), "//") && noDeclaration.MatchString(next) {
+				t.Errorf("%s:%d: %q is above %q, so tsune api describe does not show it. Put it directly above a declaration", file, number+1, line, next)
+			}
 			if code, _, commented := strings.Cut(strings.TrimSpace(line), "//"); commented && code != "" || strings.Contains(code, "/*") {
 				t.Errorf("%s:%d: %q has a comment that tsune api describe does not show. Put it above the declaration, with //", file, number+1, line)
 			}

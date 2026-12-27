@@ -6,7 +6,7 @@ import (
 	"text/scanner"
 )
 
-// commentsOf leaves out a comment beside a declaration and one in /* */, so a test refuses them in the .proto files.
+// commentsOf reads only the // lines directly above a declaration, and TestTheSourcesHaveOnlyCommentsThatTheReaderReads refuses others.
 func commentsOf(source string) map[string]string {
 	var tokens scanner.Scanner
 	tokens.Init(strings.NewReader(source))
@@ -20,7 +20,11 @@ func commentsOf(source string) map[string]string {
 	declare := func() (name string) {
 		if len(declaration) > 0 {
 			name = nameIn(declaration)
-			comments[strings.Join(append(slices.Clone(scopes), name), ".")] = comment
+			path := strings.Join(append(slices.Clone(scopes), name), ".")
+			// A key inside the value of an option looks like a declaration.
+			if comment != "" || comments[path] == "" {
+				comments[path] = comment
+			}
 		}
 		declaration = nil
 		return name

@@ -26,7 +26,7 @@ func newAPICommand(options *commandOptions) *cobra.Command {
 		"Describe the methods of the API and their messages, for a script that calls a control plane. "+
 			"The text is in this program, so these commands need no control plane, no token and no settings. "+
 			"The API revision says which API this program knows. A control plane of another version can have another one.")
-	group.Example = "Call a method with curl:\n\n" + apiCallExample
+	group.Example = "Call a method with curl. The list of processes can then show the token to other users of the machine:\n\n" + apiCallExample
 	group.AddCommand(newAPIListCommand(options), newAPIDescribeCommand(options))
 	return group
 }
@@ -141,7 +141,7 @@ func printMethods(out io.Writer, methods []apidoc.Method, terminal int) {
 		if forge == "not needed" {
 			forge = "-"
 		}
-		for i, cell := range []string{apidoc.ShortName(method.Name), accessWord(method), forge, firstSentence(method.Comment)} {
+		for i, cell := range []string{apidoc.ShortName(method.Name), accessWord(method), forge, summaryOf(method)} {
 			table.Columns[i].Cells = append(table.Columns[i].Cells, cmp.Or(cell, "-"))
 		}
 	}
@@ -150,11 +150,15 @@ func printMethods(out io.Writer, methods []apidoc.Method, terminal int) {
 	}
 }
 
-func firstSentence(text string) string {
-	line, _, _ := strings.Cut(text, "\n")
+func summaryOf(method apidoc.Method) string {
+	line, _, _ := strings.Cut(method.Comment, "\n")
 	sentence, _, more := strings.Cut(line, ". ")
 	if more {
 		sentence += "."
+	}
+	name := method.Name[strings.LastIndex(method.Name, ".")+1:]
+	if verb, named := strings.CutPrefix(sentence, name+" "); named && verb != "" {
+		return strings.ToUpper(verb[:1]) + verb[1:]
 	}
 	return sentence
 }
