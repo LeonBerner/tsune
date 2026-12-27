@@ -93,6 +93,22 @@ are Git glob patterns from the repository's root, matched in any case. `*` stays
 - the dependency manifests and lockfiles of npm, Yarn, pnpm, Go, Cargo, Python, Bundler and
   Composer in any folder, such as `package.json`, `go.mod` and `requirements*.txt`
 
+A symbolic link or a submodule can stand in the place of a protected folder. So the guard also protects the
+folders of each pattern from a new or changed link or submodule. The folders of a pattern are its beginnings
+that end before a `/`, without those that have only `**` parts:
+
+| Pattern | Its folders |
+| --- | --- |
+| `.*/**` | `.*` |
+| `infra/prod/**` | `infra` and `infra/prod` |
+| `infra/**/*.tf` | `infra` and `infra/**` |
+| `**/secrets/**` | `**/secrets` |
+| `**/AGENTS.md` | None |
+
+To let such a link through, put its exact path in `allow`. An ordinary file at that path, such as `.gitignore`,
+goes through. The base branch can already have a link from a protected folder to a folder with another name. The
+guard does not hold a change in that other folder.
+
 No setting turns off the secret scan.
 
 ## Forge tokens of steps
@@ -118,7 +134,7 @@ what the branch changes beyond that commit, in plain code. It holds the push whe
 - touches a protected path, including a file moved out of a protected folder
 - changes more files or bytes than the limits allow
 - adds what looks like a secret, in a line, in a commit message, or in a commit that a later one
-  undoes
+  undoes. In a merge commit, only a line that no parent has counts
 - does not pass the pipeline's own scanner, when it names one
 
 A secret is a token of GitHub, Anthropic, OpenAI, AWS or Tsune, or a private key. The value of the
@@ -131,6 +147,10 @@ The base branch is `$TSUNE_BASE_BRANCH`, or the default branch of the forge when
 the workspace decides the base. Only an [eval job](evals.md#try-a-factory-change-on-past-jobs)
 has a fixed commit instead, `$TSUNE_BASE_SHA`.
 
+The change starts where the branch left the base branch. After some merges, a branch left it at more than one
+commit. Then the guard compares the protected paths with each of these commits. It does not hold a file that is as
+the base branch has it now. It takes the limits and the patch for the scanner from one of them.
+
 When the forge does not give the base branch in 5 minutes, or refuses it, `tsune push` sends nothing. The step
 fails, and its last line says `pushed nothing, because the forge did not give the base branch`. The
 change is saved as `change.patch`. Run the job again from the step when the forge answers.
@@ -138,6 +158,18 @@ change is saved as `change.patch`. Run the job again from the step when the forg
 A commit that a branch of the forge already has is not new, so a secret in it holds nothing. If a commit has
 what looks like a secret, the guard asks the forge for the list of its branches. If the branch with that commit
 moved on after the job fetched it, the guard can still hold the push. Then a person can allow it.
+
+`tsune push` reads the commit of the job's branch once, checks that commit, and pushes that commit. The guard does
+not trust the files that a step wrote in the workspace, also below `.git`:
+
+- **Objects.** Git copies the commits, folders and files that the guard compares into an empty repository of
+  Tsune. There, each object has the ID of its content. If the workspace has another content under an ID, the
+  object is missing there, and Tsune pushes nothing.
+- **History.** The guard needs each commit before the change. A list in the workspace that ends the history early
+  does not count. For a shallow clone, `tsune push` gets the missing history from the forge, with its files. The
+  workspace stays shallow.
+
+[Pushes that nobody can allow](#pushes-that-nobody-can-allow) says what happens then.
 
 A held push sends nothing. The step fails with `Push held:` and what was found, and saves the change
 as `change.patch`.
@@ -153,9 +185,23 @@ it. `tsune push` runs no program that the settings of the repository name, and i
 repository of the job, whatever `origin` says.
 [The git settings that count](step-reference.md#the-git-settings-that-count) has the details.
 
+### Pushes that nobody can allow
+
+In these cases `tsune push` pushes nothing, and the step fails with `pushed nothing`, the reason and what to do
+next. The job does not show as Push held, and an allowance does not count:
+
+| The reason | What to do |
+| --- | --- |
+| The workspace is on another branch than `$TSUNE_BRANCH`, or on no branch | Put the work on the branch of the job and switch to it. Then run the job again from the step |
+| The guard cannot check the change, for example because an object is missing, is damaged or has another content than its ID | Run the job again from the start. Or apply `change.patch` in a new clone, look at it and push it |
+
+The message says if `change.patch` has the work. For another branch, the patch has the commits of the branch
+that is checked out. If that one has none, the patch has those of the job's branch.
+
 ### Pushes and failed steps
 
-`tsune push` checks the change against the push guard, then pushes the job's branch. When the forge
+`tsune push` checks the change against the push guard, then pushes the commit that it checked to the job's branch.
+It pushes to no other branch. When the forge
 rejects the push, for example because the token cannot change workflow files, the step fails with
 the forge's answer. The job fails, says why, and the merge step never runs. In the shipped pipelines, a job
 whose branch has no commits pushes nothing and is done without a pull request.
@@ -175,6 +221,7 @@ The commits of other people stay on the branch as they are. The push fails as ab
 cases, and the patch then holds the job's work as it was before the rebase:
 
 - One of the job's new commits is a merge, is signed, or was made by someone else.
+- The branch in the workspace is no longer at the commit that the guard checked.
 - The job did not start from the branch on `origin`, or it changed a commit that was pushed already.
 - The fetch fails.
 - The rebase stops on a conflict, or a file that is not committed is in its way.
@@ -204,6 +251,11 @@ stderr.
   whatever scripts and build files an agent changed in the workspace. Keep pushing out of your
   agents' prompts, as the shipped ones do. Let the tripwire and the forge's branch rules hold the
   merge.
+- The search for secrets reads the text of files and the messages of commits. It does not read the names of
+  files, or the author and the other headers of a commit. It does not find a secret that is encoded, or in text
+  with another encoding than UTF-8.
+- A shallow clone of a large repository can need more than 5 minutes for its history. Then `tsune push` pushes
+  nothing. Clone with the whole history in `checkout`, as the shipped `checkout.sh` does.
 - A scanner that is missing from a runner holds every push of that runner's jobs.
 - A patch over 4 MiB is not kept.
 - When the guard holds a push for a secret, the control plane still keeps the change, so that a

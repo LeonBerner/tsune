@@ -147,6 +147,10 @@ An earlier step can write anything in the workspace, in `.git` and in the contro
   Show a person the short one, through `contract.ShownRef`.
 - In a step, start a program that gets a token only from `runner.StepProgram`, which leaves out the folder of
   the job and each relative folder of `PATH`. Start each `gh` in an empty folder, because it starts git where it is.
+- Compare for the push guard only in `ship.GenuineObjects`, which gives each object the ID of its content. The
+  workspace says only what to copy there. A list of the workspace never says that the copy is complete.
+- Read the commit of the job's branch once, with `jobHead`. Check and push that commit, and never `HEAD`,
+  because a process that a step left can move it.
 - Take what a person allowed only from `PushAllowed` of the run request, through `ship.NamedSecrets`. A
   step can write its own `push-held.json`, but a person reads those findings before they count.
 - Read a control file through `readControlBytes`, and any other file that a step can write through
