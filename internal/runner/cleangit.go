@@ -287,6 +287,23 @@ func (c cleanGit) branchWith(ctx context.Context, sha string, base *gateBase) (s
 	return base.branch, nil
 }
 
+// branchHead gives the commit of the job's branch on origin only when head contains
+// it. A step can write the ref, so another commit there must not count.
+func (c cleanGit) branchHead(ctx context.Context, workspace workspaceGit, branch, head string) (string, error) {
+	if branch == "" {
+		return "", nil
+	}
+	sha, err := workspace.output(ctx, "rev-parse", "--verify", "--quiet", originBranches+branch+"^{commit}")
+	if err != nil {
+		return "", nil
+	}
+	err = c.onBase(ctx, sha, []string{head})
+	if unknown := (*unknownParentError)(nil); errors.As(err, &unknown) {
+		return "", nil
+	}
+	return sha, err
+}
+
 // workStart gives nil when the work has the tip of its base branch.
 func (c cleanGit) workStart(ctx context.Context, commits []commitObject, head string, base *gateBase) (*runnerv1.WorkStart, error) {
 	if len(base.commits) == 0 {

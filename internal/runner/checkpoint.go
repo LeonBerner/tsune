@@ -189,7 +189,7 @@ func saveCheckpoint(workspace Workspace, base *gateBase, failedStep string, extr
 	case !isRepository && base != nil:
 		return nil, errors.New("the workspace is no git repository any more, so the runner cannot tell what changed")
 	case isRepository:
-		if err := saveChange(ctx, git, base, cp); ctx.Err() != nil {
+		if err := saveChange(ctx, git, base, workspace.Branch, cp); ctx.Err() != nil {
 			return nil, fmt.Errorf("git needs more than %s for this change", saveTimeout)
 		} else if err != nil {
 			return nil, err
@@ -202,7 +202,7 @@ func saveCheckpoint(workspace Workspace, base *gateBase, failedStep string, extr
 	return cp, nil
 }
 
-func saveChange(ctx context.Context, git workspaceGit, base *gateBase, cp *runnerv1.Checkpoint) error {
+func saveChange(ctx context.Context, git workspaceGit, base *gateBase, branch string, cp *runnerv1.Checkpoint) error {
 	head, err := git.output(ctx, "rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil {
 		return fmt.Errorf("read git HEAD: %w", err)
@@ -224,6 +224,9 @@ func saveChange(ctx context.Context, git workspaceGit, base *gateBase, cp *runne
 	}
 	if err != nil {
 		return err
+	}
+	if cp.BranchHead, err = clean.branchHead(ctx, git, branch, head); err != nil {
+		return fmt.Errorf("compare the work with the branch of the job: %w", err)
 	}
 	switch {
 	case len(commits) == 0:
