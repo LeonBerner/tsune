@@ -6591,8 +6591,13 @@ func (x *SendBackGateResponse) GetJob() *Job {
 
 // MergePullRequestRequest names the job whose pull request to merge.
 type MergePullRequestRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	JobId string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	// head_sha is the head_sha of the last merge gate run that you read, as the
+	// full ID of the commit. It is optional. If the merge gate judged another
+	// commit since, the call fails and merges nothing. Without it, the call
+	// merges the commit that the merge gate judged last.
+	HeadSha       string `protobuf:"bytes,2,opt,name=head_sha,json=headSha,proto3" json:"head_sha,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6630,6 +6635,13 @@ func (*MergePullRequestRequest) Descriptor() ([]byte, []int) {
 func (x *MergePullRequestRequest) GetJobId() string {
 	if x != nil {
 		return x.JobId
+	}
+	return ""
+}
+
+func (x *MergePullRequestRequest) GetHeadSha() string {
+	if x != nil {
+		return x.HeadSha
 	}
 	return ""
 }
@@ -7551,9 +7563,10 @@ const file_tsune_v1_jobs_proto_rawDesc = "" +
 	"\bcomments\x18\x03 \x03(\v2\x15.tsune.v1.LineCommentR\bcomments\x12\x15\n" +
 	"\x06run_id\x18\x04 \x01(\tR\x05runId\"7\n" +
 	"\x14SendBackGateResponse\x12\x1f\n" +
-	"\x03job\x18\x01 \x01(\v2\r.tsune.v1.JobR\x03job\"0\n" +
+	"\x03job\x18\x01 \x01(\v2\r.tsune.v1.JobR\x03job\"K\n" +
 	"\x17MergePullRequestRequest\x12\x15\n" +
-	"\x06job_id\x18\x01 \x01(\tR\x05jobId\";\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x19\n" +
+	"\bhead_sha\x18\x02 \x01(\tR\aheadSha\";\n" +
 	"\x18MergePullRequestResponse\x12\x1f\n" +
 	"\x03job\x18\x01 \x01(\v2\r.tsune.v1.JobR\x03job\")\n" +
 	"\x10DeleteJobRequest\x12\x15\n" +

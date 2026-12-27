@@ -5712,6 +5712,7 @@
         "runs": [
           {
             "id": "run_review_1",
+            "headSha": "5c0f3b9a7e21d4866b1f0c9de8a27354f1b6d90e",
             "state": "RUN_STATE_SUCCEEDED",
             "harness": "steps",
             "runner": "mac-studio",

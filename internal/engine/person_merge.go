@@ -45,7 +45,7 @@ type PersonMerge struct {
 // not count, since they had the change made.
 // The job's workflow sees the merge and ends the job. It keeps nothing between
 // calls, so any api replica answers it (ADR 0018).
-func (m PersonMerge) Merge(ctx context.Context, id, by string, actsFor jobs.ActsFor) (record.Job, error) {
+func (m PersonMerge) Merge(ctx context.Context, id, by string, actsFor jobs.ActsFor, readHead string) (record.Job, error) {
 	job, err := m.Access.Writable(ctx, id, actsFor, "merge a pull request")
 	if err != nil {
 		return record.Job{}, err
