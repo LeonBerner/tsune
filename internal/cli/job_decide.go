@@ -11,7 +11,6 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
-	"google.golang.org/protobuf/proto"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
@@ -182,7 +181,8 @@ func (d *decisionCall) run(ctx context.Context, options *commandOptions, name st
 		}
 	}
 	printQuestion(options.stderr, found, question, d.budget)
-	if err := d.sure.ask(ctx, options, "\n"+questionLine(found.id, question)); err != nil {
+	words, job := wordsOf[d.kind], question.Page.GetJob()
+	if err := d.sure.ask(ctx, options, "\n"+words.Asks(found.id, job.GetPullRequest().GetNumber())); err != nil {
 		return err
 	}
 	answer, err := question.Send(ctx, found.client(), decision.Answer{Text: d.text, Budget: budgetMessage(d.budget)})
@@ -192,34 +192,26 @@ func (d *decisionCall) run(ctx context.Context, options *commandOptions, name st
 	if err != nil {
 		return found.notChanged(ctx, err, "The control plane may have taken your decision, and the command does not send it again")
 	}
-	done := resultOf(question, answer)
-	return printChange(options, d.asJSON, answer, found.fact(done.fact), func(out io.Writer) {
-		fmt.Fprintf(out, "%s %s.\n", found.named(), done.text)
+	merged, _ := answer.(*tsunev1.MergePullRequestResponse)
+	text, fact := words.Result(termtext.OneLine(stepOf(d.kind, job)), job.GetPullRequest().GetNumber(), merged.GetJob().GetState() == tsunev1.JobState_JOB_STATE_DONE)
+	return printChange(options, d.asJSON, answer, found.fact(fact), func(out io.Writer) {
+		fmt.Fprintf(out, "%s %s.\n", found.named(), text)
 		printNewBudget(out, d.budget)
 		printHowToFollow(out, found.id, found.flags)
 	})
 }
 
-type decisionResult struct{ text, fact string }
+var wordsOf = map[decision.Kind]jobwords.Decision{
+	decision.Approve: jobwords.Approval, decision.Deny: jobwords.Denial, decision.SendBack: jobwords.SendingBack,
+	decision.Merge: jobwords.Merging, decision.AllowPush: jobwords.AllowingPush,
+}
 
-func resultOf(question *decision.Question, answer proto.Message) decisionResult {
-	job := question.Page.GetJob()
-	switch question.Kind {
-	case decision.Approve:
-		return decisionResult{"is approved, and goes on after the gate", "is approved"}
-	case decision.Deny:
-		return decisionResult{"is denied, so it ended as cancelled", "is denied"}
-	case decision.SendBack:
-		return decisionResult{"is sent back to step " + termtext.OneLine(job.GetGate().GetSendBackTo()) + ", which reads your message", "is sent back"}
-	case decision.Merge:
-		merged, _ := answer.(*tsunev1.MergePullRequestResponse)
-		number := job.GetPullRequest().GetNumber()
-		if merged.GetJob().GetState() == tsunev1.JobState_JOB_STATE_DONE {
-			return decisionResult{fmt.Sprintf("is done, because the forge merged pull request #%d", number), "is merged"}
-		}
-		return decisionResult{fmt.Sprintf("went to the forge. Pull request #%d is merged, or it waits in the merge queue", number), "went to the forge, and its pull request is merged or waits in the merge queue"}
+// stepOf is the step where the job runs again after the decision, and its name can hold escape sequences.
+func stepOf(kind decision.Kind, job *tsunev1.Job) string {
+	if kind == decision.SendBack {
+		return job.GetGate().GetSendBackTo()
 	}
-	return decisionResult{"runs again from step " + termtext.OneLine(job.GetHeldPush().GetStep()) + ", and may push the change that the push guard held", "runs again, and may push its change"}
+	return job.GetHeldPush().GetStep()
 }
 
 func refusal(format string, args ...any) error {
@@ -234,7 +226,7 @@ func notAsked(found foundJob, kind decision.Kind, err error) error {
 			reason := errors.New(termtext.OneLine(other.Reason))
 			return found.refused(refusal("%w%s %s", reason, fullStop(reason), wayOut(found, kind, toSee)))
 		}
-		return found.refused(refusal("%s. The state of the job is %s. %s", doesNotAsk(kind, other.Page.GetJob()), stateWord(other.Page.GetJob().GetState()), toSee))
+		return found.refused(refusal("%s. The state of the job is %s. %s", wordsOf[kind].NotAsked(other.Page.GetJob()), stateWord(other.Page.GetJob().GetState()), toSee))
 	}
 	if unnamed, ok := errors.AsType[*decision.UnnamedError](err); ok {
 		found.page = unnamed.Page
@@ -280,20 +272,6 @@ func fullStop(after error) string {
 	return "."
 }
 
-func doesNotAsk(kind decision.Kind, job *tsunev1.Job) string {
-	switch {
-	case kind == decision.Merge && job.GetState() == tsunev1.JobState_JOB_STATE_FAILED && job.GetPullRequest() != nil:
-		return "the job failed, so Tsune does not merge its pull request"
-	case kind == decision.Merge:
-		return "it has no pull request that waits for a person to merge it"
-	case kind == decision.AllowPush:
-		return "it has no push that the push guard held"
-	case kind == decision.SendBack && decision.Approve.Fits(job):
-		return "its gate names no step to send the job back to"
-	}
-	return "it does not wait at a gate"
-}
-
 func withoutName(found foundJob, kind decision.Kind) string {
 	job := found.page.GetJob()
 	switch kind {
@@ -323,23 +301,5 @@ func sinceTheQuestion(ctx context.Context, found foundJob) string {
 		return now
 	}
 	// The server keeps no name of a decided gate, so this can be a later gate than the one of the question.
-	return fmt.Sprintf("You read the gate %s. Since then, %s at %s. %s", termtext.OneLine(read.GetStep()), whoDecided(gate), jobwords.Time(gate.GetDecidedAt()), now)
-}
-
-func whoDecided(gate *tsunev1.Gate) string {
-	who := termtext.OneLine(gate.GetDecidedBy())
-	if who == "" {
-		who = "somebody"
-	}
-	switch gate.GetDecision() {
-	case tsunev1.GateDecision_GATE_DECISION_APPROVED:
-		return who + " approved"
-	case tsunev1.GateDecision_GATE_DECISION_DENIED:
-		return who + " denied"
-	case tsunev1.GateDecision_GATE_DECISION_SENT_BACK:
-		return who + " sent the job back"
-	case tsunev1.GateDecision_GATE_DECISION_TIMED_OUT:
-		return "the gate timed out"
-	}
-	return who + " decided"
+	return fmt.Sprintf("You read the gate %s. Since then, %s at %s. %s", termtext.OneLine(read.GetStep()), jobwords.WhoDecided(termtext.OneLine(gate.GetDecidedBy()), gate.GetDecision()), jobwords.Time(gate.GetDecidedAt()), now)
 }

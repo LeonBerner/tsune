@@ -21,21 +21,6 @@ const (
 	shortCommit   = 7
 )
 
-// questionLine has no text of others, so nobody else can write a part of the question.
-func questionLine(jobID string, question *decision.Question) string {
-	switch question.Kind {
-	case decision.Approve:
-		return "Approve the gate of " + jobID + "?"
-	case decision.Deny:
-		return "Deny the gate of " + jobID + "?"
-	case decision.SendBack:
-		return "Send " + jobID + " back?"
-	case decision.Merge:
-		return fmt.Sprintf("Merge #%d of %s?", question.Page.GetJob().GetPullRequest().GetNumber(), jobID)
-	}
-	return "Allow the push of " + jobID + "?"
-}
-
 func printQuestion(out io.Writer, found foundJob, question *decision.Question, budget runnerv1.Budget) {
 	var page strings.Builder
 	sheet := jobSheet{out: &page, terminal: terminalColumns(out, usualColumns)}
@@ -57,26 +42,11 @@ func printQuestion(out io.Writer, found foundJob, question *decision.Question, b
 	sheet.row("Repository", job.GetRepository())
 	sheet.copied("Web app", found.webPage())
 	sheet.gap()
-	sheet.row("If yes", ifYes(question))
+	sheet.row("If yes", wordsOf[question.Kind].IfYes(stepOf(question.Kind, job), job.GetPullRequest().GetNumber()))
 	if !budget.IsZero() {
 		sheet.row("New budget", budget.String()+"."+otherLimit(budget))
 	}
 	fmt.Fprint(out, page.String())
-}
-
-func ifYes(question *decision.Question) string {
-	job := question.Page.GetJob()
-	switch question.Kind {
-	case decision.Approve:
-		return "The job goes on with the step after the gate"
-	case decision.Deny:
-		return "The job ends as cancelled, and does no later step"
-	case decision.SendBack:
-		return "The job runs again from step " + job.GetGate().GetSendBackTo() + ", which reads your message"
-	case decision.Merge:
-		return fmt.Sprintf("If the forge allows it, Tsune merges it, and says so on #%d", job.GetPullRequest().GetNumber())
-	}
-	return "The job runs again from step " + job.GetHeldPush().GetStep() + ", and pushes the change"
 }
 
 func (s jobSheet) gap() { fmt.Fprintln(s.out) }
