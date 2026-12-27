@@ -56,8 +56,8 @@ Kit, the white fox, is large when no job needs you, and when there is no server 
 done. In a window of at least 49 columns, a small Kit stands beside the headline, if no job loses its line. On
 a light background, Kit is dark.
 
-At a gate, you can [approve or deny](#answer-a-gate) there. Answer each other question with
-[a command](#decide-about-a-job) or in the web app.
+At a gate, you can [approve or deny](#answer-a-gate) there. If a pull request waits, [open it](#open-a-pull-request)
+and merge it on the forge. Answer each other question with [a command](#decide-about-a-job) or in the web app.
 
 The mark of a step shows its state, also without colors:
 
@@ -209,6 +209,30 @@ screen shows the counts until you open another job. The place in the text stays 
 - If no answer comes back, or no clear one, the screen says so, and the terminal never sends yours again. Tsune may
   still act on it, so look at the state of the job before you answer once more.
 
+### Open a pull request
+
+You read, approve and merge finished work on the forge. If a pull request waits for you, the first screen says so.
+Press `o` to open it in your browser:
+
+```text
+  Add CSV export
+  harbor/web   #212   Medium risk   waits 9m
+
+  Merge?   Read and merge #212 on the forge
+  The file has only the orders that are loaded, so a long list can miss some.
+```
+
+- `o` works for each job with a pull request that has an address, also at a gate and after a failure. If there is none,
+  the last line does not name the key.
+- If you hold the key down, the page opens one time. To open it again, wait two seconds or press another key first.
+- Tsune starts `open` on macOS and `xdg-open` on Linux. This program gets no token, and only a few variables of your
+  shell.
+- Over SSH, Tsune opens no browser, because the page would open on the other machine. The screen shows the whole
+  address, so that you can copy it. It does the same if there is no display, or if the program is missing or fails. Press
+  Esc to go back.
+- Tsune opens only a plain `https` address of a page, or `http` on this machine. It opens no address with a user, a
+  password, a query or an unusual sign. The screen then shows the address behind a bar.
+
 ### The keys
 
 | Key | What it does |
@@ -220,6 +244,7 @@ screen shows the counts until you open another job. The place in the text stays 
 | Space and Page Down | Show the next page of the whole question |
 | `b` and Page Up | Show the page before |
 | `n` and `p` | In the whole question at a gate, go to the next or the previous file of the change |
+| `o` | [Open the pull request](#open-a-pull-request) of the job in the browser |
 | `a` and `d` | In the whole question at a gate, ask to approve or to deny it |
 | `y` | In the confirmation, send the answer |
 | `n` and Esc | In the confirmation, go back. Nothing goes out |
