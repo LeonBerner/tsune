@@ -257,7 +257,7 @@ These are the only files for Tsune that a repository can give:
 | [`.tsune/checks.yaml`](checks.md#repository-checks) | The base branch of the job | `tsune check` never reads it from the change |
 | [`.tsune/verify/`](checks.md#formal-checks) | The base branch of the job | `tsune verify` never reads it from the change |
 | [`.tsune/setup.yaml`](warm-workspaces.md) | The default branch | The control plane reads it from the forge, never from the change |
-| [`.tsune/merge-policy.md`](merging.md#choose-a-merge-policy) | The default branch | The prompt of the `merge-gate` agent tells it to read the policy only there. No code enforces this for the agent |
+| [`.tsune/merge-policy.md`](merging.md#choose-a-merge-policy) | The default branch | `merge-gate.sh` gets the commit of that branch from the forge, and the prompt of the `merge-gate` agent tells it to read the policy only there. No code enforces this for the agent |
 
 The [tripwire](merging.md#tripwire-paths) sends each pull request that changes one of these files to a
 person.

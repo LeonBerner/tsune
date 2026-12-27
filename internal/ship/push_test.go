@@ -7,15 +7,26 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
 func fakeGit(stderr string, err error, calls *[]string) Git {
-	return func(_ context.Context, _ io.Writer, args ...string) (string, error) {
+	return func(_ context.Context, stdout io.Writer, args ...string) (string, error) {
 		*calls = append(*calls, strings.Join(args, " "))
+		if args[0] == "rev-list" {
+			io.WriteString(stdout, "1\n")
+			return "", nil
+		}
 		return stderr, err
 	}
+}
+
+func afterTheCount(calls []string) []string {
+	return slices.DeleteFunc(slices.Clone(calls), func(call string) bool {
+		return strings.HasPrefix(call, "rev-list ") && !strings.Contains(call, "--merges")
+	})
 }
 
 func patchGit(patch string, formatErr error, calls *[]string) Git {
@@ -25,7 +36,11 @@ func patchGit(patch string, formatErr error, calls *[]string) Git {
 			return " ! [remote rejected] HEAD -> tsune/j_1 (no workflows)\n", errors.New("exit status 1")
 		}
 		if args[0] == "rev-list" {
-			io.WriteString(stdout, "0\n")
+			count := "1\n"
+			if slices.Contains(args, "--merges") {
+				count = "0\n"
+			}
+			io.WriteString(stdout, count)
 			return "", nil
 		}
 		io.WriteString(stdout, patch)
@@ -42,7 +57,7 @@ func TestPushPushesTheBranch(t *testing.T) {
 	if err := Push(t.Context(), PushOptions{Git: fakeGit("", nil, &calls), Log: &log}); err != nil {
 		t.Fatal(err)
 	}
-	if len(calls) != 1 || calls[0] != "push -u origin HEAD" {
+	if sent := afterTheCount(calls); len(sent) != 1 || sent[0] != "push -u origin HEAD" {
 		t.Fatalf("calls = %v", calls)
 	}
 }
@@ -102,7 +117,7 @@ func TestARejectedPushSavesTheChangeAsAPatch(t *testing.T) {
 	if !errors.As(err, &rejected) {
 		t.Fatalf("err = %v", err)
 	}
-	if strings.ReplaceAll(strings.Join(calls, "; "), " --ignore-submodules=none", "") != "push -u origin HEAD; rev-list --merges --count origin/HEAD..HEAD; format-patch --stdout origin/HEAD..HEAD" {
+	if strings.ReplaceAll(strings.Join(afterTheCount(calls), "; "), " --ignore-submodules=none", "") != "push -u origin HEAD; rev-list --merges --count origin/HEAD..HEAD; format-patch --stdout origin/HEAD..HEAD" {
 		t.Fatalf("calls = %v", calls)
 	}
 	if body, err := os.ReadFile(path); err != nil || string(body) != patch {
@@ -147,7 +162,7 @@ func TestAPushThatWorksSavesNoPatch(t *testing.T) {
 	if err := Push(t.Context(), PushOptions{Git: fakeGit("", nil, &calls), Patch: path, Base: "origin/HEAD"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) || len(calls) != 1 {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) || len(afterTheCount(calls)) != 1 {
 		t.Fatalf("calls = %v, stat = %v", calls, err)
 	}
 }

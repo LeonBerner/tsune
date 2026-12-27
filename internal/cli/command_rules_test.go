@@ -33,7 +33,7 @@ var exitNames = map[int][]string{
 }
 
 var stepCommands = []string{
-	"agent", "agent-log", "check", "checkout", "gate", "holdout", "merge", "pr", "pr open", "push", "verdict", "verify",
+	"agent", "agent-log", "base", "check", "checkout", "gate", "holdout", "merge", "pr", "pr open", "push", "verdict", "verify",
 }
 
 const movesToTheAPI = "it opens the database today, and gets --json when it calls the API (#935)"

@@ -178,7 +178,13 @@ Each folder in `.tsune/verify/` has a check of Tsune's own core. Its `SKILL.md` 
 covers, its command and the commit that it last described (`sync_commit`).
 
 1. Run the checks that your change touches with [`tsune verify`](../checks.md#formal-checks). It
-   reports a check that passes as drifted until your change updates it.
+   reports a check that passes as drifted until your change updates it. You have no job, so give the
+   command a base and a folder of its own:
+
+   ```sh
+   TSUNE_DIR="$(mktemp -d)" TSUNE_BASE_SHA="$(git rev-parse origin/main)" go run ./cmd/tsune verify
+   ```
+
 2. Stage each new file, because the next command copies only the files that git tracks.
 3. Run `just verify-mutants [name...]`. Each check must fail on each broken version in its `mutants/`
    folder.

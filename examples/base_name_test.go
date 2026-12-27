@@ -7,8 +7,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
 func gitIn(t *testing.T, directory string, arguments ...string) string {
@@ -28,8 +26,30 @@ func gitIn(t *testing.T, directory string, arguments ...string) string {
 // a checkout.
 func runScript(t *testing.T, script, directory, origin string, environment ...string) (calls string) {
 	t.Helper()
+	calls, _ = scriptStatus(t, script, directory, origin, environment...)
+	return calls
+}
+
+func scriptStatus(t *testing.T, script, directory, origin string, environment ...string) (calls string, code int) {
+	t.Helper()
 	programs, notes := t.TempDir(), filepath.Join(t.TempDir(), "calls")
-	tsune := "#!/bin/sh\necho \"$*\" >> '" + notes + "'\n[ \"$1\" != checkout ] || [ -d .git ] || git clone --quiet '" + origin + "' .\n[ \"$1\" != check ] || exit \"${CHECK_STATUS:-0}\"\n"
+	tsune := `#!/bin/sh
+echo "$*" >> '` + notes + `'
+case "$1" in
+checkout) [ -d .git ] || git clone --quiet '` + origin + `' . ;;
+base)
+  [ "${BASE_STATUS:-0}" != 0 ] || echo 1234567890123456789012345678901234567890
+  exit "${BASE_STATUS:-0}" ;;
+check) exit "${CHECK_STATUS:-0}" ;;
+push) exit "${PUSH_STATUS:-0}" ;;
+gate) exit "${GATE_STATUS:-0}" ;;
+verdict) echo "$VERDICT" ;;
+agent)
+  if [ "$2" = publish ]; then echo Title > "$TSUNE_DIR/pr-title.txt"; echo Body > "$TSUNE_DIR/pr-body.md"; fi
+  exit "${AGENT_STATUS:-0}" ;;
+pr) echo https://forge.example.test/pr/1 ;;
+esac
+`
 	if err := os.WriteFile(filepath.Join(programs, "tsune"), []byte(tsune), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -46,30 +66,7 @@ func runScript(t *testing.T, script, directory, origin string, environment ...st
 		t.Fatal(err)
 	}
 	t.Logf("%s", output)
-	return string(body)
-}
-
-func TestAScriptFindsTheWorkBesideARefWithTheNameOfTheBase(t *testing.T) {
-	for script, want := range map[string]string{"publish.sh": "push\n", "check.sh": "check\n", "merge-gate.sh": "agent merge-gate\n"} {
-		for _, ref := range []struct{ name, kind, base string }{
-			{"a tag", "refs/tags/", contract.BaseRef("main")},
-			{"a tag and the default branch", "refs/tags/", ""},
-			{"a branch", "refs/heads/", contract.BaseRef("main")},
-			{"another ref", "refs/", contract.BaseRef("main")},
-		} {
-			t.Run(script+"/"+ref.name, func(t *testing.T) {
-				t.Parallel()
-				origin, work := scriptRepository(t)
-				gitIn(t, work, "commit", "--quiet", "--allow-empty", "-m", "Work")
-				for _, name := range []string{"origin/main", "origin/HEAD"} {
-					gitIn(t, work, "update-ref", ref.kind+name, "HEAD")
-				}
-				if calls := runScript(t, script, work, origin, "TSUNE_BASE_REF="+ref.base); !strings.HasPrefix(calls, want) {
-					t.Errorf("tsune got %q, want %q first", calls, want)
-				}
-			})
-		}
-	}
+	return string(body), command.ProcessState.ExitCode()
 }
 
 func TestCheckoutStartsFromTheBaseBranchAndNoOtherRefOfItsName(t *testing.T) {

@@ -3,22 +3,16 @@
 # body, then open it. The agent gets a token that only reads, so this script,
 # not the agent, opens the pull request. A push the forge rejects fails the
 # step with the forge's answer, so the job fails and the merge step never runs.
-# A branch with no commits beyond the base branch needed no change, so nothing
-# is pushed.
+# tsune push gets the base branch from the forge. Its exit code 3 means only
+# that the branch has no commits beyond it, so the work needed no change.
 set -e
-# Git that asks the forge for nothing gets no token.
-without_token() (
-  for name in $(env | sed -n 's/^\(TSUNE_FORGE_READ_TOKEN_[0-9]*\)=.*/\1/p'); do unset "$name"; done
-  unset TSUNE_FORGE_TOKEN GH_TOKEN GITHUB_TOKEN TSUNE_FORGE_AGENT_TOKEN
-  "$@"
-)
-base_ref="${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}"
-ahead=$(without_token git rev-list --count "$base_ref..HEAD")
-if [ "$ahead" = 0 ]; then
+status=0
+tsune push || status=$?
+if [ "$status" = 3 ]; then
   [ -s "$TSUNE_DIR/result.md" ] || echo "The work needed no change." > "$TSUNE_DIR/result.md"
   exit 0
 fi
-tsune push
+[ "$status" = 0 ] || exit "$status"
 rm -f "$TSUNE_DIR/pr-title.txt" "$TSUNE_DIR/pr-body.md"
 tsune agent publish
 for file in pr-title.txt pr-body.md; do

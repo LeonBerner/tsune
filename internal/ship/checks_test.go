@@ -32,6 +32,7 @@ func checksRepo(t *testing.T, declared string) string {
 	run(t, repo, "add", ".")
 	run(t, repo, "commit", "--quiet", "-m", "Start")
 	run(t, repo, "checkout", "--quiet", "-b", "tsune/j_1")
+	run(t, repo, "commit", "--quiet", "--allow-empty", "-m", "Work")
 	return repo
 }
 

@@ -69,7 +69,9 @@ func TestVerifyRunsEachCheckFromTheRootWithoutTheForgeToken(t *testing.T) {
 
 	control := t.TempDir()
 	t.Setenv("TSUNE_DIR", control)
-	t.Setenv("TSUNE_BASE_REF", "main")
+	base := runGitCLI(t, repo, "rev-parse", "main")
+	t.Setenv(contract.BaseSHAEnv, base)
+	t.Setenv(contract.BaseRefEnv, base)
 	t.Setenv("TSUNE_FORGE_TOKEN", "secret")
 	t.Setenv("GH_TOKEN", "secret")
 	t.Chdir(filepath.Join(repo, "sub"))
@@ -112,10 +114,14 @@ func TestCheckNamesTheFailedChecksAndHidesTheForgeToken(t *testing.T) {
 	}
 	runGitCLI(t, repo, "add", "--all")
 	runGitCLI(t, repo, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Start")
+	runGitCLI(t, repo, "switch", "--quiet", "-c", "tsune/j_1")
+	runGitCLI(t, repo, "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "Work")
 
 	control := t.TempDir()
 	t.Setenv("TSUNE_DIR", control)
-	t.Setenv("TSUNE_BASE_REF", "main")
+	base := runGitCLI(t, repo, "rev-parse", "main")
+	t.Setenv(contract.BaseSHAEnv, base)
+	t.Setenv(contract.BaseRefEnv, base)
 	for _, name := range []string{"TSUNE_FORGE_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"} {
 		t.Setenv(name, "secret-token")
 	}

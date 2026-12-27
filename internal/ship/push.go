@@ -1,13 +1,13 @@
 package ship
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
@@ -26,7 +26,7 @@ type PushOptions struct {
 	// move the ref, so FetchBase gets the commit that counts from the forge. Without
 	// FetchBase, Base counts, which is right only for a commit.
 	Base      string
-	FetchBase func(ctx context.Context) (string, error)
+	FetchBase FetchBase
 	// Guard checks the change first. Nil checks nothing, which only a test of
 	// the push itself does.
 	Guard *Guard
@@ -42,10 +42,6 @@ type PushOptions struct {
 
 const maxReason = 500
 
-// forgeTimeout ends a question to the forge that has no answer. It leaves time for
-// a base branch with much new work.
-var forgeTimeout = 5 * time.Minute
-
 type PushRejectedError struct{ Reason string }
 
 func (err *PushRejectedError) Error() string {
@@ -55,22 +51,30 @@ func (err *PushRejectedError) Error() string {
 // A push that is held or fails is an error, so the step and the job fail with
 // it. Push first saves the change as a patch against the base branch, so the
 // work survives the workspace. When the job's branch moved during the run, Push
-// rebases the job's work once and pushes again.
+// rebases the job's work once and pushes again. With no work beyond the base
+// branch it changes nothing and returns a NoWorkError.
 func Push(ctx context.Context, options PushOptions) error {
 	log := options.Log
 	if log == nil {
 		log = io.Discard
+	}
+	options.Base = cmp.Or(options.Base, contract.DefaultBaseRef)
+	base, err := currentBase(ctx, options.Base, options.FetchBase, log)
+	if err != nil {
+		keepPatch(ctx, options, options.Base, log)
+		return fmt.Errorf("pushed nothing, because %w", err)
+	}
+	if err := requireWork(ctx, options.Git, base, options.Base); err != nil {
+		if _, none := errors.AsType[*NoWorkError](err); none {
+			return fmt.Errorf("%w, so there is nothing to push", err)
+		}
+		return fmt.Errorf("pushed nothing, because the work could not be found: %w", err)
 	}
 	if options.Starter.Known() {
 		// Work is never held back for want of a credit.
 		if err := creditStarter(ctx, options, log); err != nil {
 			fmt.Fprintf(log, "tsune: the commits do not name who started the job: %v\n", err)
 		}
-	}
-	base, err := currentBase(ctx, options, log)
-	if err != nil {
-		keepPatch(ctx, options, options.Base, log)
-		return fmt.Errorf("pushed nothing, because %w", err)
 	}
 	if err := guard(ctx, options, base, log); err != nil {
 		return err
@@ -91,24 +95,6 @@ func Push(ctx context.Context, options PushOptions) error {
 		return rejected
 	}
 	return nil
-}
-
-func currentBase(ctx context.Context, options PushOptions, log io.Writer) (string, error) {
-	if options.FetchBase == nil {
-		return options.Base, nil
-	}
-	shown := contract.ShownRef(options.Base)
-	fmt.Fprintf(log, "▸ Get %s from the forge\n", shown)
-	ctx, cancel := context.WithTimeout(ctx, forgeTimeout)
-	defer cancel()
-	base, err := options.FetchBase(ctx)
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return "", fmt.Errorf("the forge did not give the base branch %s in %s", shown, forgeTimeout)
-	}
-	if err != nil {
-		return "", fmt.Errorf("the forge did not give the base branch %s: %s", shown, firstLine(err.Error(), err))
-	}
-	return base, nil
 }
 
 // send returns nil when the forge took the push. moved says that it did not

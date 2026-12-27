@@ -94,11 +94,13 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 		Use:   "push",
 		Short: "Check the change and push the job's branch to origin, inside a step",
 		Long: "Push the job's branch in these steps:\n" +
-			"  1. Name $TSUNE_STARTED_BY as co-author on the job's commits that are not on origin yet.\n" +
-			"  2. Get the job's base branch from the forge, and check what the branch changes beyond it against the pipeline's push " +
-			"guard. An eval job has a fixed base, so the command gets nothing.\n" +
-			"  3. Push HEAD to origin and track it.\n" +
-			"  4. If the branch moved on origin during the run, fetch it, rebase the job's new commits onto it, check the " +
+			"  1. Get the job's base branch from the forge. An eval job has a fixed base, so the command gets nothing.\n" +
+			"  2. If the branch has no commits beyond the base branch, push nothing and end with exit code 3. No other " +
+			"result has this code.\n" +
+			"  3. Name $TSUNE_STARTED_BY as co-author on the job's commits that are not on origin yet.\n" +
+			"  4. Check what the branch changes beyond the base branch against the pipeline's push guard.\n" +
+			"  5. Push HEAD to origin and track it.\n" +
+			"  6. If the branch moved on origin during the run, fetch it, rebase the job's new commits onto it, check the " +
 			"change again and push once more.\n\n" +
 			"The command does not rebase a merge, a signed commit or a commit that someone else made. If the rebase " +
 			"fails, the push fails and the job's commits stay as they were.\n\n" +
@@ -106,7 +108,7 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 			"does not pass the pipeline's scanner. Then the command pushes nothing, and the step fails with the findings. A " +
 			"person can run the job again from the step and allow the push. When the push fails, the step fails and says what " +
 			"GitHub answered. When the forge does not give the base branch, the command pushes nothing and the step fails.\n\n" +
-			"In each case the command saves the commits beyond the base branch as " + contract.PatchFile +
+			"In each of these cases the command saves the commits beyond the base branch as " + contract.PatchFile +
 			" in the control directory, for git am. The job page links to this file. The command saves a branch with merge " +
 			"commits as one commit of everything it changed, so it keeps a merge's conflict resolution.",
 		Args: cobra.NoArgs,
@@ -124,19 +126,13 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 			}
 			defer closeGit()
 			_, _ = io.WriteString(options.stderr, git.LeftOut())
-			// Only an eval job has a commit for its base, and it must get nothing newer.
-			base, branch := os.Getenv(contract.BaseSHAEnv), os.Getenv(contract.BaseBranchEnv)
-			var fetchBase func(ctx context.Context) (string, error)
-			if base == "" {
-				base = contract.BaseRef(branch)
-				fetchBase = func(ctx context.Context) (string, error) { return git.FetchBranch(ctx, branch) }
-			}
+			base, fetchBase := stepBase(git)
 			guard, err := pushGuard(base, options)
 			if err != nil {
 				return err
 			}
 			guard.Git = git.RunWith
-			return ship.Push(command.Context(), ship.PushOptions{
+			err = ship.Push(command.Context(), ship.PushOptions{
 				Git:       git.Run,
 				Log:       options.stdout,
 				Patch:     filepath.Join(control, contract.PatchFile),
@@ -148,8 +144,69 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 				Starter:   jobStarter(),
 				Committer: os.Getenv("GIT_COMMITTER_EMAIL"),
 			})
+			return noWorkOutcome(err)
 		},
 	}
+}
+
+// noWorkExitCode of tsune push and tsune base means only that there is no work. A
+// pipeline depends on it, so no other failure may have it.
+const noWorkExitCode = 3
+
+func noWorkOutcome(err error) error {
+	if _, none := errors.AsType[*ship.NoWorkError](err); none {
+		return &runner.OutcomeError{ExitCode: noWorkExitCode, Cause: err}
+	}
+	return err
+}
+
+func newBaseCommand(options *commandOptions) *cobra.Command {
+	var defaultBranch bool
+	command := &cobra.Command{
+		Use:   "base",
+		Short: "Print the commit of the job's base branch on the forge, inside a step",
+		Long: "Get the job's base branch from the forge, and print the commit that it has there. An eval job has a fixed base, so " +
+			"the command gets nothing and prints that one. No branch, tag or other ref of the workspace changes or counts.\n\n" +
+			"If the branch has no commits beyond the base branch, the command prints no commit and ends with exit code 3. No " +
+			"other result has this code. The step fails when the forge does not give the base branch.\n\n" +
+			"With --default-branch, the command prints the commit of the repository's default branch, also when the job has " +
+			"another base branch, and does not look for commits beyond it.",
+		Args: cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			git, closeGit, err := openStepGit(command.Context(), "base")
+			if err != nil {
+				return err
+			}
+			defer closeGit()
+			find, branch := ship.FindBase, os.Getenv(contract.BaseBranchEnv)
+			if defaultBranch {
+				find, branch = ship.FindTip, ""
+			}
+			base, fetchBase := baseOf(git, branch)
+			commit, err := find(command.Context(), ship.BaseOptions{Git: git.Run, Base: base, FetchBase: fetchBase, Log: options.stderr})
+			if err != nil {
+				return noWorkOutcome(err)
+			}
+			fmt.Fprintln(options.stdout, commit)
+			return nil
+		},
+	}
+	command.Flags().BoolVar(&defaultBranch, "default-branch", false, "print the commit of the default branch")
+	return command
+}
+
+// stepBase gives the base of the job and how to get its commit from the forge.
+func stepBase(git runner.StepGit) (string, ship.FetchBase) {
+	return baseOf(git, os.Getenv(contract.BaseBranchEnv))
+}
+
+// baseOf is stepBase for a branch, or for the default branch when branch is empty.
+func baseOf(git runner.StepGit, branch string) (string, ship.FetchBase) {
+	// Only an eval job has a commit for its base, and it must get nothing newer.
+	if commit := os.Getenv(contract.BaseSHAEnv); commit != "" {
+		return commit, nil
+	}
+	return contract.BaseRef(branch), func(ctx context.Context) (string, error) { return git.FetchBranch(ctx, branch) }
 }
 
 func pushGuard(base string, options *commandOptions) (*ship.Guard, error) {
@@ -224,11 +281,13 @@ func newVerdictCommand(options *commandOptions) *cobra.Command {
 
 func newGateCommand(options *commandOptions) *cobra.Command {
 	var tripwire bool
-	var base string
 	command := &cobra.Command{
 		Use:   "gate",
 		Short: "Validate and print the decision in merge-gate.json, inside a step",
-		Args:  cobra.NoArgs,
+		Long: "Read merge-gate.json, check its form and print the decision. With --tripwire, first get the job's base branch " +
+			"from the forge, and look at what the branch changes beyond it. If the tripwire finds something, a person must review " +
+			"the pull request, whatever the merge gate decided. The step fails when the forge does not give the base branch.",
+		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			control, err := controlDirectory("gate")
 			if err != nil {
@@ -239,17 +298,15 @@ func newGateCommand(options *commandOptions) *cobra.Command {
 				return err
 			}
 			if tripwire {
-				if !command.Flags().Changed("base") {
-					if envBase := os.Getenv(contract.BaseRefEnv); envBase != "" {
-						base = envBase
-					}
-				}
 				git, closeGit, err := openStepGit(command.Context(), "gate --tripwire")
 				if err != nil {
 					return err
 				}
 				defer closeGit()
-				findings, err := ship.CheckTripwire(command.Context(), git.Run, base)
+				base, fetchBase := stepBase(git)
+				findings, err := ship.RunTripwire(command.Context(), ship.TripwireOptions{
+					Git: git.Run, Base: base, FetchBase: fetchBase, Log: options.stdout,
+				})
 				if err != nil {
 					return err
 				}
@@ -263,49 +320,51 @@ func newGateCommand(options *commandOptions) *cobra.Command {
 		},
 	}
 	command.Flags().BoolVar(&tripwire, "tripwire", false, "enforce deterministic tripwire checks on the git diff")
-	command.Flags().StringVar(&base, "base", contract.DefaultBaseRef, "base ref for tripwire diff checks")
 	return command
 }
 
 func newCheckCommand(options *commandOptions) *cobra.Command {
-	var base string
-	command := &cobra.Command{
+	return &cobra.Command{
 		Use:   "check",
 		Short: "Run the checks that the repository declares and write checks.json, inside a step",
-		Long: "Read " + ship.RepositoryChecksPath + " from the base branch, never from the change. Run every check that it " +
+		Long: "Get the job's base branch from the forge, and read " + ship.RepositoryChecksPath + " there, never from the change. " +
+			"An eval job has a fixed base, so the command gets nothing. Run every check that it " +
 			"lists from the repository's root without the step's forge token, even after one fails. Then write " + contract.ChecksFile +
 			" with each check's result, exit code and the end of its output. The step fails when a check failed, and its last " +
-			"line names the ones that did. It also fails, and writes no " + contract.ChecksFile + ", when it cannot read the checks. " +
-			"Without the file on the base branch there is nothing to run, and the step passes.",
+			"line names the ones that did. It also fails, and writes no " + contract.ChecksFile + ", when it cannot read the checks, " +
+			"when the forge does not give the base branch, or when a check moves HEAD to another commit.\n\n" +
+			"There is nothing to run when the branch has no commits beyond the base branch, or when the base branch does not " +
+			"have the file. Then the step passes.",
 		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			control, err := controlDirectory("check")
 			if err != nil {
 				return err
 			}
-			if !command.Flags().Changed("base") {
-				if envBase := os.Getenv(contract.BaseRefEnv); envBase != "" {
-					base = envBase
-				}
-			}
 			git, closeGit, err := openStepGit(command.Context(), "check")
 			if err != nil {
 				return err
 			}
 			defer closeGit()
+			base, fetchBase := stepBase(git)
 			checks, err := ship.RunChecks(command.Context(), ship.ChecksOptions{
-				Git:     git.Run,
-				Run:     repositoryCheck(git.Directory()),
-				Base:    base,
-				Control: control,
-				Secrets: secretValues(stepSecrets()),
-				Log:     options.stdout,
+				Git:       git.Run,
+				Run:       repositoryCheck(git.Directory()),
+				Base:      base,
+				FetchBase: fetchBase,
+				Control:   control,
+				Secrets:   secretValues(stepSecrets()),
+				Log:       options.stdout,
 			})
+			if noWork, none := errors.AsType[*ship.NoWorkError](err); none {
+				fmt.Fprintf(options.stdout, "%v, so there is nothing to check\n", noWork)
+				return nil
+			}
 			if err != nil {
 				return err
 			}
 			if len(checks.Checks) == 0 {
-				fmt.Fprintf(options.stdout, "%s has no %s, so there is nothing to check\n", base, ship.RepositoryChecksPath)
+				fmt.Fprintf(options.stdout, "%s has no %s, so there is nothing to check\n", contract.ShownRef(base), ship.RepositoryChecksPath)
 				return nil
 			}
 			if failed := checks.Failed(); len(failed) > 0 {
@@ -315,8 +374,6 @@ func newCheckCommand(options *commandOptions) *cobra.Command {
 			return nil
 		},
 	}
-	command.Flags().StringVar(&base, "base", contract.DefaultBaseRef, "base ref to read the repository's checks from")
-	return command
 }
 
 var checkWaitDelay = 10 * time.Second
@@ -342,37 +399,35 @@ func repositoryCheck(directory string) ship.CheckCommand {
 }
 
 func newVerifyCommand(options *commandOptions) *cobra.Command {
-	var base string
-	command := &cobra.Command{
+	return &cobra.Command{
 		Use:   "verify",
 		Short: "Run the formal checks that the change touches and write verify.json, inside a step",
-		Long: "Read the formal checks in " + ship.VerifyDir + "/ from the base branch, never from the change. Run each one " +
+		Long: "Get the job's base branch from the forge, and read the formal checks in " + ship.VerifyDir + "/ there, never from " +
+			"the change. An eval job has a fixed base, so the command gets nothing. Run each one " +
 			"whose covers the change touches. Then write " + contract.VerifyFile + " with a pass, fail or drift result for each. " +
 			"A check drifts when code that it covers changed after its sync_commit and the change does not update the check. " +
 			"tsune merge holds the pull request unless every check passed. Each command runs from the repository's root " +
-			"without the step's forge token. The step fails only when it cannot look at the repository.",
+			"without the step's forge token. The step fails only when it cannot look at the repository or " +
+			"when the forge does not give the base branch.",
 		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			control, err := controlDirectory("verify")
 			if err != nil {
 				return err
 			}
-			if !command.Flags().Changed("base") {
-				if envBase := os.Getenv(contract.BaseRefEnv); envBase != "" {
-					base = envBase
-				}
-			}
 			git, closeGit, err := openStepGit(command.Context(), "verify")
 			if err != nil {
 				return err
 			}
 			defer closeGit()
+			base, fetchBase := stepBase(git)
 			verification, err := ship.Verify(command.Context(), ship.VerifyOptions{
-				Git:     git.Run,
-				Shell:   checkShell(git.Directory(), options),
-				Base:    base,
-				Control: control,
-				Log:     options.stdout,
+				Git:       git.Run,
+				Shell:     checkShell(git.Directory(), options),
+				Base:      base,
+				FetchBase: fetchBase,
+				Control:   control,
+				Log:       options.stdout,
 			})
 			if err != nil {
 				return err
@@ -385,8 +440,6 @@ func newVerifyCommand(options *commandOptions) *cobra.Command {
 			return nil
 		},
 	}
-	command.Flags().StringVar(&base, "base", contract.DefaultBaseRef, "base ref to read the formal checks from and diff against")
-	return command
 }
 
 func checkShell(directory string, options *commandOptions) ship.Shell {

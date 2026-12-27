@@ -18,18 +18,19 @@ func TestAScriptGivesTheTokenOnlyToGitThatNeedsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	variables := append(slices.Clone(forgeauth.TokenVariables), forgeauth.AgentTokenEnv, forgeauth.ReadTokenVariable(0), forgeauth.ReadTokenVariable(12))
+	variables := append(slices.Clone(forgeauth.TokenVariables), forgeauth.AgentTokenEnv, forgeauth.ReadTokenVariable(0), forgeauth.ReadTokenVariable(3), forgeauth.ReadTokenVariable(12))
+	otherBytes := []string{"LC_ALL=en_US.UTF-8", forgeauth.ReadTokenVariable(3) + "=fixture-token\xff"}
 	for _, test := range []struct {
 		script, name string
 		environment  func(head string) []string
 		runs         []string
 	}{
-		{"publish.sh", "work", nil, []string{"rev-list"}},
-		{"merge-gate.sh", "work", nil, []string{"rev-list"}},
-		{"check.sh", "a check that fails", func(string) []string { return []string{"CHECK_STATUS=1"} }, []string{"rev-list", "diff"}},
+		{"check.sh", "a check that fails", func(string) []string { return []string{"CHECK_STATUS=1"} }, []string{"diff"}},
 		{"checkout.sh", "the base branch", func(string) []string { return []string{"TSUNE_BASE_BRANCH=main"} }, []string{"fetch", "switch"}},
 		{"checkout.sh", "the head of a pull request", func(head string) []string { return []string{"TSUNE_HEAD_SHA=" + head} }, []string{"cat-file", "switch"}},
 		{"checkout.sh", "the start of a forked job", func(head string) []string { return []string{"TSUNE_START_SHA=" + head} }, []string{"cat-file", "switch"}},
+		{"check.sh", "a token with other bytes", func(string) []string { return append(otherBytes, "CHECK_STATUS=1") }, []string{"diff"}},
+		{"checkout.sh", "a token with other bytes", func(head string) []string { return append(otherBytes, "TSUNE_HEAD_SHA="+head) }, []string{"cat-file"}},
 	} {
 		t.Run(test.script+"/"+test.name, func(t *testing.T) {
 			origin, work := scriptRepository(t)
