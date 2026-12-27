@@ -233,6 +233,9 @@ when you change `internal/sandbox`, `internal/egress` or a connector:
   second line. Protect a port that must stay closed with `Network.Closed`.
 - The profile refuses the options that tie a socket to an interface. That is a second line too. The rules for
   addresses keep other machines out.
+- The profile also refuses the options that join a multicast group, because a group could bring in data from the
+  local network. Seatbelt compares only the number of an option, not its level. Before you add a number, look for
+  the same number at each other level.
 - Check an address in the proxy, never a name, and connect to the address that you checked. A second
   lookup can give another one.
 - A tool that goes around the proxy sends a placeholder. So `NO_PROXY` must never name a host that a

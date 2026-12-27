@@ -576,19 +576,31 @@ runner that gives the level, or lower the pipeline's `isolation:`.
 - **`::1` on macOS**: a step does not reach a server that listens only on `::1`. Some tools, such as Node,
   listen there when a test asks for `localhost`. Let the server listen on `127.0.0.1`. For Node, you can also
   set `NODE_OPTIONS=--dns-result-order=ipv4first` in the step.
-- **Java on macOS**: by default, Java opens an IPv6 socket also for `127.0.0.1`. So it reaches neither its own
-  server nor the runner's proxy. Set `JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true` in the step. Other
-  tools that do the same need their own setting for IPv4.
+- **All addresses in Go, on macOS**: `net.Listen("tcp", ":0")` gives an IPv6 address, and a call to that address
+  fails. Listen on `127.0.0.1:0`.
+- **`::ffff:127.0.0.1` on macOS**: this form of `127.0.0.1` uses an IPv6 socket, so it fails too.
+- **Java and its own server, on macOS**: by default, Java opens an IPv6 socket also for `127.0.0.1`, so it does
+  not reach its own server. Set `JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true` in the step. .NET and
+  gRPC in C possibly have the same problem. Nobody tried them in a step.
+- **Java and the proxy, on macOS**: that option does not send Java through the proxy. Java does not read
+  `HTTPS_PROXY`. It also sends no user and password to a proxy for HTTPS, until
+  `jdk.http.auth.tunneling.disabledSchemes` allows it. So Gradle and Maven need the host, the port, the user
+  and the password of the proxy in their own settings. Nobody tried Gradle or Maven in a step.
+- **Multicast on macOS**: a step cannot join a multicast group. So a program that finds others in this way does
+  not work, such as Bonjour or the discovery of a cluster.
 - **Names on macOS**: most tools in a step find neither `app.localhost` nor a name that ends in `.local`, such as
   the name of the machine. Use `localhost`, or the address in `sandbox.reach`.
 - **A port that was in use, on macOS**: it stays closed for the whole step, also when the other program stops.
   Let a test take a free port, with port 0. In rare cases, the system gives it a closed port, and the test
-  fails. Then run the step again. A tool that tries the next port when one is in use can stop at a closed port,
+  fails. Then run the job again. A tool that tries the next port when one is in use can stop at a closed port,
   because it gets another error.
 - **Port 443, on macOS**: with an `https://` address in `control_plane` that has no port, 443 of this machine is
   closed to a step.
 - **Other runs, on macOS**: the test servers of other runs are ports in use, so they are closed if they run when
   the step starts. A program that a step left behind can still reach a server of a later run.
+- **Too many connections, on macOS**: with about 2,500 connections on the machine, no sandboxed step starts. A
+  program that an earlier step left behind can hold that many. Find that program, stop it, and run the job
+  again.
 - **A service that starts later, on macOS**: a step that already runs can reach it, except on 7331 and the port
   in `control_plane`. Start the services of the machine before the runner.
 - **A server that a step starts, on macOS**: if it listens on all addresses, other machines can reach it while
