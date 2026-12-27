@@ -156,8 +156,8 @@ const freePorts = `
 (allow network-bind network-inbound (local ip "localhost:*"))
 `
 
-// rules come after every other rule. Seatbelt applies the last rule that matches, so the order here says
-// which ports win.
+// rules come after every other rule. Of the rules with a filter, the last one that matches wins, so the order
+// here says which ports win. A rule with no filter never lifts a rule with one, wherever it stands.
 func (n Network) rules() string {
 	var rules strings.Builder
 	add := func(action, filter, host string, ports []uint16) {

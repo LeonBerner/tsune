@@ -387,8 +387,12 @@ its own server on `::1`.
 | The port of the runner's proxy | Open | Closed |
 | Each other port | Open over IPv4 | Open |
 
-- **What is certain.** A step reaches no other machine without the proxy. It neither connects to 7331 or the
-  port in `control_plane`, nor listens there.
+- **What is certain.** A step opens no connection of its own to another machine without the proxy. It neither
+  connects to 7331 or the port in `control_plane`, nor listens there. The tests try this with plain sockets.
+  With Apple's own network library, they try another machine and a server on a closed port.
+- **What the services of macOS do.** macOS checks certificates in services outside of the sandbox. Such a
+  service can load a certificate from an address that a certificate names. So the rule above is only about the
+  connections of the step itself. Nobody tried more than that.
 - **What is a second line.** The ports of other programs come from a list that macOS gives, and that list can
   lack a port. Do not rely on it to protect a service. Give the service a password.
 - **When the runner looks.** It looks twice before each step, and closes each port that one of the looks shows.
@@ -582,10 +586,15 @@ runner that gives the level, or lower the pipeline's `isolation:`.
 - **Java and its own server, on macOS**: by default, Java opens an IPv6 socket also for `127.0.0.1`, so it does
   not reach its own server. Set `JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true` in the step. .NET and
   gRPC in C possibly have the same problem. Nobody tried them in a step.
-- **Java and the proxy, on macOS**: that option does not send Java through the proxy. Java does not read
-  `HTTPS_PROXY`. It also sends no user and password to a proxy for HTTPS, until
-  `jdk.http.auth.tunneling.disabledSchemes` allows it. So Gradle and Maven need the host, the port, the user
-  and the password of the proxy in their own settings. Nobody tried Gradle or Maven in a step.
+- **Java and the proxy, on macOS**: that option does not send Java through the proxy, because Java does not read
+  `HTTPS_PROXY`. Gradle and Maven need the host, the port, the user and the password of the proxy in their own
+  settings. The password is new for each run, so the step must write these settings from `HTTPS_PROXY`. Nobody
+  tried Gradle or Maven in a step. A program that uses Java's own client also sends no user and password to a
+  proxy for HTTPS, until `jdk.http.auth.tunneling.disabledSchemes` allows it.
+- **Certificates on macOS**: the tools of a step trust the certificates in `/etc/ssl/cert.pem`. macOS itself
+  trusts more, so a few sites work outside of a step and fail in it. For such a site, make a file with the
+  certificates of `/etc/ssl/cert.pem` and the missing root certificate. Then start the runner with
+  `SSL_CERT_FILE` set to that file, because the file takes the place of `/etc/ssl/cert.pem`.
 - **Multicast on macOS**: a step cannot join a multicast group. So a program that finds others in this way does
   not work, such as Bonjour or the discovery of a cluster.
 - **Names on macOS**: most tools in a step find neither `app.localhost` nor a name that ends in `.local`, such as
@@ -600,7 +609,13 @@ runner that gives the level, or lower the pipeline's `isolation:`.
   the step starts. A program that a step left behind can still reach a server of a later run.
 - **Too many connections, on macOS**: with about 2,500 connections on the machine, no sandboxed step starts. A
   program that an earlier step left behind can hold that many. Find that program, stop it, and run the job
-  again.
+  again. Activity Monitor shows the programs that use the network. In a terminal, this command shows the
+  programs with the most connections:
+
+  ```sh
+  lsof -nP -i | awk 'NR>1 {print $1, $2}' | sort | uniq -c | sort -rn | head
+  ```
+
 - **A service that starts later, on macOS**: a step that already runs can reach it, except on 7331 and the port
   in `control_plane`. Start the services of the machine before the runner.
 - **A server that a step starts, on macOS**: if it listens on all addresses, other machines can reach it while

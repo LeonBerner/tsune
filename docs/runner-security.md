@@ -93,7 +93,7 @@ With the sandbox on, a step cannot do these things:
 - reach container engines
 - write `factory/` beside the settings file, or the `tsune` program
 - on macOS, reach another Unix socket outside its run and its `sandbox.write` paths
-- on macOS, reach another machine without the runner's proxy
+- on macOS, open a connection of its own to another machine without the runner's proxy
 - on macOS, connect to the port of the control plane on this machine, or listen on it
 
 The sandbox has these gaps:
@@ -104,9 +104,10 @@ The sandbox has these gaps:
   the host's `localhost`, such as the control plane. The runner's proxy refuses private addresses, but a step
   can go around the proxy.
 - **Network on macOS.** A step reaches a service that starts on this machine after the step, except on 7331
-  and the port in `control_plane`. It can also reach a service that the list of macOS leaves out. Other
-  machines can reach a server that a step starts on all addresses. [Limits](sandbox.md#limits) gives each gap
-  with its remedy.
+  and the port in `control_plane`. It can also reach a service that the list of macOS leaves out. The services
+  of macOS that check certificates run outside of the sandbox and can load a certificate from another machine.
+  Other machines can reach a server that a step starts on all addresses. [Limits](sandbox.md#limits) gives
+  each gap with its remedy.
 - **Processes and metadata on macOS.** A step can list the host's processes with tools such as
   `pgrep` and `lsof`. It can also read the metadata of any path, such as its size and dates, even
   where it cannot read the contents. On Linux, a step sees only its own processes, and a path
