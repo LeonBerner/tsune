@@ -121,8 +121,8 @@ Neither the terminal interface nor `tsune job approve` shows these three things:
   replace the ones of this job with the same name.
 - **The job of a `trigger:` step with a fixed pipeline,** which has no `from`.
 
-Read the pipeline before you approve. It names the first and the last of the three. No page and no command shows the
-inputs of this job.
+Read the pipeline before you approve. It names the first and the last of the three. The job page of the web app and
+`tsune job show <job> --json` show the inputs of this job.
 
 ### The change at a gate
 

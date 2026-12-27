@@ -230,6 +230,8 @@ func TestTheFirstScreenSaysThatThereIsMoreToRead(t *testing.T) {
 		"the change, in less room":        {read(inboxOf(job)), 49, "\n  The jobs are not known\n"},
 		"neither could be read":           {neither, 80, "\n  Tsune could not read the change   The jobs are not known\n"},
 		"no free line, no answer":         {unread, 80, "\n  Approve?   The jobs are not known. Enter shows more\n"},
+		"no free line, in less room":      {unread, 40, "\n  Approve?   The jobs are not known\n"},
+		"no free line, in little room":    {unread, 32, "\n  Approve?   Jobs not known\n"},
 		"no free line, after the end":     {ended, 80, "\n  Approve?   An approval starts 2 jobs. Enter shows more\n"},
 		"no free line":                    {full, 80, "\n  Approve?   An approval starts 2 jobs. Enter shows more\n"},
 	} {
