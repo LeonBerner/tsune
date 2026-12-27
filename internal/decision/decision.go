@@ -30,8 +30,8 @@ func (k Kind) Revision() int32 {
 	switch k {
 	case Merge:
 		return 12
-	case AllowPush:
-		return 13
+	case Approve, AllowPush:
+		return 14
 	}
 	return 9
 }
@@ -66,16 +66,17 @@ func (k Kind) refusedIn(page *tsunev1.GetJobResponse) string {
 	switch {
 	case k == Approve:
 		return page.GetJob().GetGate().GetApprovalRefused()
+	case k == AllowPush && len(page.GetRerunSteps()) == 0:
+		return "Nobody can allow this push now, because the job has no saved change that a run can start from. If the pipeline is gone, put it back first."
 	case k == AllowPush && !StepOfHeldPushRuns(page):
 		return fmt.Sprintf("Nobody can allow this push now, because step %q is no longer in the pipeline, or a gate before it has no approval for this change.", page.GetJob().GetHeldPush().GetStep())
 	}
 	return ""
 }
 
-// StepOfHeldPushRuns is also true when the server names no step, because then only its answer says why.
+// StepOfHeldPushRuns needs a page of a server that has the revision of AllowPush, because an older one names no step.
 func StepOfHeldPushRuns(page *tsunev1.GetJobResponse) bool {
-	steps := page.GetRerunSteps()
-	return len(steps) == 0 || slices.Contains(steps, page.GetJob().GetHeldPush().GetStep())
+	return slices.Contains(page.GetRerunSteps(), page.GetJob().GetHeldPush().GetStep())
 }
 
 func judgedCommit(page *tsunev1.GetJobResponse) string {

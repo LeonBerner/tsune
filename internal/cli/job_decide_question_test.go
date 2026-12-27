@@ -244,6 +244,7 @@ func TestNoTextOfOthersCanLookLikeTheQuestionOrAnAnswer(t *testing.T) {
 		}
 		if job.HeldPush != nil {
 			job.HeldPush.Step, job.HeldPush.Findings = foreign("step"), []string{foreign("finding"), foreign("finding")}
+			page.RerunSteps, page.RerunFrom = []string{job.HeldPush.Step}, job.HeldPush.Step
 		}
 		plane := decisionsOf(page)
 		plane.shown.Start = &tsunev1.WorkStart{BaseBranch: foreign("branch"), Sha: nextCommit, Behind: 1}
@@ -297,6 +298,7 @@ func TestAnErrorOfADecisionStartsNoLineWithTextOfOthers(t *testing.T) {
 			}
 			if page.Job.HeldPush != nil {
 				page.Job.HeldPush.Step = foreign("step")
+				page.RerunSteps, page.RerunFrom = []string{page.Job.HeldPush.Step}, page.Job.HeldPush.Step
 			}
 			if page.Job.PullRequest != nil {
 				page.Job.PullRequest.Url = foreign("url")

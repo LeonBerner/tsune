@@ -88,8 +88,8 @@ func (e *Engine) AssignMany(ctx context.Context, runnerName string, hello runner
 
 func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed resolved, hello runnerv1.Hello) (*runnerv1.RunRequest, error) {
 	cfg := claimed.cfg
-	if reason := e.startRefusal(ctx, claim.Job); reason != "" {
-		return nil, e.refuse(ctx, claim.Run.ID, reason)
+	if ending := e.startRefusal(ctx, claim.Job); ending.Refused != "" {
+		return nil, e.refuseWith(ctx, claim.Run.ID, ending)
 	}
 	if claimed.fallback != nil && claim.Job.Eval {
 		// An eval run with any factory but its candidate would compare nothing.

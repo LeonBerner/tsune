@@ -107,9 +107,9 @@ and Evals, before you press **Reload**.
    [needs a restart](configuration.md#settings-that-need-a-restart), restart the control plane.
 
 If you changed a step up to the last gate of a pipeline, its queued runs
-[do not start](gates.md#when-the-pipeline-changes). Run each of their jobs again from the step that its text
-names, which keeps the saved change. If the text names no step, press **Run again**. It starts at the first
-step, without a saved change.
+[do not start](gates.md#when-the-pipeline-changes). Run each of their jobs again with
+`tsune job rerun <job> --from <step>` and the step that its text names, which keeps the saved change. If the
+text names no step, press **Run again**. It starts at the first step, without a saved change.
 
 If the factory directory is in a git checkout, do not reload during a pull. Reload after it. A reload
 during a pull can read some old files and some new ones.

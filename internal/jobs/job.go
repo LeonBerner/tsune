@@ -73,6 +73,17 @@ type Gate struct {
 	// approved, which is what the approval covers. It is empty when the branch
 	// was not there.
 	Head string `json:"head,omitempty"`
+	// Outdated says that the branch has other commits than Head, so the approval started no run.
+	Outdated bool `json:"outdated,omitempty"`
+}
+
+func (g *Gate) outdated() *Gate {
+	if g == nil {
+		return nil
+	}
+	old := *g
+	old.Outdated = true
+	return &old
 }
 
 func (g Gate) orNil() *Gate {

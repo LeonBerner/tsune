@@ -130,6 +130,16 @@ func errNoSendBack(job record.Job) error {
 	return refused(StateForbids, "pipeline %q has no step to send the job back to; set send_back_to on its gate, or deny the gate", job.Agent)
 }
 
+// rerunFrom is empty when only a run from the first step is right.
+func (j judgedJob) rerunFrom() string {
+	if j.job.Gate != nil && j.job.Gate.Outdated {
+		return ""
+	}
+	return goOnFrom(j.part(), j.work)
+}
+
+func (j judgedJob) wayToRerun() string { return wayFrom(j.rerunFrom(), j.part(), j.work) }
+
 func (j judgedJob) mayResume(from string) error {
 	if j.job.State == jobs.Working || j.job.State == jobs.Waiting {
 		return jobs.ErrStillWorking
@@ -146,7 +156,7 @@ func (j judgedJob) mayResume(from string) error {
 	if resume < 0 {
 		way := ""
 		if j.work.run != "" {
-			way = ". " + wayToRerun(part, j.work)
+			way = ". " + j.wayToRerun()
 		}
 		return refused(AskInvalid, "step %q is not in pipeline %q%s", from, j.job.Agent, way)
 	}
@@ -159,12 +169,12 @@ func (j judgedJob) mayResume(from string) error {
 	stopped := jobs.StepIndex(steps, j.work.Stopped)
 	switch {
 	case stopped < 0 && resume > jobs.StepIndex(steps, goOnFrom(part, j.work)):
-		return refused(AskInvalid, "the work stopped at step %q, which is no longer in the pipeline. %s", j.work.Stopped, wayToRerun(part, j.work))
+		return refused(AskInvalid, "the work stopped at step %q, which is no longer in the pipeline. %s", j.work.Stopped, j.wayToRerun())
 	case stopped >= 0 && resume > stopped:
 		return refused(AskInvalid, "cannot resume from step %q after failed step %q", from, j.work.Stopped)
 	}
 	if err := j.work.MayStart(steps, from); err != nil {
-		return refused(StateForbids, "%s %s", jobs.Sentence(err.Error()), wayToRerun(part, j.work))
+		return refused(StateForbids, "%s %s", jobs.Sentence(err.Error()), j.wayToRerun())
 	}
 	return nil
 }
@@ -178,7 +188,7 @@ func (j judgedJob) answers() Answers {
 		}
 		return answers
 	case jobs.Failed:
-		var answers Answers
+		answers := Answers{RerunFrom: j.rerunFrom()}
 		for _, step := range j.part().Steps {
 			if j.mayResume(step.Name) == nil {
 				answers.RerunSteps = append(answers.RerunSteps, step.Name)

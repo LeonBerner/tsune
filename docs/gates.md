@@ -128,11 +128,15 @@ as it is now.
 | --- | --- |
 | **Approve** is off, and the **Gate** panel says why | Press **Send back** and write a message. The job keeps its change and goes on from the step that the panel names. It then asks at each gate |
 | **Approve** is off, and there is no **Send back** | Put the pipeline back to keep the change. Or cancel the job, and run it again without the change |
-| The job failed, and the text names a step | Run the job again from that step. It keeps its change, and asks at each gate after that step |
+| The job failed, and the text names a step | Use `tsune job rerun <job> --from <step>` with that step. The job keeps its change, and asks at each gate after that step |
 | The job failed, and the text names a trigger step | That step starts its jobs again if you run the job from the named step. Cancel the jobs that you do not need twice |
-| The job failed while its run was in the queue | Run the job again from the step that the text names. If it names none, run it from the start |
-| Nobody can allow a held push, because the pipeline changed | Run the job again from the step that the page or the command names. The push guard then looks at the change again |
+| The job failed while its run was in the queue | Use `tsune job rerun <job> --from <step>` with the step that the text names. If it names none, run the job from the start |
+| Nobody can allow a held push, because the pipeline changed | `tsune job show <job>` prints the command that keeps the change. The push guard then looks at the change again |
 | The job failed, and nothing judged its pull request | Run the job again, or merge the pull request on the forge. The pull request stays open |
+
+`tsune job show <job>` prints the command with the same step as the text. If the pipeline is gone, put it back first.
+If the command still has no `--from`, run the job from the start. This is also true when Tsune did not start the
+approved run, because commits came to the branch.
 
 - Tsune checks this for each run that starts from saved work. This includes a rerun from a step, an allowed
   push, a retry and the end of a usage limit.

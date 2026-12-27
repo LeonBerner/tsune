@@ -260,7 +260,7 @@ func (a jobAPI) GetJob(ctx context.Context, request *connect.Request[tsunev1.Get
 	if err != nil {
 		return nil, apicall.Error(err)
 	}
-	response.RerunSteps = answers.RerunSteps
+	response.RerunSteps, response.RerunFrom = answers.RerunSteps, answers.RerunFrom
 	if gate := response.Job.Gate; gate != nil {
 		gate.ApprovalRefused, gate.SendBackTo = answers.ApprovalRefused, answers.SendBackTo
 		shown, err := a.actions.GateTriggers(ctx, record)

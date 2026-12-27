@@ -258,14 +258,17 @@ func wayOut(found foundJob, kind decision.Kind, toSee string) string {
 	if kind != decision.AllowPush {
 		return toSee
 	}
-	return "Run the job again from an earlier step, which keeps the change. A trigger step after it can start its jobs again. Use " + found.rerunFrom(found.page.GetRerunSteps())
+	from := found.page.GetRerunFrom()
+	if from == "" {
+		return "Run the job again from its first step, without its saved change. Use " + found.rerun("")
+	}
+	return "Run the job again from the step in its place, which keeps the change. A trigger step after it can start its jobs again. Use " + found.rerun(from)
 }
 
-// rerunFrom names the last of the steps, because a run from there keeps the most work.
-func (f foundJob) rerunFrom(steps []string) string {
+func (f foundJob) rerun(from string) string {
 	command := "tsune job rerun " + shellWord(f.id)
-	if len(steps) > 0 {
-		command += " --from " + shellWord(termtext.OneLine(steps[len(steps)-1]))
+	if from != "" {
+		command += " --from " + shellWord(termtext.OneLine(from))
 	}
 	return command + f.flags
 }
@@ -302,7 +305,7 @@ func withoutName(found foundJob, kind decision.Kind) string {
 		return why + ", so merge it on the forge: " + termtext.OneLine(job.GetPullRequest().GetUrl())
 	case decision.AllowPush:
 		return "Tsune held this push before an update, so nobody can allow it. Run the job again, and then read what the push guard finds: " +
-			found.rerunFrom([]string{job.GetHeldPush().GetStep()})
+			found.rerun(found.page.GetRerunFrom())
 	}
 	return "the gate names no run, so your answer could count for another gate. Decide in the web app: " + found.webPage()
 }

@@ -1721,7 +1721,13 @@ type GetJobResponse struct {
 	Progress []*StepProgress `protobuf:"bytes,15,rep,name=progress,proto3" json:"progress,omitempty"`
 	// rerun_steps are the steps that RerunJob takes as from_step, in order. It is
 	// empty unless the job failed.
-	RerunSteps    []string `protobuf:"bytes,16,rep,name=rerun_steps,json=rerunSteps,proto3" json:"rerun_steps,omitempty"`
+	RerunSteps []string `protobuf:"bytes,16,rep,name=rerun_steps,json=rerunSteps,proto3" json:"rerun_steps,omitempty"`
+	// rerun_from is the step of rerun_steps from which a run keeps the change and
+	// leaves out no new step. It is empty when nothing is saved, when the pipeline
+	// is gone, and when nobody can read the candidate factory of an eval job. It is
+	// also empty when Tsune did not start the approved run, because commits came to
+	// the branch.
+	RerunFrom     string `protobuf:"bytes,17,opt,name=rerun_from,json=rerunFrom,proto3" json:"rerun_from,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1845,6 +1851,13 @@ func (x *GetJobResponse) GetRerunSteps() []string {
 		return x.RerunSteps
 	}
 	return nil
+}
+
+func (x *GetJobResponse) GetRerunFrom() string {
+	if x != nil {
+		return x.RerunFrom
+	}
+	return ""
 }
 
 type StepProgress struct {
@@ -7208,7 +7221,7 @@ const file_tsune_v1_jobs_proto_rawDesc = "" +
 	"\fneeds_person\x18\x06 \x01(\x05R\vneedsPerson\x12\x1c\n" +
 	"\tcancelled\x18\a \x01(\x05R\tcancelled\"&\n" +
 	"\rGetJobRequest\x12\x15\n" +
-	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"\x84\x05\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"\xa3\x05\n" +
 	"\x0eGetJobResponse\x12\x1f\n" +
 	"\x03job\x18\x01 \x01(\v2\r.tsune.v1.JobR\x03job\x120\n" +
 	"\ahistory\x18\x02 \x03(\v2\x16.tsune.v1.HistoryEntryR\ahistory\x12!\n" +
@@ -7225,7 +7238,9 @@ const file_tsune_v1_jobs_proto_rawDesc = "" +
 	"\fstart_commit\x18\x0e \x01(\tR\vstartCommit\x122\n" +
 	"\bprogress\x18\x0f \x03(\v2\x16.tsune.v1.StepProgressR\bprogress\x12\x1f\n" +
 	"\vrerun_steps\x18\x10 \x03(\tR\n" +
-	"rerunStepsJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\n" +
+	"rerunSteps\x12\x1d\n" +
+	"\n" +
+	"rerun_from\x18\x11 \x01(\tR\trerunFromJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\n" +
 	"\x10\vR\x15waiting_for_harnessesR\x12waiting_for_labelsR\x15waiting_for_isolation\"\xec\x01\n" +
 	"\fStepProgress\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12)\n" +

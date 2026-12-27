@@ -171,7 +171,8 @@ func printRuns(sheet jobSheet, runs []*tsunev1.Run) {
 }
 
 func printNext(sheet jobSheet, found foundJob) {
-	job, canAllow := found.page.GetJob(), decision.StepOfHeldPushRuns(found.page)
+	job, from := found.page.GetJob(), found.page.GetRerunFrom()
+	canAllow := found.plane.revision < decision.AllowPush.Revision() || decision.StepOfHeldPushRuns(found.page)
 	command := func(label, name, flag string) {
 		sheet.exact(label, "tsune job "+name+" "+found.id+flag+found.flags)
 	}
@@ -188,8 +189,12 @@ func printNext(sheet jobSheet, found foundJob) {
 			sheet.row("Next", "Run the job again. Then read what the push guard finds. Tsune held this push before an update, so nobody can allow it")
 			break
 		}
+		if !canAllow && from == "" {
+			sheet.row("Next", "Run the job again from its first step, without its saved change. Nobody can allow the held push now")
+			break
+		}
 		if !canAllow {
-			sheet.row("Next", "Run the job again from the step below, which keeps its change. Nobody can allow the held push now")
+			sheet.row("Next", "Run the job again from the step in its place, which keeps its change. Nobody can allow the held push now")
 			break
 		}
 		sheet.row("Next", "Read what the push guard found. Then allow the push, or run the job again")
@@ -203,10 +208,13 @@ func printNext(sheet jobSheet, found foundJob) {
 		}
 	}
 	if job.GetState() == tsunev1.JobState_JOB_STATE_FAILED {
-		steps := found.page.GetRerunSteps()
-		if job.GetHeldPush().GetRunId() != "" && canAllow {
-			steps = nil
+		label := "Run again"
+		if from != "" {
+			sheet.row(label, "Keeps the saved change:")
+			sheet.exact("", found.rerun(from))
+			label = ""
 		}
-		sheet.exact("Run again", found.rerunFrom(steps))
+		sheet.row(label, "From the start, without a saved change:")
+		sheet.exact("", found.rerun(""))
 	}
 }

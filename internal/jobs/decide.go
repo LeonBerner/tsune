@@ -512,6 +512,9 @@ func runEnded(job Job, e RunEnded, now time.Time) (Job, []Effect) {
 	if next.State == Failed {
 		next.OverBudget = e.OverBudget
 	}
+	if e.ApprovalOutdated {
+		next.Gate = next.Gate.outdated()
+	}
 	effects = append(effects, moved...)
 	if c.state != Done && c.state != Cancelled {
 		switch {

@@ -642,7 +642,11 @@ func (e *Engine) cannotRun(ctx context.Context, jobID, reason string) error {
 }
 
 func (e *Engine) refuse(ctx context.Context, runID, reason string) error {
-	job, moved, err := e.Store.CompleteRun(ctx, record.Completion{RunID: runID, Status: runs.Failed}, jobs.Ending{Refused: reason}, nil, nil)
+	return e.refuseWith(ctx, runID, jobs.Ending{Refused: reason})
+}
+
+func (e *Engine) refuseWith(ctx context.Context, runID string, ending jobs.Ending) error {
+	job, moved, err := e.Store.CompleteRun(ctx, record.Completion{RunID: runID, Status: runs.Failed}, ending, nil, nil)
 	if moved {
 		e.changed(job.ID)
 	}

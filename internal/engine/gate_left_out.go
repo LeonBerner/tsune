@@ -113,7 +113,10 @@ func withTriggers(way string, triggers []string) string {
 }
 
 func wayToRerun(part factory.Pipeline, work keptWork) string {
-	from := goOnFrom(part, work)
+	return wayFrom(goOnFrom(part, work), part, work)
+}
+
+func wayFrom(from string, part factory.Pipeline, work keptWork) string {
 	if from == "" {
 		return withoutChange
 	}

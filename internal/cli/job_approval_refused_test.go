@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LeonBerner/tsune/api/tsune/revision"
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
+	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
 )
 
 func atAGateThatTakesNoApproval() *tsunev1.GetJobResponse {
@@ -51,7 +53,7 @@ func TestARefusedApprovalLeavesDenyAndSendBack(t *testing.T) {
 
 func aHeldPushOfAStepThatIsGone() *tsunev1.GetJobResponse {
 	page := heldJob()
-	page.RerunSteps = []string{"plan", "build it"}
+	page.RerunSteps, page.RerunFrom = []string{"plan", "build it", "test"}, "build it"
 	return page
 }
 
@@ -76,9 +78,65 @@ func TestAHeldPushOfAStepThatIsGoneNamesTheCommandThatKeepsTheChange(t *testing.
 }
 
 func TestShowRunsAFailedJobAgainFromTheStepThatKeepsItsChange(t *testing.T) {
+	const start = "tsune job rerun " + jobID + " --url"
 	page := failedJob()
-	page.RerunSteps = []string{"plan", "build"}
-	requireSays(t, requireAnswer(t, runJob(t, planeWith(page).serve(t).URL, "show", jobID)), "tsune job rerun "+jobID+" --from build")
+	page.RerunSteps, page.RerunFrom = []string{"plan", "build", "test"}, "build"
+	shown := requireAnswer(t, runJob(t, planeWith(page).serve(t).URL, "show", jobID))
+	requireSays(t, shown, "Keeps the saved change", "tsune job rerun "+jobID+" --from build", "From the start, without a saved change", start)
+
+	page.RerunFrom = ""
+	shown = requireAnswer(t, runJob(t, planeWith(page).serve(t).URL, "show", jobID))
+	requireSays(t, shown, "From the start, without a saved change", start)
+	if strings.Contains(shown, "--from") || strings.Contains(shown, "Keeps the saved change") {
+		t.Errorf("show names a step that the server does not name:\n%s", shown)
+	}
+}
+
+func TestAHeldPushOfAJobWithNothingToGoOnFromStartsAgain(t *testing.T) {
+	page := heldJob()
+	page.RerunSteps, page.RerunFrom = nil, ""
+	plane := decisionsOf(page)
+	got := decideAt(t, plane.serve(t).URL, "rerun", jobID, "--allow-held-push", "--yes")
+	said := requireNotAsked(t, got, "", 4)
+	requireSays(t, said, "the job has no saved change that a run can start from", "If the pipeline is gone, put it back first.")
+	shown := requireAnswer(t, runJob(t, planeWith(page).serve(t).URL, "show", jobID))
+	for _, text := range []string{said, shown} {
+		requireSays(t, text, "nobody can allow", "Run the job again from its first step, without its saved change", "tsune job rerun "+jobID+" --url")
+		if strings.Contains(text, "--from") || strings.Contains(text, "keeps the change") || strings.Contains(text, "--allow-held-push") {
+			t.Errorf("a job with nothing saved keeps no change, but the command says:\n%s", text)
+		}
+	}
+	plane.requireNothing(t)
+}
+
+func TestShowDoesNotJudgeAHeldPushForAServerThatNamesNoSteps(t *testing.T) {
+	page := heldJob()
+	page.RerunSteps, page.RerunFrom = nil, ""
+	path, handler := tsunev1connect.NewJobServiceHandler(planeWith(page))
+	older := serveAPI(t, atRevision(revision.Side{Revision: 13, OldestAccepted: 1}), path, handler)
+	shown := requireAnswer(t, runJob(t, older.URL, "show", jobID))
+	requireSays(t, shown, "allow the push", "tsune job rerun "+jobID+" --allow-held-push")
+	got := decideAt(t, older.URL, "rerun", jobID, "--allow-held-push", "--yes")
+	if got.code != 7 || !strings.Contains(got.stderr, "update the server") {
+		t.Errorf("got %+v, want exit code 7 and to update the server", got)
+	}
+}
+
+func TestAReasonOfTheServerStartsNoLine(t *testing.T) {
+	const line = "Run the job again from step \"other\"."
+	page := atAGateToDecide()
+	page.Job.Gate.ApprovalRefused = "The pipeline changed.\n" + line + "\r\n" + line
+	got := decideAt(t, decisionsOf(page).serve(t).URL, "approve", jobID, "--yes")
+	said := requireNotAsked(t, got, "", 4)
+	requireSays(t, said, "The pipeline changed.", line, "tsune job show "+jobID)
+	if strings.Contains(said, "tsune job rerun") {
+		t.Errorf("a waiting job cannot run again, but the command says:\n%s", said)
+	}
+	for shown := range strings.Lines(got.stderr) {
+		if strings.HasPrefix(shown, "Run the job") {
+			t.Errorf("a line starts with text of the server:\n%s", got.stderr)
+		}
+	}
 }
 
 func TestAMergeOfAFailedJobSaysThatTheJobFailed(t *testing.T) {
@@ -89,4 +147,15 @@ func TestAMergeOfAFailedJobSaysThatTheJobFailed(t *testing.T) {
 	said := requireNotAsked(t, got, "", 4)
 	requireSays(t, said, "the job failed", "does not merge its pull request", "tsune job show "+jobID)
 	plane.requireNothing(t)
+}
+
+func TestAHeldPushFromBeforeAnUpdateNamesTheStepOfTheServer(t *testing.T) {
+	page := heldJob()
+	page.Job.HeldPush.RunId = ""
+	page.RerunSteps, page.RerunFrom = []string{"plan", "lint", "publish"}, "lint"
+	got := decideAt(t, decisionsOf(page).serve(t).URL, "rerun", jobID, "--allow-held-push", "--yes")
+	shown := requireAnswer(t, runJob(t, planeWith(page).serve(t).URL, "show", jobID))
+	for _, text := range []string{requireNotAsked(t, got, "", 4), shown} {
+		requireSays(t, text, "before an update", "tsune job rerun "+jobID+" --from lint")
+	}
 }

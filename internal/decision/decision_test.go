@@ -112,6 +112,7 @@ func judged() *tsunev1.GetJobResponse {
 func held() *tsunev1.GetJobResponse {
 	page := jobAt(tsunev1.JobState_JOB_STATE_FAILED, tsunev1.JobGroup_JOB_GROUP_FAILED)
 	page.Job.HeldPush = &tsunev1.HeldPush{Step: "publish", RunId: theRun, Findings: []string{"changes protected path go.mod"}}
+	page.RerunSteps = []string{"build", "publish"}
 	return page
 }
 
@@ -384,7 +385,7 @@ func TestADecisionThatFailsIsSentOneTime(t *testing.T) {
 }
 
 func TestEachDecisionNeedsAServerThatShowsAndChecksIt(t *testing.T) {
-	for kind, want := range map[Kind]int32{Approve: 9, Deny: 9, SendBack: 9, Merge: 12, AllowPush: 13} {
+	for kind, want := range map[Kind]int32{Approve: 14, Deny: 9, SendBack: 9, Merge: 12, AllowPush: 14} {
 		if got := kind.Revision(); got != want {
 			t.Errorf("kind %d needs revision %d, want %d", kind, got, want)
 		}

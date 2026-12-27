@@ -50,7 +50,7 @@ func TestAHeldPushWhoseStepCannotRunAgainIsNotAsked(t *testing.T) {
 	}{
 		"its step runs again":       {[]string{"build", "publish"}, true},
 		"only an earlier step does": {[]string{"build"}, false},
-		"the server names no step":  {nil, true},
+		"no step does":              {nil, false},
 	} {
 		s := asks(AllowPush)
 		s.page.Job.HeldPush.Step, s.page.RerunSteps = "publish", test.steps

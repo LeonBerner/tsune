@@ -34,6 +34,8 @@ type Answers struct {
 	SendBackTo string
 	// RerunSteps are the steps from which a failed job can run again, in order.
 	RerunSteps []string
+	// RerunFrom is the one of RerunSteps that the text of Tsune names, or empty for a run from the first step.
+	RerunFrom string
 }
 
 // JobFactory gives a *RefusedError when nobody can read the candidate factory of an eval job.

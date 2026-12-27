@@ -80,6 +80,7 @@ func TestShowSaysHowAJobStands(t *testing.T) {
 		}, []string{"failed", "interrupted", "The runner went away."}},
 		"a push that the guard held": {stateFailed, inFailed, func(page *tsunev1.GetJobResponse) {
 			page.Job.HeldPush = &tsunev1.HeldPush{RunId: lastRun, Step: "push", Findings: []string{"changes protected path .github/workflows/ci.yml"}}
+			page.RerunSteps, page.RerunFrom = []string{"push"}, "push"
 		}, []string{"push", "changes protected path .github/workflows/ci.yml", "allow the push", "tsune job rerun " + jobID + " --allow-held-push"}},
 		"a held push that names no run": {stateFailed, inFailed, func(page *tsunev1.GetJobResponse) {
 			page.Job.HeldPush = &tsunev1.HeldPush{Step: "push", Findings: []string{"changes protected path .github/workflows/ci.yml"}}

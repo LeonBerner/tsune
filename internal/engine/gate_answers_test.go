@@ -1,6 +1,8 @@
 package engine_test
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/engine/enginetest"
 	"github.com/LeonBerner/tsune/internal/factory/live"
 	"github.com/LeonBerner/tsune/internal/factory/live/livetest"
+	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	"github.com/LeonBerner/tsune/internal/orchestrator"
@@ -348,4 +351,65 @@ func TestASendBackStartsNoJobsOfATriggerStepAgain(t *testing.T) {
 	e, job := waitingAt(t, gated("checkout spec start! g1? build"), "g1")
 	changePipeline(t, e, gateShape{steps: "checkout spec g1? start! build", sendBack: map[string]string{"g1": "spec"}})
 	answersAre(t, e, job, engine.Answers{ApprovalRefused: changedAt("g1", "g1") + putBack})
+}
+
+func TestNewCommitsAfterAnApprovalAskForARunFromTheStart(t *testing.T) {
+	const noSuchStep, fromTheStart = "nowhere", "Run the job again from its first step, without its saved change."
+	e, job := waitingAt(t, gated(bothGates), "g1")
+	pushed := func(commit string) {
+		fakeForge(e).SetCommit(job.Repo, commit, nil)
+		fakeForge(e).SetBranch(job.Repo, job.Branch(), commit)
+	}
+	runAgainFrom := func(step string) error {
+		_, err := e.Signal(t.Context(), job.ID, orchestrator.Rerun{By: "alice", FromStep: step})
+		return err
+	}
+	pushed("before")
+	approve(t, e, job)
+	queueRuns(t, e)
+	pushed("after")
+	refusedAtTheClaim(t, e, job, "Commits were pushed to "+job.Branch()+" after its gate was approved, so the approval no longer counts. Run the job again to have the new commits approved.")
+
+	if got := answersOf(t, e, job); got.RerunFrom != "" {
+		t.Errorf("the job runs again from %q, but its text says %q", got.RerunFrom, lastMessage(t, e, job.ID))
+	}
+	if err := runAgainFrom(noSuchStep); err == nil || !strings.HasSuffix(err.Error(), fromTheStart) {
+		t.Errorf("err = %v, want it to end with %q", err, fromTheStart)
+	}
+
+	if err := runAgainFrom(""); err != nil {
+		t.Fatal(err)
+	}
+	failsAt(t, e, startsAt(t, e, ""), "spec")
+	if got := answersOf(t, e, job); got.RerunFrom != "spec" {
+		t.Errorf("the job runs again from %q, want spec, because the new run read the new commits", got.RerunFrom)
+	}
+}
+
+func TestAForgeThatDoesNotAnswerLeavesTheStepOfARerun(t *testing.T) {
+	e, job := waitingAt(t, gated(bothGates), "g1")
+	approve(t, e, job)
+	queueRuns(t, e)
+	fakeForge(e).BlobsFunc = func(context.Context, forge.RepoRef, string, []string) (string, map[string]string, error) {
+		return "", nil, forge.Classify(forge.Transient, errors.New("HTTP 502"))
+	}
+	if run := assign(t, e); run != nil || !strings.Contains(lastMessage(t, e, job.ID), "could not check the approval of the gate") {
+		t.Fatalf("run = %+v and the job says %q, want it refused for the forge", run, lastMessage(t, e, job.ID))
+	}
+	if got := answersOf(t, e, job); got.RerunFrom != "g1" {
+		t.Errorf("the job runs again from %q, want g1", got.RerunFrom)
+	}
+}
+
+func TestARefusedAccessLeavesTheStepOfARerun(t *testing.T) {
+	e, job := waitingAt(t, gated(bothGates), "g1")
+	approve(t, e, job)
+	queueRuns(t, e)
+	e.Access = &fakeAccess{answer: mayNotWrite}
+	if run := assign(t, e); run != nil || !strings.Contains(lastMessage(t, e, job.ID), mayNotWrite.Reason) {
+		t.Fatalf("run = %+v and the job says %q, want it refused for the access", run, lastMessage(t, e, job.ID))
+	}
+	if got := answersOf(t, e, job); got.RerunFrom != "g1" {
+		t.Errorf("the job runs again from %q, want g1", got.RerunFrom)
+	}
 }

@@ -114,22 +114,22 @@ func (e *BranchUnreadError) Error() string {
 
 func (e *BranchUnreadError) Unwrap() error { return e.Err }
 
-func (e *Engine) startRefusal(ctx context.Context, job record.Job) string {
+func (e *Engine) startRefusal(ctx context.Context, job record.Job) jobs.Ending {
 	if err := e.mayShip(ctx, job); err != nil {
-		return jobs.Sentence(err.Error())
+		return jobs.Ending{Refused: jobs.Sentence(err.Error())}
 	}
 	approved, ok := job.ApprovedHead()
 	if !ok {
-		return ""
+		return jobs.Ending{}
 	}
 	head, err := e.headOnForge(ctx, job.ID)
 	if err != nil {
-		return jobs.Sentence("Tsune could not check the approval of the gate: " + err.Error())
+		return jobs.Ending{Refused: jobs.Sentence("Tsune could not check the approval of the gate: " + err.Error())}
 	}
 	if head != approved {
-		return fmt.Sprintf("Commits were pushed to %s after its gate was approved, so the approval no longer counts. Run the job again to have the new commits approved.", job.Branch())
+		return jobs.Ending{ApprovalOutdated: true, Refused: fmt.Sprintf("Commits were pushed to %s after its gate was approved, so the approval no longer counts. Run the job again to have the new commits approved.", job.Branch())}
 	}
-	return ""
+	return jobs.Ending{}
 }
 
 // In stopIfRefused, no answer from the forge stops nothing: the next heartbeat

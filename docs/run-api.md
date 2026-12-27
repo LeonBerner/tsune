@@ -615,6 +615,14 @@ forge too. The cancel leaves it there, so the forge can still merge it.
   `checkout`, and not after the step where the run with `hasCheckpoint` stopped. If that step is no longer in
   the pipeline, the list ends at the last step that keeps the change. If the list is empty, use a full rerun.
 
+  `rerunFrom` is the step of this list that the text of the job names. A run from there keeps the change and
+  leaves out no new step. It is empty in these cases:
+
+  - Nothing is saved.
+  - The pipeline is gone.
+  - Nobody can read the candidate factory of an eval job.
+  - Tsune did not start the approved run, because commits came to the branch.
+
   A step after a gate that nobody approved for this change is not in the list. The call then fails with
   `failed_precondition`, and names the step that keeps the change. See
   [When the pipeline changes](gates.md#when-the-pipeline-changes).

@@ -151,7 +151,8 @@ Only `QueueRun` writes the list. It asks the rule under the lock of the job's ro
 guard. Two more places ask the same rule:
 
 - The engine asks before it takes the answer of a person, so that the person learns the reason and the way out
-  (`Engine.Answers`). An interface shows these answers, and works out none by itself.
+  (`Engine.Answers`). An interface shows these answers, and works out none by itself. The text of a job and
+  `Answers.RerunFrom` take their step from the same function.
 - A claim compares the whole list of the run with the pipeline of now. The pipeline can change while the run
   is in the queue.
 

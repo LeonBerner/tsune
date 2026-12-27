@@ -159,13 +159,16 @@ func (w *walk) runAgain(got record.Job) {
 	switch {
 	case named != nil && len(w.log) > 0 && strings.HasPrefix(w.log[len(w.log)-1], "stopped"):
 		w.counts["stops that name a step"]++
-		if !slices.Contains(answers.RerunSteps, named[1]) {
-			w.wrong("the job says %q, and it can run again from %v", text, answers.RerunSteps)
+		if !slices.Contains(answers.RerunSteps, named[1]) || answers.RerunFrom != named[1] {
+			w.wrong("the job says %q, and it can run again from %q of %v", text, answers.RerunFrom, answers.RerunSteps)
 		}
 		w.tell(orchestrator.Rerun{By: "alice", FromStep: named[1]}, "run again from "+named[1])
 		return
 	case strings.Contains(text, "without its saved change") && len(answers.RerunSteps) != 0:
 		w.wrong("the job says %q, and it can run again from %v", text, answers.RerunSteps)
+	}
+	if (answers.RerunFrom == "") != (len(answers.RerunSteps) == 0) || answers.RerunFrom != "" && !slices.Contains(answers.RerunSteps, answers.RerunFrom) {
+		w.wrong("the job runs again from %q, and Tsune offers %v", answers.RerunFrom, answers.RerunSteps)
 	}
 	for _, step := range w.steps() {
 		if slices.Contains(answers.RerunSteps, stepName(step)) {

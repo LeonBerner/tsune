@@ -90,6 +90,7 @@ type Job struct {
 	AgentOptions        string
 	GateRun             string
 	PushAllowed         string
+	GateOutdated        int64
 }
 
 type JobEntry struct {

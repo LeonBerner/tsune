@@ -43,6 +43,9 @@ type Ending struct {
 	FailedStep    string
 	Checkpoint    bool
 	Diagnosis     *Diagnosis
+
+	// ApprovalOutdated says that Tsune refused the run because the branch changed after the approval.
+	ApprovalOutdated bool
 }
 
 // With Watch, Tsune watches the pull request again, which runs the check
