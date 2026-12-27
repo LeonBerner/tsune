@@ -135,14 +135,21 @@ func (s state) whatBecame() string {
 		return done[s.answer.decision] + s.answer.decision.IfYes("", 0)
 	case Refused:
 		return "Tsune refused " + yours + ":"
-	case NotKnown:
-		return "No answer came. Tsune may have taken " + yours + ", and the terminal does not send it again."
+	case NotKnown, NotClear:
+		came := map[Outcome]string{NotKnown: "No answer came.", NotClear: "The server gave no clear answer."}
+		return came[how.outcome] + " Tsune may have taken " + yours + ", and the terminal does not send it again."
 	default:
 		if how.notice == leftInbox {
 			return "Nothing went out, because the job moved on."
 		}
 		return "Nothing went out, because Tsune could not read the question again."
 	}
+}
+
+// movedOn is false if nobody knows whether the job still waits at the question of open.
+func (s state) movedOn() bool {
+	how := s.answer.ending
+	return how.outcome == Taken || how.page != nil && jobwords.QuestionOf(how.page.GetJob()) != jobwords.QuestionOf(s.open)
 }
 
 // stateNow has a name of others, so a bar stands before each row after the first one.

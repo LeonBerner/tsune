@@ -5,7 +5,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"google.golang.org/protobuf/proto"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/internal/jobwords"
@@ -107,9 +106,13 @@ func (s state) takesDisturbance() (state, tea.Cmd) {
 
 func (s state) takesKey(key string) (state, tea.Cmd) {
 	command := s.situation().commandOf(key)
-	if command != nil || s.answer.saidYes {
-		after, timer := s.takesDisturbance()
-		return after, tea.Batch(timer, command)
+	if command != nil {
+		// The time of a pause is no quiet moment, so only the return starts a new one.
+		after, _ := s.takesDisturbance()
+		return after, command
+	}
+	if s.answer.saidYes {
+		return s.takesDisturbance()
 	}
 	after := s.presses(key).inWindow()
 	if !s.reads || after.readAbove != s.readAbove {
@@ -155,14 +158,22 @@ func (s state) closes(how ending) (state, tea.Cmd) {
 }
 
 // turnsTo shows the question that took the place of the one that the person read.
-func (s state) turnsTo(job *tsunev1.Job, page *tsunev1.GetJobResponse) (state, tea.Cmd) {
-	s.open, s.page, s.planned, s.change, s.readAbove, s.chosen = job, page, nil, nil, 0, place{}
+func (s state) turnsTo(job *tsunev1.Job, page *tsunev1.GetJobResponse, change *tsunev1.GetGateChangeResponse) (state, tea.Cmd) {
+	// The inbox keeps its first change of a run, and that one can be older than the last one here.
+	if change == nil && s.changeRead.GetRunId() == jobwords.QuestionOf(job).Value {
+		change = s.changeRead
+	}
+	s.open, s.page, s.planned, s.change, s.changeRead, s.readAbove, s.chosen = job, page, nil, nil, nil, 0, place{}
+	if change != nil {
+		s.change, s.changeRead = viewOf(change), change
+	}
 	if page != nil {
 		s.planned = plannedOf(page.GetJob().GetGate())
 	} else {
 		s = s.takesPage()
 	}
-	return s.takesChange().closes(ending{notice: newQuestion})
+	s.reading = reading{}
+	return s.takesChange().comparesReading().closes(ending{notice: newQuestion})
 }
 
 func (s state) takesQuestion(came questionCame) (state, tea.Cmd) {
@@ -170,22 +181,23 @@ func (s state) takesQuestion(came questionCame) (state, tea.Cmd) {
 		return s, nil
 	}
 	page := came.none.Page
+	var change *tsunev1.GetGateChangeResponse
 	if came.question != nil {
-		page = came.question.Page()
+		page, change = came.question.Page(), came.question.Change()
 	}
 	job := page.GetJob()
 	switch {
-	case came.question != nil && s.shows(job):
+	case came.question != nil && s.isStillRead(came.question):
 		s.answer.step, s.answer.question = confirming, came.question
 		return s.waitsForQuiet(quietBeforeAYes)
-	case page == nil || s.shows(job):
+	case came.question == nil && (page == nil || s.shows(job)):
 		return s.closes(ending{reason: came.none.Reason, hasWords: true})
 	}
 	if jobwords.QuestionOf(job) != jobwords.QuestionOf(s.open) {
 		s = s.settles()
 	}
 	if jobwords.QuestionOf(job).Kind == jobwords.Approve {
-		return s.turnsTo(job, page)
+		return s.turnsTo(job, page, change)
 	}
 	return s.closes(ending{notice: leftInbox, reason: came.none.Reason, page: page, hasWords: true})
 }
@@ -195,7 +207,7 @@ func (s state) takesAnswer(came answerCame) (state, tea.Cmd) {
 		return s, nil
 	}
 	answered := came.answered
-	if answered.Outcome != Taken && answered.Outcome != Refused {
+	if answered.Outcome != Taken && answered.Outcome != Refused && answered.Outcome != NotClear {
 		answered.Outcome = NotKnown
 	}
 	movedOn := answered.Page != nil && jobwords.QuestionOf(answered.Page.GetJob()) != jobwords.QuestionOf(s.open)
@@ -215,20 +227,6 @@ func (s state) isSettled(job *tsunev1.Job) bool {
 	return len(s.settled) > 0 && slices.Contains(s.settled, questionOfJob{job.GetId(), jobwords.QuestionOf(job)})
 }
 
-// shows compares each text that a person decides about, because a server can give a new one for the same run.
-func (s state) shows(job *tsunev1.Job) bool {
-	gate, seen := job.GetGate(), s.page.GetJob().GetGate()
-	return job.GetId() == s.open.GetId() && s.showsTextOf(job) &&
-		gate.GetSendBackTo() == seen.GetSendBackTo() && gate.GetApprovalRefused() == seen.GetApprovalRefused() &&
-		slices.EqualFunc(gate.GetTriggers(), seen.GetTriggers(), func(one, other *tsunev1.GateTrigger) bool { return proto.Equal(one, other) })
-}
-
-// showsTextOf compares only what a list of jobs has too.
-func (s state) showsTextOf(job *tsunev1.Job) bool {
-	gate, seen := job.GetGate(), s.open.GetGate()
-	return jobwords.QuestionOf(job) == jobwords.QuestionOf(s.open) && gate.GetMessage() == seen.GetMessage() && gate.GetDetails() == seen.GetDetails()
-}
-
 // comparesNews closes an answer that did not go out yet when its question is no longer the one that the person read.
 func (s state) comparesNews(hasNewPage bool) (state, tea.Cmd) {
 	page := s.inbox.Page.Read
@@ -238,10 +236,10 @@ func (s state) comparesNews(hasNewPage bool) (state, tea.Cmd) {
 	case s.isSettled(job):
 		// The list is older than the question.
 	case !s.showsTextOf(job):
-		return s.turnsTo(job, nil)
+		return s.turnsTo(job, nil, nil)
 	}
 	if job := page.GetJob(); hasNewPage && job.GetId() == s.open.GetId() && jobwords.QuestionOf(job) == jobwords.QuestionOf(s.open) && !s.shows(job) {
-		return s.turnsTo(job, page)
+		return s.turnsTo(job, page, nil)
 	}
 	return s, nil
 }

@@ -316,7 +316,7 @@ func (s state) about(at time.Time) string {
 		rest = append(rest, jobwords.Risk(s.open.GetMergeGate().GetRisk()))
 	}
 	switch passed := age(s.open.GetWaitingSince(), at); {
-	case passed == "":
+	case passed == "" || s.movedOn():
 	case passed == "now":
 		rest = append(rest, "just now")
 	case s.open.GetGroup() == tsunev1.JobGroup_JOB_GROUP_FAILED:
@@ -324,7 +324,7 @@ func (s state) about(at time.Time) string {
 	default:
 		rest = append(rest, "waits "+passed)
 	}
-	if end := s.open.GetGate().GetTimeoutAt(); end != nil && jobwords.QuestionOf(s.open).Kind == jobwords.Approve {
+	if end := s.open.GetGate().GetTimeoutAt(); end != nil && jobwords.QuestionOf(s.open).Kind == jobwords.Approve && !s.movedOn() {
 		rest = append(rest, timesOut(end.AsTime().Sub(at)))
 	}
 	rest = slices.DeleteFunc(rest, func(text string) bool { return text == "" })

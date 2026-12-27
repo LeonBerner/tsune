@@ -47,7 +47,10 @@ type state struct {
 	wantsChange bool
 	// change is nil until the server gave the change of the question of open.
 	change *textView
-	help   bool
+	// changeRead is what change shows.
+	changeRead *tsunev1.GetGateChangeResponse
+	reading    reading
+	help       bool
 
 	answer answer
 	// attempts counts each answer that a person started.
@@ -88,6 +91,7 @@ func update(before state, message tea.Msg) (state, tea.Cmd) {
 		}
 	case Inbox:
 		after, timer := before.gets(message)
+		after = after.comparesReading()
 		if after.answer.step != closed || before.answer.step == closed {
 			after = after.goesBackTo(before.here())
 		}
@@ -95,6 +99,8 @@ func update(before state, message tea.Msg) (state, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return before.takesKey(message.String())
 	case tea.PasteMsg, tea.PasteStartMsg, tea.PasteEndMsg:
+		return before.takesDisturbance()
+	case tea.ResumeMsg:
 		return before.takesDisturbance()
 	case momentPassed:
 		return before.takesMoment(message.number), nil
@@ -187,7 +193,7 @@ func (s state) changeToRead() (job, run string) {
 func (s state) takesChange() state {
 	read := s.inbox.Change.Read
 	if _, run, _ := s.gate(); s.change == nil && s.isAnswered() && read != nil && run != "" && read.GetRunId() == run {
-		s.change = viewOf(read)
+		s.change, s.changeRead = viewOf(read), read
 	}
 	return s
 }
@@ -233,8 +239,8 @@ func (s state) presses(key string) state {
 }
 
 func (s state) opensQuestion() state {
-	s.reads, s.readAbove, s.wantsChange = true, 0, true
-	return s.takesChange()
+	s.reads, s.readAbove, s.wantsChange, s.reading = true, 0, true, reading{}
+	return s.takesChange().comparesReading()
 }
 
 // onePage keeps one line of the old one, so that a person finds their place.
@@ -311,7 +317,7 @@ func (s state) opensNext() state {
 
 func (s state) opens(job *tsunev1.Job) state {
 	s.open, s.page, s.above, s.reads, s.readAbove, s.kitLeft = job, nil, 0, false, 0, false
-	s.planned, s.wantsChange, s.change = nil, false, nil
+	s.planned, s.wantsChange, s.change, s.changeRead = nil, false, nil, nil
 	return s.takesPage()
 }
 

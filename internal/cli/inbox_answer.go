@@ -85,6 +85,9 @@ func (q questionOfPerson) Send(ctx context.Context) tui.Answered {
 	outcome := tui.Refused
 	if known, ok := errors.AsType[*failure](err); !ok || known.leavesOpen() {
 		outcome = tui.NotKnown
+		if ok && known.fromServer {
+			outcome = tui.NotClear
+		}
 	}
 	return tui.Answered{Outcome: outcome, Reason: q.server.reason(err), Page: pageNow(ctx, q.jobs, q.asked.Page.GetJob().GetId())}
 }
