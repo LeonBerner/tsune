@@ -361,7 +361,7 @@ func (g Guard) scanner(ctx context.Context) ([]string, error) {
 		return nil, nil
 	}
 	var patch bytes.Buffer
-	if err := g.diff(ctx, &patch, append([]string{"--binary"}, g.change()...)...); err != nil {
+	if err := g.diff(ctx, &patch, append([]string{"--binary", "--text"}, g.change()...)...); err != nil {
 		return nil, fmt.Errorf("read the change for the scanner: %w", err)
 	}
 	if err := g.Scan(ctx, g.Policy.Scanner, &patch); err != nil {
