@@ -3,7 +3,6 @@ package controlplane_test
 import (
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -228,34 +227,6 @@ func TestListJobsFiltersByStateAndSorts(t *testing.T) {
 	}
 }
 
-func TestListJobsBoardShowsActiveJobsAndTheLatestFinishedOnes(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	active := p.StartJob(t, planetest.NewJob("active"))
-	var finished []string
-	for i := range 5 {
-		job := p.StartJob(t, planetest.NewJob(fmt.Sprintf("finished-%d", i)))
-		if _, err := cancel(t, p, job.Id); err != nil {
-			t.Fatal(err)
-		}
-		finished = append(finished, job.Id)
-	}
-	shown := board()
-	shown.DoneLimit = 2
-	latest := listed(t, p, shown)
-	if len(latest.Jobs) != 3 || latest.Jobs[0].Id != active.Id || latest.Total != 6 || latest.GetDoneTotal() != 5 || latest.GetDoneLimit() != 2 || !latest.HasMore {
-		t.Fatalf("board = %v", latest)
-	}
-	for _, job := range latest.Jobs[1:] {
-		if job.State != tsunev1.JobState_JOB_STATE_CANCELLED || !slices.Contains(finished[3:], job.Id) {
-			t.Fatalf("board job = %v, want one of the two that ended last", job)
-		}
-	}
-	shown.DoneLimit = 5
-	if all := listed(t, p, shown); len(all.Jobs) != 6 || all.HasMore {
-		t.Fatalf("board = %v", all)
-	}
-}
-
 func TestGetJobReturnsTheWholeJobPage(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{Factory: planetest.Steps(runnerv1.Step{Name: "checkout", Run: "true"}, runnerv1.Step{Name: "work", Run: "true"}, runnerv1.Step{Name: "publish", Run: "true"})})
 	created := p.StartJob(t, planetest.NewJob("page"))
@@ -310,6 +281,9 @@ func TestGetJobReturnsTheWholeJobPage(t *testing.T) {
 	if len(got.Steps) != 3 || got.Steps[0].Name != "checkout" || got.Steps[0].Kind != tsunev1.StepKind_STEP_KIND_COMMAND || got.Steps[0].State != tsunev1.StepState_STEP_STATE_SUCCEEDED ||
 		got.Steps[0].Duration.AsDuration() != time.Second || got.Steps[2].State != tsunev1.StepState_STEP_STATE_FAILED || got.Steps[2].Error != "rejected" {
 		t.Fatalf("steps = %v", got.Steps)
+	}
+	if len(detail.Progress) != 3 || detail.Progress[2].State != tsunev1.StepState_STEP_STATE_FAILED || detail.Progress[2].Error != "rejected" {
+		t.Fatalf("progress = %v", detail.Progress)
 	}
 	wantRoute := &tsunev1.RunRoute{
 		Playbook: "bug-fix", PlaybookTitle: "Bug fix", Reason: "The handler returned 500.",

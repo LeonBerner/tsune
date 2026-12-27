@@ -180,8 +180,12 @@ func TestTheOutboxReportsItsBacklogAndEachAttempt(t *testing.T) {
 	)
 }
 
-func TestEachProcessReportsItsDatabasePoolAndItsRuntime(t *testing.T) {
-	scrapes(t, planetest.Start(t, measured()),
+func TestEachProcessReportsItsDatabasePoolAndItsRuntimeAndWarnsThatNobodyNeedsAToken(t *testing.T) {
+	p := planetest.Start(t, measured())
+	if want := "warning: metrics on " + strings.TrimPrefix(p.MetricsURL, "http://") + " need no token: set " + config.MetricsTokenEnv; !strings.Contains(p.Log.String(), want) {
+		t.Errorf("log = %q, want %q", p.Log, want)
+	}
+	scrapes(t, p,
 		"tsune_db_connections_open ",
 		"tsune_db_connections_in_use ",
 		"tsune_db_connections_max ",
@@ -194,24 +198,20 @@ func TestEachProcessReportsItsDatabasePoolAndItsRuntime(t *testing.T) {
 	)
 }
 
-func TestTheMonitoringDocListsEveryMetric(t *testing.T) {
+func TestTheMonitoringDocListsEveryMetricAndTheExamplesNameNoOther(t *testing.T) {
+	exported := planetest.Start(t, measured()).Server.MetricNames()
 	doc, err := os.ReadFile("../../docs/monitoring.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := planetest.Start(t, measured()).Server.MetricNames()
-	if len(names) < 20 {
-		t.Fatalf("only %d metrics were made: %v", len(names), names)
+	if len(exported) < 20 {
+		t.Fatalf("only %d metrics were made: %v", len(exported), exported)
 	}
-	for _, name := range names {
+	for _, name := range exported {
 		if !strings.Contains(string(doc), "`"+name) {
 			t.Errorf("docs/monitoring.md does not list %s", name)
 		}
 	}
-}
-
-func TestTheExampleDashboardAndAlertsNameOnlyMetricsTsuneExports(t *testing.T) {
-	exported := planetest.Start(t, measured()).Server.MetricNames()
 	dashboard, err := os.ReadFile("../../deploy/monitoring/grafana-dashboard.json")
 	if err != nil {
 		t.Fatal(err)

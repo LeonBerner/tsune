@@ -2,12 +2,15 @@ package controlplane_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
 
+	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/internal/controlplane/planetest"
+	"github.com/LeonBerner/tsune/internal/factory"
 )
 
 func TestCreateJobBaseBranchValidationAndPersistence(t *testing.T) {
@@ -48,30 +51,34 @@ func TestCreateJobBaseBranchValidationAndPersistence(t *testing.T) {
 	}
 }
 
-func TestAutomationsAPIBaseBranch(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	spec := func(prompt, base string) *tsunev1.AutomationSpec {
-		return &tsunev1.AutomationSpec{Repository: planetest.Repository, Pipeline: "default", Prompt: prompt, BaseBranch: base}
+func TestAnAutomationKeepsItsPipelineAndBaseBranchAndARunMayReplaceThem(t *testing.T) {
+	work := []runnerv1.Step{{Name: "work", Run: "true"}}
+	p := planetest.Start(t, planetest.Options{Factory: planetest.Pipelines(factory.Pipeline{Name: "default", Steps: work}, factory.Pipeline{Name: "fast", Steps: work})})
+	spec := func(pipeline, base string) *tsunev1.AutomationSpec {
+		return &tsunev1.AutomationSpec{Repository: planetest.Repository, Pipeline: pipeline, Prompt: "Audit it.", BaseBranch: base}
 	}
 	automations := p.Operator.Automations
 
-	if _, err := planetest.Call(t, automations.CreateAutomation, &tsunev1.CreateAutomationRequest{Name: "bad-auto", Spec: spec("Run check", "-invalid")}); planetest.CodeOf(err) != connect.CodeInvalidArgument {
+	if _, err := planetest.Call(t, automations.CreateAutomation, &tsunev1.CreateAutomationRequest{Name: "bad-auto", Spec: spec("default", "-invalid")}); planetest.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("create invalid base_branch: err = %v, want INVALID_ARGUMENT", err)
 	}
-	created := planetest.Must(t, automations.CreateAutomation, &tsunev1.CreateAutomationRequest{Name: "staging-audit", Spec: spec("Audit staging", "staging")})
-	if created.Automation.Spec.BaseBranch != "staging" {
+	created := planetest.Must(t, automations.CreateAutomation, &tsunev1.CreateAutomationRequest{Name: "staging-audit", Spec: spec("default", "staging")})
+	if got := created.Automation.Spec; got.BaseBranch != "staging" || got.Pipeline != "default" {
 		t.Fatalf("create automation = %v", created)
 	}
-	updated := planetest.Must(t, automations.UpdateAutomation, &tsunev1.UpdateAutomationRequest{Name: "staging-audit", Spec: spec("Audit release", "release/2.0")})
-	if updated.Automation.Spec.BaseBranch != "release/2.0" {
+	updated := planetest.Must(t, automations.UpdateAutomation, &tsunev1.UpdateAutomationRequest{Name: "staging-audit", Spec: spec("fast", "release/2.0")})
+	if got := updated.Automation.Spec; got.BaseBranch != "release/2.0" || got.Pipeline != "fast" {
 		t.Fatalf("update automation = %v", updated)
 	}
-	if listed := planetest.Must(t, automations.ListAutomations, &tsunev1.ListAutomationsRequest{}).Automations; len(listed) != 1 || listed[0].Spec.BaseBranch != "release/2.0" {
+	if _, err := updateAutomation(t, p, "staging-audit", spec("nonexistent", "staging")); planetest.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), `pipeline "nonexistent" does not exist`) {
+		t.Fatalf("update with an unknown pipeline: err = %v", err)
+	}
+	if listed := planetest.Must(t, automations.ListAutomations, &tsunev1.ListAutomationsRequest{}).Automations; len(listed) != 1 || listed[0].Spec.BaseBranch != "release/2.0" || listed[0].Spec.Pipeline != "fast" {
 		t.Fatalf("list automations = %v", listed)
 	}
 
 	first := planetest.Must(t, automations.RunAutomation, &tsunev1.RunAutomationRequest{Name: "staging-audit"})
-	if !first.Created || first.Job.BaseBranch != "release/2.0" {
+	if !first.Created || first.Job.BaseBranch != "release/2.0" || first.Job.Pipeline != "fast" {
 		t.Fatalf("run automation = %v", first)
 	}
 	planetest.Must(t, p.Operator.Jobs.CancelJob, &tsunev1.CancelJobRequest{JobId: first.Job.Id})
@@ -79,8 +86,11 @@ func TestAutomationsAPIBaseBranch(t *testing.T) {
 	if _, err := planetest.Call(t, automations.RunAutomation, &tsunev1.RunAutomationRequest{Name: "staging-audit", BaseBranch: new("a..b")}); planetest.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("invalid override: err = %v, want INVALID_ARGUMENT", err)
 	}
-	override := planetest.Must(t, automations.RunAutomation, &tsunev1.RunAutomationRequest{Name: "staging-audit", BaseBranch: new("develop")})
-	if !override.Created || override.Job.BaseBranch != "develop" {
+	if _, err := runAutomation(t, p, &tsunev1.RunAutomationRequest{Name: "staging-audit", Pipeline: new("nonexistent")}); planetest.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("run with an unknown pipeline: err = %v, want INVALID_ARGUMENT", err)
+	}
+	override := planetest.Must(t, automations.RunAutomation, &tsunev1.RunAutomationRequest{Name: "staging-audit", BaseBranch: new("develop"), Pipeline: new("default")})
+	if !override.Created || override.Job.BaseBranch != "develop" || override.Job.Pipeline != "default" {
 		t.Fatalf("override run = %v", override)
 	}
 }

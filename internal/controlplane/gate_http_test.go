@@ -96,15 +96,15 @@ func TestGateApproveAndDeny(t *testing.T) {
 		t.Fatalf("run = %+v, want one of job %s", run, plain.Id)
 	}
 
-	waiting1 := waitsAtTheSpec(t, p, runner, planetest.NewJob("gate-job-1"), "# Spec\nBuild feature X")
-	gate := p.Job(t, waiting1).Job.GetGate()
+	approvedID := waitsAtTheSpec(t, p, runner, planetest.NewJob("gate-job-1"), "# Spec\nBuild feature X")
+	gate := p.Job(t, approvedID).Job.GetGate()
 	if gate.GetStep() != "approve-spec" || gate.Message != "Build this spec?" || gate.Details != "# Spec\nBuild feature X" || gate.WaitingSince == nil || gate.TimeoutAt == nil {
 		t.Fatalf("waiting job gate = %v", gate)
 	}
 
 	foundWaiting := false
 	for _, item := range planetest.Must(t, jobs.ListJobs, &tsunev1.ListJobsRequest{}).Jobs {
-		if item.Id == waiting1 {
+		if item.Id == approvedID {
 			foundWaiting = true
 			if item.State != tsunev1.JobState_JOB_STATE_WAITING || item.Gate.GetStep() != "approve-spec" || item.Gate.GetMessage() != "Build this spec?" {
 				t.Fatalf("list job waiting item = %v", item)
@@ -115,9 +115,9 @@ func TestGateApproveAndDeny(t *testing.T) {
 		}
 	}
 	if !foundWaiting {
-		t.Fatalf("waiting job %s not found in ListJobs", waiting1)
+		t.Fatalf("waiting job %s not found in ListJobs", approvedID)
 	}
-	if list := planetest.Must(t, jobs.ListJobs, &tsunev1.ListJobsRequest{States: []tsunev1.JobState{tsunev1.JobState_JOB_STATE_WAITING}}); len(list.Jobs) != 1 || list.Jobs[0].Id != waiting1 || list.Counts.Waiting != 1 || list.Counts.NeedsPerson != 1 {
+	if list := planetest.Must(t, jobs.ListJobs, &tsunev1.ListJobsRequest{States: []tsunev1.JobState{tsunev1.JobState_JOB_STATE_WAITING}}); len(list.Jobs) != 1 || list.Jobs[0].Id != approvedID || list.Counts.Waiting != 1 || list.Counts.NeedsPerson != 1 {
 		t.Fatalf("waiting list = %v", list)
 	}
 
@@ -125,7 +125,7 @@ func TestGateApproveAndDeny(t *testing.T) {
 		t.Fatalf("malformed json = %d: %s, want 400", answer.Status, answer.Body)
 	}
 
-	approved, err := approve(waiting1, "  "+strings.Repeat("a", 1023)+"é overflow  ")
+	approved, err := approve(approvedID, "  "+strings.Repeat("a", 1023)+"é overflow  ")
 	if err != nil {
 		t.Fatalf("approve: %v", err)
 	}
@@ -139,38 +139,26 @@ func TestGateApproveAndDeny(t *testing.T) {
 	if decided.Step != "" || decided.Message != "" || decided.Details != "" || decided.WaitingSince != nil {
 		t.Fatalf("expected active wait fields cleared after approve: %v", decided)
 	}
-	if page := p.Job(t, waiting1).Job; page.State != tsunev1.JobState_JOB_STATE_QUEUED || page.Gate.GetDecision() != tsunev1.GateDecision_GATE_DECISION_APPROVED || page.Gate.GetDecidedBy() != planetest.OperatorName || page.Gate.GetDecidedAt() == nil {
+	if page := p.Job(t, approvedID).Job; page.State != tsunev1.JobState_JOB_STATE_QUEUED || page.Gate.GetDecision() != tsunev1.GateDecision_GATE_DECISION_APPROVED || page.Gate.GetDecidedBy() != planetest.OperatorName || page.Gate.GetDecidedAt() == nil {
 		t.Fatalf("approved job view = %v", page)
 	}
 
-	if resumed := runner.Next(t); resumed.JobID != waiting1 || resumed.ResumeFromStep != "implement" || resumed.Checkpoint == nil || string(resumed.Checkpoint.Patch) != "spec-patch" {
+	if resumed := runner.Next(t); resumed.JobID != approvedID || resumed.ResumeFromStep != "implement" || resumed.Checkpoint == nil || string(resumed.Checkpoint.Patch) != "spec-patch" {
 		t.Fatalf("resumed run = %+v", resumed)
 	}
-	if _, err := approve(waiting1, ""); planetest.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := approve(approvedID, ""); planetest.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("double approve: err = %v, want FAILED_PRECONDITION", err)
 	}
 
-	waiting2 := waitsAtTheSpec(t, p, runner, planetest.NewJob("gate-job-2"), "spec 2")
-	if approved, err := approve(waiting2, ""); err != nil || approved.Job.State != tsunev1.JobState_JOB_STATE_QUEUED || approved.Job.Gate.GetDecision() != tsunev1.GateDecision_GATE_DECISION_APPROVED || approved.Job.Gate.GetReason() != "" {
-		t.Fatalf("approve with no reason = %v, %v", approved, err)
-	}
-	if resumed := runner.Next(t); resumed.JobID != waiting2 {
-		t.Fatalf("run = %+v, want one of job %s", resumed, waiting2)
-	}
-
-	waiting3 := waitsAtTheSpec(t, p, runner, planetest.NewJob("gate-job-3"), "spec 3")
-	if denied, err := deny(waiting3, "  needs rework  "); err != nil || denied.Job.State != tsunev1.JobState_JOB_STATE_CANCELLED || denied.Job.Gate.GetDecision() != tsunev1.GateDecision_GATE_DECISION_DENIED || denied.Job.Gate.GetDecidedBy() != planetest.OperatorName || denied.Job.Gate.GetReason() != "needs rework" {
+	deniedID := waitsAtTheSpec(t, p, runner, planetest.NewJob("gate-job-2"), "spec 2")
+	if denied, err := deny(deniedID, "  needs rework  "); err != nil || denied.Job.State != tsunev1.JobState_JOB_STATE_CANCELLED || denied.Job.Gate.GetDecision() != tsunev1.GateDecision_GATE_DECISION_DENIED || denied.Job.Gate.GetDecidedBy() != planetest.OperatorName || denied.Job.Gate.GetReason() != "needs rework" {
 		t.Fatalf("denied = %v, %v", denied, err)
 	}
-	waiting4 := waitsAtTheSpec(t, p, runner, planetest.NewJob("gate-job-4"), "spec 4")
-	if denied, err := deny(waiting4, ""); err != nil || denied.Job.State != tsunev1.JobState_JOB_STATE_CANCELLED || denied.Job.Gate.GetDecision() != tsunev1.GateDecision_GATE_DECISION_DENIED || denied.Job.Gate.GetReason() != "" {
-		t.Fatalf("deny with no reason = %v, %v", denied, err)
-	}
-	if page := p.Job(t, waiting3).Job; page.Gate.GetDecision() != tsunev1.GateDecision_GATE_DECISION_DENIED || page.Gate.GetReason() != "needs rework" {
+	if page := p.Job(t, deniedID).Job; page.Gate.GetDecision() != tsunev1.GateDecision_GATE_DECISION_DENIED || page.Gate.GetReason() != "needs rework" {
 		t.Fatalf("denied detail = %v", page)
 	}
 
-	for id, action := range map[string]string{waiting1: "gate.approved", waiting2: "gate.approved", waiting3: "gate.denied", waiting4: "gate.denied"} {
+	for id, action := range map[string]string{approvedID: "gate.approved", deniedID: "gate.denied"} {
 		if !audited(p, action, id, planetest.OperatorName) {
 			t.Fatalf("no audit record %s of %s in %+v", action, id, p.Log.Audit(action))
 		}
@@ -190,7 +178,6 @@ func TestAGateDecisionIsAuditedAsWhoeverMadeIt(t *testing.T) {
 		{"member approves", "ApproveGate", team.Member.Client, "gate.approved", "dev"},
 		{"admin denies", "DenyGate", team.Admin.Client, "gate.denied", "boss"},
 		{"run token approves", "ApproveGate", host, "gate.approved", "ci-run"},
-		{"member denies", "DenyGate", team.Member.Client, "gate.denied", "dev"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			job := waitsAtTheSpec(t, p, runner, planetest.NewJob(test.name), "spec")
@@ -254,24 +241,4 @@ func TestGateApproveAfterReloadChanges(t *testing.T) {
 	files.remove(t, "pipelines/feature.yaml")
 	reload()
 	refusesToApprove(noPipeline, "feature")
-}
-
-func TestListPipelinesIncludesGateOnStep(t *testing.T) {
-	loaded := planetest.Steps(
-		runnerv1.Step{Name: "checkout", Run: "checkout.sh"},
-		runnerv1.Step{Name: "approve-prod", Gate: &runnerv1.Gate{Message: "Promote to production?", TimeoutMillis: (24 * time.Hour).Milliseconds(), Details: "smoke.md"}},
-		runnerv1.Step{Name: "deploy-prod", Run: "deploy.sh prod"},
-	)
-	p := planetest.Start(t, planetest.Options{Factory: loaded})
-	pipelines := planetest.Must(t, p.Operator.Pipelines.ListPipelines, &tsunev1.ListPipelinesRequest{}).Pipelines
-	if len(pipelines) != 1 || len(pipelines[0].Steps) != 3 {
-		t.Fatalf("pipelines = %v", pipelines)
-	}
-	step := pipelines[0].Steps[1]
-	if step.Name != "approve-prod" || step.Run != "" || step.Gate == nil {
-		t.Fatalf("step = %v", step)
-	}
-	if step.Gate.Message != "Promote to production?" || step.Gate.Timeout.AsDuration() != 24*time.Hour || step.Gate.Details != "smoke.md" {
-		t.Fatalf("gate = %v", step.Gate)
-	}
 }

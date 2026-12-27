@@ -17,5 +17,5 @@ var queuePoll time.Duration
 var signalPoll time.Duration
 
 var hurryWorkflows = sync.OnceFunc(func() {
-	queuePoll, signalPoll = 10*time.Millisecond, 10*time.Millisecond
+	queuePoll, signalPoll = 40*time.Millisecond, 40*time.Millisecond
 })

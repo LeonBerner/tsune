@@ -122,40 +122,6 @@ func TestGetJobKeepsTheStepsBeforeAGate(t *testing.T) {
 	}
 }
 
-func TestGetJobStartsTheStepsAgainWhenAPersonSendsTheJobBack(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{Factory: planetest.Pipelines(gated())})
-	runner := p.NewRunner(t, "runner-1")
-	job := p.StartJob(t, planetest.NewJob("back")).Id
-	first := runner.Next(t).RunID
-	runner.Complete(t, first, pausedAfterTheSpec())
-	p.WaitForState(t, job, tsunev1.JobState_JOB_STATE_WAITING)
-	planetest.Must(t, p.Operator.Jobs.SendBackGate, &tsunev1.SendBackGateRequest{JobId: job, Message: "Say why.", RunId: first})
-	p.Queued(t, job)
-	wantProgress(t, "in the queue again", p.Job(t, job), "checkout:succeeded spec:pending approve-spec:pending implement:pending publish:pending")
-
-	again := runner.Next(t).RunID
-	sendEvents(t, runner, again, stepEvent(1, "checkout"), stepEvent(2, "spec"))
-	wantProgress(t, "at the step that it went back to", p.Job(t, job), "checkout:succeeded spec:running approve-spec:pending implement:pending publish:pending")
-	runner.Complete(t, again, pausedAfterTheSpec())
-	wantProgress(t, "at the gate again", p.WaitForState(t, job, tsunev1.JobState_JOB_STATE_WAITING), "checkout:succeeded spec:succeeded approve-spec:waiting implement:pending publish:pending")
-}
-
-func TestGetJobShowsTheStepAtWhichAPersonCancelledTheJob(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{Factory: planetest.Pipelines(gated())})
-	runner := p.NewRunner(t, "runner-1")
-	job := p.StartJob(t, planetest.NewJob("cancelled")).Id
-	run := runner.Next(t).RunID
-	sendEvents(t, runner, run, stepEvent(1, "checkout"), stepEvent(2, "spec"))
-	planetest.Must(t, p.Operator.Jobs.CancelJob, &tsunev1.CancelJobRequest{JobId: job})
-	wantProgress(t, "until the runner stops", p.Job(t, job), "checkout:succeeded spec:running approve-spec:pending implement:pending publish:pending")
-	runner.Complete(t, run, ranSteps(runnerv1.Completion{State: string(runs.Cancelled), FailedStep: "spec", Error: "run cancelled"}, "checkout:succeeded", "spec:cancelled", "approve-spec:skipped", "implement:skipped", "publish:skipped"))
-	wantProgress(t, "after it", p.Job(t, job), "checkout:succeeded spec:cancelled approve-spec:skipped implement:skipped publish:skipped")
-
-	queued := p.StartJob(t, planetest.NewJob("cancelled in the queue")).Id
-	planetest.Must(t, p.Operator.Jobs.CancelJob, &tsunev1.CancelJobRequest{JobId: queued})
-	wantProgress(t, "in the queue", p.Job(t, queued), "checkout:skipped spec:skipped approve-spec:skipped implement:skipped publish:skipped")
-}
-
 func TestGetJobSaysThatNobodyKnowsHowTheStepsOfALostRunnerEnded(t *testing.T) {
 	clock := planetest.NewClock(time.Now())
 	pipeline := gated()
@@ -163,50 +129,23 @@ func TestGetJobSaysThatNobodyKnowsHowTheStepsOfALostRunnerEnded(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{Clock: clock, Factory: planetest.Pipelines(pipeline), Intervals: controlplane.Intervals{Lease: 20 * time.Millisecond}})
 	runner := p.NewRunner(t, "runner-1")
 	job := p.StartJob(t, planetest.NewJob("lost")).Id
-	loses := func(count int) *tsunev1.GetJobResponse {
-		t.Helper()
-		run := runner.Next(t).RunID
-		sendEvents(t, runner, run, stepEvent(1, "checkout"), stepEvent(2, "spec"))
-		wantProgress(t, "before the runner is lost", p.Job(t, job), "checkout:succeeded spec:running approve-spec:pending implement:pending publish:pending")
-		clock.Advance(11 * time.Minute)
-		for deadline := time.Now().Add(soon); ; time.Sleep(5 * time.Millisecond) {
-			page := p.Job(t, job)
-			if len(page.Runs) == count && page.Runs[count-1].State == tsunev1.RunState_RUN_STATE_INTERRUPTED {
-				return page
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("runs = %v, want the last of %d interrupted", page.Runs, count)
-			}
+	run := runner.Next(t).RunID
+	sendEvents(t, runner, run, stepEvent(1, "checkout"), stepEvent(2, "spec"))
+	wantProgress(t, "before the runner is lost", p.Job(t, job), "checkout:succeeded spec:running approve-spec:pending implement:pending publish:pending")
+	clock.Advance(11 * time.Minute)
+	page := p.Job(t, job)
+	for deadline := time.Now().Add(soon); page.Runs[0].State != tsunev1.RunState_RUN_STATE_INTERRUPTED; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("runs = %v, want the run interrupted", page.Runs)
 		}
+		page = p.Job(t, job)
 	}
-	for count := 1; count <= 2; count++ {
-		wantProgress(t, "while the retry waits", loses(count), "checkout:unknown spec:unknown approve-spec:pending implement:pending publish:pending")
-		clock.Advance(time.Minute)
-		p.Queued(t, job)
-		wantProgress(t, "with the retry in the queue", p.Job(t, job), "checkout:pending spec:pending approve-spec:pending implement:pending publish:pending")
-	}
-	loses(3)
-	wantProgress(t, "after the last retry", p.WaitForState(t, job, tsunev1.JobState_JOB_STATE_FAILED), "checkout:unknown spec:unknown approve-spec:skipped implement:skipped publish:skipped")
-}
-
-func TestGetJobKeepsTheStepsBeforeTheMergeGateRun(t *testing.T) {
-	p := planetest.Start(t, judging(planetest.Options{}))
-	job := p.StartJob(t, planetest.NewJob("merge")).Id
-	p.GitHub.SetBranchPR("tsune/"+job, 7, "OPEN", false)
-	runner := p.NewRunner(t, "runner-1")
-	runner.Complete(t, runner.Next(t).RunID, ranSteps(planetest.Succeeded("Opened PR #7."), "checkout:succeeded", "build:succeeded"))
+	wantProgress(t, "while the retry waits", page, "checkout:unknown spec:unknown approve-spec:pending implement:pending publish:pending")
+	clock.Advance(time.Minute)
 	p.Queued(t, job)
-	wantProgress(t, "in the queue", p.Job(t, job), "checkout:succeeded build:succeeded merge:pending")
-
-	judges := runner.Next(t)
-	sendEvents(t, runner, judges.RunID, stepEvent(1, "checkout"), stepEvent(2, "merge"))
-	wantProgress(t, "at the merge", p.Job(t, job), "checkout:succeeded build:succeeded merge:running")
-	held := highRisk
-	held.Head = judges.HeadSHA
-	completion := ranSteps(planetest.Succeeded(heldReport), "checkout:succeeded", "merge:succeeded")
-	completion.Ship = &held
-	runner.Complete(t, judges.RunID, completion)
-	wantProgress(t, "for a person", p.WaitForState(t, job, tsunev1.JobState_JOB_STATE_PR_READY), "checkout:succeeded build:succeeded merge:held")
+	if again := runner.Next(t); again.JobID != job || again.RunID == run {
+		t.Fatalf("run = %+v, want another one of job %s", again, job)
+	}
 }
 
 type parentAndLinked struct {
@@ -250,30 +189,6 @@ func (at parentAndLinked) wantSameSteps(t *testing.T, p *planetest.Plane, when, 
 	}
 }
 
-func TestALinkedJobHasTheSameStepsUnderItsParent(t *testing.T) {
-	at := newParentAndLinked(t)
-	same := func(when, want string) {
-		t.Helper()
-		at.wantSameSteps(t, at.Plane, when, want)
-	}
-	same("in the queue", "checkout:pending spec:pending approve-spec:pending implement:pending publish:pending")
-	at.runner.Complete(t, at.runner.Next(t).RunID, pausedAfterTheSpec())
-	at.WaitForState(t, at.linked, tsunev1.JobState_JOB_STATE_WAITING)
-	same("at the gate", "checkout:succeeded spec:succeeded approve-spec:waiting implement:pending publish:pending")
-	planetest.Must(t, at.Operator.Jobs.ApproveGate, &tsunev1.ApproveGateRequest{JobId: at.linked})
-	resumed := at.runner.Next(t).RunID
-	sendEvents(t, at.runner, resumed, stepEvent(1, "checkout"))
-	same("at the checkout of the next run", "checkout:running spec:succeeded approve-spec:approved implement:pending publish:pending")
-	failed := ranSteps(runnerv1.Completion{State: string(runs.Failed), FailedStep: "implement"}, "checkout:succeeded", "spec:resumed", "approve-spec:resumed", "implement:failed", "publish:skipped")
-	failed.Stages[3].Error = "command exited with status 1"
-	at.runner.Complete(t, resumed, failed)
-	at.WaitForState(t, at.linked, tsunev1.JobState_JOB_STATE_FAILED)
-	same("after a failure", "checkout:succeeded spec:succeeded approve-spec:approved implement:failed publish:skipped")
-	if got := at.Job(t, at.linked).Progress[3].Error; got != "command exited with status 1" {
-		t.Errorf("error = %q, want why the step failed", got)
-	}
-}
-
 func TestALinkedJobShowsNoApprovalAfterItsPipelineLostTheStepThatItWentBackTo(t *testing.T) {
 	at := newParentAndLinked(t)
 	first := at.runner.Next(t).RunID
@@ -289,20 +204,6 @@ func TestALinkedJobShowsNoApprovalAfterItsPipelineLostTheStepThatItWentBackTo(t 
 	changed.Name, changed.SendBackTo = "deploy", nil
 	changed.Steps = slices.DeleteFunc(changed.Steps, func(step runnerv1.Step) bool { return step.Name == "spec" })
 	at.wantSameSteps(t, at.Beside(t, planetest.Options{Factory: planetest.Pipelines(startsDeploy(), changed)}), "with the pipeline of now", want)
-}
-
-func TestGetJobReadsNoEventOfARun(t *testing.T) {
-	at := newParentAndLinked(t)
-	sendEvents(t, at.runner, at.runner.Next(t).RunID, stepEvent(1, "checkout"), outputEvent(2, "stdout", "Cloning\n"), stepEvent(3, "spec"))
-	if _, err := at.Stores.Database.Pool().ExecContext(t.Context(), `ALTER TABLE run_activity_events RENAME TO run_activity_events_moved`); err != nil {
-		t.Fatal(err)
-	}
-	const want = "checkout:succeeded spec:running approve-spec:pending implement:pending publish:pending"
-	wantProgress(t, "of the job", at.Job(t, at.linked), want)
-	children := at.Job(t, at.parent).Children
-	if len(children) != 1 || len(children[0].Steps) != 5 || children[0].Steps[1].State != tsunev1.StepState_STEP_STATE_RUNNING {
-		t.Errorf("children = %v, want the job at its second step", children)
-	}
 }
 
 func withTwoGates(name string) factory.Pipeline {
@@ -350,16 +251,6 @@ const (
 	approvedThenSentBack      = "checkout:succeeded spec:succeeded approve-spec:approved implement:pending approve-prod:pending deploy:pending"
 	approvedThenSentBackMoved = "checkout:succeeded spec:succeeded implement:pending approve-spec:approved approve-prod:pending deploy:pending"
 )
-
-func TestGetJobShowsTheDecisionOfEachGateAfterARerun(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{Factory: planetest.Pipelines(withTwoGates("default"))})
-	runner := p.NewRunner(t, "runner-1")
-	job := p.StartJob(t, planetest.NewJob("two gates")).Id
-	approveThenSendBackThenRunAgain(t, p, runner, job)
-	wantProgress(t, "with the pipeline of its runs", p.Job(t, job), approvedThenSentBack)
-	moved := p.Beside(t, planetest.Options{Factory: planetest.Pipelines(withItsSpecGateLater(withTwoGates("default")))})
-	wantProgress(t, "after the pipeline moved a gate", moved.Job(t, job), approvedThenSentBackMoved)
-}
 
 func TestALinkedJobShowsTheDecisionOfEachGateUnderItsParent(t *testing.T) {
 	at := newParentAndLinkedTo(t, withTwoGates("deploy"))

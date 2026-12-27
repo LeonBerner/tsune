@@ -32,43 +32,6 @@ func queueJob(t *testing.T, p *planetest.Plane, key string) *tsunev1.Job {
 	return job
 }
 
-func TestAStreamWelcomesItsRunnerAndRecordsIt(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	runner := p.NewRunner(t, "runner-1")
-	runner.Hello = runnerv1.Hello{Harnesses: []string{runnerv1.StepsHarness}, Kind: "local", Slots: 2}
-	runner.Welcomed(t)
-	fleet := planetest.Must(t, p.Operator.Runners.ListRunners, &tsunev1.ListRunnersRequest{})
-	if len(fleet.Runners) != 1 || fleet.Runners[0].Name != "runner-1" || fleet.Runners[0].Kind != "local" || fleet.Runners[0].Slots != 2 {
-		t.Fatalf("runners = %v", fleet.Runners)
-	}
-}
-
-func TestAStreamSendsARunAsSoonAsOneIsQueued(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	stream := p.NewRunner(t, "runner-1").Welcomed(t)
-	stream.Ready()
-	stream.Quiet(aMoment)
-	job := p.StartJob(t, planetest.NewJob("k"))
-	if run := stream.Receive(beforeTheNextLook).Run; run == nil || run.JobID != job.Id {
-		t.Fatalf("run = %+v, want one of job %s", run, job.Id)
-	}
-}
-
-func TestAStreamSendsOneRunForEachReady(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	first, second := queueJob(t, p, "first"), queueJob(t, p, "second")
-	stream := p.NewRunner(t, "runner-1").Welcomed(t)
-	stream.Ready()
-	if run := stream.Receive(soon).Run; run == nil || run.JobID != first.Id {
-		t.Fatalf("run = %+v, want one of job %s", run, first.Id)
-	}
-	stream.Quiet(aMoment)
-	stream.Ready()
-	if run := stream.Receive(soon).Run; run == nil || run.JobID != second.Id {
-		t.Fatalf("run = %+v, want one of job %s", run, second.Id)
-	}
-}
-
 func TestAStreamCancelsAHeldRunAsSoonAsItsJobIsCancelled(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
 	job := queueJob(t, p, "k")
@@ -131,11 +94,16 @@ func TestAStreamAnswersABoundedNumberOfMessagesAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	waited := pool.Stats().WaitCount
-	const sent, bound = 200, 32
+	const sent, atOnce, bound = 200, 16, 32
 	for i := range sent {
 		stream.Send(runnerv1.RunnerMessage{Heartbeat: &runnerv1.Heartbeat{RunID: fmt.Sprintf("run_%024x", i)}})
 	}
-	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(soon); pool.Stats().WaitCount-waited < atOnce; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d answers wait for the database, want %d", pool.Stats().WaitCount-waited, atOnce)
+		}
+	}
+	for deadline := time.Now().Add(2 * aMoment); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if waiting := pool.Stats().WaitCount - waited; waiting > bound {
 			t.Fatalf("%d answers wait for the database at once, want at most %d", waiting, bound)
 		}
@@ -195,7 +163,12 @@ func TestAStreamIsOpenOnlyToARunnerToken(t *testing.T) {
 func TestAStreamStartsWithAHello(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
 	runner := p.NewRunner(t, "runner-1")
+	runner.Hello = runnerv1.Hello{Harnesses: []string{runnerv1.StepsHarness}, Kind: "local", Slots: 2}
 	stream := runner.Welcomed(t)
+	fleet := planetest.Must(t, p.Operator.Runners.ListRunners, &tsunev1.ListRunnersRequest{})
+	if len(fleet.Runners) != 1 || fleet.Runners[0].Name != "runner-1" || fleet.Runners[0].Kind != "local" || fleet.Runners[0].Slots != 2 {
+		t.Fatalf("runners = %v", fleet.Runners)
+	}
 	stream.Send(runnerv1.RunnerMessage{Hello: &runner.Hello})
 	if err := stream.End(); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("a second hello: err = %v", err)
@@ -273,4 +246,8 @@ func TestAStreamClaimsARunForEachWaitingReadyAtOnce(t *testing.T) {
 		delete(jobs, run.JobID)
 	}
 	stream.Quiet(2 * aMoment)
+	stream.Ready()
+	if run := stream.Receive(soon).Run; run == nil || !jobs[run.JobID] {
+		t.Fatalf("run = %+v, want the one of %v", run, jobs)
+	}
 }

@@ -52,7 +52,7 @@ func TestCreateJobRejectsBadRequests(t *testing.T) {
 	}{
 		"no key":                       {func(r *tsunev1.CreateJobRequest) { r.Key = "" }, ""},
 		"long key":                     {func(r *tsunev1.CreateJobRequest) { r.Key = strings.Repeat("k", 201) }, ""},
-		"unknown pipeline":             {func(r *tsunev1.CreateJobRequest) { r.Pipeline = "missing" }, ""},
+		"unknown pipeline":             {func(r *tsunev1.CreateJobRequest) { r.Pipeline = "missing" }, `pipeline "missing" does not exist`},
 		"no repository":                {func(r *tsunev1.CreateJobRequest) { r.Repository = "" }, ""},
 		"other repository":             {func(r *tsunev1.CreateJobRequest) { r.Repository = "owner/other" }, "not connected"},
 		"unknown input":                {func(r *tsunev1.CreateJobRequest) { r.Inputs = map[string]string{"branch": "main"} }, ""},

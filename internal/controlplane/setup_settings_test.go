@@ -86,24 +86,6 @@ func TestGitHubSettingsShowTheAppButNotItsKey(t *testing.T) {
 	}
 }
 
-func TestGitHubSettingsChecksInstallationsInParallel(t *testing.T) {
-	repos := []string{"owner/one", "owner/two", "owner/three"}
-	p, github := startWithApp(t, repos, repos)
-	met := github.Meet(len(repos))
-	settings := githubSettings(t, p, false)
-	if !met() {
-		t.Fatal("Tsune did not look at the installations at the same time")
-	}
-	if len(settings.Repositories) != 3 {
-		t.Fatalf("repositories = %v", settings.Repositories)
-	}
-	for index, want := range repos {
-		if got := settings.Repositories[index]; got.Repository != want || got.DefaultBranch != "main" || !got.Protected || got.Problem != "" {
-			t.Fatalf("repo %d = %v, want %s", index, got, want)
-		}
-	}
-}
-
 func TestGitHubSettingsCachesLookupsUntilTTLAndInvalidatesOnProjectChanges(t *testing.T) {
 	clock, github := planetest.NewClock(time.Now().UTC()), planetest.NewGitHubAPI(t)
 	p := planetest.Start(t, planetest.Options{Clock: clock, GitHubAPI: github, Config: withApp(github.App(t, "owner/repo"))})

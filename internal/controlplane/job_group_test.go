@@ -10,6 +10,8 @@ import (
 	"github.com/LeonBerner/tsune/internal/controlplane/planetest"
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/step/contract"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
@@ -34,16 +36,6 @@ func groupFor(job *tsunev1.Job) tsunev1.JobGroup {
 		return ended
 	}
 	return groupFailed
-}
-
-func TestEachJobInAnAnswerNamesItsGroup(t *testing.T) {
-	eachAnswerWithAJob(t, func(t *testing.T, _ *place, jobs []*tsunev1.Job) {
-		for _, job := range jobs {
-			if want := groupFor(job); job.Group != want {
-				t.Errorf("job %s, which is %s, is in %s, want %s", job.Id, job.State, job.Group, want)
-			}
-		}
-	})
 }
 
 type groupedJobs struct {
@@ -102,58 +94,109 @@ func newGroupedJobs(t *testing.T) groupedJobs {
 	return at
 }
 
-func TestAJobHasOneGroupOnItsPageInTheListAndOnTheBoard(t *testing.T) {
+func TestAJobHasOneGroupAndOneTimeInEachView(t *testing.T) {
 	at := newGroupedJobs(t)
-	for id, want := range at.groups {
-		if job := at.Job(t, id).Job; job.Group != want {
-			t.Errorf("the page of a job that is %s says %s, want %s", job.State, job.Group, want)
+	t.Run("the group on the page, in the list and on the board", func(t *testing.T) {
+		for id, want := range at.groups {
+			if job := at.Job(t, id).Job; job.Group != want {
+				t.Errorf("the page of a job that is %s says %s, want %s", job.State, job.Group, want)
+			}
 		}
-	}
-	for where, request := range map[string]*tsunev1.ListJobsRequest{"list": {}, "board": board()} {
-		list := listed(t, at.Plane, request)
-		if len(list.Jobs) != len(at.groups) {
-			t.Fatalf("the %s has %d jobs, want %d", where, len(list.Jobs), len(at.groups))
+		for where, request := range map[string]*tsunev1.ListJobsRequest{"list": {}, "board": board()} {
+			list := listed(t, at.Plane, request)
+			if len(list.Jobs) != len(at.groups) {
+				t.Fatalf("the %s has %d jobs, want %d", where, len(list.Jobs), len(at.groups))
+			}
+			for _, job := range list.Jobs {
+				if want := at.groups[job.Id]; job.Group != want {
+					t.Errorf("the %s has a job that is %s in %s, want %s", where, job.State, job.Group, want)
+				}
+			}
+			if list.Counts.NeedsPerson != 2 {
+				t.Errorf("the %s counts %d jobs that need a person, want the one at a gate and the one that is held", where, list.Counts.NeedsPerson)
+			}
+			if list.Counts.Done != 3 {
+				t.Errorf("the %s counts %d done jobs, want the done one and both with a pull request, as before", where, list.Counts.Done)
+			}
 		}
+	})
+	t.Run("the group on each page of the list", func(t *testing.T) {
+		var found []string
+		for offset := int32(0); ; offset += 3 {
+			page := listed(t, at.Plane, &tsunev1.ListJobsRequest{Limit: 3, Offset: offset})
+			for _, job := range page.Jobs {
+				found = append(found, job.Id)
+				if want := at.groups[job.Id]; job.Group != want {
+					t.Errorf("the page from %d has a job that is %s in %s, want %s", offset, job.State, job.Group, want)
+				}
+			}
+			if page.Counts.NeedsPerson != 2 {
+				t.Errorf("the page from %d counts %d jobs that need a person, want 2 on each page", offset, page.Counts.NeedsPerson)
+			}
+			if !page.HasMore {
+				break
+			}
+		}
+		slices.Sort(found)
+		if found = slices.Compact(found); len(found) != len(at.groups) {
+			t.Errorf("the pages have %d jobs, want %d", len(found), len(at.groups))
+		}
+		onlyDone := listed(t, at.Plane, &tsunev1.ListJobsRequest{States: []tsunev1.JobState{tsunev1.JobState_JOB_STATE_DONE}})
+		if len(onlyDone.Jobs) != 1 || onlyDone.Counts.NeedsPerson != 2 {
+			t.Errorf("the list of done jobs has %d jobs and counts %d that need a person, want 1 and 2, because a filter by state does not change the counts", len(onlyDone.Jobs), onlyDone.Counts.NeedsPerson)
+		}
+	})
+	t.Run("the time that a job waits since", func(t *testing.T) {
+		pages := map[string]*timestamppb.Timestamp{}
+		for id, group := range at.groups {
+			job := at.Job(t, id).Job
+			pages[id] = job.WaitingSince
+			if want := waitsSince(job); !sameTime(job.WaitingSince, want) {
+				t.Errorf("the page of a job that is %s says %v, want %v", job.State, job.WaitingSince, want)
+			}
+			if waits := group == needsPerson || group == groupFailed; (job.WaitingSince != nil) != waits {
+				t.Errorf("the page of a job that is %s, in %s, says %v, want a time = %v", job.State, group, job.WaitingSince, waits)
+			}
+		}
+		for where, request := range map[string]*tsunev1.ListJobsRequest{"list": {}, "board": board(), "inbox": {View: tsunev1.JobListView_JOB_LIST_VIEW_INBOX}} {
+			for _, job := range listed(t, at.Plane, request).Jobs {
+				if !sameTime(job.WaitingSince, pages[job.Id]) {
+					t.Errorf("the %s says that a job that is %s waits since %v, and its page says %v", where, job.State, job.WaitingSince, pages[job.Id])
+				}
+			}
+		}
+	})
+	t.Run("the inbox", func(t *testing.T) {
+		list, ids := inboxOf(t, at.Operator, &tsunev1.ListJobsRequest{})
+		var groups []tsunev1.JobGroup
 		for _, job := range list.Jobs {
+			groups = append(groups, job.Group)
 			if want := at.groups[job.Id]; job.Group != want {
-				t.Errorf("the %s has a job that is %s in %s, want %s", where, job.State, job.Group, want)
+				t.Errorf("job %s, which is %s, is in %s, want %s", job.Id, job.State, job.Group, want)
 			}
 		}
-		if list.Counts.NeedsPerson != 2 {
-			t.Errorf("the %s counts %d jobs that need a person, want the one at a gate and the one that is held", where, list.Counts.NeedsPerson)
+		if want := []tsunev1.JobGroup{needsPerson, needsPerson, groupFailed}; !slices.Equal(groups, want) {
+			t.Fatalf("the inbox has the groups %v, want %v", groups, want)
 		}
-		if list.Counts.Done != 3 {
-			t.Errorf("the %s counts %d done jobs, want the done one and both with a pull request, as before", where, list.Counts.Done)
+		if list.Jobs[0].State != tsunev1.JobState_JOB_STATE_WAITING || list.Jobs[1].State != tsunev1.JobState_JOB_STATE_PR_READY {
+			t.Errorf("the inbox starts with %s and %s, want the gate, which waits longer, and then the held pull request", list.Jobs[0].State, list.Jobs[1].State)
 		}
-	}
-}
+		if list.Total != 3 || list.HasMore || list.Limit != 200 || list.DoneTotal != nil || list.DoneLimit != nil {
+			t.Errorf("total=%d has_more=%v limit=%d done_total=%v done_limit=%v, want 3 jobs, no more, and nothing of the board", list.Total, list.HasMore, list.Limit, list.DoneTotal, list.DoneLimit)
+		}
+		if all := listed(t, at.Plane, &tsunev1.ListJobsRequest{}); !proto.Equal(list.Counts, all.Counts) || !slices.Equal(list.Sources, all.Sources) {
+			t.Errorf("counts = %v from %q, want those of the list, %v from %q", list.Counts, list.Sources, all.Counts, all.Sources)
+		}
 
-func TestEachPageGivesTheGroupsAndCountsAllThatNeedAPerson(t *testing.T) {
-	at := newGroupedJobs(t)
-	var found []string
-	for offset := int32(0); ; offset += 3 {
-		page := listed(t, at.Plane, &tsunev1.ListJobsRequest{Limit: 3, Offset: offset})
-		for _, job := range page.Jobs {
-			found = append(found, job.Id)
-			if want := at.groups[job.Id]; job.Group != want {
-				t.Errorf("the page from %d has a job that is %s in %s, want %s", offset, job.State, job.Group, want)
-			}
+		first, firstIDs := inboxOf(t, at.Operator, &tsunev1.ListJobsRequest{Limit: 2})
+		rest, restIDs := inboxOf(t, at.Operator, &tsunev1.ListJobsRequest{Limit: 2, Offset: 2})
+		if !first.HasMore || first.Total != 3 || rest.HasMore || rest.Offset != 2 || !slices.Equal(slices.Concat(firstIDs, restIDs), ids) {
+			t.Errorf("the pages are %v (has_more=%v) and %v (has_more=%v), want %v in two pages", firstIDs, first.HasMore, restIDs, rest.HasMore, ids)
 		}
-		if page.Counts.NeedsPerson != 2 {
-			t.Errorf("the page from %d counts %d jobs that need a person, want 2 on each page", offset, page.Counts.NeedsPerson)
+		if _, waiting := inboxOf(t, at.Operator, &tsunev1.ListJobsRequest{States: []tsunev1.JobState{tsunev1.JobState_JOB_STATE_WAITING}}); !slices.Equal(waiting, ids[:1]) {
+			t.Errorf("the waiting jobs of the inbox are %v, want %v", waiting, ids[:1])
 		}
-		if !page.HasMore {
-			break
-		}
-	}
-	slices.Sort(found)
-	if found = slices.Compact(found); len(found) != len(at.groups) {
-		t.Errorf("the pages have %d jobs, want %d", len(found), len(at.groups))
-	}
-	onlyDone := listed(t, at.Plane, &tsunev1.ListJobsRequest{States: []tsunev1.JobState{tsunev1.JobState_JOB_STATE_DONE}})
-	if len(onlyDone.Jobs) != 1 || onlyDone.Counts.NeedsPerson != 2 {
-		t.Errorf("the list of done jobs has %d jobs and counts %d that need a person, want 1 and 2, because a filter by state does not change the counts", len(onlyDone.Jobs), onlyDone.Counts.NeedsPerson)
-	}
+	})
 }
 
 func TestAPersonIsNotToldThatAJobTheyMayNotReadNeedsAPerson(t *testing.T) {

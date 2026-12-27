@@ -91,12 +91,19 @@ func (at gatedJobs) stillWaitsAtProduction(t *testing.T, job string, count int) 
 	}
 }
 
+func (at gatedJobs) ends(t *testing.T, job string) {
+	t.Helper()
+	if at.Job(t, job).Job.State != tsunev1.JobState_JOB_STATE_CANCELLED {
+		planetest.Must(t, at.Operator.Jobs.CancelJob, &tsunev1.CancelJobRequest{JobId: job})
+	}
+}
+
 func TestADecisionOnAnEarlierGateDoesNotPassTheNextOne(t *testing.T) {
+	at := newGatedJobs(t)
+	_, otherRun := at.atTheFirstGate(t, "other")
 	for _, decision := range gateDecisions {
 		t.Run(decision.name, func(t *testing.T) {
-			at := newGatedJobs(t)
-			job, first, second := at.atTheSecondGate(t, "two-gates")
-			_, otherRun := at.atTheFirstGate(t, "other")
+			job, first, second := at.atTheSecondGate(t, decision.name)
 			for name, read := range map[string]string{
 				"the run of the earlier gate": first, "the run of another job": otherRun, "a run that does not exist": strings.Repeat("a", len(second)),
 				"text that is no ID": "'; DROP TABLE runs; --", "a space": " ", "a NUL": "\x00", "a long text": strings.Repeat("x", 100_000), "the job's ID": job,
@@ -118,15 +125,16 @@ func TestADecisionOnAnEarlierGateDoesNotPassTheNextOne(t *testing.T) {
 			if !audited(at.Plane, decision.action, job, "dev") {
 				t.Errorf("no audit record %s by dev", decision.action)
 			}
+			at.ends(t, job)
 		})
 	}
 }
 
 func TestADecisionThatNamesNoRunCountsAtTheGateWhereTheJobWaits(t *testing.T) {
+	at := newGatedJobs(t)
 	for _, decision := range gateDecisions {
 		t.Run(decision.name, func(t *testing.T) {
-			at := newGatedJobs(t)
-			job, _, _ := at.atTheSecondGate(t, "no-run")
+			job, _, _ := at.atTheSecondGate(t, decision.name)
 			answer := at.Member.Post(t, "/api/tsune.v1.JobService/"+decision.procedure, map[string]string{"jobId": job})
 			if answer.Status != http.StatusOK {
 				t.Fatalf("answer = %d: %s, want 200", answer.Status, answer.Body)
@@ -134,6 +142,7 @@ func TestADecisionThatNamesNoRunCountsAtTheGateWhereTheJobWaits(t *testing.T) {
 			if got := at.Job(t, job).Job; got.State != decision.leads {
 				t.Fatalf("job = %s, want %s", got.State, decision.leads)
 			}
+			at.ends(t, job)
 		})
 	}
 }
@@ -186,10 +195,10 @@ func TestEachWaitingJobNamesTheRunOfItsGate(t *testing.T) {
 }
 
 func TestADecisionAfterSomebodyElseDecidedIsRefused(t *testing.T) {
+	at := newGatedJobs(t)
 	for _, decision := range gateDecisions {
 		t.Run(decision.name, func(t *testing.T) {
-			at := newGatedJobs(t)
-			job, run := at.atTheFirstGate(t, "decided")
+			job, run := at.atTheFirstGate(t, decision.name)
 			planetest.Must(t, at.Admin.Jobs.ApproveGate, &tsunev1.ApproveGateRequest{JobId: job, RunId: run})
 			_, err := decision.decide(t.Context(), at.Member.Client, job, run)
 			if planetest.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "not waiting at a gate") {
@@ -198,6 +207,7 @@ func TestADecisionAfterSomebodyElseDecidedIsRefused(t *testing.T) {
 			if gate := at.Job(t, job).Job.Gate; gate.GetDecision() != tsunev1.GateDecision_GATE_DECISION_APPROVED || gate.GetDecidedBy() != "boss" {
 				t.Errorf("gate = %v, want the approval of boss", gate)
 			}
+			at.ends(t, job)
 		})
 	}
 }

@@ -150,12 +150,18 @@ func eachAnswerWithAJob(t *testing.T, check func(*testing.T, *place, []*tsunev1.
 	}
 }
 
-func TestEachJobInAnAnswerNamesItsServer(t *testing.T) {
+func TestEachJobInAnAnswerNamesItsServerItsGroupAndSinceWhenItWaits(t *testing.T) {
 	eachAnswerWithAJob(t, func(t *testing.T, at *place, jobs []*tsunev1.Job) {
-		want := serverIDOf(t, at.Plane)
+		server := serverIDOf(t, at.Plane)
 		for _, job := range jobs {
-			if job.ServerId != want {
-				t.Errorf("job %s names the server %q, want %q", job.Id, job.ServerId, want)
+			if job.ServerId != server {
+				t.Errorf("job %s names the server %q, want %q", job.Id, job.ServerId, server)
+			}
+			if want := groupFor(job); job.Group != want {
+				t.Errorf("job %s, which is %s, is in %s, want %s", job.Id, job.State, job.Group, want)
+			}
+			if want := waitsSince(job); !sameTime(job.WaitingSince, want) {
+				t.Errorf("job %s, which is %s, waits since %v, want %v", job.Id, job.State, job.WaitingSince, want)
 			}
 		}
 	})

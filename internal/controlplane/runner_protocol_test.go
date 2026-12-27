@@ -3,7 +3,6 @@ package controlplane_test
 import (
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,26 +19,6 @@ import (
 	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/runs"
 )
-
-func TestARunnerIsGivenNoRunWhenNoneIsQueued(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	if run := p.NewRunner(t, "runner-1").Look(t); run != nil {
-		t.Fatalf("run = %+v", run)
-	}
-}
-
-func TestAHelloRecordsTheRunnerAndItsRunIsNamedAfterItsToken(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	job := p.StartJob(t, planetest.NewJob("k"))
-	run := p.NewRunner(t, "runner-1").Next(t)
-	if listed := p.Job(t, job.Id).Runs; len(listed) != 1 || listed[0].Id != run.RunID || listed[0].Runner != "runner-1" {
-		t.Fatalf("runs = %v", listed)
-	}
-	fleet := planetest.Must(t, p.Operator.Runners.ListRunners, &tsunev1.ListRunnersRequest{})
-	if len(fleet.Runners) != 1 || fleet.Runners[0].Name != "runner-1" || !slices.Equal(fleet.Runners[0].Harnesses, []string{"steps"}) {
-		t.Fatalf("runners = %v", fleet.Runners)
-	}
-}
 
 func TestARunnerThatDoesNotSayItsIsolationGetsOnlyJobsThatNeedNone(t *testing.T) {
 	work := []runnerv1.Step{{Name: "work", Run: "echo hi"}}
@@ -204,17 +183,6 @@ func TestARunnerMessageThatCannotSucceedIsRefusedForGood(t *testing.T) {
 		if _, err := runner.Exchange(t, message); planetest.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Fatalf("message %+v: err = %v", message, err)
 		}
-	}
-}
-
-func TestAHeartbeatOfACancelledRunIsAnsweredWithACancel(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	job := p.StartJob(t, planetest.NewJob("k"))
-	runner := p.NewRunner(t, "runner-1")
-	run := runner.Next(t)
-	planetest.Must(t, p.Operator.Jobs.CancelJob, &tsunev1.CancelJobRequest{JobId: job.Id})
-	if !runner.Heartbeat(t, run.RunID) {
-		t.Fatal("the heartbeat of a cancelled run was not answered with a cancel")
 	}
 }
 

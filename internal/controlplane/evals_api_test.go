@@ -183,10 +183,6 @@ func TestAnEvalNeedsJobsThatAreThere(t *testing.T) {
 	if _, err := getEval(t, p.HostToken(t, "ci-read", identity.ScopeRead), "nothing"); planetest.CodeOf(err) != connect.CodeNotFound {
 		t.Errorf("GetEval of no eval with a read token = %v, want not found", err)
 	}
-}
-
-func TestABlankEvalNameIsNoEval(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
 	changesCode(t, p, p.NewRunner(t, "runner-1"), "ordinary", "", strings.Repeat("f", 40))
 	for _, name := range []string{"", "  "} {
 		if report, err := getEval(t, p.Operator, name); planetest.CodeOf(err) != connect.CodeNotFound {
