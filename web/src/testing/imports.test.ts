@@ -70,7 +70,7 @@ test("the rule finds a wrong import in each form it can take", () => {
 
   expect(wrongImports("components/kbd.tsx", 'import { AppShell } from "@/shell/app-shell";')).toHaveLength(1);
   expect(wrongImports("components/ui/badge.tsx", 'import type { Job } from "@/gen/tsune/v1/jobs_pb";')).toHaveLength(1);
-  expect(wrongImports("components/ui/dialog.tsx", 'import { MergeButton } from "@/components/job/merge-button";\nimport { Section } from "../section";')).toHaveLength(2);
+  expect(wrongImports("components/ui/dialog.tsx", 'import { AllowPush } from "@/components/job/allow-push";\nimport { Section } from "../section";')).toHaveLength(2);
   expect(wrongImports("components/ui/dialog.tsx", 'import { cn } from "@/components/class-names";\nimport { IconButton } from "./icon-button";')).toStrictEqual([]);
   expect(wrongImports("shared/jobs.ts", 'import { useJob } from "../api/use-job";')).toHaveLength(1);
   expect(wrongImports("shell/app-shell.tsx", 'import { JobPage } from "@/features/job/page";')).toHaveLength(1);

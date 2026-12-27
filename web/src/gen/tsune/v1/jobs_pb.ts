@@ -1758,8 +1758,9 @@ export type PullRequest = Message<"tsune.v1.PullRequest"> & {
   waitsForChecks: boolean;
 
   /**
-   * merged_by is "tsune" when Tsune merged it. It is empty while it is not
-   * merged, and for a merge by a person on the forge.
+   * merged_by is "tsune" when Tsune merged it, or when the merge queue of the
+   * forge merged it while Tsune waited to merge it. It is empty while it is not
+   * merged, and for each other merge on the forge.
    *
    * @generated from field: string merged_by = 6;
    */

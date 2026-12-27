@@ -250,8 +250,15 @@ checks above and the forge's branch protection hold, whatever the agents say.
 #### Merges by a person
 
 A person merges a pull request only on the forge, with their own account. So the rules of the forge
-decide who may merge there. Tsune does not check that somebody other than the person who started
-the job approved it. If you want that, set it in the rules of the forge.
+decide who may merge there. The forge gives no protection against these two cases by itself:
+
+- **The person who started the job approves its pull request.** The forge does not know who started
+  the job, so it counts this approval. Require two approvals, because then at least one comes from
+  another person. An automatic merge then needs them too. A person who works alone cannot have this
+  protection.
+- **Somebody pushes commits after the merge gate judged the pull request.** The verdict is for the
+  commit that the comment of the merge gate names. Review later commits before you merge. You can also
+  let the forge dismiss old approvals after a push.
 
 #### Auto-merge
 

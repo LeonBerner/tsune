@@ -132,6 +132,12 @@ with the gate's judgment on it as a comment.
 A person merges the pull request on the forge. Tsune sees the merge within about a minute, and then
 the job is done. The rules of the forge decide who may merge, and which approvals count.
 
+The verdict is for the commit that the comment of the merge gate names. If the pull request has later
+commits, review them before you merge. You can also let the forge dismiss old approvals after a push.
+
+The forge counts the approval of the person who started the job.
+[Merges by a person](../SECURITY.md#merges-by-a-person) says how to require one from another person.
+
 ## Outcome labels
 
 `tsune merge` posts the gate's judgment as a comment through the job's forge. It also labels the

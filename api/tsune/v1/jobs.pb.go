@@ -3785,8 +3785,9 @@ type PullRequest struct {
 	// waits_for_checks is true while Tsune holds the pull request until its
 	// checks pass, to merge it. It is false when a person has to merge it.
 	WaitsForChecks bool `protobuf:"varint,5,opt,name=waits_for_checks,json=waitsForChecks,proto3" json:"waits_for_checks,omitempty"`
-	// merged_by is "tsune" when Tsune merged it. It is empty while it is not
-	// merged, and for a merge by a person on the forge.
+	// merged_by is "tsune" when Tsune merged it, or when the merge queue of the
+	// forge merged it while Tsune waited to merge it. It is empty while it is not
+	// merged, and for each other merge on the forge.
 	MergedBy      string `protobuf:"bytes,6,opt,name=merged_by,json=mergedBy,proto3" json:"merged_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

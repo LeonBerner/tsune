@@ -890,7 +890,8 @@ merges or closes.
 ### Who merged a pull request
 
 `pullRequest.mergedBy` is `tsune` when Tsune merged the pull request. When a person merged it on the
-forge, it is empty.
+forge, it is empty. There is one exception. If a person puts the pull request into the merge queue
+while Tsune waits to merge it, the value is `tsune`.
 
 ### Streams
 
