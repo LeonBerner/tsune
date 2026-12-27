@@ -58,6 +58,14 @@ func TestTheOtherListsFollowTheServerOnlyWhileThePersonLooks(t *testing.T) {
 		plane.set(func() { plane.refuses = nil })
 		time.Sleep(time.Minute)
 		requireJobs(t, inbox, "two")
+		plane.goesDown()
+		time.Sleep(10 * time.Minute)
+		plane.set(func() { plane.down, plane.jobs = false, []*tsunev1.Job{waitingJob("j_1", "three")} })
+		for before := plane.connections; plane.locked(func() bool { return plane.connections == before }); {
+			time.Sleep(100 * time.Millisecond)
+		}
+		time.Sleep(time.Second)
+		requireJobs(t, inbox, "three")
 		hold := make(chan struct{})
 		plane.set(func() { plane.hold = hold })
 		plane.says("j_1")
@@ -71,17 +79,6 @@ func TestTheOtherListsFollowTheServerOnlyWhileThePersonLooks(t *testing.T) {
 		time.Sleep(5 * time.Minute)
 		if after := plane.boardsRead(); after != before {
 			t.Errorf("%d reads come after the person left", after-before)
-		}
-	})
-}
-
-func TestAnOpenJobThatTheServerNoLongerShowsIsGone(t *testing.T) {
-	opensAJob(t, func(t *testing.T, plane *inboxPlane, inbox *follows) {
-		plane.set(func() { plane.jobs = plane.jobs[1:] })
-		plane.says("j_1")
-		time.Sleep(3 * time.Second)
-		if page := inbox.last(t).Page; page.Job != "j_1" || !page.Gone {
-			t.Errorf("after the job is deleted, the page is %+v, want that it is gone", page)
 		}
 	})
 }

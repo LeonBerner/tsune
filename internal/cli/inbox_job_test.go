@@ -308,6 +308,9 @@ func TestADeletedJobIsNoFailedRead(t *testing.T) {
 		now := inbox.last(t)
 		requireUpToDate(t, now, "two,three")
 		requirePage(t, now, "j_1", "plan")
+		if !now.Page.Gone {
+			t.Error("the page does not say that the job is gone")
+		}
 	})
 }
 

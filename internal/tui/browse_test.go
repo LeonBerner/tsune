@@ -134,9 +134,36 @@ func TestAPersonOpensAJobOfAListAndComesBackToTheirPlace(t *testing.T) {
 	}
 }
 
+func TestNewsNeverPutsAnotherJobOrQuestionInThePlaceOfTheOneThatAPersonOpened(t *testing.T) {
+	person := readsChange(t, 80, 24, smallChange())
+	person.types(t, "esc", "w")
+	next := theGate()
+	next.Gate.RunId, next.Gate.Message = "r_next", "Is the next run right?"
+	person.gets(t, inboxOf(next))
+	person.types(t, "esc")
+	if person.wantSays(t, string(newQuestion)); person.says(next.Gate.Message) {
+		t.Errorf("the new question stands there with the old change:\n%s", person.sees())
+	}
+
+	person = browses(t, 80, 24, "w", jobsOfToday()...)
+	person.types(t, "1", "esc", "2")
+	person.gets(t, withPage(person.now.inbox, pageOf(jobsOfToday()[1], works)))
+	if person.wantSays(t, "Move the docs"); person.says("Speed up the build") {
+		t.Errorf("a late page changes the open job:\n%s", person.sees())
+	}
+
+	jobs := manyWorking(40)
+	person = browses(t, 80, 24, "w", jobs...)
+	person.types(t, "down", "down", "down", "1")
+	person.gets(t, withJobs(person.now.inbox, 0, jobs[5:]...))
+	person.types(t, "2")
+	person.wantSays(t, "Work 14", "started 1h ago")
+}
+
 func TestAnEndedJobSaysHowItEnded(t *testing.T) {
 	jobs := jobsOfToday()
 	jobs[5].Gate = &tsunev1.Gate{Step: "approve", Decision: tsunev1.GateDecision_GATE_DECISION_DENIED, DecidedBy: "ana", Reason: "Not now"}
+	const moves = "\x1b[5A"
 	for key, texts := range map[string][]string{
 		"1": {"Add a dark mode", "20m ago", "Done", "Pull request #230: merged", "o open #230"},
 		"2": {"Speed up search", "31m ago", "Failed at check", "the third hit is wrong"},
@@ -145,9 +172,12 @@ func TestAnEndedJobSaysHowItEnded(t *testing.T) {
 		person := browses(t, 80, 24, "e", jobs...)
 		person.types(t, key)
 		page := pageOf(person.now.open, "checkout=4s check=failed")
-		page.Runs = []*tsunev1.Run{{FailedStep: "check", Steps: []*tsunev1.StepResult{{Name: "check", Error: "the third hit is wrong"}}}}
+		page.Runs = []*tsunev1.Run{{FailedStep: "check", Steps: []*tsunev1.StepResult{{Name: "check", Error: "the third hit is wrong" + moves}}}}
 		person.gets(t, withPage(person.now.inbox, page))
 		person.wantSays(t, texts...)
+		if strings.Contains(person.rawScreen(), moves) {
+			t.Error("an escape sequence of the agent goes to the terminal")
+		}
 		if person.says("approve the") || person.says("skip") {
 			t.Errorf("the job has a key of the inbox:\n%s", person.sees())
 		}
