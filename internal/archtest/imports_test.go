@@ -249,6 +249,11 @@ var rules = []rule{
 		why:     "the words for a job know only the API, so each client can use them",
 	},
 	{
+		from:    []string{"internal/apidoc"},
+		mayOnly: []string{"api/tsune/v1"},
+		why:     "the description of the API knows only the API, so it needs no server and no settings",
+	},
+	{
 		from:    []string{"internal/..."},
 		except:  []string{"internal/cli/..."},
 		mustNot: []string{"internal/cli/..."},

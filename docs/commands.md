@@ -112,6 +112,8 @@ wrong, such as a `--url` that is not a URL.
 | `tsune eval report <eval>` | Compare each job of an eval with its replay | Yes |
 | `tsune eval compare <eval> <eval>...` | Compare two or more evals | Yes |
 | `tsune blame <file>` | Find [the job behind each line](blame.md) of a file | Yes |
+| `tsune api list` | List the [methods of the API](#look-up-the-api), with who can call each | Yes |
+| `tsune api describe <name>` | Describe a method, a service, a message or an enum of the API | Yes |
 | `tsune runner start` | Start a [runner](runners.md) | No |
 | `tsune runner check` | Run one step, to prove that the runner works | No |
 | `tsune token create <name>` | Create a [token](people.md), and print it once | No |
@@ -306,6 +308,41 @@ A second call can do something else than the first one:
 If the answer of the control plane gets lost, the error names the change that is in doubt. Look at the job with
 `tsune job show` before you use the command again. For a fork, use the same command with the `--key` in the error.
 
+## Look up the API
+
+A script can do more than the commands, because it can call each method of the [run API](run-api.md). These commands
+show what exists. The text comes from the program itself, so they need no control plane, no token and no settings:
+
+```sh
+tsune api list
+tsune api describe GetJob
+tsune api describe JobState
+```
+
+To call a method, send its request as JSON to its path. This needs a [token](people.md), and the address of the
+control plane.
+
+**Caution:** If the machine has other users, write `-H @<(printf 'Authorization: Bearer %s' "$TSUNE_TOKEN")` in bash, in
+place of the first `-H` below. Otherwise, the list of processes can show them the token.
+
+```sh
+curl -H "Authorization: Bearer $TSUNE_TOKEN" -H "Content-Type: application/json" -d '{"jobId": "j_5be2d863b6ca1daf"}' "$TSUNE_URL/api/tsune.v1.JobService/GetJob"
+```
+
+- `ACCESS` is the least [access](run-api.md#access) that the token needs. `FORGE` is the permission that its owner needs
+  on the repository, on the forge. `tsune api describe Access` and `tsune api describe ForgePermission` have the
+  meaning of each value.
+- `tsune api describe` takes a full name, such as `tsune.v1.JobService.GetJob`, and also its end, such as
+  `JobService.GetJob` or `GetJob`. The path of a method in a URL works too. If a name fits more than one thing, the
+  command lists them and exits with 2. For an unknown name, it exits with 3 and names the near ones.
+- A method comes with its request and its response. To see a type of a field, describe it by its name. A type of
+  `google.protobuf` is not one of Tsune. [Requests and answers](run-api.md#requests-and-answers) says how it looks in
+  JSON.
+- A [stream](run-api.md#streams) needs another call than this one, as [Watch one job live](run-api.md#watch-one-job-live)
+  shows.
+- The API revision is that of the program. A control plane of another version can have other methods.
+- The [runner protocol](runner-protocol.md) is not part of this, because only a runner uses it.
+
 ## Exit codes
 
 A command with `--json` in the table above uses these exit codes, also when you do not give the flag:
@@ -347,8 +384,9 @@ pipeline depends on them.
 - A terminal and a pipe get the same text, with these exceptions:
   - `tsune setup show` and `tsune setup diff` give a pipe the exact bytes of a file. A terminal gets
     control characters as text.
-  - `tsune job list` and `tsune job show` fit their lines to the width of a terminal. The list cuts long
-    titles. On a narrow terminal, it also leaves out columns. A pipe gets each column and each whole title.
+  - `tsune job list`, `tsune job show`, `tsune api list` and `tsune api describe` fit their lines to the width of a
+    terminal. A list cuts long titles and texts. On a narrow terminal, it also leaves out columns. A pipe gets each
+    column and each whole text.
 - Text from a job, an agent or the control plane cannot control your terminal. In an answer, a control
   character becomes a space. In an error, it becomes text, such as `\x1b`. `tsune job log` removes the
   sequences that control a terminal, but `--raw` keeps them.
@@ -375,6 +413,8 @@ These commands have an answer of their own:
 
 | Command | Fields |
 | --- | --- |
+| `api list` | `apiRevision`, and `methods` with the whole comment of each |
+| `api describe` | `apiRevision`, and the lists `services`, `methods`, `messages` and `enums` with what the name fits |
 | `eval start --dry-run` | `folder`, and the numbers `pipelines`, `agents` and `skillFiles` |
 | `blame` | [The fields of `blame`](blame.md#flags) |
 | `setup` | [The fields of `setup`](factory.md#setup-commands) |
