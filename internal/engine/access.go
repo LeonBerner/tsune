@@ -12,6 +12,9 @@ import (
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 )
 
+// The forge reads a short name as a tag before it reads it as a branch.
+const branchRefs = "refs/heads/"
+
 const heartbeatCheck = 10 * time.Second
 
 const creditCheck = 10 * time.Second
@@ -90,7 +93,7 @@ func (e *Engine) headOnForge(ctx context.Context, job record.Job) (string, error
 	if err != nil {
 		return "", err
 	}
-	head, _, err := host.Blobs(ctx, repo, job.Branch(), nil)
+	head, _, err := host.Blobs(ctx, repo, branchRefs+job.Branch(), nil)
 	if forge.IsNotFound(err) {
 		return "", nil
 	}
