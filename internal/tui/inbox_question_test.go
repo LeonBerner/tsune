@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -111,33 +112,56 @@ func TestAWrappedSentenceOfTheQuestionBreaksNoWord(t *testing.T) {
 	}
 }
 
+func processorTime(t *testing.T) time.Duration {
+	t.Helper()
+	var used syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &used); err != nil {
+		t.Fatal(err)
+	}
+	return time.Duration(used.Utime.Nano() + used.Stime.Nano())
+}
+
 func TestTheTimeForALongTextGrowsAsItsLength(t *testing.T) {
 	timeFor := func(text string) time.Duration {
 		job := gateJob("j_1", "Backfill", "harbor/api", 0, "")
 		job.Gate.Details = text
 		person := sit(t, 80, 24, inboxOf(job))
-		start := time.Now()
+		start := processorTime(t)
 		person.types(t, "enter")
 		person.sees()
-		return time.Since(start)
+		return processorTime(t) - start
 	}
+	begin := time.Now()
 	for name, part := range map[string]string{
 		"first letters of Hangul": "\u1100", "vowels of Hangul": "\u1161", "last letters of Hangul": "\u11a8", "accents": "\u0301",
 		"signs that join the next one": "\u0600", "joined letters of Devanagari": "\u0915\u094d", "flags": "\U0001f1e9", "joined pictures": "\U0001f469\u200d",
 		"one word": "x", "wide characters": "設", "spaces": " ", "words": "word ", "short lines": "x\n", "gaps": "x" + strings.Repeat(" ", 300),
 	} {
+		if t.Failed() && time.Since(begin) > time.Minute {
+			t.Fatal("the test did not measure the other kinds of text, because one failed and a minute passed")
+		}
 		t.Run(name, func(t *testing.T) {
-			const smaller, times = 15 << 10, 4
+			const smaller, times, most, enough = 15 << 10, 4, 1.7, 3
 			short := "x" + strings.Repeat(part, smaller/len(part)) + "x"
 			long := "x" + strings.Repeat(part, times*smaller/len(part)) + "x"
-			ratio, least := 0.0, [2]time.Duration{time.Hour, time.Hour}
-			for begin := time.Now(); time.Since(begin) < 3*time.Second; {
-				least = [2]time.Duration{min(least[0], timeFor(short)), min(least[1], timeFor(long))}
-				if ratio = float64(least[1]) / float64(least[0]); ratio < 1.8*times {
+			leastShort, leastShorts, leastLong, rounds := time.Hour, time.Hour, time.Hour, 0
+			start, used := time.Now(), processorTime(t)
+			for processorTime(t)-used < 3*time.Second && (rounds < enough || time.Since(start) < 10*time.Second) {
+				var shorts time.Duration
+				for i := range times {
+					if i == times/2 {
+						leastLong = min(leastLong, timeFor(long))
+					}
+					took := timeFor(short)
+					leastShort, shorts = min(leastShort, took), shorts+took
+				}
+				leastShorts = min(leastShorts, shorts)
+				rounds++
+				if float64(leastLong) < most*times*float64(leastShort) || rounds >= enough && float64(leastLong) < most*float64(leastShorts) {
 					return
 				}
 			}
-			t.Errorf("a text that is %d times as long takes %.1f times as long: %s and %s", times, ratio, least[0], least[1])
+			t.Errorf("a text that is %d times as long takes %.1f times as long: %s and %s after %d rounds", times, float64(leastLong)/float64(leastShort), leastShort, leastLong, rounds)
 		})
 	}
 }
