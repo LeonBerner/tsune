@@ -103,7 +103,7 @@ as_account() (
   [[ ! -t 0 ]] || exec </dev/null
   {
     env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$home" \
-      runuser -u "$account" -- setsid --wait "$@" 2>&1 >&3 3>&- | tee >&2
+      setsid --wait runuser -u "$account" -- "$@" 2>&1 >&3 3>&- | tee >&2
   } 3>&1 | tee
 )
 
@@ -128,14 +128,10 @@ move_settings() {
 move_settings
 found=$(as_account "$runner_user" tsune runner set-token --check)
 case $found in
-present)
-  if ! as_account "$runner_user" test -e "$runner_config"; then
-    echo "$runner_user has a token and no $runner_config, so its steps would run without the sandbox. Run su -P - $runner_user, write ~/.tsune/runner.yaml with the line sandbox: {enabled: true}, and run exit. Then run this script again." >&2
-    exit 1
-  fi
-  ;;
+present) ;;
 missing)
   if ! as_account "$runtime_user" bash -c 'cd && tsune init --sandbox'; then
+    move_settings
     echo "tsune init failed. If the token is revoked, do not run the command above. Follow https://github.com/LeonBerner/tsune/blob/main/docs/vm-deployment.md#replace-a-lost-runner-token, and run this script again." >&2
     exit 1
   fi
@@ -149,6 +145,11 @@ elsewhere)
   exit 1
   ;;
 esac
+
+if ! as_account "$runner_user" test -e "$runner_config"; then
+  echo "$runner_user has no $runner_config, so its steps would run without the sandbox. Run this script again. If it stops here again, run su -P - $runner_user, write ~/.tsune/runner.yaml with the line sandbox: {enabled: true}, and run exit. Then run this script again." >&2
+  exit 1
+fi
 
 # A token that waits here comes from init, or from a person who followed its advice about a revoked token.
 if [[ $found == missing ]] || { [[ $found == present ]] && as_account "$runtime_user" test -s "$made_token"; }; then

@@ -54,16 +54,11 @@ echo "github: {handle: ours}" >"${@: -1}/config.yaml\"""",
     "env": """[ "$1" = -i ] || exec /usr/bin/env "$@"
 shift
 exec /usr/bin/env -i ${ACCOUNT+ACCOUNT="$ACCOUNT"} ROOT="$ROOT" UNITS="$UNITS" BROKEN="${BROKEN-}" "${@/#PATH=/PATH=$ROOT/bin:}\"""",
-    # The program starts in a session of its own, and says what it still has of root.
     "setsid": """[ "$1" = --wait ] || exit 1
 shift
-exec /usr/bin/perl -MPOSIX -e 'POSIX::setsid() > 0 or die "setsid: $!";
-  my @has = grep { -t $_->[1] } ["stdin", *STDIN], ["stdout", *STDOUT], ["stderr", *STDERR];
-  push @has, ["a terminal"] if open my $terminal, "+<", "/dev/tty";
-  push @has, ["the environment"] if exists $ENV{OF_ROOT};
-  open my $log, ">>", "$ENV{ROOT}/sessions";
-  print $log "$ENV{ACCOUNT} has ", (join(", ", map { $_->[0] } @has) || "nothing"), "\\n"; close $log;
-  exec @ARGV or die "$ARGV[0]: $!"' -- "$@\"""",
+exec /usr/bin/perl -MPOSIX -e 'if (getpgrp() == $$ and my $child = fork) { waitpid $child, 0; exit($? >> 8 || $?) }
+  POSIX::setsid() > 0 or die "setsid: $!"; exec @ARGV or die "$ARGV[0]: $!"' -- "$@\"""",
+    # Each account says what it still has of root at the moment that it starts.
     "runuser": """pty=
 while [ "$1" != -- ]; do
   case $1 in
@@ -73,6 +68,12 @@ while [ "$1" != -- ]; do
   shift
 done
 shift
+[ -n "$pty" ] || /usr/bin/perl -e '
+  my @has = grep { -t $_->[1] } ["stdin", *STDIN], ["stdout", *STDOUT], ["stderr", *STDERR];
+  push @has, ["a terminal"] if open my $terminal, "+<", "/dev/tty";
+  push @has, ["the environment"] if exists $ENV{OF_ROOT};
+  open my $log, ">>", "$ENV{ROOT}/sessions";
+  print $log "$ENV{ACCOUNT} has ", (join(", ", map { $_->[0] } @has) || "nothing"), "\\n"'
 [ -z "$pty" ] || [ -z "${OF_ROOT-}" ] || pty='-P with the environment of root '
 echo "$ACCOUNT $pty$*" >>"$ROOT/runs"
 """ + AS_ACCOUNT,
@@ -176,7 +177,7 @@ def opened_by_root(commands):
             program = None
         elif set(word) <= set("<>"):
             target = True
-        elif not target and program is None and (word in ("env", "-i") or re.match(r"\w+=", word)):
+        elif not target and program is None and (word in ("env", "-i", "setsid", "--wait") or re.match(r"\w+=", word)):
             continue
         else:
             program = program or word
@@ -579,7 +580,8 @@ class SetupVMTests(unittest.TestCase):
             ("env -i HOME=/home/tsune cat /home/tsune/a", 1),
             ("env -i bash -c 'runuser -u tsune -- cat /home/tsune/a | tee /home/tsune-runner/a'", 1),
             ("env -i bash -o pipefail -c 'runuser -u tsune -- cat /home/tsune/a &&\n rm /home/tsune/a'", 1),
-            ("env -i bash -c 'runuser -u tsune -- cat /home/tsune/a' </dev/null 2>&1 | cat", 0),
+            ("env -i bash -c 'setsid --wait runuser -u tsune -- cat /home/tsune/a' </dev/null 2>&1 | cat", 0),
+            ("setsid --wait cat /home/tsune/a", 1),
         ):
             self.assertEqual(len(opened_by_root(line)), opened, line)
         page = (ROOT / "docs/vm-deployment.md").read_text(encoding="utf-8")
@@ -626,15 +628,14 @@ class SetupVMTests(unittest.TestCase):
         return code, said.decode()
 
     def test_the_test_sees_what_a_program_has_of_root(self):
-        self.run_in_a_terminal("/bin/bash", "-c", "runuser -u tsune -- setsid --wait true")
-        self.assertEqual(self.lines("sessions"), ["tsune has stdin, stdout, stderr, the environment"])
+        self.run_in_a_terminal("/bin/bash", "-c", "runuser -u tsune -- setsid --wait true; setsid --wait runuser -u tsune -- true")
+        self.assertEqual(self.lines("sessions"), ["tsune has stdin, stdout, stderr, a terminal, the environment", "tsune has stdin, stdout, stderr, the environment"])
 
     def assertNothingOfRoot(self, said):
         self.assertTrue(self.lines("runs"), said)
-        in_a_session = [run for run in self.lines("runs") if re.match(r"\S+ (env HOME=\S+ )?setsid --wait ", run)]
-        with_a_terminal_of_its_own = [run for run in self.lines("runs") if re.match(r"\S+ -P (?!with the environment)", run)]
-        self.assertEqual(sorted(in_a_session + with_a_terminal_of_its_own), sorted(self.lines("runs")))
-        self.assertEqual(len(self.lines("sessions")), len(in_a_session))
+        with_a_terminal_of_its_own = [run for run in self.lines("runs") if re.match(r"\S+ -P ", run)]
+        self.assertEqual([run for run in with_a_terminal_of_its_own if " -P with the environment " in run], [])
+        self.assertEqual(len(self.lines("sessions")) + len(with_a_terminal_of_its_own), len(self.lines("runs")))
         self.assertLessEqual(set(self.lines("sessions")), {"tsune has nothing", "tsune-runner has nothing"}, said)
 
     def test_a_program_of_another_account_gets_no_terminal_of_root(self):
@@ -657,17 +658,19 @@ class SetupVMTests(unittest.TestCase):
             self.assertTrue(shells)
             self.assertEqual([shell for shell in shells if not shell.startswith("su -P - ")], [], name)
         for name, text in (("page", page), ("script", (ROOT / "scripts/setup-vm.sh").read_text(encoding="utf-8"))):
-            for start in re.findall(r"runuser -.*", text):
-                self.assertRegex(start, r"^runuser (-P -u \S+ -- |-u \S+ -- (env HOME=\S+ )?setsid --wait )", name)
+            for start in re.findall(r"(?:\S+ \S+ )?runuser -.*", text):
+                self.assertRegex(start, r"runuser -P -u \S+ -- |^setsid --wait runuser -u \S+ -- ", name)
         check = re.search(r"`(env -i [^`]*tsune runner check[^`]*)`", printed).group(1)
         blocks = [block for block in self.blocks(page) if "runuser" in block and "go build" not in block]
         self.assertEqual(len(blocks), 3)
         build = [block for block in self.blocks(page) if "runuser" in block and "go build" in block]
         self.assertEqual(len(build), 1)
-        blocks.append(build[0][build[0].index("env -i PATH"):build[0].index("install -d")].split("claude-install.sh'\n")[1])
+        blocks.append(build[0][build[0].index("env -i PATH"):build[0].index("install -d -m 0700")])
         for block in [check, *blocks]:
             with self.subTest(block=block):
                 self.empty_the_homes()
+                if "token create" in block:
+                    self.write({"tsune-runner/.tsune/runner.yaml": "made\n"})
                 code, said = self.run_in_a_terminal("/bin/bash", "-euc", self.moved(block).replace("useradd", "true"))
                 self.assertEqual(code, 0, said)
                 self.assertNothingOfRoot(said)
@@ -752,6 +755,61 @@ class SetupVMTests(unittest.TestCase):
         self.assertNoTokenChanged()
         self.assertEqual(started, [])
         self.assertRegex(self.said, r"runner\.yaml.*enabled: true.*again")
+
+    def test_the_script_stops_if_the_settings_do_not_reach_the_runner(self):
+        fails = """[ -e "$ROOT/home/tsune/.tsune/state/runner.token" ] && [ "$ACCOUNT" = tsune ] && exit 1
+"""
+        self.program(self.root / "bin/test", LOGS + fails + 'PATH=/usr/bin:/bin; exec test "$@"')
+        (self.root / "active-tsune-runner").touch()
+        _, started = self.set_up(fails=True)
+        self.assertEqual(self.read("tsune/.tsune/runner.yaml"), "made\n")
+        self.assertEqual(self.read("tsune/.tsune/state/runner.token"), "made\n")
+        self.assertIsNone(self.read("tsune-runner/.tsune/state/runner.token"), "the steps of the runner would run without the sandbox")
+        self.assertEqual(started, [])
+        self.program(self.root / "bin/test", LOGS + 'PATH=/usr/bin:/bin; exec test "$@"')
+        self.set_up()
+        for name in ("runner.yaml", "state/runner.token"):
+            self.assertEqual(self.read(f"tsune-runner/.tsune/{name}"), "made\n")
+
+    def test_the_page_gives_no_token_to_a_runner_without_settings(self):
+        self.makes_tokens()
+        block = next(block for block in self.blocks(self.section("Replace a lost runner token")) if "set-token" in block)
+        _, said = self.run_in_a_terminal("/bin/bash", "-c", self.moved(block))
+        self.assertEqual(said, "")
+        self.assertIsNone(self.read("tsune-runner/.tsune/state/runner.token"))
+        self.assertFalse((self.root / "made-by").exists(), "the token has no use")
+        steps = " ".join(self.section("Replace a lost runner token").split())
+        self.assertRegex(steps, r"If this prints nothing, the runner has no `runner\.yaml`[^.]*\. Run the setup script again, and then this step\.")
+        self.assertRegex(steps, r"If the setup script stopped, or the runner has no `runner\.yaml`, do not restart the runner here\. Run the script again in place of this step\.")
+
+    def test_the_page_helps_a_runner_that_lost_its_home_and_its_token(self):
+        self.set_up()
+        shutil.rmtree(self.root / "home/tsune-runner/.tsune")
+        (self.root / "local-is-revoked").touch()
+        self.makes_tokens()
+        self.set_up(fails=True)
+        self.assertEqual(self.read("tsune-runner/.tsune/runner.yaml"), "made\n")
+        self.assertIsNone(self.read("tsune-runner/.tsune/state/runner.token"))
+        self.run_as_root(next(block for block in self.blocks(self.section("Replace a lost runner token")) if "set-token" in block))
+        self.set_up()
+        self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), "mch_next\n")
+
+    def test_the_page_runs_only_a_whole_script(self):
+        block = next(block for block in self.blocks(self.section("Install with the script")) if "setup-vm.sh" in block)
+        (self.root / "setup-vm.sh").write_text('echo old >>"$ROOT/ran"\n', encoding="utf-8")
+        for code, ran in ((22, []), (18, []), (0, ["new"])):
+            with self.subTest(code=code):
+                self.program(self.root / "bin/curl", f"""[ {code} = 22 ] || echo 'echo new >>"$ROOT/ran"' >setup-vm.sh
+exit {code}""")
+                subprocess.run(["/bin/bash", "-c", block], env=self.environment(), cwd=self.root, capture_output=True, check=code == 0)
+                self.assertEqual(self.lines("ran"), ran)
+
+    def test_a_build_from_source_installs_the_agent_as_the_script_does(self):
+        script = (ROOT / "scripts/setup-vm.sh").read_text(encoding="utf-8")
+        commands = [line.replace('"$agent_home"', "/opt/tsune-agents") for line in script.splitlines() if re.match(r"install -d .*agent_home|env HOME=.*claude", line)]
+        self.assertEqual(len(commands), 2)
+        build = [line.strip() for line in self.section("Build from source instead").splitlines()]
+        self.assertEqual([line for line in build if "claude" in line or "tsune-agents" in line], commands)
 
     def makes_tokens(self):
         makes = 'case "$*" in "token create "*" --runner") echo "$ACCOUNT" >"$ROOT/made-by"; echo mch_next; exit ;; esac'

@@ -31,8 +31,8 @@ Until the first release, [build from source](#build-from-source-instead).
    apt-get update
    apt-get install -y ca-certificates curl
    export TSUNE_VERSION=v0.9.0
-   curl -fsSLo setup-vm.sh "https://raw.githubusercontent.com/LeonBerner/tsune/$TSUNE_VERSION/scripts/setup-vm.sh"
-   bash setup-vm.sh
+   curl -fsSLo setup-vm.sh "https://raw.githubusercontent.com/LeonBerner/tsune/$TSUNE_VERSION/scripts/setup-vm.sh" &&
+     bash setup-vm.sh
    ```
    <!-- x-release-please-end -->
 
@@ -46,7 +46,7 @@ To run code from `main` that is not in a release yet, build Tsune on the VM. The
 not turn on the [sandbox](#the-sandbox-on-a-vm), which the script turns on.
 
 1. As root, with Go and Node.js installed at the versions in
-   [`.tool-versions`](../.tool-versions), run:
+   [`.tool-versions`](../.tool-versions), run these commands one at a time. If a command fails, stop there:
 
    ```sh
    apt-get install -y ca-certificates curl git gh
@@ -57,14 +57,15 @@ not turn on the [sandbox](#the-sandbox-on-a-vm), which the script turns on.
    useradd --create-home --shell /bin/bash tsune
    useradd --create-home --shell /bin/bash tsune-runner
    chmod 0700 /home/tsune /home/tsune-runner
-   env -i PATH="$PATH" HOME=/home/tsune-runner runuser -P -u tsune-runner -- bash -c 'cd && curl -fsSLo claude-install.sh https://claude.ai/install.sh && bash claude-install.sh'
+   install -d -m 0755 /opt/tsune-agents
+   env HOME=/opt/tsune-agents bash -o pipefail -c 'umask 022 && curl -fsSL https://claude.ai/install.sh | bash'
    env -i PATH="$PATH" HOME=/home/tsune runuser -P -u tsune -- tsune init
    env -i PATH="$PATH" bash -o pipefail -c '
-     runuser -u tsune -- setsid --wait cat /home/tsune/.tsune/runner.yaml |
-       runuser -u tsune-runner -- setsid --wait sh -c "umask 077 && mkdir /home/tsune-runner/.tsune && cat > /home/tsune-runner/.tsune/runner.yaml" &&
-     runuser -u tsune -- setsid --wait cat /home/tsune/.tsune/state/runner.token |
-       runuser -u tsune-runner -- env HOME=/home/tsune-runner setsid --wait tsune runner set-token &&
-     runuser -u tsune -- setsid --wait rm /home/tsune/.tsune/runner.yaml /home/tsune/.tsune/state/runner.token
+     setsid --wait runuser -u tsune -- cat /home/tsune/.tsune/runner.yaml |
+       setsid --wait runuser -u tsune-runner -- sh -c "umask 077 && mkdir /home/tsune-runner/.tsune && cat > /home/tsune-runner/.tsune/runner.yaml" &&
+     setsid --wait runuser -u tsune -- cat /home/tsune/.tsune/state/runner.token |
+       setsid --wait runuser -u tsune-runner -- env HOME=/home/tsune-runner tsune runner set-token &&
+     setsid --wait runuser -u tsune -- rm /home/tsune/.tsune/runner.yaml /home/tsune/.tsune/state/runner.token
    ' </dev/null 2>&1 | cat
    install -d -m 0700 /etc/tsune
    install -m 0600 /dev/null /etc/tsune/control-plane.env
@@ -194,16 +195,21 @@ another account gets no terminal of root.
 
    ```sh
    env -i PATH="$PATH" bash -o pipefail -c '
-     runuser -u tsune -- env HOME=/home/tsune setsid --wait tsune token create local-2 --runner |
-       runuser -u tsune-runner -- env HOME=/home/tsune-runner setsid --wait tsune runner set-token &&
-     runuser -u tsune -- setsid --wait rm -f /home/tsune/.tsune/state/runner.token
+     setsid --wait runuser -u tsune-runner -- test -e /home/tsune-runner/.tsune/runner.yaml &&
+     setsid --wait runuser -u tsune -- env HOME=/home/tsune tsune token create local-2 --runner |
+       setsid --wait runuser -u tsune-runner -- env HOME=/home/tsune-runner tsune runner set-token &&
+     setsid --wait runuser -u tsune -- rm -f /home/tsune/.tsune/state/runner.token
    ' </dev/null 2>&1 | cat
    ```
+
+   If this prints nothing, the runner has no `runner.yaml`, and no token changed. Run the setup script again, and
+   then this step.
 
    `tsune runner set-token` saves the token in the file that `token_file` in `runner.yaml` names. The last
    command removes a token that `tsune init` made and that the script did not move yet. Else the next run of the
    script would put it in place of the new one.
-2. If the command printed `saved` and the path of the file, restart the runner:
+2. If the setup script stopped, or the runner has no `runner.yaml`, do not restart the runner here. Run the
+   script again in place of this step. Else, if the command printed `saved` and the path of the file, restart the runner:
 
    ```sh
    systemctl restart tsune-runner
@@ -309,7 +315,7 @@ download changes no token. For the token of the runner, it asks `tsune runner se
 | --- | --- |
 | Has no token | Runs `tsune init`, and moves the new token to the runner |
 | Has a token | Keeps it, and does not run `tsune init`. The script cannot see if the token still works |
-| Has a token and no `runner.yaml` | Stops and says what to do, because the steps would run without the sandbox |
+| Has no `runner.yaml`, also after `tsune init` | Stops and says what to do, because the steps would run without the sandbox |
 | Has a `control_plane` in `runner.yaml` that is not a loopback address | Leaves the token alone, does not run `tsune init`, and says so. For a control plane on this VM too, run `tsune init` as `tsune` |
 
 If a token waits in `/home/tsune/.tsune/state/runner.token`, the script moves it to the runner, also when the
