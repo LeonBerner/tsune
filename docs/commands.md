@@ -78,7 +78,7 @@ there are no steps. If Tsune cannot read the steps, it says so in their place an
 
 Below the question stands its reason. For a failed job, it is the error of the step that failed. For a pull
 request, it is the judgment of the merge gate and why Tsune left the pull request open. The screen shows at most
-four lines of an error. Press Enter to read all of it.
+four lines of an error. Press Enter to read all of it, or `l` to read [what the step printed](#the-output-of-a-step).
 
 At a gate, a line below the reason says what else Enter shows. If the window has no free line for it, the line of
 the question says `Enter shows more`, if that fits. Before Tsune knows the jobs that an approval starts, the screen
@@ -209,6 +209,39 @@ screen shows the counts until you open another job. The place in the text stays 
 - If no answer comes back, or no clear one, the screen says so, and the terminal never sends yours again. Tsune may
   still act on it, so look at the state of the job before you answer once more.
 
+### The output of a step
+
+Press `l` to read what a step of the open job printed. It opens the step that failed. If none failed, it opens the step
+that works or waits, or else the last one that ran:
+
+```text
+  │ Speed up search
+  Output of check   failed   step 3 of 4
+
+  │ --- FAIL: TestTheSecondPage (0.02s)
+  │ FAIL    shop/internal/search    0.512s
+  │ make: *** [test] Error 1
+
+  The output ends here.
+  ────────────────────────────────────────────────────────────────────────────
+  Lines 151 to 153 of 153
+  b prev  ↑↓ move  g start  p prev step  esc back  ? keys  q quit
+```
+
+- You start at the end. `g` or Home goes to the start, and `G` or End goes back to the end. `n` and `p` go to the next and
+  the previous step that ran.
+- While the step works and you are at the end, the screen follows the output. If you go up, your lines stay, also when
+  new output comes.
+- The terminal keeps the last 1 MiB of a step, and says so at the start of the text. `tsune job log` prints
+  all that the control plane has of a run.
+- Each line of the output stands behind a bar, and a line with no bar is from Tsune. A long line goes on behind `┆`. Colors
+  and each other sequence that controls a terminal are left out. A line that the step writes over, such as a progress bar,
+  shows as more than one line.
+- Below the last line, the screen says if the output ends there, if more can come, or why Tsune could not read it. The
+  control plane [cuts the output of an old run and later deletes it](configuration.md#retention). The screen then says so.
+- Tsune reads the output only while you look at it. No key here answers a question. If the job leaves the inbox, you can
+  read on, and Esc goes back.
+
 ### Open a pull request
 
 You read, approve and merge finished work on the forge. If a pull request waits for you, the first screen says so.
@@ -239,11 +272,13 @@ Press `o` to open it in your browser. If the window is wide enough, the line nam
 | --- | --- |
 | A number | Open the job with this number. If a longer number can follow, Enter ends the number |
 | `s` | Skip the open job. It goes to the end of the line, on this screen only, until it asks something new |
-| `↑` and `↓` | Move the short lines, or the whole question |
+| `↑` and `↓` | Move the short lines, the whole question or the output |
 | Enter | Show the whole question, with the whole title. Esc goes back |
-| Space and Page Down | Show the next page of the whole question |
+| `l` | Show [the output of a step](#the-output-of-a-step). Esc goes back |
+| Space and Page Down | Show the next page of the whole question or the output |
 | `b` and Page Up | Show the page before |
-| `n` and `p` | In the whole question at a gate, go to the next or the previous file of the change |
+| `g` and Home, `G` and End | In the output, go to the start or to the end |
+| `n` and `p` | In the whole question at a gate, go to the next or the previous file of the change. In the output, go to the next or the previous step |
 | `o` | [Open the pull request](#open-a-pull-request) of the job in the browser |
 | `a` and `d` | In the whole question at a gate, ask to approve or to deny it |
 | `y` | In the confirmation, send the answer |
@@ -260,7 +295,7 @@ Press `o` to open it in your browser. If the window is wide enough, the line nam
   stays, and the screen says how old it is. It says **Not connected** when a new try cannot help, such as after
   the server refused the token. Then start `tsune` again.
 - If somebody answers the open job, or if it asks something new, the screen says so and keeps the job. The next
-  key goes on and does nothing else.
+  key goes on and does nothing else. In the output of a step, the keys still work, and Esc goes back first.
 - A window with fewer than 20 columns or 6 lines is too small to show a job. Only `q`, Ctrl+C and Ctrl+Z work then.
 - A small window shows fewer of the other jobs, and then less of the question. A cut text ends with `…`. The
   screen keeps at most 4 KB of a reason for a lost connection. A command such as `tsune job list` prints all of it.

@@ -95,6 +95,9 @@ a request to a host that the credential is bound to
 - The address of a pull request comes from the server. Only `PageHost` in `internal/tui` decides if a browser gets it. Start
   the browser with one argument and no shell, in `/`, in a session of its own, and with only the variables in
   `passedToBrowser`. Never add a variable there that can hold a secret.
+- The output of a step can hold each sequence that controls a terminal. The terminal interface takes it only as `Printed`, which
+  only the `Recorder` of `internal/tui` makes, with `termtext.Log`. Put a bar before each row of it, so that none looks like
+  a line of Tsune.
 - Bubble Tea prints a panic with each secret in it. So `internal/tui` catches a panic first, and `internal/cli`
   masks its text. `guarded` in `internal/tui` does not see a command inside `tea.Batch` or `tea.Sequence`. Put
   each of those behind `guarded` too. `guarded` also does not see another goroutine. So the goroutines behind
