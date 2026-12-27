@@ -249,6 +249,8 @@ func commandCases(t *testing.T) map[string]commandCase {
 	judged := judgedJob()
 	judged.Job.Title, judged.Job.MergeGate.Reason = hostile, hostile
 	merges.answers[getJob] = judged
+	merged := withPull(isDone(), pullIsMerged)
+	merged.Job.PullRequest.Url = hostile
 	return map[string]commandCase{
 		"job approve":   decides("approve", tsunev1connect.JobServiceApproveGateProcedure, &tsunev1.ApproveGateResponse{Job: page.Job}),
 		"job deny":      decides("deny", tsunev1connect.JobServiceDenyGateProcedure, &tsunev1.DenyGateResponse{Job: page.Job}),
@@ -262,6 +264,7 @@ func commandCases(t *testing.T) map[string]commandCase {
 
 		"job list":     {[]string{"job", "list"}, apiAnswers{tsunev1connect.JobServiceListJobsProcedure: listed}, listed},
 		"job show":     {[]string{"job", "show", jobID}, apiAnswers{getJob: page}, page},
+		"job wait":     {[]string{"job", "wait", jobID}, apiAnswers{getJob: merged}, merged},
 		"job log":      {[]string{"job", "log", jobID}, apiAnswers{getJob: page, tsunev1connect.RunServiceListRunEventsProcedure: &tsunev1.ListRunEventsResponse{Events: events}}, nil},
 		"reload":       {[]string{"reload"}, apiAnswers{tsunev1connect.PipelineServiceReloadProcedure: reloaded}, reloaded},
 		"eval start":   {[]string{"eval", "start", "--factory", candidate, "j_1"}, apiAnswers{tsunev1connect.EvalServiceStartEvalProcedure: started}, started},

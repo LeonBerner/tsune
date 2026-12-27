@@ -26,6 +26,9 @@ var exitNames = map[int][]string{
 	5:   {"unreachable", "unavailable"},
 	6:   {"not_allowed"},
 	7:   {"revision"},
+	8:   {},
+	9:   {},
+	124: {"timeout"},
 	130: {"interrupted"},
 }
 
@@ -181,7 +184,7 @@ func kindsInSource(t *testing.T) map[int][]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kinds := map[int][]string{0: {}}
+	kinds := map[int][]string{0: {}, 8: {}, 9: {}}
 	isKind := func(expression ast.Expr) bool {
 		name, ok := expression.(*ast.Ident)
 		return ok && name.Name == "failureKind"

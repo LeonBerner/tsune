@@ -9,7 +9,10 @@ import (
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 )
 
-var namesAJob = []string{"show", "log"}
+var (
+	namesAJob  = []string{"show", "log"}
+	takesAName = append(slices.Clone(namesAJob), "wait")
+)
 
 const (
 	groupsSince   = 4
@@ -54,7 +57,7 @@ func TestANameWithTwoMatchesListsThemAndPicksNone(t *testing.T) {
 	plane := planeWithIDs(jobID, second, otherJob)
 	plane.jobs[0].Job.Title = "Retry" + hostile + "\ntsune: merged"
 	url := plane.serve(t).URL
-	for _, command := range namesAJob {
+	for _, command := range takesAName {
 		t.Run(command, func(t *testing.T) {
 			text := runJob(t, url, command, "5be2")
 			requireTextError(t, text, 2)
@@ -78,7 +81,7 @@ func TestANameWithTwoMatchesListsThemAndPicksNone(t *testing.T) {
 
 func TestANameWithNoMatchIsNotFound(t *testing.T) {
 	url := planeWithIDs(otherJob).serve(t).URL
-	for _, command := range namesAJob {
+	for _, command := range takesAName {
 		for _, name := range []string{jobID, "j_5be2", "5be2", "tsune/" + jobID} {
 			t.Run(command+" "+name, func(t *testing.T) {
 				text := runJob(t, url, command, name)
@@ -96,7 +99,7 @@ func TestANameWithNoMatchIsNotFound(t *testing.T) {
 
 func TestANameThatCannotBeTheStartOfAnIDIsWrongUse(t *testing.T) {
 	url := planeWithIDs(jobID).serve(t).URL
-	for _, command := range namesAJob {
+	for _, command := range takesAName {
 		for _, name := range []string{"", "j_", "5be", "j_5be", "tsune/", "5be%", "5be_2", "%%%%", "____", "1", "Add a retry", "main", "tsune/tsune/" + jobID, lastRun} {
 			t.Run(command+" "+name, func(t *testing.T) {
 				requireTextError(t, runJob(t, url, command, name), 2)
@@ -113,7 +116,7 @@ func TestACommandNeverTakesAJobThatTheNameDoesNotMatch(t *testing.T) {
 	plane := planeWithIDs(otherJob)
 	plane.ignoresPrefix = true
 	url := plane.serve(t).URL
-	for _, command := range namesAJob {
+	for _, command := range takesAName {
 		got := runJob(t, url, command, "5be2")
 		requireTextError(t, got, 3)
 		if strings.Contains(got.stderr, otherJob) {
