@@ -202,10 +202,14 @@ The scanner decides about the work of the steps. So it does not get everything t
 - **Folders.** `HOME`, `XDG_CONFIG_HOME`, `TMPDIR`, `TMP` and `TEMP` are one new empty folder. It goes away after the
   scan, so keep no programs, login or data there.
 - **Variables.** Of the environment of the step, the scanner gets only the variables in the table below. Set
-  another one in the command itself, or read it from a file at a path on the runner.
-- **Input.** Scan stdin, and do not go to the workspace.
-- **Settings.** Take settings only from a path on the runner, and never from the workspace. For rules of your own,
-  add `--config` with such a path to the example.
+  another one, such as a path or a flag, in the command itself. A scanner in Node that needs the network sets
+  `NODE_USE_ENV_PROXY=1` there.
+- **Keys.** Never put a key into the command, because the command is in git and in the environment of the steps. Put
+  the key into a [file on the runner](#a-file-for-the-scanner). A placeholder from
+  [`credentials`](credentials.md#keep-keys-out-of-steps) and a variable from `env` do not reach the scanner.
+- **Input.** Scan stdin, and do not go to the workspace. A command that scans the present folder scans `/`.
+- **Settings.** Take settings only from a [file on the runner](#a-file-for-the-scanner), and never from the
+  workspace. For rules of your own, add `--config` with the path of such a file to the example.
 - **Pipes.** A pipe has the exit status of its last command. Put the scanner last, so that a missing one holds the
   push.
 
@@ -218,6 +222,20 @@ The scanner decides about the work of the steps. So it does not get everything t
 The example puts empty lines before the change, because gitleaks can take the start of its input for a file type
 that it skips. The line numbers in its output are higher for this reason. With `--ignore-gitleaks-allow`, a comment
 in the change does not turn the scan off for its line.
+
+#### A file for the scanner
+
+A file with settings or a key must be where the scanner can read it. The scanner runs in the same sandbox or
+container as the step:
+
+| Runner | Where the file must be |
+| --- | --- |
+| Local, with the sandbox | In a path of [`sandbox.read`](sandbox.md#what-a-sandboxed-step-can-read), or in another place that a step can read |
+| Local, without the sandbox | Where the user of the steps can read it |
+| Docker or Kubernetes | In the image of the run |
+
+**Caution:** Each step can read what the scanner can read, also a key. Use a key that can do nothing but the scan.
+Let no step write the file.
 
 ### Pushes that nobody can allow
 
@@ -303,6 +321,9 @@ stderr.
   user can write.
 - A process that an earlier step left running as the same user can write in the empty folder of the scanner.
 - A scanner that looks in the folders above its `TMPDIR` can find files that a step left there.
+- If a scanner asks a server or loads its rules from one, it must fail when it gets no answer. A step can stop that
+  connection.
+- Tsune does not check if the scanner itself is a link into the home of the run. Install the program outside it.
 - If the command of the scanner names a shared folder that steps can write, a step can change what is there.
 - In a container, a step can replace [files of the run](runner-security.md#the-runner-in-a-container) that later
   steps use. A step that is root in its container can replace the scanner too. So the guard, with its scanner, is not
