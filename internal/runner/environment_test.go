@@ -234,7 +234,7 @@ func TestAForkedJobsStepsGetTheCommitToStartFromAndKeepTheirBaseBranch(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(environment, "TSUNE_START_SHA="+start) || !slices.Contains(environment, "TSUNE_BASE_REF=origin/HEAD") {
+	if !slices.Contains(environment, "TSUNE_START_SHA="+start) || !slices.Contains(environment, "TSUNE_BASE_REF=refs/remotes/origin/HEAD") {
 		t.Errorf("environment = %q", environment)
 	}
 	request.StartSHA = "main"

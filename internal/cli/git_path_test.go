@@ -17,7 +17,7 @@ func plantPrograms(t *testing.T, folder, started string) {
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, program := range []string{"git", "git-lfs"} {
+	for _, program := range []string{"git", "git-lfs", "gh"} {
 		if err := os.WriteFile(filepath.Join(folder, program), []byte("#!/bin/sh\necho \"$0\" >> '"+started+"'\nexit 1\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}

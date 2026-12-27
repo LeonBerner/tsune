@@ -35,7 +35,7 @@ func TestAForkStartsWhereTheFirstJobStartedAndWaitsForAPerson(t *testing.T) {
 		t.Errorf("the fork's branch starts at %s, want %s", start, base)
 	}
 	environment := s.read(t, "env-"+id)
-	for _, want := range []string{"TSUNE_START_SHA=" + base, "TSUNE_BASE_REF=origin/HEAD", "TSUNE_AUTO_MERGE=false"} {
+	for _, want := range []string{"TSUNE_START_SHA=" + base, "TSUNE_BASE_REF=refs/remotes/origin/HEAD", "TSUNE_AUTO_MERGE=false"} {
 		if !strings.Contains(environment, want) {
 			t.Errorf("missing %s in the fork's environment:\n%s", want, environment)
 		}

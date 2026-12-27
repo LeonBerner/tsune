@@ -84,7 +84,7 @@ func TestPushAndGateUseTsuneBaseRef(t *testing.T) {
 	control := t.TempDir()
 	t.Setenv("TSUNE_DIR", control)
 	t.Setenv("TSUNE_BASE_BRANCH", "develop")
-	t.Setenv("TSUNE_BASE_REF", "origin/develop")
+	t.Setenv("TSUNE_BASE_REF", contract.BaseRef("develop"))
 	forgeAt(t, bare)
 
 	var stdout, stderr bytes.Buffer
@@ -147,7 +147,7 @@ func TestAgentTurnIncludesCustomBaseBranchWhenSet(t *testing.T) {
 	t.Setenv("TSUNE_REPO", "owner/repo")
 	t.Setenv("TSUNE_BRANCH", "tsune/j_9")
 	t.Setenv("TSUNE_BASE_BRANCH", "release/1.2")
-	t.Setenv("TSUNE_BASE_REF", "origin/release/1.2")
+	t.Setenv("TSUNE_BASE_REF", contract.BaseRef("release/1.2"))
 	t.Setenv("TSUNE_HARNESS", "")
 	t.Setenv("TSUNE_MODEL", "")
 	t.Setenv("TSUNE_EFFORT", "")
@@ -157,7 +157,7 @@ func TestAgentTurnIncludesCustomBaseBranchWhenSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(system, "The target base branch is release/1.2 (base ref: origin/release/1.2).") {
+	if !strings.Contains(system, "The target base branch is release/1.2 (base ref: refs/remotes/origin/release/1.2).") {
 		t.Fatalf("system prompt missing custom base branch context:\n%s", system)
 	}
 }

@@ -41,6 +41,8 @@ type Forge struct {
 
 	mu         sync.Mutex
 	authorized int
+	contacts   []string
+	delay      time.Duration
 }
 
 // Authorized is how many requests with the token came since the last call.
@@ -50,6 +52,23 @@ func (f *Forge) Authorized() int {
 	count := f.authorized
 	f.authorized = 0
 	return count
+}
+
+// Contacts are the services that git asked for with the token since the last call. Each git command that
+// reaches the forge asks for one.
+func (f *Forge) Contacts() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	contacts := f.contacts
+	f.contacts = nil
+	return contacts
+}
+
+// Slow makes the forge wait before each answer.
+func (f *Forge) Slow(delay time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.delay = delay
 }
 
 func NewForge(t *testing.T, origin string) *Forge {
@@ -81,7 +100,12 @@ func NewForge(t *testing.T, origin string) *Forge {
 		}
 		served.mu.Lock()
 		served.authorized++
+		if service := r.URL.Query().Get("service"); service != "" {
+			served.contacts = append(served.contacts, service)
+		}
+		delay := served.delay
 		served.mu.Unlock()
+		time.Sleep(delay)
 		backend.ServeHTTP(w, r)
 	}))
 	proxy := listenProxy(t, server, func(host string) bool { return host == "forge.example.test:443" })
