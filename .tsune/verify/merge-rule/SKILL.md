@@ -122,10 +122,11 @@ fix run, and the person's commit stays as it is. What `tsune push` does next dep
 new commits (`rebaseOntoMoved`):
 
 - They can be plain commits of the job's own, on top of the branch that the run fetched last. Then
-  `tsune push` rebases them onto the person's commit and pushes once more. The next merge gate run
-  judges that head too.
+  `tsune push` rebases them onto the person's commit, checks the new head and pushes it once more.
+  The next merge gate run judges that head too.
 - Otherwise, or on a conflict, the push fails and the run with it. A fix run that made a merge
-  commit of the base branch is such a case.
+  commit of the base branch is such a case. A branch that moved in the workspace after the check of
+  the push guard is another one.
 
 `rebase_test.go` checks the rebase. The search does not. It checks only that the push never forces.
 
