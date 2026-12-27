@@ -11,17 +11,26 @@ import (
 )
 
 func (p PersonActions) Rerun(ctx context.Context, id, by string, actsFor jobs.ActsFor, again record.Again) (record.Job, error) {
-	if again.FromStep == "" && again.AllowHeldPush {
+	switch {
+	case again.AllowHeldPush && again.FromStep == "":
 		return record.Job{}, refused(AskInvalid, "allow_held_push needs from_step, the step that held the push")
+	case again.AllowHeldPush && again.ReadRun == "":
+		return record.Job{}, refused(AskInvalid, "allow_held_push needs run_id, the run whose findings you read; load the page again")
+	case !again.AllowHeldPush && again.ReadRun != "":
+		return record.Job{}, refused(AskInvalid, "run_id names the run whose held push you allow, so it needs allow_held_push")
 	}
 	if _, err := p.Access.Writable(ctx, id, actsFor, "run a job again"); err != nil {
 		return record.Job{}, err
 	}
-	queued, err := p.Signals.Signal(ctx, id, orchestrator.Rerun{By: by, ActsFor: actsFor, FromStep: again.FromStep, AllowHeldPush: again.AllowHeldPush, Budget: again.Budget})
-	if errors.Is(err, jobs.ErrStale) {
+	queued, err := p.Signals.Signal(ctx, id, orchestrator.Rerun{By: by, ActsFor: actsFor, FromStep: again.FromStep, AllowHeldPush: again.AllowHeldPush, ReadRun: again.ReadRun, Budget: again.Budget})
+	switch {
+	case !errors.Is(err, jobs.ErrStale):
+		return queued, err
+	case again.AllowHeldPush:
+		return record.Job{}, errPushRead
+	default:
 		return record.Job{}, errMovedOn
 	}
-	return queued, err
 }
 
 func (p PersonActions) Reply(ctx context.Context, id, by string, actsFor jobs.ActsFor, message string) (record.Job, error) {

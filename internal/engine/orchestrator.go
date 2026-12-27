@@ -59,11 +59,16 @@ func (e *Engine) Signal(ctx context.Context, jobID string, signal orchestrator.S
 		if err := may(s.ActsFor, "run a job again"); err != nil {
 			return record.Job{}, err
 		}
-		again := record.Again{FromStep: s.FromStep, AllowHeldPush: s.AllowHeldPush, Budget: s.Budget}
+		again := record.Again{FromStep: s.FromStep, AllowHeldPush: s.AllowHeldPush, ReadRun: s.ReadRun, Budget: s.Budget}
 		if s.FromStep != "" {
 			judged, err := e.judge(ctx, jobID)
 			if err != nil {
 				return record.Job{}, err
+			}
+			if s.AllowHeldPush {
+				if err := judged.job.CheckPushRead(s.ReadRun); err != nil {
+					return record.Job{}, err
+				}
 			}
 			if err := judged.mayResume(s.FromStep); err != nil {
 				return record.Job{}, err

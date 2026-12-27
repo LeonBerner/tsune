@@ -24,6 +24,7 @@ var changes = [...]string{
 	10: "GetJob says how far the job is in the steps of its pipeline.",
 	11: "Each job says since when it waits for a person, or when it failed.",
 	12: "A merge can name the commit.",
+	13: "A held push names its run, and allow_held_push needs the run whose findings the person read.",
 }
 
 const (

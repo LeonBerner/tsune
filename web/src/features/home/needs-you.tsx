@@ -17,7 +17,7 @@ import { gateKey, useFocusAfterReplacement, usePauseAfterReplacement } from "@/s
 import { timestampISO } from "@/shared/timestamp";
 import { canDecideGates } from "@/shared/inbox";
 import { formatCountdown } from "@/shared/relative-time";
-import { AllowPushButton, Findings } from "@/components/job/allow-push";
+import { AllowPush, Findings, NobodyCanAllow } from "@/components/job/allow-push";
 import { MergeButton } from "@/components/job/merge-button";
 import { RaiseBudgetButton } from "@/components/job/raise-budget";
 import { overBudgetLine } from "@/shared/budget";
@@ -119,7 +119,10 @@ function PushRow({ job, since, now }: JobRowProps) {
         <Meta>{[<StateWord key="state" state="attention">Push held</StateWord>, job.repository, job.pipeline, job.createdBy && `by ${job.createdBy}`]}</Meta>
       </div>
       <Findings push={push} className="text-sm" />
-      <div className="flex flex-wrap items-center gap-2"><AllowPushButton job={job} push={push} /></div>
+      <div className="flex flex-wrap items-center gap-2">
+        <AllowPush job={job} push={push} />
+        {!push.runId && <NobodyCanAllow />}
+      </div>
     </div>
   </div>;
 }

@@ -32,7 +32,7 @@ func (s *Store) RunAgain(ctx context.Context, jobID, by string, actsFor jobs.Act
 	}
 	return s.runAgain(ctx, jobID, jobs.RunAgain{
 		By: by, ActsFor: actsFor, Touch: jobs.TouchRerun, Comments: []jobs.Comment{{Body: body}},
-		FromStep: again.FromStep, AllowHeldPush: again.AllowHeldPush, Budget: again.Budget, CheckpointRun: again.CheckpointRun,
+		FromStep: again.FromStep, AllowHeldPush: again.AllowHeldPush, Budget: again.Budget, CheckpointRun: again.CheckpointRun, ReadRun: again.ReadRun,
 	})
 }
 
@@ -46,10 +46,6 @@ func (s *Store) RerunFromStep(ctx context.Context, jobID, by string, actsFor job
 		return record.Job{}, record.ErrInvalidResumeStep
 	}
 	return s.RunAgain(ctx, jobID, by, actsFor, record.Again{FromStep: fromStep})
-}
-
-func (s *Store) AllowHeldPush(ctx context.Context, jobID, by string, actsFor jobs.ActsFor, fromStep string) (record.Job, error) {
-	return s.RunAgain(ctx, jobID, by, actsFor, record.Again{FromStep: fromStep, AllowHeldPush: true})
 }
 
 func (s *Store) Reply(ctx context.Context, jobID, by string, actsFor jobs.ActsFor, comments []jobs.Comment) (record.Job, error) {
@@ -85,10 +81,6 @@ func (s *Store) runAgain(ctx context.Context, jobID string, event jobs.RunAgain)
 				return nil, err
 			}
 			event.CheckpointRun = saved.RunID
-			if event.AllowHeldPush && !saved.ByLatestRun {
-				// The person read the findings of the latest run, so no older change may go out.
-				event.CheckpointRun = ""
-			}
 		}
 		return event, err
 	})

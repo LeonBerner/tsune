@@ -295,6 +295,19 @@ func (e *IllegalError) Error() string {
 
 func (e *IllegalError) Unwrap() error { return e.Reason }
 
+// CheckPushRead passes a job that holds no push, because Decide refuses that later with ErrNoHeldPush.
+func (j Job) CheckPushRead(readRun string) error {
+	switch held := j.PushHeld; {
+	case held == nil:
+		return nil
+	case held.Run == "":
+		return ErrHeldPushNoRun
+	case held.Run != readRun:
+		return ErrStale
+	}
+	return nil
+}
+
 type IssueTakenError struct {
 	JobID       string
 	Repo        string

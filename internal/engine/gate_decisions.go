@@ -169,6 +169,7 @@ func (p PersonActions) SendBack(ctx context.Context, id, by string, actsFor jobs
 var (
 	errChangeRead = refused(StateForbids, "the job ran again since you read its change; read the change again")
 	errGateRead   = refused(StateForbids, "the job ran again since you read this gate; read the gate again")
+	errPushRead   = refused(StateForbids, "the job ran again since you read what the push guard found; read the findings again")
 	errMovedOn    = refused(StateForbids, "the job moved on while Tsune handled your request; read the job again")
 )
 

@@ -1,0 +1,15 @@
+Breaks: Decide does not compare the checkpoint with the run whose push was held, so an allowance pushes a change that the findings are not about.
+Expect: no illegal transition is accepted: a failed job took "run again" allowing the push with the change of another run than the one whose push was held
+
+diff --git a/internal/jobs/decide.go b/internal/jobs/decide.go
+--- a/internal/jobs/decide.go
++++ b/internal/jobs/decide.go
+@@ -258,7 +258,7 @@
+ 		if event.FromStep != "" && event.CheckpointRun == "" {
+ 			return illegal(ErrNoCheckpoint)
+ 		}
+-		if event.AllowHeldPush && job.PushHeld != nil && event.CheckpointRun != job.PushHeld.Run {
++		if event.AllowHeldPush && job.PushHeld != nil && event.CheckpointRun == "" {
+ 			return illegal(ErrNoCheckpoint)
+ 		}
+ 		if event.AllowHeldPush && (job.PushHeld == nil || event.FromStep == "" || event.FromStep != job.PushHeld.Step) {

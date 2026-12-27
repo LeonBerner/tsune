@@ -361,7 +361,7 @@ func (a jobAPI) RerunJob(ctx context.Context, request *connect.Request[tsunev1.R
 	}
 	var rerun string
 	job, err := a.jobAction(ctx, request, "job.rerun", msg.GetJobId(), func(by string, actsFor jobs.ActsFor) (record.Job, error) {
-		record, err := a.actions.Rerun(ctx, msg.GetJobId(), by, actsFor, record.Again{FromStep: fromStep, AllowHeldPush: msg.GetAllowHeldPush(), Budget: budget})
+		record, err := a.actions.Rerun(ctx, msg.GetJobId(), by, actsFor, record.Again{FromStep: fromStep, AllowHeldPush: msg.GetAllowHeldPush(), ReadRun: msg.GetRunId(), Budget: budget})
 		rerun = record.ID
 		return record, err
 	})
@@ -480,7 +480,7 @@ func (v jobViews) jobMessage(record record.Job, state tsunev1.JobState, runsOn [
 		}
 	}
 	if held := record.PushHeld; held != nil {
-		job.HeldPush = &tsunev1.HeldPush{Step: held.Step, Findings: held.Findings}
+		job.HeldPush = &tsunev1.HeldPush{RunId: held.Run, Step: held.Step, Findings: held.Findings}
 	}
 	if over := record.OverBudget; over != nil {
 		job.OverBudget = &tsunev1.OverBudget{Scope: over.Scope, Unit: over.Unit, Limit: over.Limit, Spent: over.Spent, Step: over.Step}

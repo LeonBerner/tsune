@@ -16,6 +16,13 @@ shows as Push held under Needs you on Home, for everyone who may run jobs.
 3. If the change is right, choose Allow this push. The job runs again from the held step, in the
    workspace that it saved.
 
+You allow only the push of the run whose findings you read. If the job ran again since then, Tsune
+refuses and allows nothing. Then close the dialog, and read the findings of the new run.
+
+A push that was held before an update of Tsune can name no run. Nobody can allow it, and the page then
+shows no button. Run the job again from the step that held the push. If the guard holds the push again,
+you can allow that one.
+
 The guard still runs on the allowed push and logs what it finds, and the push goes through. The
 job's log and the audit log (`job.push_allowed`) keep who allowed it. The allowance covers that
 run's push only. A later run, such as one of [PR Steward](pr-steward.md)'s, is checked against the

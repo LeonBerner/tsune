@@ -97,8 +97,6 @@ func (s *Store) RunCheckpoint(ctx context.Context, runID string) (*runnerv1.Chec
 type resumable struct {
 	RunID      string
 	Checkpoint *runnerv1.Checkpoint
-	// ByLatestRun is false when the latest run saved none, and only started from this one.
-	ByLatestRun bool
 }
 
 // The bool is false when no new run can resume from the checkpoint.
@@ -128,7 +126,7 @@ func latestCheckpoint(ctx context.Context, q queries, jobID string) (resumable, 
 	if err != nil {
 		return resumable{}, false, err
 	}
-	return resumable{RunID: saved, Checkpoint: cp, ByLatestRun: saved == latest.ID}, true, nil
+	return resumable{RunID: saved, Checkpoint: cp}, true, nil
 }
 
 // savedOrStartedFrom returns runID if the run saved a checkpoint, and otherwise
