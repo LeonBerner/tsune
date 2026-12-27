@@ -284,6 +284,10 @@ pipeline. A person approves those jobs, not a summary that an agent wrote.
 A reload of the factory after the pause does not change the plan, but it can stop it, as the table shows. A
 rerun from a later step, a retry and the end of a usage limit start the same plan.
 
+Tsune checks the whole plan when the run ends, and starts its jobs after that, normally within seconds. If a
+reload in this time stops one of the jobs, the others still start. The job page shows the reason under
+**Not delivered**.
+
 | What happens | What starts |
 | --- | --- |
 | The gate says that a file is not valid, or names an entry that is refused | Nothing. The job fails at the trigger step, also if a later step corrects the file. Send the job back to get a new plan |
@@ -291,7 +295,7 @@ rerun from a later step, a retry and the end of a usage limit start the same pla
 | A repository, a pipeline or an input of the plan is no longer allowed or is gone, or a pipeline has a new input, also one with a default | Nothing from a step with `from`, and the job fails there. For a step with a fixed pipeline, the job goes on, and its page shows the reason under **Not delivered** |
 | The gate says that a step with a fixed pipeline starts no job | Nothing from that step. The job goes on |
 | A trigger step is new since the pause | Nothing from that step. With `from`, the job fails there. With a fixed pipeline, the job goes on, and its page shows the reason under **Not delivered** |
-| The gate is no longer in the pipeline when the trigger step ends | The jobs of the step, as if the gate was never there. Only a person who can change the factory can remove a gate |
+| The gate is no longer in the pipeline when the run after it starts, and no other gate comes before the step | The jobs of the step, as if the gate was never there. Only a person who can change the factory can remove a gate |
 | No step wrote the file before the pause, or a step with `from` is in the [merge gate run](merging.md) | The jobs that the file has when the trigger step runs. The gate says that it cannot show them |
 
 Three things are not in the plan:

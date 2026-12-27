@@ -99,7 +99,7 @@ func (p PersonActions) GateTriggers(ctx context.Context, job record.Job) ([]Gate
 	}
 	at := slices.IndexFunc(plans, func(plan record.GatePlan) bool { return plan.Run == job.Gate.Run })
 	if at < 0 {
-		return []GateTrigger{{Step: job.Gate.Step, Invalid: noGatePlan(job.Gate.Step) + " Send the job back, or run it again, to see the jobs."}}, nil
+		return []GateTrigger{{Step: job.Gate.Step, Invalid: noGatePlan(job.Gate.Step) + " Send the job back, or deny it and run it again, to see the jobs."}}, nil
 	}
 	return shownAtGate(plans[at]), nil
 }

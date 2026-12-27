@@ -69,6 +69,8 @@ func (e *Engine) linkedTriggers(ctx context.Context, fac *factory.Factory, paren
 	if approved == nil {
 		pending, reason = plan.check(reported.Jobs, declared.From+" entry")
 	} else {
+		// The outbox starts each job with the factory of now, so an older one could let only a part of the plan start.
+		plan.fac = e.currentFactory()
 		pending, reason = approved.Jobs, plan.checkAgain(approved.Jobs, declared.From+" entry")
 	}
 	if reason != "" {
