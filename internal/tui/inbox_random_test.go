@@ -248,6 +248,7 @@ func (a *afternoon) problem() string {
 }
 
 func TestNoKeyReachesAnotherJobThanTheOneOnTheScreen(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		size          [2]int
 		afternoons    uint64

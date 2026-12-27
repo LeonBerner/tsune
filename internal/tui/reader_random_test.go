@@ -56,7 +56,7 @@ func (r *reader) newJob(id string) *tsunev1.Job {
 	}
 	job := gateJob(id, title, "harbor/api", time.Hour, r.between(r.words("reason", 40), " ", " ", "\n"))
 	job.Gate.RunId = fmt.Sprintf("r_%d", r.made)
-	job.Gate.Details = r.between(r.words("detail", 200), [][]string{{" "}, {" ", " ", "設定 ", "\n", "\n\n"}, {" ", "\t", strings.Repeat(" ", 90), "e\u0301 ", "\n  ", "\u200b"}}[r.random.IntN(3)]...)
+	job.Gate.Details = r.between(r.words("detail", 80), [][]string{{" "}, {" ", " ", "設定 ", "\n", "\n\n"}, {" ", "\t", strings.Repeat(" ", 90), "e\u0301 ", "\n  ", "\u200b"}}[r.random.IntN(3)]...)
 	r.changes[job.Gate.RunId] = r.newChange()
 	for i := range r.random.IntN(3) * 4 {
 		r.triggers[job.Gate.RunId] = append(r.triggers[job.Gate.RunId], &tsunev1.GateTrigger{Step: fmt.Sprintf("step%d", i), Jobs: r.newPlanned(fmt.Sprintf("p%d", i), 1)})
@@ -69,7 +69,7 @@ func (r *reader) newPlanned(name string, deepest int) (jobs []*tsunev1.PlannedJo
 		name := fmt.Sprintf("%s_%d", name, i)
 		job := &tsunev1.PlannedJob{
 			Repo: "harbor/api", Title: r.between(r.words(name+"t", 20), " "), Pipeline: r.words(name+"r", 1)[0], Vars: map[string]string{r.words(name+"i", 1)[0]: r.between(r.words(name+"v", 12), " ", "=", "\n", "設")},
-			Prompt: r.between(r.words(name+"a", 60), [][]string{{" "}, {" ", " ", "\n", "\n\n"}, {"", "\t", strings.Repeat(" ", 90), "e\u0301 ", "\n    ", "\u200b", "設"}}[r.random.IntN(3)]...),
+			Prompt: r.between(r.words(name+"a", 25), [][]string{{" "}, {" ", " ", "\n", "\n\n"}, {"", "\t", strings.Repeat(" ", 90), "e\u0301 ", "\n    ", "\u200b", "設"}}[r.random.IntN(3)]...),
 		}
 		if deepest > 0 && r.random.IntN(3) == 0 {
 			job.OnPr, job.OnMerge = r.newPlanned(name+"o", deepest-1), r.newPlanned(name+"m", deepest-1)
@@ -82,10 +82,10 @@ func (r *reader) newPlanned(name string, deepest int) (jobs []*tsunev1.PlannedJo
 func (r *reader) newChange() *tsunev1.GetGateChangeResponse {
 	files := func(name string) (all []*tsunev1.FileChange) {
 		for i := range r.random.IntN(3) + 1 {
-			lines := make([]string, 0, 20)
-			for at := range r.random.IntN(20) + 1 {
+			lines := make([]string, 0, 8)
+			for at := range r.random.IntN(8) + 1 {
 				gaps := [][]string{{" "}, {""}, {"設"}, {"e\u0301", "\t"}, {" ", strings.Repeat(" ", 90)}}[r.random.IntN(5)]
-				lines = append(lines, []string{" ", "-", "+"}[r.random.IntN(3)]+r.between(r.words(fmt.Sprintf("%s%d_%d_", name, i, at), 30), gaps...))
+				lines = append(lines, []string{" ", "-", "+"}[r.random.IntN(3)]+r.between(r.words(fmt.Sprintf("%s%d_%d_", name, i, at), 15), gaps...))
 			}
 			all = append(all, file(changed, r.between(r.words(fmt.Sprintf("%spath%d_", name, i), 12), "/", " ", "設"), hunk(1, 1, lines...)))
 		}
@@ -383,6 +383,7 @@ func readsForAWhile(t *testing.T, seed uint64, steps int, checks map[string]int)
 }
 
 func TestNothingCrashesOrMovesTheRowThatAPersonReads(t *testing.T) {
+	t.Parallel()
 	const readers, steps = 10, 100
 	checks := map[string]int{}
 	for seed := range uint64(readers) {

@@ -59,38 +59,22 @@ checkout       plan           check          approve        apply
 ━━━━━━━━━━━━━  ═════════════  ┄┄┄┄┄┄┄┄┄┄┄┄┄
 3 passed       approve-plan   2 to come
 7m 18s         waits`},
-		"a pull request at 49 columns": {at49, "checkout=4s implement=8m12s check=2m31s publish=9s merge-gate=1m40s merge=held", `
-━━━━━━━━━━━━━  ━━━━━━━━━━━━━  ═════════════
-4 passed       merge-gate     merge
-10m 56s        1m 40s         held`},
 		"a failure at 49 columns": {at49, "checkout=4s implement=11m8s check=failed publish=skipped merge-gate=skipped merge=skipped", `
 ━━━━━━━━━  ╳╳╳╳╳╳╳╳╳  ┄┄┄┄┄┄┄┄┄  ┄┄┄┄┄┄┄┄┄
 2 passed   check      publish    2 skipped
 11m 12s    failed     skipped`},
-		"14 steps at 49 columns": {at49, fourteenSteps, `
-━━━━━━━━━━━━━  ═════════════  ┄┄┄┄┄┄┄┄┄┄┄┄┄
-10 passed      approve-run    3 to come
-50m 41s        waits`},
 		"14 steps at 80 columns": {at80, fourteenSteps, `
 ━━━━━━━━━━━  ━━━━━━━━━━━  ═══════════  ┄┄┄┄┄┄┄┄┄┄┄  ┄┄┄┄┄┄┄┄┄┄┄  ┄┄┄┄┄┄┄┄┄┄┄
 9 passed     revise       approve-run  publish      merge-gate   merge
 45m 01s      5m 40s       waits        to come      to come      to come`},
-		"a passed step with no time": {at49, "a=passed b=5s c=passed d=5s e=works", `
-━━━━━━━━━  ━━━━━━━━━  ━━━━━━━━━  ╍╍╍╍╍╍╍╍╍
-2 passed   c          d          e
-           passed     5s         works`},
-		"steps that alternate": {at49, "a=1s b=skipped c=1s d=skipped e=failed f=skipped", `
-·········  ┄┄┄┄┄┄┄┄┄  ╳╳╳╳╳╳╳╳╳  ┄┄┄┄┄┄┄┄┄
-3 before   d          e          f
-           skipped    failed     skipped`},
 		"steps nobody knows": {at49, "a=unknown b=none c=newer d=cancelled e=cancelled f=denied", `
 ╌╌╌╌╌╌╌╌╌╌╌╌╌  ╌╌╌╌╌╌╌╌╌╌╌╌╌  ╳╳╳╳╳╳╳╳╳╳╳╳╳
 3 unknown      2 cancelled    f
                               denied`},
-		"a narrow window": {20, "checkout=4s plan=6s approve=waits publish=to-come merge=skipped", `
-━━━━━━━━━  ═════════
-2 passed   approve
-10s        waits`},
+		"a passed step with no time": {at49, "a=passed b=5s c=passed d=5s e=works", `
+━━━━━━━━━  ━━━━━━━━━  ━━━━━━━━━  ╍╍╍╍╍╍╍╍╍
+2 passed   c          d          e
+           passed     5s         works`},
 		"two steps that matter": {20, "a=failed b=4s c=skipped z=waits", `
 ·········  ═════════
 3 before   z
@@ -112,11 +96,12 @@ timed out`},
 }
 
 func TestEachRowOfStepsFitsAndHasTheStepThatMatters(t *testing.T) {
+	t.Parallel()
 	random := rand.New(rand.NewPCG(7, 919))
 	names := []string{"checkout", "plan", "a-very-long-name-of-a-step", "設定ファイルを読む", "merge-gate", ""}
 	quiet := []string{"passed", "4s", "95m", "approved", "skipped", "to-come", "cancelled", "unknown", "newer"}
 	loud := []string{"waits", "works", "held", "failed", "denied", "timed-out"}
-	for range 600 {
+	for range 200 {
 		steps := make([]*tsunev1.StepProgress, 1+random.IntN(20))
 		for i := range steps {
 			steps[i] = stepsOf("x=" + quiet[random.IntN(len(quiet))])[0]

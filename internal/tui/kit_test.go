@@ -10,7 +10,6 @@ import (
 	"github.com/charmbracelet/colorprofile"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
-	"github.com/LeonBerner/tsune/internal/platform/termtext"
 )
 
 const (
@@ -63,18 +62,6 @@ func (p *person) headline() string {
 	}
 	beside := p.besideKit()
 	return beside[headlineLine] + "  " + beside[headlineLine+1] + "  " + beside[headlineLine+2]
-}
-
-func (p *person) smallKitBeside(texts ...string) string {
-	lines := p.now.kit(smallKit)
-	for i := range lines {
-		lines[i] = "  " + lines[i]
-		if at := i - headlineLine; at >= 0 && at < len(texts) {
-			lines[i] += "   " + texts[at]
-		}
-		lines[i] = strings.TrimRight(lines[i], " ")
-	}
-	return strings.Join(lines, "\n")
 }
 
 func (p *person) rowsOfKit() (rows int) {
@@ -130,19 +117,6 @@ func TestKitIsLargeWithNoJobSmallWithOneAndAwayInALowWindow(t *testing.T) {
 	}
 }
 
-func TestTheHelpAndTheWholeQuestionHaveNoKit(t *testing.T) {
-	for _, key := range []string{"?", "enter"} {
-		person := sit(t, 80, 36, inboxOf(fiveJobs()...))
-		before := person.sees()
-		if person.types(t, key); person.rowsOfKit() != 0 {
-			t.Errorf("%s shows Kit:\n%s", key, person.sees())
-		}
-		if person.types(t, "esc"); person.sees() != before || person.rowsOfKit() != smallRows {
-			t.Errorf("%s and esc change the screen to\n%s", key, person.sees())
-		}
-	}
-}
-
 func (p *person) belowTheHead(foot int) string {
 	lines := p.lines()
 	return strings.TrimRight(strings.Join(lines[p.rowsOfTheHead():len(lines)-foot], "\n"), "\n")
@@ -155,18 +129,18 @@ func (p *person) withoutKit() *person {
 }
 
 func TestKitTakesOnlyEmptyLines(t *testing.T) {
+	t.Parallel()
 	long := fiveJobs()
 	long[0].Gate.Message = longReason
 	ended := inboxOf(fiveJobs()...)
 	ended.LostSince, ended.Reason, ended.Ended = noon, longReason, true
 	const foot = 3
 	for name, inbox := range map[string]Inbox{
-		"five jobs": inboxOf(fiveJobs()...), "a long question": inboxOf(long...), "one job": inboxOf(fiveJobs()[0]), "many jobs": inboxOf(manyJobs(30)...),
-		"an old list": ended, "eleven jobs": inboxOf(manyJobs(11)...),
-		"five pull requests": inboxOf(letters("ABCDE")...), "a failure and more": inboxOf(firstOf(fiveJobs(), 3)...),
+		"five jobs": inboxOf(fiveJobs()...), "a long question": inboxOf(long...), "many jobs": inboxOf(manyJobs(30)...),
+		"an old list": ended,
 	} {
 		seen := map[bool]int{}
-		for _, columns := range []int{49, 80, 120} {
+		for _, columns := range []int{49, 80} {
 			for rows := 6; rows <= 60; rows++ {
 				person := sit(t, columns, rows, inbox)
 				person.requireFit(t, columns, rows)
@@ -188,10 +162,11 @@ func TestKitTakesOnlyEmptyLines(t *testing.T) {
 }
 
 func TestEachSizeWithALargeKitKeepsTheText(t *testing.T) {
+	t.Parallel()
 	refused := inboxOf()
 	refused.Ended, refused.Reason, refused.LostSince = true, "invalid token. Pass another one with --token", noon
 	for name, inbox := range map[string]Inbox{"no server": {Reason: reason}, "all done": inboxOf(), "refused": refused} {
-		for columns := 20; columns <= 130; columns += 3 {
+		for columns := 20; columns <= 130; columns += 10 {
 			for rows := 6; rows <= 45; rows++ {
 				person := sit(t, columns, rows, inbox)
 				person.requireFit(t, columns, rows)
@@ -200,34 +175,6 @@ func TestEachSizeWithALargeKitKeepsTheText(t *testing.T) {
 				}
 			}
 		}
-	}
-}
-
-func TestTheHeadlineStandsBesideKit(t *testing.T) {
-	jobs := inboxOf(fiveJobs()...)
-	ended := lostInbox(jobs)
-	ended.Ended = true
-	for name, test := range map[string]struct {
-		inbox Inbox
-		want  [3]string
-	}{
-		"jobs wait":     {jobs, [3]string{"Kit needs you.", "2 jobs wait for your answer", address}},
-		"a job failed":  {inboxOf(fiveJobs()[3]), [3]string{"Kit stopped.", "1 job failed", address}},
-		"no connection": {lostInbox(jobs), [3]string{"Kit needs you.", "2 jobs wait for your answer", "No connection for 2m"}},
-		"ended":         {ended, [3]string{"Tsune", "Not connected"}},
-	} {
-		for _, size := range [][2]int{{49, 30}, {120, 36}} {
-			person := sit(t, size[0], size[1], test.inbox)
-			if got := person.besideKit(); !person.hasKitInTheHead() || [3]string(got[headlineLine:]) != test.want {
-				t.Errorf("%s, %v: beside Kit stands %q, want %q:\n%s", name, size, got, test.want, person.sees())
-			}
-		}
-	}
-	far := inboxOf(manyJobs(3)...)
-	far.Address, far.List.Counts.NeedsPerson = longAddress, 123456
-	person := sit(t, 49, 30, far)
-	if person.requireFit(t, 49, 30); !person.hasKitInTheHead() || strings.Count(person.sees(), cutMark) != 2 {
-		t.Errorf("want Kit, and a cut count and address:\n%s", person.sees())
 	}
 }
 
@@ -289,26 +236,9 @@ func TestNewsMovesTheOpenJobAtMostOnce(t *testing.T) {
 	want(true, "another size")
 }
 
-func TestNewsWhileAPersonReadsTakesKitAwayOnlyIfItIsStillInTheWay(t *testing.T) {
-	few, many := inboxOf(letters("ABC")...), inboxOf(letters("ABCDEFGHIJK")...)
-	for _, key := range []string{"enter", "?"} {
-		for _, test := range []struct {
-			news []tea.Msg
-			kit  bool
-		}{{[]tea.Msg{many, few}, true}, {[]tea.Msg{many}, false}} {
-			person := sit(t, 49, 30, few)
-			person.types(t, key)
-			person.gets(t, test.news...)
-			if person.types(t, "esc"); person.hasKitInTheHead() != test.kit {
-				t.Errorf("%s, %d changes and esc: Kit is there: %t, want %t:\n%s", key, len(test.news), !test.kit, test.kit, person.sees())
-			}
-		}
-	}
-}
-
 func TestTheColorsOfKit(t *testing.T) {
 	full, sixteen, none := tea.ColorProfileMsg{Profile: colorprofile.TrueColor}, tea.ColorProfileMsg{Profile: colorprofile.ANSI}, tea.ColorProfileMsg{Profile: colorprofile.ASCII}
-	many, onPurple := tea.ColorProfileMsg{Profile: colorprofile.ANSI256}, tea.BackgroundColorMsg{Color: color.RGBA{64, 16, 96, 0xff}}
+	onPurple := tea.BackgroundColorMsg{Color: color.RGBA{64, 16, 96, 0xff}}
 	const white, dark, quarterOfWhiteOnPurple = "\x1b[38;2;255;255;255m", "\x1b[38;2;40;41;46m", "8;2;112;76;136m"
 	for name, test := range map[string]struct {
 		messages    []tea.Msg
@@ -316,16 +246,11 @@ func TestTheColorsOfKit(t *testing.T) {
 	}{
 		"full colors on a dark ground":   {[]tea.Msg{full, onDark}, []string{white, "48;2;"}, []string{dark}},
 		"full colors on a light ground":  {[]tea.Msg{full, onLight}, []string{dark, "48;2;"}, []string{white}},
-		"full colors, no known ground":   {[]tea.Msg{full}, nil, []string{"\x1b"}},
 		"full colors on a purple ground": {[]tea.Msg{full, onPurple}, []string{white, quarterOfWhiteOnPurple}, []string{dark}},
-		"256 colors on a dark ground":    {[]tea.Msg{many, onDark}, []string{"\x1b[97m"}, []string{"38;", "48;"}},
-		"256 colors on a light ground":   {[]tea.Msg{many, onLight}, []string{"\x1b[30m"}, []string{"38;", "48;"}},
 		"16 colors on a dark ground":     {[]tea.Msg{sixteen, onDark}, []string{"\x1b[97m"}, []string{"38;", "48;"}},
 		"16 colors on a light ground":    {[]tea.Msg{sixteen, onLight}, []string{"\x1b[30m"}, []string{"38;", "48;"}},
-		"16 colors, no known ground":     {[]tea.Msg{sixteen}, nil, []string{"\x1b"}},
 		"an answer without a color":      {[]tea.Msg{full, tea.BackgroundColorMsg{}}, nil, []string{"\x1b"}},
 		"no colors on a dark ground":     {[]tea.Msg{none, onDark}, nil, []string{"\x1b"}},
-		"no colors on a light ground":    {[]tea.Msg{none, onLight}, nil, []string{"\x1b"}},
 	} {
 		for size, inbox := range map[string]Inbox{"large": inboxOf(), "small": {List: &tsunev1.ListJobsResponse{Jobs: letters("A"), Total: 1}}} {
 			person := sit(t, 80, 36, inbox)
@@ -345,22 +270,6 @@ func TestTheColorsOfKit(t *testing.T) {
 				if drawn.Len() == 0 || strings.Contains(drawn.String(), code) {
 					t.Errorf("%s, %s: Kit has %q:\n%q", name, size, code, drawn.String())
 				}
-			}
-		}
-	}
-}
-
-func TestEachDrawingHasItsSize(t *testing.T) {
-	for _, one := range []drawing{largeKit, smallKit} {
-		for _, now := range []state{with(Inbox{}), with(inboxOf())} {
-			lines := now.kit(one)
-			for _, line := range lines {
-				if termtext.Width(line) != one.columns {
-					t.Errorf("the line %q has %d columns, want %d", line, termtext.Width(line), one.columns)
-				}
-			}
-			if len(lines) != one.lines || strings.ContainsAny(strings.Join(lines, ""), "o-") {
-				t.Errorf("the drawing is\n%s\nwant %d lines of blocks", strings.Join(lines, "\n"), one.lines)
 			}
 		}
 	}

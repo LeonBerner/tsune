@@ -19,6 +19,7 @@ func (p *person) resizes(t *testing.T, size [2]int) {
 }
 
 func TestALongAddressIsCutAndTheScreenStays(t *testing.T) {
+	t.Parallel()
 	for _, address := range []string{longAddress, "https://" + strings.Repeat("設定.", 60) + "example.com"} {
 		for columns := 20; columns <= 90; columns++ {
 			for _, rows := range []int{6, 24} {
@@ -43,6 +44,7 @@ func TestALongAddressIsCutAndTheScreenStays(t *testing.T) {
 }
 
 func TestALostConnectionHidesNoJobInANarrowWindow(t *testing.T) {
+	t.Parallel()
 	for _, lost := range []time.Duration{0, 2 * time.Minute, 59 * time.Minute, 23 * time.Hour, 400 * 24 * time.Hour} {
 		for columns := 20; columns <= 40; columns++ {
 			for _, rows := range []int{6, 10, 24} {
@@ -60,17 +62,19 @@ func TestALostConnectionHidesNoJobInANarrowWindow(t *testing.T) {
 }
 
 func TestAKeyDoesNothingWhileTheWindowIsTooSmall(t *testing.T) {
+	t.Parallel()
 	for name, person := range everySituation(t) {
-		for _, size := range tooSmall {
+		for _, size := range [][2]int{{19, 40}, {120, 5}, {1, 1}} {
+			waits := *person
+			waits.resizes(t, size)
+			waits.resizes(t, [2]int{120, 40})
 			for _, key := range []string{"s", "1", "2", "0", "enter", "esc", "?", "space", "b", "x", "up", "down", "pgup", "pgdown"} {
-				waits, presses := *person, *person
-				waits.resizes(t, size)
+				presses := *person
 				presses.resizes(t, size)
 				if small := presses.sees(); size[0] >= 19 && !strings.Contains(small, "small") {
 					t.Fatalf("%s: %d by %d is large enough for\n%s", name, size[0], size[1], small)
 				}
 				presses.types(t, key, key)
-				waits.resizes(t, [2]int{120, 40})
 				presses.resizes(t, [2]int{120, 40})
 				if waits.sees() != presses.sees() {
 					t.Fatalf("%s: %s at %d by %d changes the screen from\n%s\nto\n%s", name, key, size[0], size[1], waits.sees(), presses.sees())

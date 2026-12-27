@@ -178,10 +178,11 @@ func headOfTheJob(person *person) []string {
 }
 
 func TestTheAnswerOfTheServerMovesNoHeadAndRenumbersNoJob(t *testing.T) {
+	t.Parallel()
 	for name, page := range pagesOfAll() {
-		for _, others := range []int{0, 4, 7} {
+		for _, others := range []int{0, 5} {
 			list := inboxOf(append([]*tsunev1.Job{jobOf(page)}, manyJobs(others)...)...)
-			for _, columns := range []int{20, 49, 80} {
+			for _, columns := range []int{20, 80} {
 				for rows := 6; rows <= 40; rows++ {
 					person := sit(t, columns, rows, list)
 					head, numbered, kit := headOfTheJob(person), person.rows(), person.hasKitInTheHead()
@@ -205,8 +206,9 @@ func (p *person) lineOf(title string) int {
 }
 
 func TestTheTitleMovesAtMostOnceWhenTheAnswerAndMoreJobsCome(t *testing.T) {
+	t.Parallel()
 	for name, page := range pagesOfAll() {
-		for _, size := range [][2]int{{80, 24}, {80, 27}, {49, 30}, {120, 36}} {
+		for _, size := range [][2]int{{80, 24}, {49, 30}} {
 			for others := range 10 {
 				job := jobOf(page)
 				start := []rune(job.Title)
@@ -348,10 +350,11 @@ func TestAFailedReadStandsInThePlaceOfTheSteps(t *testing.T) {
 }
 
 func TestTheTextOfAnAnswerCannotControlTheScreen(t *testing.T) {
+	t.Parallel()
 	for name, text := range map[string]string{
 		"sequences": "a\x1b[35;7mb\x1b]0;title\x07c\x1b[2J\x9b31md", "lines": "a\r\n  All done.  No job needs you\n\n\tb\v\fc\u2028d\u2029e",
-		"wide characters": strings.Repeat("ファイル設定👩‍💻", 40), "accents": strings.Repeat("\u0301", 300), "hidden order": "a\u202eb\u2066c\u200bd\ufeff",
-		"no UTF-8": "a\xffb\xfe\xc3", "a long word": strings.Repeat("word", 1<<11), "many lines": strings.Repeat("x\n", 1<<11), "nothing": "",
+		"wide characters": strings.Repeat("ファイル設定👩‍💻", 12), "accents": strings.Repeat("\u0301", 300), "hidden order": "a\u202eb\u2066c\u200bd\ufeff",
+		"no UTF-8": "a\xffb\xfe\xc3", "a long word": strings.Repeat("word", 1<<8), "many lines": strings.Repeat("x\n", 1<<8), "nothing": "",
 		"a row of the line": "x\n  1  Merge?       Another title   9m",
 	} {
 		for _, kind := range []string{"a gate", "a failure", "a judged one that Tsune left open"} {

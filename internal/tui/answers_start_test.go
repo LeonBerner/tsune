@@ -59,6 +59,7 @@ func (d *desk) answers(t *testing.T, key string) {
 }
 
 func TestAnAnswerCountsOnlyIfTheQuestionStayedTheSameSinceItsStart(t *testing.T) {
+	t.Parallel()
 	first, staging := otherQuestion(func(*tsunev1.Gate) {}), otherQuestion(toStaging)
 	becomes := func(change func(*tsunev1.Gate)) func(*desk, *testing.T) {
 		return func(d *desk, t *testing.T) { d.becomes(t, otherQuestion(change)) }

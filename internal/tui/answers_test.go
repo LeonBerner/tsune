@@ -118,6 +118,7 @@ func TestOnlyAQuestionThatIsKnownInFullTakesAnAnswer(t *testing.T) {
 }
 
 func TestAQuestionWhoseJobsAreNotKnownTakesNoAnswer(t *testing.T) {
+	t.Parallel()
 	starts := gateWith(startsTwoJobs)
 	unread, failed := readyFor(starts), readyFor(starts)
 	unread.Page, failed.Page.Read, failed.Page.Reason = Page{}, nil, "the server gave no answer"
@@ -406,6 +407,7 @@ func TestWhileTheQuestionIsReadAgain(t *testing.T) {
 }
 
 func TestAYesCountsOnlyAfterAQuietMoment(t *testing.T) {
+	t.Parallel()
 	type step struct {
 		before time.Duration
 		what   tea.Msg

@@ -51,6 +51,7 @@ func pressedFor(name string) tea.KeyPressMsg {
 }
 
 func TestAKeyWorksExactlyWhereItsActionSaysSo(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	for name, person := range situationsWithEachAction(t) {
 		now := person.now.situation()
@@ -119,6 +120,7 @@ func (p *person) afterTheTimersOf(t *testing.T, message tea.Msg) *person {
 func (p *person) rawScreen() string { return view(p.now, p.at) }
 
 func TestTheHelpChangesNothingBelowIt(t *testing.T) {
+	t.Parallel()
 	for name, person := range situationsWithEachAction(t) {
 		if screen := person.now.situation().screen; screen == noList || screen == inHelp || screen == atAddress || screen == typesNumber {
 			continue
@@ -134,6 +136,7 @@ func TestTheHelpChangesNothingBelowIt(t *testing.T) {
 }
 
 func TestOneKeyHasOnlyOneActionOnAScreen(t *testing.T) {
+	t.Parallel()
 	situations := situationsWithEachAction(t)
 	maps.Copy(situations, situationsOfAnAnswer(t))
 	for name, person := range situations {
@@ -152,6 +155,7 @@ func TestOneKeyHasOnlyOneActionOnAScreen(t *testing.T) {
 }
 
 func TestTheLastLineAndTheHelpKnowEachAction(t *testing.T) {
+	t.Parallel()
 	person := sit(t, 120, 40, inboxOf(letters("AB")...))
 	person.types(t, "?")
 	help := person.sees()
@@ -191,6 +195,7 @@ func TestTheLastLineAndTheHelpKnowEachAction(t *testing.T) {
 }
 
 func TestTheKeyThatReadsStaysInANarrowLastLine(t *testing.T) {
+	t.Parallel()
 	gate := theGate()
 	for columns := 20; columns <= 60; columns++ {
 		for name, inbox := range map[string]Inbox{"a gate": asksAbout(gate), "a gate and more": inboxOf(append([]*tsunev1.Job{gate}, manyJobs(30)...)...), "a pull request": inboxOf(letters("AB")...)} {

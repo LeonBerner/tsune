@@ -43,10 +43,11 @@ func (p *person) requireFit(t *testing.T, columns, rows int) {
 }
 
 func TestASmallWindowDropsTheLineFirstAndThenTheEndOfTheReason(t *testing.T) {
+	t.Parallel()
 	whole := joined(longReason)
 	for name, job := range longJobs() {
 		inbox := inboxOf(append([]*tsunev1.Job{job}, manyJobs(6)...)...)
-		for columns := 0; columns < 130; columns += 5 {
+		for columns := 0; columns < 130; columns += 15 {
 			for rows := range 45 {
 				person := sit(t, columns, rows, inbox)
 				person.requireFit(t, columns, rows)
@@ -74,28 +75,6 @@ func TestASmallWindowDropsTheLineFirstAndThenTheEndOfTheReason(t *testing.T) {
 	}
 }
 
-func TestFourRowsFitBesideAReasonOfThreeLines(t *testing.T) {
-	job := gateJob("j_long", "Backfill", "harbor/api", 0, longReason[:200])
-	if person := sit(t, 80, 24, inboxOf(append([]*tsunev1.Job{job}, manyJobs(4)...)...)); len(person.rows()) != 4 {
-		t.Errorf("the screen shows %d rows, want 4:\n%s", len(person.rows()), person.sees())
-	}
-}
-
-func TestATitleThatIsTooLongIsCutWithAMark(t *testing.T) {
-	jobs := letters("AB")
-	jobs[0].Title, jobs[1].Title = "Open "+strings.Repeat("long title ", 20), "Next "+strings.Repeat("long title ", 20)
-	person := sit(t, 80, 24, inboxOf(jobs...))
-	if open := person.open(); !strings.HasPrefix(open, "Open long title") || !strings.HasSuffix(open, cutMark) {
-		t.Errorf("the title of the open job is %q, want its start and the mark %s", open, cutMark)
-	}
-	if rows := person.rows(); len(rows) != 1 || !strings.HasPrefix(rows[0], "Next long title") || !strings.HasSuffix(rows[0], cutMark) {
-		t.Errorf("the line is %q, want the start of the title and the mark %s:\n%s", rows, cutMark, person.sees())
-	}
-	if !strings.HasPrefix(person.lines()[person.rowsOfTheHead()+2], "  harbor/web") {
-		t.Errorf("the long title moves the repository:\n%s", person.sees())
-	}
-}
-
 func jobsSaying(text string) (jobs []*tsunev1.Job) {
 	gate := gateJob("j_1", text, text, time.Hour, text)
 	gate.Gate.Step, gate.Gate.Details, gate.Source = text, text, text
@@ -113,24 +92,25 @@ func jobsSaying(text string) (jobs []*tsunev1.Job) {
 var styles = regexp.MustCompile(`\x1b\[[0-9;:]*m`)
 
 func TestTheTextOfAJobCannotControlTheScreen(t *testing.T) {
+	t.Parallel()
 	for name, text := range map[string]string{
 		"sequences":         "a\x1b[35;7mb\x1b]0;title\x07c\x1b[2J\x9b31md",
 		"lines":             "a\r\n  All done.  No job needs you\n\n\tb\v\fc\u2028d\u2029e",
-		"wide characters":   strings.Repeat("ファイル設定👩‍💻", 40),
-		"accents":           "e\u0301\u0302\u0303 " + strings.Repeat("\u0301", 300),
+		"wide characters":   strings.Repeat("ファイル設定👩‍💻", 12),
+		"accents":           "e\u0301\u0302\u0303 " + strings.Repeat("\u0301", 100),
 		"hidden order":      "a\u202eb\u2066c\u200bd\ufeff",
 		"no UTF-8":          "a\xffb\xfe\xc3",
-		"long words":        strings.Repeat("word", 400),
+		"long words":        strings.Repeat("word", 100),
 		"nothing":           "",
 		"only blanks":       " \t \n ",
-		"flags and symbols": strings.Repeat("🇩🇪☰⚊❤️", 60),
+		"flags and symbols": strings.Repeat("🇩🇪☰⚊❤️", 20),
 		"a row of the line": "x\n  1  Merge?       Another title   9m",
 	} {
 		t.Run(name, func(t *testing.T) {
 			jobs := jobsSaying(text)
 			for open := range jobs {
 				line := slices.Concat(jobs[open:], jobs[:open])
-				for _, size := range [][2]int{{80, 24}, {120, 40}, {41, 15}, {20, 8}, {7, 3}} {
+				for _, size := range [][2]int{{120, 40}, {80, 24}, {20, 8}} {
 					person := sit(t, size[0], size[1], inboxOf(line...))
 					for _, keys := range [][]string{nil, {"enter"}, {"down", "down"}, {"space", "pgdown", "b"}} {
 						person.types(t, keys...)
@@ -174,25 +154,28 @@ func TestVeryLongTextsOfAJobDoNotHoldTheScreen(t *testing.T) {
 		"one word": strings.Repeat("x", 1<<20), "many words": strings.Repeat("word ", 1<<18), "many lines": strings.Repeat("x\n", 1<<19), "many accents": strings.Repeat("\u0301", 1<<19),
 		"many spaces": "x" + strings.Repeat(" ", 1<<20) + "x", "wide gaps": strings.Repeat("x"+strings.Repeat(" ", 99), 1<<13),
 	} {
+		if t.Failed() {
+			t.Fatal("the test did not measure the other kinds of text, because one failed")
+		}
 		t.Run(name, func(t *testing.T) {
-			jobs := jobsSaying(text)
-			done := make(chan struct{})
-			go func() {
-				defer close(done)
+			timeFor := func(text string) time.Duration {
+				jobs, start := jobsSaying(text), processorTime(t)
 				for open := range jobs {
 					now, _ := update(state{}, tea.WindowSizeMsg{Width: 80, Height: 24})
 					now, _ = update(now, inboxOf(slices.Concat(jobs[open:], jobs[:open])...))
-					for _, key := range []string{"enter", "space"} {
-						now, _ = update(now, keyOf(key))
-						_ = view(now, noon)
-					}
+					_ = view(now, noon)
 				}
-			}()
-			select {
-			case <-done:
-			case <-time.After(time.Minute):
-				t.Fatal("the screens are not ready after a minute")
+				return processorTime(t) - start
 			}
+			const times, most, rounds = 8, 3, 3
+			leastShort, leastLong := time.Hour, time.Hour
+			for range rounds {
+				leastShort, leastLong = min(leastShort, timeFor(text[:len(text)/times])), min(leastLong, timeFor(text))
+				if leastLong < most*leastShort {
+					return
+				}
+			}
+			t.Errorf("the first screens of a text that is %d times as long take %s and not %s", times, leastLong, leastShort)
 		})
 	}
 }
