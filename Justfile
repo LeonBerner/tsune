@@ -7,6 +7,9 @@ export GORACE := env("GORACE", "atexit_sleep_ms=0")
 # docs/dev/setup.md says why the race detector leaves out the core of SQLite.
 race_flags := "'-gcflags=modernc.org/...=-d=checkptr=0' '-gcflags=modernc.org/sqlite/lib=-race=false -d=checkptr=0'"
 
+# A package waits for the test processes of the others, and go test counts that time.
+test_timeout := "18m"
+
 # Regenerate the typed queries from internal/*/queries and the Go and TypeScript code from the protobuf contract in api/.
 generate:
     cd web && npm ci
@@ -68,7 +71,7 @@ local: build
 
 # Run the Go tests with the race detector, as the Linux tests of CI do.
 test:
-    GOFLAGS="{{race_flags}}" go test -race ./...
+    GOFLAGS="{{race_flags}}" go test -race -timeout {{test_timeout}} ./...
 
 # Warn about text that breaks the rules of docs/writing.md. It never fails.
 prose:
@@ -79,10 +82,10 @@ test-unit:
     go test -short $(awk '$1 == "unit" { print "./" $2 }' scripts/test-tiers.txt)
 
 test-contract:
-    GOFLAGS="{{race_flags}}" go test -race $(awk '$1 == "contract" { print "./" $2 }' scripts/test-tiers.txt)
+    GOFLAGS="{{race_flags}}" go test -race -timeout {{test_timeout}} $(awk '$1 == "contract" { print "./" $2 }' scripts/test-tiers.txt)
 
 test-e2e:
-    GOFLAGS="{{race_flags}}" go test -race $(awk '$1 == "e2e" { print "./" $2 }' scripts/test-tiers.txt)
+    GOFLAGS="{{race_flags}}" go test -race -timeout {{test_timeout}} $(awk '$1 == "e2e" { print "./" $2 }' scripts/test-tiers.txt)
 
 # The formal checks of Tsune's own core. Each is a skill in .tsune/verify/<name>/SKILL.md whose
 # command runs it. A Go check's recipe fails when its test did not run at all.
@@ -145,6 +148,6 @@ check:
     python3 -m unittest discover -s deploy/kubernetes -p 'test_*.py'
     go vet ./...
     just staticcheck
-    go test ./...
+    go test -timeout {{test_timeout}} ./...
     go test -count=1 ./internal/archtest
     go build ./...

@@ -264,10 +264,11 @@ jobs:
       # The Linux tests run every test with the race detector. Hardly any of Tsune's code is
       # macOS's own, so here the tests run without it, at a fraction of the time.
       # A pull request tests only the runner side and the commands here. The run of each day tests all.
+      # A package waits for the test processes of the others, and go test counts that time.
       - name: Run Go tests
         env:
           PACKAGES: ${{ needs.changes.outputs.macos }}
-        run: go test -count=1 $PACKAGES
+        run: go test -count=1 -timeout 18m $PACKAGES
       - name: Build Tsune
         run: |
           mkdir -p bin

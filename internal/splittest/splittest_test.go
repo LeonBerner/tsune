@@ -8,13 +8,17 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMain(m *testing.M) {
 	os.Exit(Main(m))
 }
 
-const standInEnv = "SPLITTEST_STAND_IN"
+const (
+	standInEnv = "SPLITTEST_STAND_IN"
+	hangs      = " hangs"
+)
 
 func standIn(t *testing.T) {
 	failing, ok := os.LookupEnv(standInEnv)
@@ -22,8 +26,11 @@ func standIn(t *testing.T) {
 		t.Skip("a stand-in for a test of Main")
 	}
 	t.Logf("process %d", os.Getpid())
-	if t.Name() == failing {
+	switch failing {
+	case t.Name():
 		t.Error("fails as asked")
+	case t.Name() + hangs:
+		time.Sleep(time.Hour)
 	}
 }
 
@@ -81,6 +88,26 @@ func TestAFailureInOneProcessFailsTheRun(t *testing.T) {
 	}
 	if strings.Contains(output, "\nPASS\n") || !strings.HasSuffix(output, "\nFAIL\n") {
 		t.Errorf("want one FAIL at the end and no PASS:\n%s", output)
+	}
+}
+
+func TestATestThatHangsIsNamedWithinTheTimeOfThePackage(t *testing.T) {
+	output, _, err := runStandIns(t, "TestStandInThree"+hangs, "-test.timeout=3s")
+	if err == nil || !strings.Contains(output, "running tests:\n\t\tTestStandInThree (") || !strings.Contains(output, "--- PASS: TestStandInFour ") {
+		t.Errorf("err = %v, want the name of TestStandInThree, and the others to pass:\n%s", err, output)
+	}
+	if strings.Contains(output, "timed out after 3s\n") {
+		t.Errorf("the process gets the whole time of the package, although a part of it is over:\n%s", output)
+	}
+	for _, test := range []struct{ ofPackage, used, want time.Duration }{
+		{0, time.Hour, 0},
+		{18 * time.Minute, time.Minute, 10 * time.Minute},
+		{18 * time.Minute, 17 * time.Minute, time.Minute},
+		{18 * time.Minute, 18 * time.Minute, 0},
+	} {
+		if got, starts := timeoutOfGroup(test.ofPackage, test.used); got != test.want || starts != (test.ofPackage == 0 || got > 0) {
+			t.Errorf("after %s of %s, a process gets %s and starts: %t, want %s", test.used, test.ofPackage, got, starts, test.want)
+		}
 	}
 }
 

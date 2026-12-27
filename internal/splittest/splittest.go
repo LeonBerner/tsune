@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const (
@@ -27,6 +28,8 @@ const (
 	// ProcessesEnv sets how many processes Main runs at once on this machine, for all the
 	// packages go test runs together. 1 runs each package's tests in its own process.
 	ProcessesEnv = "TSUNE_TEST_PROCESSES"
+
+	longestGroup = 10 * time.Minute
 )
 
 // Main runs m's tests and returns the exit code for os.Exit. Call it from TestMain where it
@@ -39,6 +42,9 @@ const (
 // Otherwise it splits the tests that -run selects into groups. It runs each group in a process
 // of this binary with the same flags, at most ProcessesEnv at once. It prints each process's
 // output whole when it ends, so -v and -json read as from one process.
+//
+// A process ends with the -timeout of the package, and after 10 minutes at the latest. So the name of
+// a test that hangs is in the output before go test kills the package, or a CI job ends.
 func Main(m *testing.M) int {
 	if os.Getenv(childEnv) != "" {
 		return m.Run()
@@ -106,7 +112,7 @@ func passFlags() []string {
 	var args []string
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {
-		case "test.run", "test.list", "test.testlogfile":
+		case "test.run", "test.list", "test.testlogfile", "test.timeout":
 			return
 		}
 		args = append(args, "-"+f.Name+"="+f.Value.String())
@@ -117,6 +123,7 @@ func passFlags() []string {
 // run deals the tests into twice as many groups as processes. So neighbours in a file, which
 // often cost alike, land in different groups. A process that ends early takes the next group.
 func run(tests []string, processes int) int {
+	started := time.Now()
 	groups := make([][]string, min(2*processes, len(tests)))
 	for i, test := range tests {
 		groups[i%len(groups)] = append(groups[i%len(groups)], test)
@@ -142,7 +149,7 @@ func run(tests []string, processes int) int {
 			for i := range next {
 				logFiles[i] = filepath.Join(logs, strconv.Itoa(i)+".log")
 				release := takeSlot(processes)
-				output, ok := runGroup(groups[i], args, logFiles[i])
+				output, ok := runGroup(groups[i], args, logFiles[i], time.Since(started))
 				release()
 				printing.Lock()
 				_, _ = os.Stdout.Write(output)
@@ -184,15 +191,29 @@ func run(tests []string, processes int) int {
 // prints the one status line for all the processes.
 var statusLine = regexp.MustCompile(`^\x16?(PASS|FAIL|testing: warning: no tests to run)\n?$`)
 
-func runGroup(tests []string, args []string, logFile string) ([]byte, bool) {
+func timeoutOfGroup(ofPackage, used time.Duration) (timeout time.Duration, starts bool) {
+	if ofPackage == 0 {
+		return 0, true
+	}
+	timeout = min(ofPackage-used, longestGroup)
+	return timeout, timeout > 0
+}
+
+func runGroup(tests []string, args []string, logFile string, used time.Duration) ([]byte, bool) {
+	timeout, starts := timeoutOfGroup(flag.Lookup("test.timeout").Value.(flag.Getter).Get().(time.Duration), used)
+	if !starts {
+		return fmt.Appendf(nil, "splittest: the time of the package ended before %s started\n", strings.Join(tests, ", ")), false
+	}
 	quoted := make([]string, len(tests))
 	for i, test := range tests {
 		quoted[i] = regexp.QuoteMeta(test)
 	}
-	command := exec.Command(os.Args[0], append([]string{"-test.run=^(" + strings.Join(quoted, "|") + ")$", "-test.testlogfile=" + logFile}, args...)...)
+	command := exec.Command(os.Args[0], append([]string{"-test.run=^(" + strings.Join(quoted, "|") + ")$", "-test.testlogfile=" + logFile, "-test.timeout=" + timeout.String()}, args...)...)
 	command.Env = append(os.Environ(), childEnv+"=1")
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output
+	// A program that a test started can keep the output open after the process ends.
+	command.WaitDelay = 30 * time.Second
 	err := command.Run()
 	var kept bytes.Buffer
 	for line := range strings.Lines(output.String()) {
