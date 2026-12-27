@@ -158,8 +158,8 @@ func TestTheLastLineAndTheHelpKnowEachAction(t *testing.T) {
 	for name, want := range map[string]string{
 		"nothing is known": "q quit", "all done": "? keys   q quit", "the help": "esc back   q quit", "a job that left": "? keys   q quit   any other key goes on",
 		"a number": "enter go to job 1   1 and another digit   esc drop the number   q quit", "a job": "1-13 open   s skip   enter the whole question   ? keys   q quit", "one job": "enter the whole question   ? keys   q quit",
-		"no rows": "s skip   enter the whole question   ? keys   q quit", "no numbers": "enter read  q quit", "a long line": "1-7 open   s skip   ↑↓ move   enter the whole question   ? keys   q quit", "a change that fits": "esc back   ? keys   q quit",
-		"a change that scrolls": "space next page   b previous page   ↑↓ move   n next file   p previous file   esc back   ? keys   q quit",
+		"no rows": "s skip   enter the whole question   ? keys   q quit", "no numbers": "enter read  q quit", "a long line": "1-7 open   s skip   ↑↓ move   enter the whole question   ? keys   q quit", "a change that fits": "a approve   d deny   esc back   ? keys   q quit",
+		"a change that scrolls": "a approve  d deny  space next  b prev  ↑↓ move  n file  p prev file  esc back  ? keys  q quit",
 	} {
 		person, found := situationsWithEachAction(t)[name]
 		if !found {
