@@ -41,9 +41,12 @@ func TestAPersonAllowsAHeldPushFromTheStepThatHeldIt(t *testing.T) {
 	if held.State != tsunev1.JobState_JOB_STATE_FAILED || held.HeldPush.GetStep() != "publish" || strings.Join(held.HeldPush.GetFindings(), ";") != "changes protected path go.mod" {
 		t.Fatalf("job = %v, want it failed with its held push", held)
 	}
-	for step, want := range map[string]string{"": "needs from_step", "implement": "no push was held at that step"} {
-		if _, err := allow(job.Id, step, first.RunID); planetest.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), want) {
-			t.Errorf("allow from %q: err = %v, want INVALID_ARGUMENT with %q", step, err, want)
+	for step, want := range map[string]struct {
+		code connect.Code
+		says string
+	}{"": {connect.CodeInvalidArgument, "needs from_step"}, "implement": {connect.CodeFailedPrecondition, "no push was held at that step"}} {
+		if _, err := allow(job.Id, step, first.RunID); planetest.CodeOf(err) != want.code || !strings.Contains(err.Error(), want.says) {
+			t.Errorf("allow from %q: err = %v, want %s with %q", step, err, want.code, want.says)
 		}
 	}
 	for _, record := range p.Log.Audit("job.push_allowed") {
@@ -69,7 +72,7 @@ func TestAPersonAllowsAHeldPushFromTheStepThatHeldIt(t *testing.T) {
 	}
 
 	fail(second, nil)
-	if _, err := allow(job.Id, "publish", second.RunID); planetest.CodeOf(err) != connect.CodeInvalidArgument {
+	if _, err := allow(job.Id, "publish", second.RunID); planetest.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("allow a push that was not held: err = %v", err)
 	}
 }

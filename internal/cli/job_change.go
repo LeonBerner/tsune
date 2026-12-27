@@ -70,6 +70,7 @@ func newJobRerunCommand(options *commandOptions) *cobra.Command {
 			"With --budget-tokens or --budget-usd, the job gets a new budget for this run and its later ones. It takes the place of the one " +
 			"that the job has. With only one of the two flags, the limit of the pipeline holds for the other unit, if it has one.\n\n" +
 			"If the push guard held the push of the job, it can hold the push of a new run too. With --allow-held-push, the job runs again from the step that held the push, and pushes the change.\n\n" +
+			"With --allow-held-push, a script must give --yes, because the command then asks. A rerun without that flag does not ask.\n\n" +
 			decisionHelp("With --allow-held-push, the command shows what the push guard found, and asks first.", runFlag),
 		Args: oneJob,
 		RunE: func(command *cobra.Command, args []string) error {

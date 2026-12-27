@@ -296,6 +296,7 @@ func (p askedPerson) runs(t *testing.T, args ...string) (got commandRun, screen 
 	t.Helper()
 	person := terminaltest.Sit(t)
 	terminaltest.SetSize(t, person.Terminal, cmp.Or(p.columns, 100), 50)
+	terminaltest.KeepOutput(t, person.Terminal)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	var stdout bytes.Buffer
@@ -305,10 +306,11 @@ func (p askedPerson) runs(t *testing.T, args ...string) (got commandRun, screen 
 	for {
 		select {
 		case code := <-ended:
-			return commandRun{code: code, stdout: stdout.String()}, person.SeenAll(t)
+			return commandRun{code: code, stdout: stdout.String()}, person.AllBytes(t)
 		case <-time.After(10 * time.Millisecond):
 			seen := person.Seen()
-			if !answered && seen == before && strings.HasSuffix(seen, asksHere) {
+			// A slow screen can stop at a "[y/N] " of somebody else, and the command drops an answer from before its question.
+			if !answered && seen == before && strings.HasSuffix(seen, "? "+asksHere) {
 				answered = true
 				if p.whenAsked != nil {
 					p.whenAsked()

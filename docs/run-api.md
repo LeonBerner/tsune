@@ -622,8 +622,10 @@ forge too. The cancel leaves it there, so the forge can still merge it.
 - **A held push with no run.** `heldPush.runId` is empty for a push that was held before an update of
   Tsune. Nobody can allow that push, and the call fails with `failed_precondition`. Run the job again
   from the `step`, without `allowHeldPush`.
-- **Without a held push.** `allowHeldPush` fails with `invalid_argument` where no push was held, and so
-  does `runId` without `allowHeldPush`.
+- **Without a held push.** `allowHeldPush` fails with `failed_precondition` where no push is held at that step,
+  such as after somebody else allowed it or ran the job again. It fails with the same code if the run saved no
+  checkpoint. If the job cannot resume from that step, the call fails with `invalid_argument`, and so does
+  `runId` without `allowHeldPush`.
 
 <!-- tsune.v1.JobService/RerunJob request -->
 ```json

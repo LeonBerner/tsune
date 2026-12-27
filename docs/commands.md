@@ -299,7 +299,7 @@ Job           j_5be2d863b6ca1daf
 Repository    harbor/api
 Web app       http://127.0.0.1:7331/#/jobs/j_5be2d863b6ca1daf
 
-If yes        Tsune merges this commit, if the rules of the forge allow it
+If yes        If the forge allows it, Tsune merges it, and says so on #42
 
 Merge #42 of j_5be2d863b6ca1daf? [y/N]
 ```
@@ -343,7 +343,7 @@ Possibly nobody read that. The command prints on stderr what it decided about.
 
 | What the command says | What to do |
 | --- | --- |
-| It cannot show the change, or what the push guard found | Decide in the web app. `--yes` does not help |
+| It cannot show the change, or what the push guard found | Look at the job with `tsune job show`, because somebody else can be faster than you. If it still waits for you, decide in the web app. `--yes` does not help |
 | The gate names no run | Decide in the web app |
 | No merge gate judged the pull request | Merge it on the forge |
 | Tsune held the push before an update | Run the job again from that step, and read what the push guard finds |

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -25,24 +26,26 @@ func TestOnlyAYesSendsADecisionAndItNamesWhatThePersonRead(t *testing.T) {
 		for typed, sends := range map[string]bool{
 			"y\n": true, "yes\n": true, "Y\n": true, " YES \n": true, "n\n": false, "no\n": false, "\n": false, "yep\n": false, "approve\n": false, jobID + "\n": false, ctrlD: false, "y" + ctrlD + ctrlD: false,
 		} {
-			t.Run(fmt.Sprintf("%s/%q", name, typed), func(t *testing.T) {
-				plane := decisionsOf(call.page())
-				got, screen := askedPerson{typed: typed}.decides(t, plane.serve(t).URL, call.args()...)
-				requireSays(t, screen, asksHere)
-				if sends {
-					plane.requireOnly(t, call.request)
-					if got.code != 0 {
-						t.Errorf("exit code = %d, want 0; the terminal shows:\n%s", got.code, screen)
+			for _, named := range [][]string{nil, {call.flag, call.read}} {
+				t.Run(fmt.Sprintf("%s %q/%q", name, named, typed), func(t *testing.T) {
+					plane := decisionsOf(call.page())
+					got, screen := askedPerson{typed: typed}.decides(t, plane.serve(t).URL, call.args(named...)...)
+					requireSays(t, screen, asksHere)
+					if sends {
+						plane.requireOnly(t, call.request)
+						if got.code != 0 {
+							t.Errorf("exit code = %d, want 0; the terminal shows:\n%s", got.code, screen)
+						}
+						requireSays(t, got.stdout, jobID, `"Add a retry"`, call.done)
+						return
 					}
-					requireSays(t, got.stdout, jobID, `"Add a retry"`, call.done)
-					return
-				}
-				plane.requireNothing(t)
-				if got.code != 4 || got.stdout != "" {
-					t.Errorf("got %+v, want exit code 4 and nothing on stdout; the terminal shows:\n%s", got, screen)
-				}
-				requireSays(t, screen, "tsune: ", "nothing changed")
-			})
+					plane.requireNothing(t)
+					if got.code != 4 || got.stdout != "" {
+						t.Errorf("got %+v, want exit code 4 and nothing on stdout; the terminal shows:\n%s", got, screen)
+					}
+					requireSays(t, screen, "tsune: ", "nothing changed")
+				})
+			}
 		}
 	}
 }
@@ -278,6 +281,61 @@ func TestADecisionOfSomebodyElseInBetweenIsNamed(t *testing.T) {
 	}
 }
 
+func TestAGateThatTimedOutInBetweenIsNotCalledADenial(t *testing.T) {
+	for _, name := range atGate {
+		call := decisionCases()[name]
+		plane := decisionsOf(call.page())
+		ended := call.page()
+		ended.Job.State, ended.Job.Group = stateCancelled, inEnded
+		ended.Job.Gate = &tsunev1.Gate{Decision: tsunev1.GateDecision_GATE_DECISION_TIMED_OUT, DecidedAt: timestamppb.New(startedAt)}
+		got, screen := askedPerson{typed: "y\n", whenAsked: func() { plane.becomes(ended) }}.decides(t, plane.serve(t).URL, call.args()...)
+		said := lastError(t, screen)
+		requireSays(t, said, "Since then, the gate timed out at 2026-12-01T09:00:00Z")
+		if got.code != 4 || strings.Contains(said, "denied") || strings.Contains(said, "somebody") {
+			t.Errorf("%s: exit code = %d and the command says %q, want 4 and no person who decided", name, got.code, said)
+		}
+	}
+}
+
+func TestAnEarlierGateIsNoReasonForARefusal(t *testing.T) {
+	for _, name := range []string{"merge", "held push"} {
+		t.Run(name, func(t *testing.T) {
+			call := decisionCases()[name]
+			before, after := call.page(), call.moved()
+			for _, page := range []*tsunev1.GetJobResponse{before, after} {
+				page.Job.Gate = &tsunev1.Gate{Decision: tsunev1.GateDecision_GATE_DECISION_APPROVED, DecidedBy: "bea", DecidedAt: timestamppb.New(startedAt)}
+			}
+			plane := decisionsOf(before)
+			got, screen := askedPerson{typed: "y\n", whenAsked: func() { plane.becomes(after) }}.decides(t, plane.serve(t).URL, call.args()...)
+			plane.requireOnly(t, call.request)
+			said := lastError(t, screen)
+			requireSays(t, said, "The state of the job is now "+stateWord(after.Job.State))
+			for _, wrong := range []string{"bea", "approved", "You read the gate", "Since then"} {
+				if strings.Contains(said, wrong) {
+					t.Errorf("the command says %q, and the gate was decided long before the question", said)
+				}
+			}
+			if got.code != 4 {
+				t.Errorf("exit code = %d, want 4", got.code)
+			}
+		})
+	}
+}
+
+func TestAReasonOfTheServerEndsWithOneFullStop(t *testing.T) {
+	for name, call := range decisionCases() {
+		for _, reason := range []string{"no saved checkpoint is available. Cancel the job and run it again.", "the job is still running"} {
+			plane := decisionsOf(call.page())
+			plane.refusal = connect.NewError(connect.CodeFailedPrecondition, errors.New(reason))
+			said := requireErrorObject(t, decideAt(t, plane.serve(t).URL, call.args("--yes", "--json")...), 4, "refused")
+			requireSays(t, said, strings.TrimSuffix(reason, ".")+". The state of the job is now ")
+			if strings.Contains(said, "..") {
+				t.Errorf("%s: the error has two full stops: %q", name, said)
+			}
+		}
+	}
+}
+
 func TestADecisionThatTheJobDoesNotWaitForIsNotAsked(t *testing.T) {
 	_, configPath := otherFolder(t)
 	noWayBack, decided := atAGateToDecide(), atAGateToDecide()
@@ -379,6 +437,9 @@ func TestAChangeThatNobodyCanReadIsNotAskedAbout(t *testing.T) {
 		"no checkpoint": {func(plane *decisionsPlane) {
 			plane.unread = connect.NewError(connect.CodeFailedPrecondition, errors.New("no saved checkpoint is available to resume from. Cancel the job and run it again."))
 		}, 4, "refused", "Cancel the job and run it again"},
+		"somebody decided between the two reads": {func(plane *decisionsPlane) {
+			plane.unread = connect.NewError(connect.CodeFailedPrecondition, errors.New("the job is not waiting at a gate"))
+		}, 4, "refused", "not waiting at a gate"},
 		"the server fails": {func(plane *decisionsPlane) {
 			plane.unread = connect.NewError(connect.CodeInternal, errors.New("internal error"))
 		}, 1, "failed", "internal error"},
@@ -399,7 +460,10 @@ func TestAChangeThatNobodyCanReadIsNotAskedAbout(t *testing.T) {
 					requireNotAsked(t, decideAt(t, url, call.args("--yes", "--run", lastRun)...), "", test.exit),
 					requireErrorObject(t, decideAt(t, url, call.args("--yes", "--json")...), test.exit, test.kind),
 				} {
-					requireSays(t, said, "cannot show", "change", test.says, "web app", url+"/#/jobs/"+jobID)
+					requireSays(t, said, "cannot show", "change", test.says, "tsune job show "+jobID, "web app", url+"/#/jobs/"+jobID)
+					if strings.Contains(said, "..") {
+						t.Errorf("the error has two full stops: %q", said)
+					}
 				}
 				plane.requireNothing(t)
 			})
@@ -491,6 +555,33 @@ func TestCtrlCDuringADecisionSaysThatItMayHaveCounted(t *testing.T) {
 	}
 }
 
+func TestCtrlCWhileTheCommandReadsTheChangeIsNoFailureOfTheServer(t *testing.T) {
+	for _, name := range atGate {
+		call := decisionCases()[name]
+		ctx, interrupt := context.WithCancel(t.Context())
+		defer interrupt()
+		plane := decisionsOf(call.page())
+		server := plane.serve(t)
+		usual := server.Config.Handler
+		server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, tsunev1connect.JobServiceGetGateChangeProcedure) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				interrupt()
+				<-r.Context().Done()
+				return
+			}
+			usual.ServeHTTP(w, r)
+		})
+		var stdout, stderr bytes.Buffer
+		code := Execute(ctx, jobArgs(server.URL, call.args("--yes", "--json")...), unreadInput{t}, &stdout, &stderr, "test")
+		requireErrorObject(t, commandRun{code, stdout.String(), stderr.String()}, 130, "interrupted")
+		if code != 130 {
+			t.Errorf("%s: exit code = %d, want 130", name, code)
+		}
+		plane.requireNothing(t)
+	}
+}
+
 func TestCtrlCAtTheQuestionSendsNoDecision(t *testing.T) {
 	for name, call := range decisionCases() {
 		t.Run(name, func(t *testing.T) {
@@ -566,6 +657,9 @@ func TestTheHelpOfADecisionSaysWhatAScriptMustGive(t *testing.T) {
 		requireSays(t, help, "asks first", "In a script, give --yes, and "+call.flag, call.flag+" string")
 		if strings.Contains(strings.ReplaceAll(help, "--yes", ""), " -y") {
 			t.Errorf("%s: --yes has a short form, which a person types without a thought", name)
+		}
+		if name == "held push" {
+			requireSays(t, help, "With --allow-held-push, a script must give --yes")
 		}
 		if strings.Contains(help, "Allow it in the web app") {
 			t.Errorf("%s: the help says that only the web app can allow a push:\n%s", name, help)

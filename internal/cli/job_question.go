@@ -75,7 +75,7 @@ func ifYes(question *decision.Question) string {
 	case decision.SendBack:
 		return "The job runs again from step " + job.GetGate().GetSendBackTo() + ", which reads your message"
 	case decision.Merge:
-		return "Tsune merges this commit, if the rules of the forge allow it"
+		return fmt.Sprintf("If the forge allows it, Tsune merges it, and says so on #%d", job.GetPullRequest().GetNumber())
 	}
 	return "The job runs again from step " + job.GetHeldPush().GetStep() + ", and pushes the change"
 }

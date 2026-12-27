@@ -63,8 +63,8 @@ func TestNobodyAllowsAHeldPushWhoseChangeWasNotSaved(t *testing.T) {
 	}
 	second := held("changes protected path go.sum", nil)
 
-	if err := rerun(&tsunev1.RerunJobRequest{JobId: job.Id, FromStep: "publish", AllowHeldPush: true, RunId: second}); planetest.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "no saved checkpoint") {
-		t.Fatalf("allow the push of a change that was not saved: err = %v, want INVALID_ARGUMENT that names the checkpoint", err)
+	if err := rerun(&tsunev1.RerunJobRequest{JobId: job.Id, FromStep: "publish", AllowHeldPush: true, RunId: second}); planetest.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "no saved checkpoint") {
+		t.Fatalf("allow the push of a change that was not saved: err = %v, want FAILED_PRECONDITION that names the checkpoint", err)
 	}
 	if page := p.Job(t, job.Id).Job; page.State != tsunev1.JobState_JOB_STATE_FAILED || page.HeldPush == nil {
 		t.Fatalf("job = %v, want it failed with its held push", page)

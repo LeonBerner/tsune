@@ -200,6 +200,40 @@ func TestOnlyTheHeldPushThatThePersonReadIsAllowedOnARealControlPlane(t *testing
 	}
 }
 
+func TestAPushThatIsNoLongerHeldIsRefusedWithTheStateOfTheJobOnARealControlPlane(t *testing.T) {
+	for name, test := range map[string]struct {
+		again func(job string, held *tsunev1.HeldPush) *tsunev1.RerunJobRequest
+		fails string
+	}{
+		"somebody else allowed it": {func(job string, held *tsunev1.HeldPush) *tsunev1.RerunJobRequest {
+			return &tsunev1.RerunJobRequest{JobId: job, FromStep: held.GetStep(), AllowHeldPush: true, RunId: held.GetRunId()}
+		}, "publish"},
+		"a plain rerun failed at an earlier step": {func(job string, _ *tsunev1.HeldPush) *tsunev1.RerunJobRequest {
+			return &tsunev1.RerunJobRequest{JobId: job}
+		}, "implement"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			at := planeToDecideAt(t, factory.Pipeline{Steps: []runnerv1.Step{{Name: "implement", Run: "true"}, {Name: "publish", Run: "true"}}})
+			job := at.StartJob(t, planetest.NewJob("no-longer-held")).Id
+			at.hold(t, job, "changes protected path go.mod")
+			held := at.Job(t, job).Job.HeldPush
+
+			got, screen := at.whileAsked(t, func() {
+				planetest.Must(t, at.Operator.Jobs.RerunJob, test.again(job, held))
+				at.runner.Complete(t, at.runner.Next(t).RunID, runnerv1.Completion{
+					State: string(runs.Failed), Error: "exit 1", FailedStep: test.fails, Checkpoint: &runnerv1.Checkpoint{FailedStep: test.fails, HeadSHA: "2222222", Patch: []byte("p")},
+				})
+				at.WaitForState(t, job, stateFailed)
+			}, "rerun", job, "--allow-held-push")
+
+			requireSays(t, lastError(t, screen), "no push was held", "The state of the job is now failed", "tsune job show "+job)
+			if page := at.Job(t, job); got.code != 4 || page.Job.State != stateFailed || len(page.Runs) != 2 {
+				t.Errorf("got %+v and a %s job with %d runs, want exit code 4 and a job that did not run again", got, page.Job.State, len(page.Runs))
+			}
+		})
+	}
+}
+
 func TestAPersonWithoutTheRightDecidesNothingOnARealControlPlane(t *testing.T) {
 	plane, github := realPlane(t)
 	github.SetPermission(planetest.Repository, "2", forge.PermissionRead)

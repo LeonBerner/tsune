@@ -4,8 +4,8 @@ Expect: no illegal transition is accepted: a failed job took "run again" allowin
 diff --git a/internal/jobs/job.go b/internal/jobs/job.go
 --- a/internal/jobs/job.go
 +++ b/internal/jobs/job.go
-@@ -302,7 +302,7 @@ func (j Job) CheckPushRead(readRun string) error {
- 		return nil
+@@ -304,7 +304,7 @@ func (j Job) CheckPushRead(readRun string) error {
+ 		return ErrNoHeldPush
  	case held.Run == "":
  		return ErrHeldPushNoRun
 -	case held.Run != readRun:

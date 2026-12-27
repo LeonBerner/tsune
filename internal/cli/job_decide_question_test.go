@@ -7,8 +7,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/internal/terminaltest"
@@ -104,6 +106,32 @@ func TestTheQuestionOfAGateShowsEachFileAndItsLines(t *testing.T) {
 		requireLine(t, screen, "logo.png", "binary")
 		requireSays(t, screen, "not committed")
 	}
+}
+
+func TestTheQuestionSaysWhenTheGateTimesOut(t *testing.T) {
+	for _, name := range atGate {
+		plane := decisionsOf(atAGateToDecide())
+		plane.jobs[0].Job.Gate.TimeoutAt = timestamppb.New(startedAt.Add(48 * time.Hour))
+		requireLine(t, shownToAPerson(t, plane, roomy, decisionCases()[name].args()...), "Times out", "2026-12-03T09:00:00Z")
+		plane.jobs[0].Job.Gate.TimeoutAt = nil
+		if screen := shownToAPerson(t, plane, roomy, decisionCases()[name].args()...); strings.Contains(screen, "Times out") {
+			t.Errorf("%s: the question has a time, and the gate has none:\n%s", name, screen)
+		}
+	}
+}
+
+func TestTheQuestionOfAHeldPushShowsTheNewBudget(t *testing.T) {
+	plane := decisionsOf(heldJob())
+	requireLine(t, shownToAPerson(t, plane, roomy, "rerun", jobID, "--allow-held-push", "--budget-usd", "2.5"), "New budget", "$2.50")
+	requireLine(t, shownToAPerson(t, plane, roomy, "rerun", jobID, "--allow-held-push", "--budget-tokens", "4000"), "New budget", "4k tokens")
+	if screen := shownToAPerson(t, plane, roomy, "rerun", jobID, "--allow-held-push"); strings.Contains(screen, "New budget") {
+		t.Errorf("the question has a new budget, and nobody gave one:\n%s", screen)
+	}
+}
+
+func TestTheQuestionOfAMergeSaysThatTsuneWritesOnThePullRequest(t *testing.T) {
+	screen := shownToAPerson(t, decisionsOf(judgedJob()), 80, "merge", jobID)
+	requireLine(t, screen, "If yes", "forge allows it", "merges", "says so on #7")
 }
 
 func TestTheQuestionLeavesOutNoFileAndNoFinding(t *testing.T) {

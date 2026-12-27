@@ -187,7 +187,7 @@ func (d *decisionCall) run(ctx context.Context, options *commandOptions, name st
 	}
 	answer, err := question.Send(ctx, found.client(), decision.Answer{Text: d.text, Budget: budgetMessage(d.budget)})
 	if known, ok := errors.AsType[*failure](err); ok && known.kind == refused {
-		return found.refused(&failure{kind: refused, err: fmt.Errorf("%w. %s", err, sinceTheQuestion(ctx, found)), fromServer: true})
+		return found.refused(&failure{kind: refused, err: fmt.Errorf("%w%s %s", err, fullStop(err), sinceTheQuestion(ctx, found)), fromServer: true})
 	}
 	if err != nil {
 		return found.notChanged(ctx, err, "The control plane may have taken your decision, and the command does not send it again")
@@ -245,9 +245,16 @@ func notAsked(found foundJob, kind decision.Kind, err error) error {
 			reason = known.kind
 		}
 		return found.refused(&failure{kind: reason, fromServer: true,
-			err: fmt.Errorf("the command cannot show %s, so it does not ask: %w. Decide in the web app: %s", hidden.What, hidden.Err, found.webPage())})
+			err: fmt.Errorf("the command cannot show %s, so it does not ask: %w%s %s. If it still waits for you, decide in the web app: %s", hidden.What, hidden.Err, fullStop(hidden.Err), toSee, found.webPage())})
 	}
 	return err
+}
+
+func fullStop(after error) string {
+	if strings.HasSuffix(after.Error(), ".") {
+		return ""
+	}
+	return "."
 }
 
 func doesNotAsk(kind decision.Kind, job *tsunev1.Job) string {
@@ -287,7 +294,7 @@ func sinceTheQuestion(ctx context.Context, found foundJob) string {
 	job := response.Msg.GetJob()
 	now := "The state of the job is now " + stateWord(job.GetState()) + ". " + toSee
 	read, gate := found.page.GetJob().GetGate(), job.GetGate()
-	if read == nil || gate.GetDecision() == tsunev1.GateDecision_GATE_DECISION_UNSPECIFIED {
+	if read.GetRunId() == "" || gate.GetDecision() == tsunev1.GateDecision_GATE_DECISION_UNSPECIFIED {
 		return now
 	}
 	// The server keeps no name of a decided gate, so this can be a later gate than the one of the question.
