@@ -74,13 +74,13 @@ func Verify(ctx context.Context, options VerifyOptions) (Verification, error) {
 	}
 	from, err := gitOutput(ctx, options.Git, "merge-base", base, head)
 	if err != nil {
-		return Verification{}, fmt.Errorf("find where the change starts from %s: %w", options.Base, err)
+		return Verification{}, fmt.Errorf("find where the change starts from %s: %w", contract.ShownRef(options.Base), err)
 	}
 	folders, err := gitOutput(ctx, options.Git, "ls-tree", "--full-tree", "-d", "-z", "--name-only", base, VerifyDir+"/")
 	if err != nil {
-		return Verification{}, fmt.Errorf("list the formal checks on %s: %w", options.Base, err)
+		return Verification{}, fmt.Errorf("list the formal checks on %s: %w", contract.ShownRef(options.Base), err)
 	}
-	fmt.Fprintf(log, "▸ Formal checks from %s (%s)\n", options.Base, shortSHA(base))
+	fmt.Fprintf(log, "▸ Formal checks from %s (%s)\n", contract.ShownRef(options.Base), shortSHA(base))
 	verification := Verification{Head: head, Checks: []CheckReport{}}
 	for folder := range strings.SplitSeq(folders, "\x00") {
 		if folder == "" {
@@ -280,7 +280,7 @@ func receiverOf(function *ast.FuncDecl) string {
 func commitOf(ctx context.Context, git Git, ref string) (string, error) {
 	id, err := gitOutput(ctx, git, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	if err != nil {
-		return "", fmt.Errorf("%s is not a commit in the repository", ref)
+		return "", fmt.Errorf("%s is not a commit in the repository", contract.ShownRef(ref))
 	}
 	return id, nil
 }

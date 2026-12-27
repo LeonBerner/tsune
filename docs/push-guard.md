@@ -104,8 +104,8 @@ Some forges cannot make a token that only reads: [Forgejo](forgejo.md), and GitH
 ### What the guard checks
 
 A pushed branch acts before anyone reviews it. CI runs its workflows, and a secret in it stays in
-the forge's history. So `tsune push` first reads what the branch changes beyond
-`$TSUNE_BASE_REF`, in plain code. It holds the push when the change:
+the forge's history. So `tsune push` first gets the base branch of the job from the forge. Then it reads
+what the branch changes beyond that commit, in plain code. It holds the push when the change:
 
 - touches a protected path, including a file moved out of a protected folder
 - changes more files or bytes than the limits allow
@@ -116,12 +116,24 @@ the forge's history. So `tsune push` first reads what the branch changes beyond
 A secret is a token of GitHub, Anthropic, OpenAI, AWS or Tsune, or a private key. The value of the
 step's forge token, or of a variable in the runner's `env` list, is a secret too.
 
+The base branch is `$TSUNE_BASE_BRANCH`, or the default branch of the forge when that is empty. No ref of
+the workspace decides the base. Only an [eval job](evals.md#try-a-factory-change-on-past-jobs)
+has a fixed commit instead, `$TSUNE_BASE_SHA`.
+
+When the forge does not give the base branch in 5 minutes, or refuses it, `tsune push` sends nothing. The step
+fails, and its last line says `pushed nothing, because the forge did not give the base branch`. The
+change is saved as `change.patch`. Run the job again from the step when the forge answers.
+
+A commit that a branch of the forge already has is not new, so a secret in it holds nothing. If a commit has
+what looks like a secret, the guard asks the forge for the list of its branches. If the branch with that commit
+moved on after the job fetched it, the guard can still hold the push. Then a person can allow it.
+
 A held push sends nothing. The step fails with `Push held:` and what was found, and saves the change
 as `change.patch`.
 
-The scanner runs with `sh -c` in the workspace. It gets the change as a patch on stdin,
-`$TSUNE_BASE_REF` set and no forge token. Exit status 0 passes the change. Any other status, or a
-command that is not there, holds the push. The end of what the scanner prints goes to the step's
+The scanner runs with `sh -c` in the workspace. It gets the change as a patch on stdin, the commit of the
+base branch in `$TSUNE_BASE_REF`, and no forge token. Exit status 0 passes the change. Any other status,
+or a command that is not there, holds the push. The end of what the scanner prints goes to the step's
 log, with the secrets that Tsune knows masked.
 
 The guard is in `tsune push`, and an agent that runs `git push` itself would go around it. For this
@@ -146,6 +158,8 @@ shows each one:
 3. Check the new change against the push guard.
 4. Push again.
 
+The guard keeps the base that it got before the first push.
+
 The commits of other people stay on the branch as they are. The push fails as above in each of these
 cases, and the patch then holds the job's work as it was before the rebase:
 
@@ -163,7 +177,7 @@ with formal checks then waits for a person.
 
 The runner removes the workspace when the run ends, so a rejected or held push first saves the
 change as `change.patch` in the control directory. It is a `git format-patch` of the commits beyond
-`$TSUNE_BASE_REF`, which defaults to `origin/HEAD`. `format-patch` skips merge commits. When the
+the base branch that `tsune push` got from the forge. `format-patch` skips merge commits. When the
 branch has one, the patch is one commit of everything that the branch changed since it forked. That
 commit includes the merge's resolution. A job merges the base branch in, for example, to resolve a
 conflict.

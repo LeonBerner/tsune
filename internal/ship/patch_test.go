@@ -14,12 +14,18 @@ import (
 
 func repoGit(dir string) Git {
 	return func(ctx context.Context, stdout io.Writer, args ...string) (string, error) {
+		return repoGitWith(dir)(ctx, nil, stdout, args...)
+	}
+}
+
+func repoGitWith(dir string) GitWith {
+	return func(ctx context.Context, input []byte, stdout io.Writer, args ...string) (string, error) {
 		if args[0] == "push" {
 			return " ! [remote rejected] HEAD -> tsune/j_1 (no workflows)\n", errors.New("exit status 1")
 		}
 		var stderr bytes.Buffer
 		command := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-		command.Stdout, command.Stderr = stdout, &stderr
+		command.Stdin, command.Stdout, command.Stderr = bytes.NewReader(input), stdout, &stderr
 		err := command.Run()
 		return stderr.String(), err
 	}

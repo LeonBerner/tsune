@@ -125,7 +125,7 @@ no label.
      - name: checkout
        run: |
          checkout.sh
-         git checkout --detach "${TSUNE_MERGE_SHA:-origin/HEAD}"
+         git checkout --detach "${TSUNE_MERGE_SHA:-refs/remotes/origin/HEAD}"
    ```
 
    Without a merge, such as from **New job**, this checks out the default branch.

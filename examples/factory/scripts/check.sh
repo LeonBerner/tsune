@@ -4,8 +4,14 @@
 # decides. A branch with no commits beyond the base branch pushes nothing, so
 # it has nothing to check.
 set -e
-base_ref="${TSUNE_BASE_REF:-origin/HEAD}"
-[ "$(git rev-list --count "$base_ref..HEAD")" != 0 ] || exit 0
+# Git that asks the forge for nothing gets no token.
+without_token() (
+  for name in $(env | sed -n 's/^\(TSUNE_FORGE_READ_TOKEN_[0-9]*\)=.*/\1/p'); do unset "$name"; done
+  unset TSUNE_FORGE_TOKEN GH_TOKEN GITHUB_TOKEN TSUNE_FORGE_AGENT_TOKEN
+  "$@"
+)
+base_ref="${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}"
+[ "$(without_token git rev-list --count "$base_ref..HEAD")" != 0 ] || exit 0
 status=0
 tsune check || status=$?
 [ "$status" != 0 ] || exit 0
@@ -15,7 +21,7 @@ tsune check || status=$?
 tsune agent fix-checks
 # Only commits are pushed, so a fix left uncommitted would pass here and fail
 # in CI.
-if ! git diff --quiet HEAD; then
+if ! without_token git diff --quiet HEAD; then
   echo "check: files still have uncommitted changes after fix-checks" >&2
   exit 1
 fi

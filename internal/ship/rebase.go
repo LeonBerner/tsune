@@ -115,7 +115,7 @@ func checkRebase(ctx context.Context, options PushOptions, commits string) (int,
 }
 
 // fetchMoved also fetches the base branch. The forge's "Update branch" merges
-// the base branch into the job's branch. With the old base, the guard would
+// the base branch into the job's branch. With the old base, a later step would
 // take what came from the base branch for the job's change.
 func fetchMoved(ctx context.Context, options PushOptions, branch string, log io.Writer) error {
 	base := options.Base

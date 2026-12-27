@@ -175,18 +175,18 @@ func repositoryChecksAt(ctx context.Context, git Git, ref string) ([]RepositoryC
 	}
 	listed, err := gitOutput(ctx, git, "ls-tree", "--full-tree", "--name-only", base, "--", RepositoryChecksPath)
 	if err != nil {
-		return nil, fmt.Errorf("look for %s on %s: %w", RepositoryChecksPath, ref, err)
+		return nil, fmt.Errorf("look for %s on %s: %w", RepositoryChecksPath, contract.ShownRef(ref), err)
 	}
 	if listed == "" {
 		return nil, nil
 	}
 	body, err := gitOutput(ctx, git, "cat-file", "blob", base+":"+RepositoryChecksPath)
 	if err != nil {
-		return nil, fmt.Errorf("read %s on %s: %w", RepositoryChecksPath, ref, err)
+		return nil, fmt.Errorf("read %s on %s: %w", RepositoryChecksPath, contract.ShownRef(ref), err)
 	}
 	checks, err := ParseRepositoryChecks(body)
 	if err != nil {
-		return nil, fmt.Errorf("%s on %s %w", RepositoryChecksPath, ref, err)
+		return nil, fmt.Errorf("%s on %s %w", RepositoryChecksPath, contract.ShownRef(ref), err)
 	}
 	return checks, nil
 }

@@ -18,7 +18,7 @@ func TestAScriptGivesTheTokenOnlyToGitThatNeedsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	variables := append(slices.Clone(forgeauth.TokenVariables), forgeauth.AgentTokenEnv, forgeauth.ReadTokenVariable(0))
+	variables := append(slices.Clone(forgeauth.TokenVariables), forgeauth.AgentTokenEnv, forgeauth.ReadTokenVariable(0), forgeauth.ReadTokenVariable(12))
 	for _, test := range []struct {
 		script, name string
 		environment  func(head string) []string

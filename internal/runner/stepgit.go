@@ -106,6 +106,30 @@ func (g StepGit) RunWith(ctx context.Context, input []byte, stdout io.Writer, ar
 	return stderr.String(), err
 }
 
+// FetchBranch gives the commit that branch has on the forge now, or its default
+// branch when branch is empty. Git notes the commit in the folder of Tsune, so no
+// ref of the repository changes or counts.
+func (g StepGit) FetchBranch(ctx context.Context, branch string) (string, error) {
+	source := "HEAD"
+	if branch != "" {
+		source = "refs/heads/" + branch
+	}
+	if err := os.WriteFile(filepath.Join(g.folder, "HEAD"), []byte("ref: refs/heads/.invalid\n"), 0o644); err != nil {
+		return "", err
+	}
+	git := g.workspaceGit
+	git.place = []string{"GIT_DIR=" + g.folder}
+	if err := git.run(ctx, nil, "fetch", "--quiet", "--no-tags", "--refmap=", "--upload-pack=git-upload-pack", "origin", source); err != nil {
+		return "", err
+	}
+	fetched, err := os.ReadFile(filepath.Join(g.folder, "FETCH_HEAD"))
+	if err != nil {
+		return "", err
+	}
+	commit, _, _ := strings.Cut(string(fetched), "\t")
+	return g.output(ctx, "rev-parse", "--verify", commit+"^{commit}")
+}
+
 // saveBranches gives the repository the branch on origin that a branch follows,
 // which git wrote into the settings of Tsune.
 func (g StepGit) saveBranches(ctx context.Context) error {

@@ -6,7 +6,7 @@ control directory. Each entry in `checks` whose `result` is `fail` has the
 `command` that failed and the end of its `output`.
 
 - Fix what each failed check reports at its cause, in the change on this
-  branch (`git diff "${TSUNE_BASE_REF:-origin/HEAD}...HEAD"`).
+  branch (`git diff "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...HEAD"`).
 - Never skip, weaken or delete a test or a lint rule to make a check pass.
 - Run each failed command again from the repository's root until it passes.
 - Never edit `.tsune/checks.yaml`. The checks come from the base branch, so

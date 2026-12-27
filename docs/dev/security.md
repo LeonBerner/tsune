@@ -129,8 +129,12 @@ An earlier step can write anything in the workspace, in `.git` and in the contro
 - Show and apply a saved change only through `contract.ReadCheckpoint`. Read and apply it in a
   `cleanGit`, which uses no setting, attribute or ref that a step wrote. Compare the Git IDs before a
   step starts.
-- Take the base of a job only from `noteBase`, which runs right after `checkout`. Give git the whole name
-  of a ref, such as `refs/remotes/origin/main`, because a tag wins over a short name.
+- Take the base of a gate only from `noteBase`, which runs right after `checkout`. Take the base of a push only
+  from the forge, through `StepGit.FetchBranch`.
+- Give git the whole name of a ref, such as `refs/remotes/origin/main`, because a tag wins over a short name.
+  Show a person the short one, through `contract.ShownRef`.
+- In a step, start a program that gets a token only from `runner.StepProgram`, which leaves out the folder of
+  the job and each relative folder of `PATH`. Start each `gh` in an empty folder, because it starts git where it is.
 - Take what a person allowed only from `PushAllowed` of the run request, through `ship.NamedSecrets`. A
   step can write its own `push-held.json`, but a person reads those findings before they count.
 - Read a control file through `readControlBytes`, and any other file that a step can write through

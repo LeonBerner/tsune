@@ -25,7 +25,7 @@ covers:
   - internal/engine/diagnosis.go#diagnose
   - internal/factory/merge.go
   - internal/jobs/decide.go#outcome
-sync_commit: 026807e84a47fc15043f8452f5779bf625234c5b
+sync_commit: 83650eb9fb42489de450fd633d98f1fa78ab5f1c
 ---
 
 # Merge rule

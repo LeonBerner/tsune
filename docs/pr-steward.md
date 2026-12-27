@@ -104,10 +104,10 @@ conflict. Then it notifies a person. The Dashboard metrics do not count these au
 `reruns` by a person.
 
 The fix run's prompt tells the agent to fetch `origin` and merge the job's target base ref. That is
-`origin/<base_branch>` when `base_branch` is set, or `origin/HEAD` otherwise. The agent resolves any
-conflicts, inspects and fixes the failing check, runs local checks and commits on the branch. The
-run then pushes the update, and `merge-gate` runs again, with `review` when the pipeline has one.
-The run goes through the [repository checks](checks.md#repository-checks) like any other.
+`refs/remotes/origin/<base_branch>` when `base_branch` is set, or `refs/remotes/origin/HEAD` otherwise.
+The agent resolves any conflicts, inspects and fixes the failing check, runs local checks and commits
+on the branch. The run then pushes the update, and `merge-gate` runs again, with `review` when the
+pipeline has one. The run goes through the [repository checks](checks.md#repository-checks) like any other.
 
 ### What the agent learns about a failed check
 

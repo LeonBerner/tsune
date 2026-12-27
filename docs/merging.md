@@ -231,13 +231,13 @@ and before `merge`. It judges the blast radius of the change, not its quality. `
 
 The step skips a branch with no commits, and a branch whose review was not accepted. Otherwise it runs
 the judge, `agents/merge-gate.md`, on `haiku` by default. The judge reads the diff against
-`${TSUNE_BASE_REF:-origin/HEAD}`. It decides whether the change is reversible, low-risk work, or needs
+`${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}`. It decides whether the change is reversible, low-risk work, or needs
 a person, and writes `merge-gate.json`. Then the step runs the [tripwire](#tripwire).
 
 These rules make the gate safe:
 
 - **Policy from the default branch:** The judge always reads the policy with
-  `git show origin/HEAD:.tsune/merge-policy.md`. It never reads it from the working tree, the pull
+  `git show refs/remotes/origin/HEAD:.tsune/merge-policy.md`. It never reads it from the working tree, the pull
   request's branch or a custom `base_branch`. Neither a pull request nor a target feature branch can
   weaken its own policy.
 - **No forge credentials:** The judge runs without any forge token.

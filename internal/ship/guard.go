@@ -49,8 +49,12 @@ type Secret struct{ Name, Value string }
 
 type Scan func(ctx context.Context, command string, patch io.Reader) error
 
+// GitWith is a Git that reads input on stdin, because a list of commits can be too
+// long for the arguments of a command.
+type GitWith func(ctx context.Context, input []byte, stdout io.Writer, args ...string) (stderr string, err error)
+
 type Guard struct {
-	Git     Git
+	Git     GitWith
 	Base    string
 	Policy  runnerv1.PushGuard
 	Secrets []Secret
@@ -85,7 +89,12 @@ func (g Guard) diff(ctx context.Context, stdout io.Writer, args ...string) error
 }
 
 func (g Guard) run(ctx context.Context, stdout io.Writer, args ...string) error {
-	if stderr, err := g.Git(ctx, stdout, args...); err != nil {
+	return g.runOn(ctx, nil, stdout, args...)
+}
+
+// runOn gives git the commits on stdin, one on each line, and ^ before one that it leaves out.
+func (g Guard) runOn(ctx context.Context, commits []string, stdout io.Writer, args ...string) error {
+	if stderr, err := g.Git(ctx, []byte(strings.Join(commits, "\n")), stdout, args...); err != nil {
 		return errors.New(firstLine(stderr, err))
 	}
 	return nil
@@ -176,10 +185,32 @@ func (g Guard) secrets(ctx context.Context) ([]string, error) {
 		}
 	}
 
-	pushed := []string{"HEAD", "--not", g.Base, "--remotes=origin"}
+	isNew := func(start, value string) bool { return !seen[place{start, value}] }
+	pushed := []string{"HEAD", "^" + g.Base}
+	inCommits, err := g.secretsInCommits(ctx, pushed, isNew)
+	if err != nil {
+		return nil, err
+	}
+	if len(inCommits.texts()) > 0 {
+		onForge, err := g.commitsOnForge(ctx, pushed)
+		if err != nil {
+			return nil, fmt.Errorf("ask the forge which commits it has: %w", err)
+		}
+		for _, commit := range onForge {
+			pushed = append(pushed, "^"+commit)
+		}
+		if inCommits, err = g.secretsInCommits(ctx, pushed, isNew); err != nil {
+			return nil, err
+		}
+	}
+	return append(findings.texts(), inCommits.texts()...), nil
+}
+
+func (g Guard) secretsInCommits(ctx context.Context, commits []string, isNew func(start, value string) bool) (secretFindings, error) {
+	var findings secretFindings
 	var messages bytes.Buffer
-	if err := g.run(ctx, &messages, append([]string{"log", "--no-show-signature", "--no-color", "-z", "--format=%H%n%B"}, pushed...)...); err != nil {
-		return nil, fmt.Errorf("look for secrets in the commit messages: %w", err)
+	if err := g.runOn(ctx, commits, &messages, "log", "--stdin", "--no-show-signature", "--no-color", "-z", "--format=%H%n%B"); err != nil {
+		return findings, fmt.Errorf("look for secrets in the commit messages: %w", err)
 	}
 	for entry := range strings.SplitSeq(messages.String(), "\x00") {
 		commit, message, _ := strings.Cut(entry, "\n")
@@ -188,19 +219,52 @@ func (g Guard) secrets(ctx context.Context) ([]string, error) {
 		}
 	}
 
-	var commits bytes.Buffer
-	args := append([]string{"log", "--no-show-signature", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--no-merges", "--format=" + commitLine + "%H", "--patch"}, patchOptions...)
-	if err := g.run(ctx, &commits, append(args, pushed...)...); err != nil {
-		return nil, fmt.Errorf("look for secrets in the commits: %w", err)
+	var patches bytes.Buffer
+	args := append([]string{"log", "--stdin", "--no-show-signature", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--no-merges", "--format=" + commitLine + "%H", "--patch"}, patchOptions...)
+	if err := g.runOn(ctx, commits, &patches, args...); err != nil {
+		return findings, fmt.Errorf("look for secrets in the commits: %w", err)
 	}
-	for _, hunk := range addedHunks(commits.String()) {
+	for _, hunk := range addedHunks(patches.String()) {
 		for _, secret := range findSecrets(hunk.text, g.Secrets) {
-			if start := addsSecret(secret.what, hunk.path); !seen[place{start, secret.value}] {
+			if start := addsSecret(secret.what, hunk.path); isNew(start, secret.value) {
 				findings.add(start+hunk.line(secret.offset)+" in commit "+shortSHA(hunk.commit), secret.value)
 			}
 		}
 	}
-	return findings.texts(), nil
+	return findings, nil
+}
+
+// commitsOnForge gives the commits that a branch of the forge ends at, of those in
+// pushed and at the refs of the workspace. A step can move a ref, so a ref alone
+// does not say what the forge has.
+func (g Guard) commitsOnForge(ctx context.Context, pushed []string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, forgeTimeout)
+	defer cancel()
+	var listed, known bytes.Buffer
+	if err := g.run(ctx, &listed, "ls-remote", "--heads", "origin"); err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("no answer in %s", forgeTimeout)
+		}
+		return nil, err
+	}
+	if err := g.runOn(ctx, pushed, &known, "rev-list", "--stdin"); err != nil {
+		return nil, err
+	}
+	if err := g.run(ctx, &known, "for-each-ref", "--format=%(objectname)"); err != nil {
+		return nil, err
+	}
+	here := map[string]bool{}
+	for commit := range strings.FieldsSeq(known.String()) {
+		here[commit] = true
+	}
+	var commits []string
+	for line := range strings.Lines(listed.String()) {
+		if commit, _, _ := strings.Cut(line, "\t"); here[commit] {
+			commits = append(commits, commit)
+			delete(here, commit)
+		}
+	}
+	return commits, nil
 }
 
 type foundSecret struct {

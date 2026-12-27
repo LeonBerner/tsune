@@ -45,7 +45,7 @@ numbered pieces. Build them in order, with one commit for each piece.
   assumptions.md.
 - When the repository has a `.tsune/checks.yaml`, a later step runs the
   checks in it. Tsune does not push a change that fails them.
-- Read your own diff (`git diff "${TSUNE_BASE_REF:-origin/HEAD}...HEAD"`)
+- Read your own diff (`git diff "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...HEAD"`)
   before you finish, and fix what you find.
 - Commit as you go, with clear messages.
 - Never change files under `.github/workflows/`. Tsune's GitHub App cannot

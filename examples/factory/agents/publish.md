@@ -34,7 +34,7 @@ Before you write the title, look for the rule in these places:
 - the agent and contributing guides (AGENTS.md, CLAUDE.md, CONTRIBUTING.md)
 - any workflow under `.github/workflows/` that checks pull request titles
 - the subjects of the last commits on the base branch
-  (`git log --format=%s -20 "origin/$TSUNE_BASE_BRANCH"`, or the default
+  (`git log --format=%s -20 "refs/remotes/origin/$TSUNE_BASE_BRANCH"`, or the default
   branch).
 
 If they use Conventional Commits, write one, such as
@@ -62,7 +62,7 @@ Otherwise write these sections:
 This command lists the pieces with their short SHAs:
 
 ```sh
-git log --format='%h %(trailers:key=Piece,valueonly)' "${TSUNE_BASE_REF:-origin/HEAD}..HEAD"
+git log --format='%h %(trailers:key=Piece,valueonly)' "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}..HEAD"
 ```
 
 End the body after these sections. `tsune pr open` adds the rest, so do not
