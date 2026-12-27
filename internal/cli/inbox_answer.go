@@ -18,7 +18,7 @@ import (
 )
 
 // The person waits for this read after the time limit of the answer, so it is short.
-const timeToReadAgain = 5 * time.Second
+var timeToReadAgain = 5 * time.Second
 
 var kindOfDecision = map[jobwords.Decision]decision.Kind{jobwords.Approval: decision.Approve, jobwords.Denial: decision.Deny}
 

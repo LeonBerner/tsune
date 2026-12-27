@@ -2,7 +2,9 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -69,5 +71,64 @@ func TestAConfirmationThatShowsAgainNeedsANewQuietMoment(t *testing.T) {
 		d.passes(t, longEnough)
 		d.saysYes(t)
 		d.wantSent(t, theAnswer(jobwords.Approval))
+	})(t)
+}
+
+func TestAnAnswerThatNobodySentChangesNothing(t *testing.T) {
+	inBubble(func(t *testing.T) {
+		d := atTheConfirmation(t, "a")
+		d.gets(t, answerCame{d.program.now.answer.attempt, Answered{Outcome: Taken}})
+		d.wantSays(t, approveAsks)
+		d.passes(t, longEnough)
+		d.types(t, "y")
+		d.passes(t, notYetSent)
+		d.gets(t, answerCame{d.program.now.answer.attempt - 1, Answered{Outcome: Taken}})
+		d.wantSays(t, approveAsks)
+	})(t)
+}
+
+func TestAConfirmationShowsTheRepositoryAndTheChangeInEachWindow(t *testing.T) {
+	inBubble(func(t *testing.T) {
+		job, scrolled := gateWith(startsTwoJobs), 0
+		job.Title = strings.Repeat("Load the configuration only once. ", 12)
+		for _, columns := range []int{29, 49, 80} {
+			for rows := 6; rows <= 30; rows++ {
+				d := atTheQuestion(t, columns, rows, job)
+				d.types(t, "a")
+				if !d.confirms() {
+					continue
+				}
+				seen := d.sees()
+				for range 40 {
+					before := d.sees()
+					if d.types(t, "down"); d.sees() == before {
+						break
+					}
+					scrolled++
+					seen += d.sees()
+				}
+				if !strings.Contains(seen, "repo │ ") || !strings.Contains(seen, "The change   ") {
+					t.Errorf("%d by %d: a person never sees the repository or the change:\n%s", columns, rows, seen)
+				}
+			}
+		}
+		if scrolled == 0 {
+			t.Error("no confirmation scrolls, so this test proves nothing")
+		}
+	})(t)
+}
+
+func TestAnOldPageDoesNotReplaceTheQuestionThatWasReadAgain(t *testing.T) {
+	inBubble(func(t *testing.T) {
+		d := atTheQuestion(t, 80, 40, gateWith(startsTwoJobs))
+		d.page = pageOf(gateWith(func(gate *tsunev1.Gate) { startsTwoJobs(gate); gate.ApprovalRefused = "The pipeline changed." }), "")
+		d.types(t, "a")
+		d.passes(t, longEnough)
+		d.types(t, "enter")
+		d.wantSays(t, "The pipeline changed.")
+		again := d.inbox
+		again.ReadAt = again.ReadAt.Add(time.Second)
+		d.gets(t, again)
+		d.wantSays(t, "The pipeline changed.")
 	})(t)
 }
