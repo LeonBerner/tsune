@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -36,8 +37,6 @@ func (p *inboxPlane) GetJob(ctx context.Context, request *connect.Request[tsunev
 	}
 	p.mu.Lock()
 	p.pages.reads = append(p.pages.reads, pageRead{request.Msg.JobId, time.Now()})
-	p.pages.open++
-	p.pages.most = max(p.pages.most, p.pages.open)
 	takes, step, refuses := p.pages.takes, p.pages.step, p.pages.refuses
 	at := slices.IndexFunc(p.jobs, func(job *tsunev1.Job) bool { return job.Id == request.Msg.JobId })
 	var page *tsunev1.GetJobResponse
@@ -45,7 +44,6 @@ func (p *inboxPlane) GetJob(ctx context.Context, request *connect.Request[tsunev
 		page = &tsunev1.GetJobResponse{Job: proto.CloneOf(p.jobs[at]), Progress: []*tsunev1.StepProgress{{Name: step, State: tsunev1.StepState_STEP_STATE_RUNNING}}}
 	}
 	p.mu.Unlock()
-	defer p.set(func() { p.pages.open-- })
 	select {
 	case <-time.After(takes):
 	case <-ctx.Done():
@@ -58,6 +56,23 @@ func (p *inboxPlane) GetJob(ctx context.Context, request *connect.Request[tsunev
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such job"))
 	}
 	return connect.NewResponse(page), nil
+}
+
+type countsOpenPageReads struct {
+	http.RoundTripper
+	plane *inboxPlane
+}
+
+func (c countsOpenPageReads) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.URL.Path == "/api"+tsunev1connect.JobServiceGetJobProcedure {
+		pages := &c.plane.pages
+		c.plane.set(func() {
+			pages.open++
+			pages.most = max(pages.most, pages.open)
+		})
+		defer c.plane.set(func() { pages.open-- })
+	}
+	return c.RoundTripper.RoundTrip(request)
 }
 
 func (p *inboxPlane) pageReads() []pageRead {
