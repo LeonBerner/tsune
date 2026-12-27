@@ -117,8 +117,15 @@ An agent never writes to a tracker, because it reads issue text that anyone can 
 
 An earlier step can write anything in the workspace, in `.git` and in the control directory:
 
-- Run Git only through `workspaceGit`, or with `HardenedGitEnvironment` in a step. The `.git` of a
-  repository can name programs to run.
+- Run Git only through `openWorkspaceGit` in the runner, and through `OpenStepGit` in a command of a step.
+  Both give Git settings that Tsune wrote, because a repository can name programs, addresses and files in
+  its own. To let one more setting of the repository count, add it to `keptSettings`, if it can name none
+  of these. Outside a step, `tsune blame` and `tsune job start` run plain Git, because the clone is the
+  person's own.
+- Give each Git comparison `--ignore-submodules`: `none` for commits, and `all` for the files of a workspace.
+  Use `dirty` to compare the commits of the submodules in a workspace. Without the flag, a comparison of
+  commits does not show a submodule that changed.
+- Take the address of the repository of a job only from the job, never from `origin` in the workspace.
 - Show and apply a saved change only through `contract.ReadCheckpoint`. Read and apply it in a
   `cleanGit`, which uses no setting, attribute or ref that a step wrote. Compare the Git IDs before a
   step starts.

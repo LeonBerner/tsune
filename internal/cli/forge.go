@@ -16,17 +16,22 @@ import (
 	"github.com/LeonBerner/tsune/internal/forge/forgejo"
 	githubforge "github.com/LeonBerner/tsune/internal/forge/github"
 	"github.com/LeonBerner/tsune/internal/forgeauth"
+	"github.com/LeonBerner/tsune/internal/runner"
 	"github.com/LeonBerner/tsune/internal/ship"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 	"github.com/spf13/cobra"
 )
 
-func stepForge(command string) (forge.Step, forge.RepoRef, error) {
+func repositoryOfStep(command string) (forge.RepoRef, error) {
 	text := os.Getenv(contract.RepoEnv)
 	if text == "" {
-		return nil, forge.RepoRef{}, errors.New("tsune " + command + " runs inside a step, where TSUNE_REPO is set")
+		return forge.RepoRef{}, errors.New("tsune " + command + " runs inside a step, where TSUNE_REPO is set")
 	}
-	repo, err := forge.ParseRepo(text)
+	return forge.ParseRepo(text)
+}
+
+func stepForge(command string) (forge.Step, forge.RepoRef, error) {
+	repo, err := repositoryOfStep(command)
 	if err != nil {
 		return nil, forge.RepoRef{}, err
 	}
@@ -46,7 +51,10 @@ func stepForge(command string) (forge.Step, forge.RepoRef, error) {
 		if err != nil {
 			return nil, forge.RepoRef{}, err
 		}
-		return forgejo.NewStep(api, token, transport), repo, nil
+		clone := func(ctx context.Context, directory string, args ...string) (string, error) {
+			return runner.FolderGit(directory).Run(ctx, io.Discard, args...)
+		}
+		return forgejo.NewStep(api, token, transport).WithGit(clone), repo, nil
 	default:
 		return nil, forge.RepoRef{}, fmt.Errorf("%s: Tsune cannot reach a forge of kind %q from a step", repo, kind)
 	}
@@ -116,8 +124,11 @@ func newCheckoutCommand(options *commandOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if holdsCloneOf(command, directory, repo) {
-				if err := fetchAndSwitch(command); err != nil {
+			git, closeGit := cloneOf(command.Context(), directory, repo)
+			defer closeGit()
+			if git != nil {
+				_, _ = io.WriteString(options.stderr, git.LeftOut())
+				if err := fetchAndSwitch(command.Context(), git); err != nil {
 					return fmt.Errorf("update the clone of %s: %w", repo, err)
 				}
 			} else if err := host.Clone(command.Context(), repo, directory); err != nil {
@@ -177,7 +188,7 @@ func cloneRef(ctx context.Context, repo forge.RepoRef, wanted, directory string)
 	}
 	var head strings.Builder
 	if _, err := os.Stat(filepath.Join(directory, ".git")); err == nil {
-		if _, err := runGit(ctx, &head, "-C", directory, "rev-parse", "HEAD"); err == nil && (commit == "" || strings.TrimSpace(head.String()) == commit) {
+		if err := readClonedCommit(ctx, repo, directory, &head); err == nil && (commit == "" || strings.TrimSpace(head.String()) == commit) {
 			return nil
 		}
 	}
@@ -193,7 +204,8 @@ func cloneRef(ctx context.Context, repo forge.RepoRef, wanted, directory string)
 		return err
 	}
 	defer os.RemoveAll(partial)
-	format, err := remoteObjectFormat(ctx, repo.CloneURL(), commit, wanted)
+	git := runner.FolderGit(partial)
+	format, err := remoteObjectFormat(ctx, git, repo.CloneURL(), commit, wanted)
 	if err != nil {
 		return err
 	}
@@ -203,7 +215,7 @@ func cloneRef(ctx context.Context, repo forge.RepoRef, wanted, directory string)
 		{"fetch", "--quiet", "--depth=1", "--no-tags", "origin", wanted},
 		{"checkout", "--quiet", "--detach", "FETCH_HEAD"},
 	} {
-		if stderr, err := runGit(ctx, io.Discard, append([]string{"-C", partial}, args...)...); err != nil {
+		if stderr, err := git.Run(ctx, io.Discard, args...); err != nil {
 			return fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(stderr+" "+err.Error()))
 		}
 	}
@@ -213,12 +225,22 @@ func cloneRef(ctx context.Context, repo forge.RepoRef, wanted, directory string)
 	return os.Rename(partial, directory)
 }
 
+func readClonedCommit(ctx context.Context, repo forge.RepoRef, directory string, head io.Writer) error {
+	git, closeGit, err := runner.OpenStepGit(ctx, directory, repo.String())
+	if err != nil {
+		return err
+	}
+	defer closeGit()
+	_, err = git.Run(ctx, head, "rev-parse", "HEAD")
+	return err
+}
+
 // A fetch fails between repositories of different object formats, and git init makes a SHA-1
 // repository.
-func remoteObjectFormat(ctx context.Context, url, commit, wanted string) (string, error) {
+func remoteObjectFormat(ctx context.Context, git runner.StepGit, url, commit, wanted string) (string, error) {
 	if commit == "" {
 		var refs strings.Builder
-		if stderr, err := runGit(ctx, &refs, "ls-remote", url, wanted); err != nil {
+		if stderr, err := git.Run(ctx, &refs, "ls-remote", url, wanted); err != nil {
 			return "", fmt.Errorf("git ls-remote: %s", strings.TrimSpace(stderr+" "+err.Error()))
 		}
 		commit, _, _ = strings.Cut(refs.String(), "\t")
@@ -235,9 +257,14 @@ func remoteObjectFormat(ctx context.Context, url, commit, wanted string) (string
 // endAt leaves the clone as the repository was when base was the tip of its default branch. So an
 // eval job's agent cannot see later history.
 func endAt(ctx context.Context, base, baseBranch, jobBranch string) error {
+	opened, closeGit, err := openStepGit(ctx, "checkout")
+	if err != nil {
+		return err
+	}
+	defer closeGit()
 	git := func(stdin string, args ...string) (string, error) {
 		var stdout strings.Builder
-		if stderr, err := runGitWith(ctx, strings.NewReader(stdin), &stdout, args...); err != nil {
+		if stderr, err := opened.RunWith(ctx, []byte(stdin), &stdout, args...); err != nil {
 			return "", fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(stderr+" "+err.Error()))
 		}
 		return strings.TrimSpace(stdout.String()), nil
@@ -274,9 +301,20 @@ func endAt(ctx context.Context, base, baseBranch, jobBranch string) error {
 	if _, err := git(updates.String(), "update-ref", "--no-deref", "--stdin"); err != nil {
 		return err
 	}
+	left, err := git("", "for-each-ref", "--format=%(refname)")
+	if err != nil {
+		return err
+	}
+	// Git finds no reflog with --all, because Tsune gives it a link to them.
+	expire := []string{"reflog", "expire", "--expire=now", "HEAD"}
+	for _, ref := range strings.Fields(left) {
+		if _, err := git("", "reflog", "exists", ref); err == nil {
+			expire = append(expire, ref)
+		}
+	}
 	for _, args := range [][]string{
 		{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/" + name},
-		{"reflog", "expire", "--expire=now", "--all"},
+		expire,
 		{"gc", "--quiet", "--prune=now"},
 	} {
 		if _, err := git("", args...); err != nil {
@@ -286,30 +324,27 @@ func endAt(ctx context.Context, base, baseBranch, jobBranch string) error {
 	return nil
 }
 
-func holdsCloneOf(command *cobra.Command, directory string, repo forge.RepoRef) bool {
-	var top, origin strings.Builder
-	if _, err := runGit(command.Context(), &top, "rev-parse", "--show-toplevel"); err != nil {
-		return false
+// cloneOf gives no git when directory holds no clone of repo.
+func cloneOf(ctx context.Context, directory string, repo forge.RepoRef) (git *runner.StepGit, closeGit func()) {
+	opened, closeGit, err := runner.OpenStepGit(ctx, directory, repo.String())
+	if err != nil {
+		return nil, func() {}
 	}
-	here, err := filepath.EvalSymlinks(directory)
-	if err != nil || filepath.Clean(strings.TrimSpace(top.String())) != here {
-		return false
+	if cloned, err := forge.ParseRepo(opened.Origin()); err != nil || cloned != repo || opened.Directory() != filepath.Clean(directory) {
+		closeGit()
+		return nil, func() {}
 	}
-	if _, err := runGit(command.Context(), &origin, "config", "--get", "remote.origin.url"); err != nil {
-		return false
-	}
-	cloned, err := forge.ParseRepo(strings.TrimSpace(origin.String()))
-	return err == nil && cloned == repo
+	return &opened, closeGit
 }
 
-func fetchAndSwitch(command *cobra.Command) error {
+func fetchAndSwitch(ctx context.Context, git *runner.StepGit) error {
 	var branch strings.Builder
-	if _, err := runGit(command.Context(), &branch, "symbolic-ref", "--quiet", "--short", "HEAD"); err != nil {
+	if _, err := git.Run(ctx, &branch, "symbolic-ref", "--quiet", "--short", "HEAD"); err != nil {
 		return errors.New("the clone is on no branch")
 	}
 	name := strings.TrimSpace(branch.String())
 	for _, args := range [][]string{{"fetch", "--quiet", "--prune", "origin"}, {"switch", "--quiet", "--force-create", name, "origin/" + name}} {
-		if stderr, err := runGit(command.Context(), io.Discard, args...); err != nil {
+		if stderr, err := git.Run(ctx, io.Discard, args...); err != nil {
 			return fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(stderr+" "+err.Error()))
 		}
 	}
@@ -355,8 +390,13 @@ func newPRCommand(options *commandOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			git, closeGit, err := openStepGit(command.Context(), "pr open")
+			if err != nil {
+				return err
+			}
+			defer closeGit()
 			base := os.Getenv(contract.BaseBranchEnv)
-			body = ship.AddIssue(body, os.Getenv(contract.IssueEnv), base == "" || base == originDefaultBranch(command))
+			body = ship.AddIssue(body, os.Getenv(contract.IssueEnv), base == "" || base == originDefaultBranch(command.Context(), git))
 			body = ship.AddPartOf(body, os.Getenv(contract.PartOfEnv))
 			starter := jobStarter()
 			// Only an eval job starts from a fixed commit. Its pull request keeps the
@@ -364,7 +404,8 @@ func newPRCommand(options *commandOptions) *cobra.Command {
 			if os.Getenv(contract.BaseSHAEnv) == "" {
 				control := os.Getenv(contract.DirectoryEnv)
 				body = ship.AddScreenshots(command.Context(), body, ship.ScreenshotOptions{
-					Git:     runGit,
+					Git:     git.Run,
+					Folder:  func(directory string) ship.Git { return runner.FolderGit(directory).Run },
 					Log:     options.stderr,
 					Control: control,
 					JobID:   os.Getenv(contract.JobIDEnv),
@@ -374,7 +415,7 @@ func newPRCommand(options *commandOptions) *cobra.Command {
 				body = ship.AddJob(body, starter, os.Getenv(contract.JobIDEnv), os.Getenv(contract.JobURLEnv))
 			}
 			body = ship.AddParentJob(body, os.Getenv(contract.ParentJobIDEnv), os.Getenv(contract.ParentJobURLEnv))
-			branch, err := currentBranch(command)
+			branch, err := currentBranch(command.Context(), git)
 			if err != nil {
 				return err
 			}
@@ -419,17 +460,17 @@ func readBody(path string, options *commandOptions) (string, error) {
 	return string(body), err
 }
 
-func originDefaultBranch(command *cobra.Command) string {
+func originDefaultBranch(ctx context.Context, git runner.StepGit) string {
 	var stdout strings.Builder
-	if _, err := runGit(command.Context(), &stdout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err != nil {
+	if _, err := git.Run(ctx, &stdout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err != nil {
 		return ""
 	}
 	return strings.TrimPrefix(strings.TrimSpace(stdout.String()), "origin/")
 }
 
-func currentBranch(command *cobra.Command) (string, error) {
+func currentBranch(ctx context.Context, git runner.StepGit) (string, error) {
 	var stdout strings.Builder
-	stderr, err := runGit(command.Context(), &stdout, "branch", "--show-current")
+	stderr, err := git.Run(ctx, &stdout, "branch", "--show-current")
 	if err != nil {
 		return "", fmt.Errorf("read the current branch: %s", strings.TrimSpace(stderr+" "+err.Error()))
 	}

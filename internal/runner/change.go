@@ -15,10 +15,11 @@ const maxNumstatBytes = 8 << 20
 func captureChange(workspace Workspace, baseBranch, baseSHA string) *runnerv1.Change {
 	ctx, cancel := context.WithTimeout(context.Background(), checkpointCommandTimeout)
 	defer cancel()
-	git := openWorkspaceGit(ctx, workspace)
-	if !isGitWorkTree(ctx, git) {
+	git, closeGit, err := openWorkspaceGit(ctx, workspace)
+	if err != nil {
 		return nil
 	}
+	defer closeGit()
 	base := baseSHA
 	if base == "" {
 		found, err := resolveCheckpointBase(ctx, git, baseBranch)
@@ -31,7 +32,7 @@ func captureChange(workspace Workspace, baseBranch, baseSHA string) *runnerv1.Ch
 	if err != nil || runnerv1.ValidateBaseSHA(fork) != nil {
 		return nil
 	}
-	numstat, err := git.outputLimited(ctx, maxNumstatBytes, "diff", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", fork, "HEAD", "--")
+	numstat, err := git.outputLimited(ctx, maxNumstatBytes, "diff", "--numstat", "--ignore-submodules=none", "--no-renames", "--no-ext-diff", "--no-textconv", fork, "HEAD", "--")
 	if err != nil {
 		return nil
 	}

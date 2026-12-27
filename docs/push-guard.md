@@ -126,8 +126,9 @@ log, with the secrets that Tsune knows masked.
 
 The guard is in `tsune push`, and an agent that runs `git push` itself would go around it. For this
 reason agents get a token that only reads, and the forge refuses their push whatever command makes
-it. `tsune push` runs no hook, filter, fsmonitor or other program that the repository's `.git`
-names. An agent cannot leave one there to run with the token that writes.
+it. `tsune push` runs no program that the settings of the repository name, and it pushes to the
+repository of the job, whatever `origin` says.
+[The git settings that count](step-reference.md#the-git-settings-that-count) has the details.
 
 ### Pushes and failed steps
 

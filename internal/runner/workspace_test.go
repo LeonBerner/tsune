@@ -14,6 +14,7 @@ import (
 	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/runner/gittest"
 )
 
 const testRunID = "run_0123456789abcdef01234567"
@@ -47,6 +48,14 @@ func prepare(t *testing.T, request runnerv1.RunRequest) Workspace {
 func run(t *testing.T, request runnerv1.RunRequest) (runnerv1.Completion, Workspace) {
 	t.Helper()
 	workspace := prepare(t, request)
+	return RunSteps(t.Context(), request, workspace, t.TempDir()), workspace
+}
+
+// runWithForge is run with origin in the place of the job's repository on the forge.
+func runWithForge(t *testing.T, request runnerv1.RunRequest, origin string) (runnerv1.Completion, Workspace) {
+	t.Helper()
+	workspace := prepare(t, request)
+	workspace.Environment = gittest.Redirect(workspace.Environment, "https://github.com/owner/repo.git", origin)
 	return RunSteps(t.Context(), request, workspace, t.TempDir()), workspace
 }
 

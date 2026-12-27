@@ -102,7 +102,7 @@ func TestARejectedPushSavesTheChangeAsAPatch(t *testing.T) {
 	if !errors.As(err, &rejected) {
 		t.Fatalf("err = %v", err)
 	}
-	if strings.Join(calls, "; ") != "push -u origin HEAD; rev-list --merges --count origin/HEAD..HEAD; format-patch --stdout origin/HEAD..HEAD" {
+	if strings.ReplaceAll(strings.Join(calls, "; "), " --ignore-submodules=none", "") != "push -u origin HEAD; rev-list --merges --count origin/HEAD..HEAD; format-patch --stdout origin/HEAD..HEAD" {
 		t.Fatalf("calls = %v", calls)
 	}
 	if body, err := os.ReadFile(path); err != nil || string(body) != patch {

@@ -9,21 +9,35 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
-// Steps can write anything into the workspace's .git, so a setting there must
-// never make the runner start a program. workspaceGit is the only way runner
-// code runs git (TestOnlyWorkspaceGitRunsGit).
+// Steps can write anything into the workspace's .git, so git must read no setting
+// there. workspaceGit is the only way runner code runs git
+// (TestOnlyWorkspaceGitRunsGit).
 type workspaceGit struct {
 	dir string
 	env []string
-	// config is the command-line config every command gets, in order: the
-	// overrides first, then any setting that must win over them.
-	config  [][2]string
+	// place names the repository. It is empty in a folder that Tsune made.
+	place []string
+	// config is the command-line config every command gets, in order.
+	config [][2]string
+	// own is the config that the environment already had. No step wrote it.
+	own    [][2]string
+	remote gateOrigin
+	// written are the settings of the repository, which git does not get.
+	written repositorySettings
+	// folder has the settings that Tsune wrote, whose text is format. common is the
+	// folder of the repository that its worktrees share.
+	folder, common, format string
+	// filters says that a filter of the repository can have written its files.
+	filters bool
 	sandbox Sandbox
 	user    *syscall.Credential
 }
@@ -36,78 +50,26 @@ var staticGitOverrides = [][2]string{
 	{"credential.helper", ""},
 	{"diff.external", ""},
 	{"commit.gpgSign", "false"},
+	{"push.gpgSign", "false"},
 	{"log.showSignature", "false"},
 	{"gc.auto", "0"},
 	{"maintenance.auto", "false"},
-	// A submodule is a repository with config of its own, which the named
-	// overrides below never read, so git must not look inside one.
+	// A submodule is a repository with config of its own, so git must not look
+	// inside one. This also hides it in a comparison of commits, which looks
+	// inside none and so gets --ignore-submodules=none.
 	{"submodule.recurse", "false"},
 	{"fetch.recurseSubmodules", "false"},
+	{"push.recurseSubmodules", "no"},
 	{"diff.ignoreSubmodules", "all"},
 	{"status.submoduleSummary", "false"},
 	{"core.alternateRefsCommand", ""},
-	// ext:: runs a command, and ssh and git:// run core.sshCommand and
-	// core.gitProxy. Only transports that run nothing from config are allowed.
-	{"protocol.allow", "never"},
-	{"protocol.file.allow", "always"},
-	{"protocol.http.allow", "always"},
-	{"protocol.https.allow", "always"},
 }
 
-// Reading the names of the repository's settings runs nothing.
-func openWorkspaceGit(ctx context.Context, workspace Workspace) workspaceGit {
-	git := workspaceGit{dir: workspace.Directory, env: workspaceGitEnv(checkpointGitEnv(workspace.Environment)), config: staticGitOverrides, sandbox: workspace.Sandbox, user: workspace.User}
-	names, err := git.output(ctx, "config", "--null", "--name-only", "--list")
-	if err != nil {
-		return git
-	}
-	git.config = slices.Concat(staticGitOverrides, namedGitOverrides(strings.Split(names, "\x00")))
-	return git
-}
+// allowedTransports are those that start no program from a setting or a URL.
+const allowedTransports = "GIT_ALLOW_PROTOCOL=file:http:https"
 
-// Git runs no empty command: it skips an empty filter and fails on an empty
-// driver.
-func namedGitOverrides(names []string) [][2]string {
-	var overrides [][2]string
-	seen := map[string]bool{}
-	add := func(key, value string) {
-		if !seen[key] {
-			seen[key] = true
-			overrides = append(overrides, [2]string{key, value})
-		}
-	}
-	for _, name := range names {
-		section, rest, ok := strings.Cut(name, ".")
-		if !ok {
-			continue
-		}
-		dot := strings.LastIndex(rest, ".")
-		if dot < 0 {
-			continue
-		}
-		prefix := section + "." + rest[:dot] + "."
-		switch strings.ToLower(section) {
-		case "filter":
-			add(prefix+"clean", "")
-			add(prefix+"smudge", "")
-			add(prefix+"process", "")
-			add(prefix+"required", "false")
-		case "diff":
-			add(prefix+"command", "")
-			add(prefix+"textconv", "")
-		case "merge":
-			add(prefix+"driver", "")
-		case "hook":
-			add(prefix+"enabled", "false")
-		case "credential":
-			add(prefix+"helper", "")
-		}
-	}
-	return overrides
-}
-
-// The step's PATH starts with $TSUNE_DIR/scripts, which a step can write, so
-// git gets the runner's own PATH.
+// The step's PATH has $TSUNE_DIR/scripts, which a step can write, so git gets the
+// PATH of this process without it.
 func workspaceGitEnv(base []string) []string {
 	env := slices.DeleteFunc(slices.Clone(base), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
@@ -121,44 +83,60 @@ func workspaceGitEnv(base []string) []string {
 		return isRepositoryGitEnvironment(name)
 	})
 	env = append(env,
-		"PATH="+os.Getenv("PATH"),
+		"PATH="+pathOutside(os.Getenv("PATH"), os.Getenv(contract.DirectoryEnv)),
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_ASKPASS=",
 		"SSH_ASKPASS=",
+		allowedTransports,
 	)
 	return env
 }
 
-// HardenedGitEnvironment is for a git in a step that must run no program the
-// repository names. tsune push is such a step, as it holds the token that
-// writes. The step's own command-line config comes after the overrides, so it
-// still applies.
-func HardenedGitEnvironment(environment []string, names []string) []string {
-	var own [][2]string
+// gitProgram looks for git itself, because Go takes the PATH of this process and
+// not that of the command.
+func gitProgram() string {
+	for _, folder := range filepath.SplitList(pathOutside(os.Getenv("PATH"), os.Getenv(contract.DirectoryEnv))) {
+		if program, err := exec.LookPath(filepath.Join(folder, "git")); err == nil {
+			return program
+		}
+	}
+	return "/usr/bin/git"
+}
+
+// pathOutside also leaves out an entry that is empty or relative, because it names
+// a folder of the workspace. It never gives an empty list, which git reads as the
+// present folder.
+func pathOutside(path, control string) string {
+	outside := slices.DeleteFunc(filepath.SplitList(path), func(folder string) bool {
+		if !filepath.IsAbs(folder) {
+			return true
+		}
+		folder = filepath.Clean(folder)
+		return control != "" && (folder == control || strings.HasPrefix(folder, control+string(os.PathSeparator)))
+	})
+	return cmp.Or(strings.Join(outside, string(os.PathListSeparator)), "/usr/bin:/bin")
+}
+
+func environmentConfig(environment []string) [][2]string {
 	values := map[string]string{}
 	for _, entry := range environment {
 		name, value, _ := strings.Cut(entry, "=")
 		values[name] = value
 	}
-	if count, err := strconv.Atoi(values["GIT_CONFIG_COUNT"]); err == nil {
-		for index := range count {
-			key, found := values[fmt.Sprintf("GIT_CONFIG_KEY_%d", index)]
-			if found {
-				own = append(own, [2]string{key, values[fmt.Sprintf("GIT_CONFIG_VALUE_%d", index)]})
-			}
+	var own [][2]string
+	count, _ := strconv.Atoi(values["GIT_CONFIG_COUNT"])
+	for index := range count {
+		if key, found := values[fmt.Sprintf("GIT_CONFIG_KEY_%d", index)]; found {
+			own = append(own, [2]string{key, values[fmt.Sprintf("GIT_CONFIG_VALUE_%d", index)]})
 		}
 	}
-	kept := slices.DeleteFunc(slices.Clone(environment), func(entry string) bool {
-		name, _, _ := strings.Cut(entry, "=")
-		return name == "GIT_CONFIG_COUNT" || strings.HasPrefix(name, "GIT_CONFIG_KEY_") || strings.HasPrefix(name, "GIT_CONFIG_VALUE_")
-	})
-	return append(kept, configEnv(slices.Concat(staticGitOverrides, namedGitOverrides(names), own))...)
+	return own
 }
 
 // configEnv is config as command-line config, which git reads after every
-// file, so each setting wins over the repository's.
+// file, so each setting wins over the file's.
 func configEnv(config [][2]string) []string {
 	env := []string{fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(config))}
 	for i, setting := range config {
@@ -180,23 +158,19 @@ func (g workspaceGit) tempDir() string {
 	return cmp.Or(g.variable("TMPDIR"), os.TempDir())
 }
 
-func (g workspaceGit) hasFilters() bool {
-	return slices.ContainsFunc(g.config, func(setting [2]string) bool { return strings.HasPrefix(strings.ToLower(setting[0]), "filter.") })
-}
-
 func (g workspaceGit) withEnv(extra ...string) workspaceGit {
 	g.env = append(slices.Clone(g.env), extra...)
 	return g
 }
 
 func (g workspaceGit) command(ctx context.Context, args ...string) *exec.Cmd {
-	argv := append([]string{"git", "--no-pager"}, args...)
+	argv := append([]string{gitProgram(), "--no-pager"}, args...)
 	if g.sandbox != nil {
 		argv = g.sandbox.Wrap(argv)
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = g.dir
-	cmd.Env = slices.Concat(g.env, configEnv(g.config))
+	cmd.Env = slices.Concat(g.env, g.place, configEnv(g.config))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: g.user}
 	return cmd
 }
@@ -251,6 +225,14 @@ func (g workspaceGit) exitCode(ctx context.Context, args ...string) (int, string
 }
 
 func (g workspaceGit) runCommand(ctx context.Context, input []byte, stdout io.Writer, args ...string) error {
+	said, err := g.runSaying(ctx, input, stdout, args...)
+	if err != nil {
+		return gitError(said, err)
+	}
+	return nil
+}
+
+func (g workspaceGit) runSaying(ctx context.Context, input []byte, stdout io.Writer, args ...string) (*bytes.Buffer, error) {
 	var stderr bytes.Buffer
 	cmd := g.command(ctx, args...)
 	if len(input) > 0 {
@@ -260,10 +242,7 @@ func (g workspaceGit) runCommand(ctx context.Context, input []byte, stdout io.Wr
 		cmd.Stdout = stdout
 	}
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return gitError(&stderr, err)
-	}
-	return nil
+	return &stderr, cmd.Run()
 }
 
 func gitError(stderr *bytes.Buffer, err error) error {

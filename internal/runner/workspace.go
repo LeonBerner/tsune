@@ -63,8 +63,11 @@ type WorkspaceOptions struct {
 // The control directory is outside the workspace, so a clone into the workspace
 // never commits it.
 type Workspace struct {
-	Directory   string
-	Control     string
+	Directory string
+	Control   string
+	// Repository is the one of the job, where git gets what the workspace does
+	// not have.
+	Repository  string
 	Environment []string
 	SecretNames []string
 	// A step that could change these paths could stand in for tsune merge or the
@@ -109,7 +112,7 @@ func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 		}
 		paths[index] = canonical
 	}
-	workspace := Workspace{Directory: paths[0], Control: paths[1], SecretNames: slices.Concat(forgeauth.TokenVariables, []string{forgeauth.AgentTokenEnv}, options.SecretNames)}
+	workspace := Workspace{Directory: paths[0], Control: paths[1], Repository: request.Repository, SecretNames: slices.Concat(forgeauth.TokenVariables, []string{forgeauth.AgentTokenEnv}, options.SecretNames)}
 	for index := range request.Read {
 		workspace.SecretNames = append(workspace.SecretNames, forgeauth.ReadTokenVariable(index))
 	}

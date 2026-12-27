@@ -14,14 +14,33 @@ import (
 
 type Step struct {
 	client *client
+	git    Git
 }
+
+// Git runs git in directory, and gives what it wrote on stderr.
+type Git func(ctx context.Context, directory string, args ...string) (stderr string, err error)
 
 var _ forge.Step = (*Step)(nil)
 
 func NewStep(apiURL, token string, transport http.RoundTripper) *Step {
 	client := newClient(apiURL, token)
 	client.http.Transport = transport
-	return &Step{client: client}
+	return &Step{client: client, git: plainGit}
+}
+
+// WithGit makes the clone with git. A command in a step needs it, because a step
+// can write a folder of its own PATH.
+func (s *Step) WithGit(git Git) *Step {
+	s.git = git
+	return s
+}
+
+func plainGit(ctx context.Context, directory string, args ...string) (string, error) {
+	var stderr bytes.Buffer
+	command := exec.CommandContext(ctx, "git", args...)
+	command.Dir, command.Stderr = directory, &stderr
+	err := command.Run()
+	return stderr.String(), err
 }
 
 // The step's git credential helper gives git the token for
@@ -34,16 +53,11 @@ func (s *Step) Clone(ctx context.Context, repo forge.RepoRef, directory string) 
 	if settings.CloneURL == "" {
 		return fmt.Errorf("no clone URL from Forgejo for %s", repo.Path())
 	}
-	var stderr bytes.Buffer
-	command := exec.CommandContext(ctx, "git", "clone", "--quiet", "--", settings.CloneURL, directory)
-	command.Stderr = &stderr
-	if err := command.Run(); err != nil {
-		if detail := strings.TrimSpace(stderr.String()); detail != "" {
-			return errors.New(detail)
-		}
-		return err
+	stderr, err := s.git(ctx, directory, "clone", "--quiet", "--", settings.CloneURL, directory)
+	if detail := strings.TrimSpace(stderr); err != nil && detail != "" {
+		return errors.New(detail)
 	}
-	return nil
+	return err
 }
 
 func (s *Step) BranchPR(ctx context.Context, repo forge.RepoRef, branch, base string) (*forge.BranchPR, error) {

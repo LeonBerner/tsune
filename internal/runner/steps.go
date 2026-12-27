@@ -130,6 +130,9 @@ func (r *stepsRun) step(ctx context.Context, index int) bool {
 
 func (r *stepsRun) noteBase() {
 	r.base, r.baseErr = noteBase(r.workspace, r.request.BaseBranch, r.request.Repository)
+	if r.base != nil && r.base.leftOut != "" {
+		_ = r.log.appendOutput("stderr", []byte(r.base.leftOut))
+	}
 }
 
 func (r *stepsRun) restore(ctx context.Context) bool {

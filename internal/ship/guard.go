@@ -80,7 +80,7 @@ func (g Guard) Findings(ctx context.Context) ([]string, error) {
 // attributes and git's configuration, which a step can write, from running a
 // program or hiding a line.
 func (g Guard) diff(ctx context.Context, stdout io.Writer, args ...string) error {
-	args = append([]string{"diff", "--no-ext-diff", "--no-textconv", "--no-color"}, args...)
+	args = append([]string{"diff", "--ignore-submodules=none", "--no-ext-diff", "--no-textconv", "--no-color"}, args...)
 	return g.run(ctx, stdout, args...)
 }
 
@@ -189,7 +189,7 @@ func (g Guard) secrets(ctx context.Context) ([]string, error) {
 	}
 
 	var commits bytes.Buffer
-	args := append([]string{"log", "--no-show-signature", "--no-color", "--no-ext-diff", "--no-textconv", "--no-merges", "--format=" + commitLine + "%H", "--patch"}, patchOptions...)
+	args := append([]string{"log", "--no-show-signature", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--no-merges", "--format=" + commitLine + "%H", "--patch"}, patchOptions...)
 	if err := g.run(ctx, &commits, append(args, pushed...)...); err != nil {
 		return nil, fmt.Errorf("look for secrets in the commits: %w", err)
 	}

@@ -169,6 +169,18 @@ echo '{"type":"result","subtype":"success","num_turns":2,"duration_ms":1000,"tot
 `
 }
 
+// serveGit makes each git on the PATH find remote at address, because no fake forge serves git.
+func serveGit(t *testing.T, address, remote string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	writeFile(t, filepath.Join(folder, "git"), fmt.Sprintf("#!/bin/sh\nexec '%s' -c 'url.%s.insteadOf=%s' \"$@\"\n", real, remote, address), 0o700)
+	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 func pathWithoutACP() string {
 	var kept []string
 	for _, directory := range filepath.SplitList(os.Getenv("PATH")) {
@@ -215,6 +227,7 @@ func prepare(t *testing.T, chosen options) outside {
 	t.Helper()
 	found := outside{root: t.TempDir(), output: t.TempDir(), remote: newRemote(t), github: fakegh.Install(t, "tsune-bot"), slots: max(chosen.slots, 1), warm: chosen.warm, runner: cmp.Or(chosen.runner, "env: [ANTHROPIC_API_KEY]\n")}
 	found.github.SetRemote(found.remote)
+	serveGit(t, "https://github.com/owner/repo.git", found.remote)
 	bin := filepath.Join(found.root, "bin")
 	if chosen.claude != nil {
 		writeFile(t, filepath.Join(bin, "claude"), chosen.claude(found.output), 0o700)

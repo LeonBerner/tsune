@@ -42,6 +42,7 @@ func holdoutWorkspace(t *testing.T) (string, string) {
 
 	clone := t.TempDir()
 	runGitCLI(t, clone, "clone", "--quiet", origin, ".")
+	forgeAt(t, origin)
 	return clone, base
 }
 

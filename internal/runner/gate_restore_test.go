@@ -130,11 +130,11 @@ func TestAnHonestJobGoesOnAfterItsGate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			bare := seedRemote(t, repo.init, repo.base)
-			first, made := run(t, stepsRequest(repo.steps(bare, repo.work)...))
+			first, made := runWithForge(t, stepsRequest(repo.steps(bare, repo.work)...), bare)
 			if first.State != StateWaiting {
 				t.Fatalf("the run to the gate = %s %q", first.State, first.Error)
 			}
-			second, given := run(t, resumeAt(repo.steps(bare, "exit 99"), first.Checkpoint))
+			second, given := runWithForge(t, resumeAt(repo.steps(bare, "exit 99"), first.Checkpoint), bare)
 			if second.State != StateSucceeded {
 				t.Fatalf("the run after the gate = %s %q", second.State, second.Error)
 			}
@@ -343,5 +343,41 @@ func TestAJobWithoutARepositoryGoesOnAfterItsGate(t *testing.T) {
 				t.Fatalf("the run after the gate = %s %q", second.State, second.Error)
 			}
 		})
+	}
+}
+
+func TestAGateRefusesARepositoryThatGitCannotRead(t *testing.T) {
+	const lost, back = "mv .git/HEAD .git/lost\n", "mv .git/lost .git/HEAD\n"
+	for name, test := range map[string]struct{ checkout, work string }{
+		"from a later step on": {"", lost},
+		"until a later step":   {lost, back},
+		"a link to nothing":    {"", "mv .git \"$TSUNE_DIR/lost\"\nln -s lost .git\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			bare := seedRemote(t, "", "")
+			repo := gateRepository{checkout: checkoutScript(bare) + "\n" + test.checkout}
+			result, _ := run(t, stepsRequest(repo.steps(bare, "echo e > e\n"+test.work)...))
+			if result.State != StateFailed || result.FailedStep != "approve" || result.Checkpoint != nil {
+				t.Fatalf("the run = %s %q, want it to stop at the gate", result.State, result.Error)
+			}
+		})
+	}
+}
+
+func TestAGateThatShowsNoChangeGivesNoneToTheNextStep(t *testing.T) {
+	bare := seedRemote(t, "", "")
+	repo := gateRepository{checkout: checkoutScript(bare) + "\nmv .git/HEAD .git/lost\n"}
+	steps := repo.steps(bare, "echo e > e\n")
+	steps[len(steps)-1].Run = "test -e README.md && test ! -e e"
+	first, _ := run(t, stepsRequest(steps...))
+	if first.State != StateWaiting {
+		t.Fatalf("the run to the gate = %s %q", first.State, first.Error)
+	}
+	if change := contract.ReadCheckpoint(first.Checkpoint); len(change.Commits) != 0 || len(change.Uncommitted) != 0 {
+		t.Fatalf("the gate shows %+v, want no change", change)
+	}
+	if second, _ := run(t, resumeAt(steps, first.Checkpoint)); second.State != StateSucceeded {
+		t.Fatalf("the run after the gate = %s %q", second.State, second.Error)
 	}
 }

@@ -96,7 +96,7 @@ func Holdout(ctx context.Context, options HoldoutOptions) (runnerv1.Holdout, err
 // it deleted. Each list is in order.
 func heldOutFiles(ctx context.Context, git Git, base, head string) (files, gone []string, err error) {
 	var listed strings.Builder
-	if stderr, err := git(ctx, &listed, "log", "--first-parent", "--no-merges", "--format=", "--name-only", "-z", base+".."+head); err != nil {
+	if stderr, err := git(ctx, &listed, "log", "--first-parent", "--no-merges", "--format=", "--name-only", "--ignore-submodules=none", "-z", base+".."+head); err != nil {
 		return nil, nil, fmt.Errorf("list what the pull request changed since %s: %s", shortSHA(base), firstLine(stderr, err))
 	}
 	seen := map[string]bool{}

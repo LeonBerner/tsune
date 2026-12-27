@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/config"
 	"github.com/LeonBerner/tsune/internal/fakegh"
 	"github.com/LeonBerner/tsune/internal/porttest"
+	"github.com/LeonBerner/tsune/internal/runner/gittest"
 	"github.com/LeonBerner/tsune/internal/splittest"
 )
 
@@ -29,7 +31,18 @@ func TestMain(m *testing.M) {
 		porttest.RefuseIn(os.Getenv(refusedEnv))
 		os.Exit(Execute(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr, "test"))
 	}
+	if store := os.Getenv(asLFSEnv); store != "" {
+		if err := lfs(store, os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	porttest.Refuse()
+	offline, err := gittest.Offline()
+	if err != nil {
+		panic(err)
+	}
 	home, err := os.MkdirTemp("", "tsune-cli-home-")
 	if err != nil {
 		panic(err)
@@ -44,6 +57,7 @@ func TestMain(m *testing.M) {
 	}
 	code := porttest.Code(splittest.Main(m), os.Getenv(refusedEnv))
 	_ = os.RemoveAll(home)
+	_ = os.RemoveAll(offline)
 	os.Exit(code)
 }
 

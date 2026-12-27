@@ -157,7 +157,7 @@ printf 'Restored pinned base cleanly.\n' > "$TSUNE_DIR/result.md"
 	req2.ResumeFromStep = "implement"
 	req2.Checkpoint = res1.Checkpoint
 
-	res2, _ := run(t, req2)
+	res2, _ := runWithForge(t, req2, bare)
 	if res2.State != StateSucceeded {
 		t.Fatalf("res2 = %+v", res2)
 	}

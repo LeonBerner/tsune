@@ -203,39 +203,16 @@ func TestCheckpointRunsNoProgramASubmoduleConfigures(t *testing.T) {
 	}
 }
 
-func TestNamedGitOverridesTurnOffEveryNamedProgram(t *testing.T) {
-	got := namedGitOverrides([]string{
-		"core.bare",
-		"filter.lfs.clean",
-		"filter.lfs.smudge",
-		"diff.my.driver.textconv",
-		"merge.Ours.driver",
-		"hook.lint.event",
-		"credential.https://example.com.helper",
-		"remote.origin.url",
-		"user.name",
-	})
-	want := [][2]string{
-		{"filter.lfs.clean", ""}, {"filter.lfs.smudge", ""}, {"filter.lfs.process", ""}, {"filter.lfs.required", "false"},
-		{"diff.my.driver.command", ""}, {"diff.my.driver.textconv", ""},
-		{"merge.Ours.driver", ""},
-		{"hook.lint.enabled", "false"},
-		{"credential.https://example.com.helper", ""},
-	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("namedGitOverrides =\n%v\nwant\n%v", got, want)
-	}
-}
-
 var stepSideGit = []string{
-	"internal/cli/ship.go",                 // tsune ship, run by a step
+	"internal/cli/blame.go",                // tsune blame, run by a person in a clone of their own
 	"internal/forge/forgejo/step.go",       // tsune forge clone, run by a step
 	"internal/fakeforgejo/fakeforgejo.go",  // a test server's own bare repositories
 	"internal/forge/forgetest/contract.go", // the Forge contract's own test repositories
 	"internal/tools/prose/main.go",         // a check that a developer or CI runs on this repository
 }
 
-func TestOnlyWorkspaceGitRunsGit(t *testing.T) {
+func inspectProductCode(t *testing.T, inspect func(relative string, node ast.Node)) {
+	t.Helper()
 	root := filepath.Join("..", "..")
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -255,7 +232,7 @@ func TestOnlyWorkspaceGitRunsGit(t *testing.T) {
 			return err
 		}
 		relative = filepath.ToSlash(relative)
-		if relative == "internal/runner/workspacegit.go" || slices.Contains(stepSideGit, relative) {
+		if slices.Contains(stepSideGit, relative) {
 			return nil
 		}
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
@@ -263,21 +240,7 @@ func TestOnlyWorkspaceGitRunsGit(t *testing.T) {
 			return err
 		}
 		ast.Inspect(file, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || (selector.Sel.Name != "Command" && selector.Sel.Name != "CommandContext") {
-				return true
-			}
-			for _, arg := range call.Args {
-				if literal, ok := arg.(*ast.BasicLit); ok && literal.Kind == token.STRING {
-					if value, err := strconv.Unquote(literal.Value); err == nil && value == "git" {
-						t.Errorf("%s runs git directly; run git on a workspace through workspaceGit, or list a step-side file in stepSideGit", relative)
-					}
-				}
-			}
+			inspect(relative, node)
 			return true
 		})
 		return nil
@@ -285,4 +248,62 @@ func TestOnlyWorkspaceGitRunsGit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func literalStrings(expressions []ast.Expr) []string {
+	var values []string
+	for _, expression := range expressions {
+		if literal, ok := expression.(*ast.BasicLit); ok && literal.Kind == token.STRING {
+			if value, err := strconv.Unquote(literal.Value); err == nil {
+				values = append(values, value)
+			}
+		}
+	}
+	return values
+}
+
+func TestOnlyWorkspaceGitRunsGit(t *testing.T) {
+	inspectProductCode(t, func(relative string, node ast.Node) {
+		call, ok := node.(*ast.CallExpr)
+		if !ok || relative == "internal/runner/workspacegit.go" {
+			return
+		}
+		selector, ok := call.Fun.(*ast.SelectorExpr)
+		if ok && (selector.Sel.Name == "Command" || selector.Sel.Name == "CommandContext") && slices.Contains(literalStrings(call.Args), "git") {
+			t.Errorf("%s runs git directly; run git on a workspace through workspaceGit, or list a step-side file in stepSideGit", relative)
+		}
+	})
+}
+
+func saysNothingOnSubmodules(arguments []string) bool {
+	command := slices.IndexFunc(arguments, func(argument string) bool {
+		return !strings.HasPrefix(argument, "-") && !strings.Contains(argument, "=")
+	})
+	if command < 0 || slices.ContainsFunc(arguments, func(argument string) bool { return strings.HasPrefix(argument, "--ignore-submodules") }) {
+		return false
+	}
+	switch arguments[command] {
+	case "status", "diff", "diff-files", "diff-index", "diff-tree", "format-patch", "show":
+		return true
+	case "log":
+		return slices.ContainsFunc(arguments, func(argument string) bool {
+			return slices.Contains([]string{"-p", "--patch", "--stat", "--numstat", "--raw", "--name-only", "--name-status"}, argument)
+		})
+	}
+	return false
+}
+
+func TestEachComparisonOfGitSaysWhatItDoesWithASubmodule(t *testing.T) {
+	inspectProductCode(t, func(relative string, node ast.Node) {
+		var arguments []string
+		switch node := node.(type) {
+		case *ast.CallExpr:
+			arguments = literalStrings(node.Args)
+		case *ast.CompositeLit:
+			arguments = literalStrings(node.Elts)
+		}
+		if saysNothingOnSubmodules(arguments) {
+			t.Errorf("%s: git %s has no --ignore-submodules. Use =all for the files of a workspace, and =none for commits", relative, strings.Join(arguments, " "))
+		}
+	})
 }

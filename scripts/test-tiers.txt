@@ -55,6 +55,7 @@ contract internal/jobs/store
 contract internal/kuberunner
 contract internal/porttest
 contract internal/runner
+contract internal/runner/gittest
 contract internal/sandbox
 contract internal/ship
 contract internal/sources

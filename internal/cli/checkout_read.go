@@ -245,7 +245,7 @@ func checkoutBranch(ctx context.Context, stdout io.Writer, name, branch string) 
 		return fmt.Errorf("clone %s of %s: %w", sibling.Branch, repo, err)
 	}
 	var head strings.Builder
-	if _, err := runGit(ctx, &head, "-C", directory, "rev-parse", "HEAD"); err != nil {
+	if err := readClonedCommit(ctx, repo, directory, &head); err != nil {
 		return fmt.Errorf("read the commit of %s of %s: %w", sibling.Branch, repo, err)
 	}
 	fmt.Fprintln(stdout, directory)

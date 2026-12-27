@@ -115,7 +115,13 @@ func setupFailure(result runnerv1.Completion) string {
 // in a commit.
 func checkWarm(ctx context.Context, directory string, cloned bool, environment, secrets []string) string {
 	if cloned {
-		git := openWorkspaceGit(ctx, Workspace{Directory: directory, Environment: environment})
+		git, closeGit, err := openWorkspaceGit(ctx, Workspace{Directory: directory, Environment: environment})
+		if err != nil {
+			return fmt.Sprintf("git status after the setup: %v", err)
+		}
+		defer closeGit()
+		// The setup can have written the address, so git fetches nothing.
+		git = git.withEnv("GIT_NO_LAZY_FETCH=1")
 		// The flags win over any setting the setup left in .git. A submodule
 		// has config of its own, which the setup can write, so git must not
 		// look inside one.

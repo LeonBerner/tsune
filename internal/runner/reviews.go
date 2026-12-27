@@ -94,7 +94,12 @@ func (l *reviewLog) report(secrets []string) []runnerv1.Review {
 func workspaceHead(workspace Workspace) string {
 	ctx, cancel := context.WithTimeout(context.Background(), checkpointCommandTimeout)
 	defer cancel()
-	head, err := openWorkspaceGit(ctx, workspace).output(ctx, "rev-parse", "--verify", "HEAD")
+	git, closeGit, err := openWorkspaceGit(ctx, workspace)
+	if err != nil {
+		return ""
+	}
+	defer closeGit()
+	head, err := git.output(ctx, "rev-parse", "--verify", "HEAD")
 	if err != nil || runnerv1.ValidateHeadSHA(head) != nil {
 		return ""
 	}

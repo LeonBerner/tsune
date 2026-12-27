@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -55,16 +54,17 @@ func newHoldoutCommand(options *commandOptions) *cobra.Command {
 					return fmt.Errorf("TSUNE_REPLAY_PR is %q, not a pull request number", raw)
 				}
 			}
-			var root bytes.Buffer
-			if stderr, err := runGit(cmd.Context(), &root, "rev-parse", "--show-toplevel"); err != nil {
-				return fmt.Errorf("tsune holdout runs in a repository: %s", strings.TrimSpace(stderr))
+			if _, err := repositoryOfStep("holdout"); err != nil {
+				return err
 			}
-			top := strings.TrimSpace(root.String())
+			git, closeGit, err := openStepGit(cmd.Context(), "holdout")
+			if err != nil {
+				return err
+			}
+			defer closeGit()
 			holdout, err := ship.Holdout(cmd.Context(), ship.HoldoutOptions{
-				Git: func(ctx context.Context, stdout io.Writer, args ...string) (string, error) {
-					return runGit(ctx, stdout, append([]string{"-C", top}, args...)...)
-				},
-				Run:         holdoutCommand(top, args, timeout, options),
+				Git:         git.Run,
+				Run:         holdoutCommand(git.Directory(), args, timeout, options),
 				Command:     args,
 				Base:        base,
 				PullRequest: number,

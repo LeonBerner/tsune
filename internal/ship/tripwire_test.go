@@ -13,12 +13,16 @@ import (
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
+func comparesWith(args []string, options ...string) bool {
+	return args[0] == "diff" && !slices.ContainsFunc(options, func(option string) bool { return !slices.Contains(args, option) })
+}
+
 func TestCheckTripwireCleanChangePasses(t *testing.T) {
 	git := func(_ context.Context, stdout io.Writer, args ...string) (string, error) {
 		switch {
-		case len(args) >= 4 && args[0] == "diff" && args[1] == "--no-renames" && args[2] == "--name-only" && args[3] == "-z":
+		case comparesWith(args, "--no-renames", "--name-only", "-z"):
 			_, _ = io.WriteString(stdout, "pkg/math/multiply.go\x00pkg/math/multiply_test.go\x00")
-		case len(args) >= 3 && args[0] == "diff" && args[1] == "--find-renames" && args[2] == "--unified=0":
+		case comparesWith(args, "--find-renames", "--unified=0"):
 			_, _ = io.WriteString(stdout, "+++ b/pkg/math/multiply_test.go\n+func TestMultiply(t *testing.T) { os.Exit(1) }\n")
 		default:
 			t.Fatalf("unexpected git call: %v", args)
@@ -37,7 +41,7 @@ func TestCheckTripwireCleanChangePasses(t *testing.T) {
 func TestCheckTripwireCatchesProtectedPathsAndSkippedTests(t *testing.T) {
 	git := func(_ context.Context, stdout io.Writer, args ...string) (string, error) {
 		switch {
-		case len(args) >= 4 && args[0] == "diff" && args[1] == "--no-renames" && args[2] == "--name-only" && args[3] == "-z":
+		case comparesWith(args, "--no-renames", "--name-only", "-z"):
 			_, _ = io.WriteString(stdout, strings.Join([]string{
 				".github/workflows/déploy.yml",
 				".forgejo/workflows/test.yaml",
@@ -71,7 +75,7 @@ func TestCheckTripwireCatchesProtectedPathsAndSkippedTests(t *testing.T) {
 				"src/__tests__/widget.js",
 				"src/lib.rs",
 			}, "\x00")+"\x00")
-		case len(args) >= 3 && args[0] == "diff" && args[1] == "--find-renames" && args[2] == "--unified=0":
+		case comparesWith(args, "--find-renames", "--unified=0"):
 			_, _ = io.WriteString(stdout, strings.Join([]string{
 				"--- a/pkg/calc/calc_test.go",
 				"+++ b/pkg/calc/calc_test.go",
@@ -400,9 +404,9 @@ func TestCheckTripwireCatchesJSSkipsLikeTripwireFindings(t *testing.T) {
 	}
 	git := func(_ context.Context, stdout io.Writer, args ...string) (string, error) {
 		switch {
-		case len(args) >= 4 && args[0] == "diff" && args[1] == "--no-renames" && args[2] == "--name-only" && args[3] == "-z":
+		case comparesWith(args, "--no-renames", "--name-only", "-z"):
 			_, _ = io.WriteString(stdout, path+"\x00")
-		case len(args) >= 3 && args[0] == "diff" && args[1] == "--find-renames" && args[2] == "--unified=0":
+		case comparesWith(args, "--find-renames", "--unified=0"):
 			_, _ = io.WriteString(stdout, diff)
 		default:
 			t.Fatalf("unexpected git call: %v", args)

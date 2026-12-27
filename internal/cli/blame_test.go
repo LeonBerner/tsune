@@ -261,3 +261,36 @@ func TestRemoteRepoReadsEveryFormOfRemote(t *testing.T) {
 		}
 	}
 }
+
+func TestBlameInAStepAnswersAsItAnswersAPerson(t *testing.T) {
+	clone, plane := newBlamedClone(t), serveBlame(t)
+	clone.directory = filepath.Join(clone.directory, "pkg")
+	if err := os.Mkdir(clone.directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	clone.commit("one")
+	clone.commit("one", "two")
+	clone.write("one", "two", "three")
+	code, person, errOut := clone.blame(plane)
+	if code != 0 {
+		t.Fatalf("exit = %d: %s", code, errOut)
+	}
+	t.Setenv("TSUNE_DIR", t.TempDir())
+	t.Setenv("TSUNE_REPO", "owner/repo")
+	if code, step, errOut := clone.blame(plane); code != 0 || step != person {
+		t.Errorf("exit = %d: %s%s\nwant\n%s", code, step, errOut, person)
+	}
+}
+
+func TestBlameReadsTheFiltersOfAPerson(t *testing.T) {
+	clone, plane := newBlamedClone(t), serveBlame(t)
+	clone.git("config", "filter.upper.clean", "tr A-Z a-z")
+	clone.git("config", "filter.upper.smudge", "tr a-z A-Z")
+	if err := os.WriteFile(filepath.Join(clone.directory, ".gitattributes"), []byte("*.go filter=upper\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	clone.commit("ONE")
+	if code, out, errOut := clone.blame(plane); code != 0 || strings.Contains(out, "not committed yet") {
+		t.Errorf("exit = %d: %s%s", code, out, errOut)
+	}
+}
