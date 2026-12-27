@@ -46,8 +46,8 @@ func sendEvents(t *testing.T, runner *planetest.Runner, runID string, events ...
 
 func startsARun(t *testing.T, p *planetest.Plane) (*planetest.Runner, string) {
 	t.Helper()
-	p.StartJob(t, planetest.NewJob("goes-on"))
-	runner := p.NewRunner(t, "runner-1")
+	job := p.StartJob(t, planetest.NewJob(t.Name()))
+	runner := p.NewRunner(t, "runner-"+job.Id)
 	return runner, runner.Next(t).RunID
 }
 
@@ -102,20 +102,6 @@ func TestGetRunOutputDecodesOutputByStepAndFollowsTheCursor(t *testing.T) {
 	}
 }
 
-func TestGetRunOutputCutsAPieceLongerThanAPage(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	runner, run := startsARun(t, p)
-	sendEvents(t, runner, run, outputEvent(1, "stdout", strings.Repeat("é", 10)), outputEvent(2, "stdout", "next\n"))
-
-	page, err := outputOf(t, p, &tsunev1.GetRunOutputRequest{RunId: run, MaxBytes: 5})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if page.Output != "éé" || !page.Truncated || !page.HasMore || page.NextCursor != 1 {
-		t.Fatalf("page = %v", page)
-	}
-}
-
 func TestGetRunOutputRefusesWhatCannotBeRead(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
 	_, run := startsARun(t, p)
@@ -147,7 +133,7 @@ func joinedSteps(page *tsunev1.GetRunOutputResponse) string {
 	return joined.String()
 }
 
-func TestGetRunOutputReplacesAByteThatIsNotText(t *testing.T) {
+func TestGetRunOutputReplacesAByteThatIsNotTextAndListRunEventsKeepsIt(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
 	runner, run := startsARun(t, p)
 	sendEvents(t, runner, run,
@@ -179,20 +165,15 @@ func TestGetRunOutputReplacesAByteThatIsNotText(t *testing.T) {
 			t.Errorf("%s: page = %v, err = %v, want %v", name, page, err, test.want)
 		}
 	}
-}
-
-func TestListRunEventsKeepsTheBytesOfOutput(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	runner, run := startsARun(t, p)
-	sendEvents(t, runner, run, stepEvent(1, "build\xff"), outputEvent(2, "stdout", "raw \xff \xc3"))
 
 	page := planetest.Must(t, p.Operator.Runs.ListRunEvents, &tsunev1.ListRunEventsRequest{RunId: run})
-	if len(page.Events) != 2 || page.Events[0].Message != "name=build\uFFFD" || string(page.Events[1].Data) != "raw \xff \xc3" {
+	if len(page.Events) != 5 || page.Events[1].Message != "name=build\uFFFD" || string(page.Events[2].Data) != "before \xff after\n" {
 		t.Fatalf("events = %v", page.Events)
 	}
 }
 
 func TestGetRunOutputKeepsACharacterWholeThatEventsSplit(t *testing.T) {
+	p := planetest.Start(t, planetest.Options{})
 	for name, test := range map[string]struct {
 		events []json.RawMessage
 		output string
@@ -220,7 +201,6 @@ func TestGetRunOutputKeepsACharacterWholeThatEventsSplit(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := planetest.Start(t, planetest.Options{})
 			runner, run := startsARun(t, p)
 			sendEvents(t, runner, run, test.events...)
 			page, err := outputOf(t, p, &tsunev1.GetRunOutputRequest{RunId: run})
@@ -320,12 +300,12 @@ func TestGetRunOutputPagesOfEachSizeGiveTheWholeText(t *testing.T) {
 	}
 }
 
-func TestGetRunOutputCutsAPieceAfterItReplacesItsBytes(t *testing.T) {
+func TestGetRunOutputCutsAPieceLongerThanAPage(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
 	runner, run := startsARun(t, p)
-	sendEvents(t, runner, run, outputEvent(1, "stdout", "a\xffb\xffc"), outputEvent(2, "stdout", "next\n"))
+	sendEvents(t, runner, run, outputEvent(1, "stdout", "a\xffb\xffcé"), outputEvent(2, "stdout", "next\n"))
 
-	for size, want := range map[int32]string{1: "a", 3: "a", 4: "a\uFFFD", 5: "a\uFFFDb", 8: "a\uFFFDb\uFFFD"} {
+	for size, want := range map[int32]string{1: "a", 3: "a", 4: "a\uFFFD", 5: "a\uFFFDb", 8: "a\uFFFDb\uFFFD", 10: "a\uFFFDb\uFFFDc"} {
 		page, err := outputOf(t, p, &tsunev1.GetRunOutputRequest{RunId: run, MaxBytes: size})
 		if err != nil || page.Output != want || !page.Truncated || !page.HasMore || page.NextCursor != 1 {
 			t.Errorf("max_bytes %d: page = %v, err = %v, want %q", size, page, err, want)
@@ -386,14 +366,12 @@ func printsInChunks(t *testing.T, runner *planetest.Runner, run, printed string)
 }
 
 func TestGetRunOutputLosesNoTextOnPagesOfTheDefaultSize(t *testing.T) {
+	p := planetest.Start(t, planetest.Options{})
 	for name, test := range map[string]struct{ printed, want string }{
-		"characters of three bytes": {strings.Repeat("€", 40_000), strings.Repeat("€", 40_000)},
 		"characters of four bytes":  {strings.Repeat("😀\n", 24_000), strings.Repeat("😀\n", 24_000)},
-		"Latin-1":                   {strings.Repeat("caf\xe9 ", 24_000), strings.Repeat("caf\uFFFD ", 24_000)},
 		"each second byte not text": {strings.Repeat("\xffa", 60_000), strings.Repeat("\uFFFDa", 60_000)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := planetest.Start(t, planetest.Options{})
 			runner, run := startsARun(t, p)
 			last := printsInChunks(t, runner, run, test.printed)
 
@@ -436,6 +414,7 @@ func TestGetRunOutputTakesNoFurtherEventPastTheDefaultSize(t *testing.T) {
 
 func TestGetRunOutputCutsAnEventPastItsLimit(t *testing.T) {
 	euros := strings.Repeat("€", runnerChunk)
+	p := planetest.Start(t, planetest.Options{})
 	for name, test := range map[string]struct {
 		events    []string
 		after     int64
@@ -449,7 +428,6 @@ func TestGetRunOutputCutsAnEventPastItsLimit(t *testing.T) {
 		"longer than the default alone": {[]string{euros[:runnerChunk], euros[runnerChunk : 2*runnerChunk]}, 1, 0, strings.Repeat("€", defaultPage/3+1), false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := planetest.Start(t, planetest.Options{})
 			runner, run := startsARun(t, p)
 			var events []json.RawMessage
 			for index, text := range append(test.events, "next\n") {

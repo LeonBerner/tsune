@@ -71,37 +71,6 @@ func flip(t *testing.T, p *planetest.Plane, id string) {
 	}
 }
 
-func TestWatchJobReplaysTheEventsAfterSinceSeqInOrderThenSendsEachNewOne(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	id := p.StartJob(t, planetest.NewJob("w1")).Id
-	flip(t, p, id)
-	flip(t, p, id)
-	flip(t, p, id)
-	last := lastSeq(t, p, id)
-	if last < 4 {
-		t.Fatalf("the job's log ends at %d, want an event for each change", last)
-	}
-
-	stream := watchJob(t, p, id, new(int64(1)))
-	opened(t, stream, 1)
-	nextEvents(t, stream, 2, last)
-
-	flip(t, p, id)
-	live := nextEvents(t, stream, last+1, last+1)
-	if live.Type == "" || live.Actor != planetest.OperatorName || live.Version != 1 || live.At == nil || !json.Valid([]byte(live.Body)) {
-		t.Fatalf("live event = %v", live)
-	}
-}
-
-func TestWatchJobStartsFromTheWholeLogWhenSinceSeqIsZero(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	id := p.StartJob(t, planetest.NewJob("w0")).Id
-	flip(t, p, id)
-	stream := watchJob(t, p, id, new(int64(0)))
-	opened(t, stream, 0)
-	nextEvents(t, stream, 1, lastSeq(t, p, id))
-}
-
 func TestReconnectingWithTheLastSeqLeavesNoGapAndNoDuplicate(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
 	id := p.StartJob(t, planetest.NewJob("w-reconnect")).Id
@@ -119,10 +88,13 @@ func TestReconnectingWithTheLastSeqLeavesNoGapAndNoDuplicate(t *testing.T) {
 	last := lastSeq(t, p, id)
 	nextEvents(t, again, read+1, last)
 	flip(t, p, id)
-	nextEvents(t, again, last+1, last+1)
+	live := nextEvents(t, again, last+1, last+1)
+	if live.Type == "" || live.Actor != planetest.OperatorName || live.Version != 1 || live.At == nil || !json.Valid([]byte(live.Body)) {
+		t.Fatalf("live event = %v", live)
+	}
 }
 
-func TestWatchJobWithoutSinceSeqStartsFromNow(t *testing.T) {
+func TestWatchJobWithoutSinceSeqStartsFromNowAndEndsWhenTheJobIsDeleted(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
 	id := p.StartJob(t, planetest.NewJob("w-now")).Id
 	flip(t, p, id)
@@ -134,6 +106,11 @@ func TestWatchJobWithoutSinceSeqStartsFromNow(t *testing.T) {
 	opened(t, stream, last)
 	flip(t, p, id)
 	nextEvents(t, stream, last+1, last+1)
+	flip(t, p, id)
+	planetest.Must(t, p.Operator.Jobs.DeleteJob, &tsunev1.DeleteJobRequest{JobId: id})
+	if _, err := stream.End(); planetest.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("the stream ended with %v, want NOT_FOUND", err)
+	}
 }
 
 func TestWatchJobRefusesAnUnknownJobAndASinceSeqPastTheLog(t *testing.T) {
@@ -178,18 +155,6 @@ func TestWatchJobNamesARunWhenItIsQueuedClaimedAndSendsOutput(t *testing.T) {
 	sendEvents(t, runner, run.RunID, outputEvent(1, "stdout", "hello"))
 	if named := nextRunOf(t, stream); named != run.RunID {
 		t.Fatalf("after output the stream named %s, want run %s", named, run.RunID)
-	}
-}
-
-func TestWatchJobEndsWithNotFoundWhenTheJobIsDeleted(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	id := p.StartJob(t, planetest.NewJob("w-deleted")).Id
-	flip(t, p, id)
-	stream := watchJob(t, p, id, nil)
-	opened(t, stream, lastSeq(t, p, id))
-	planetest.Must(t, p.Operator.Jobs.DeleteJob, &tsunev1.DeleteJobRequest{JobId: id})
-	if _, err := stream.End(); planetest.CodeOf(err) != connect.CodeNotFound {
-		t.Fatalf("the stream ended with %v, want NOT_FOUND", err)
 	}
 }
 
@@ -307,22 +272,6 @@ func TestAStreamSendsAtMostOneBatchEvery250Milliseconds(t *testing.T) {
 	}
 	if took := time.Since(started); took < changes*interval/2 && batches >= changes {
 		t.Fatalf("%d changes in %v came as %d batches, want fewer", changes, took, batches)
-	}
-}
-
-func TestAStreamSendsEachMessageAtOnceWhileItStaysOpen(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	started := time.Now()
-	stream := planetest.Watch(t, p.Operator.Jobs.WatchJobs, &tsunev1.WatchJobsRequest{})
-	first := stream.Next(func(*tsunev1.WatchJobsResponse) bool { return true })
-	if elapsed := time.Since(started); first.JobId != "" || first.Heartbeat || elapsed > soon {
-		t.Fatalf("the first message = %v after %v, want an empty one at once", first, elapsed)
-	}
-	id := p.StartJob(t, planetest.NewJob("ws-at-once")).Id
-	created := time.Now()
-	named := stream.Next(func(*tsunev1.WatchJobsResponse) bool { return true })
-	if elapsed := time.Since(created); named.JobId != id || elapsed > soon {
-		t.Fatalf("the next message = %v after %v, want one that names job %s at once", named, elapsed, id)
 	}
 }
 

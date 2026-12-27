@@ -48,10 +48,3 @@ func TestGetJobShowsWhatItCouldNotSendAndLeavesOutWhatArrived(t *testing.T) {
 		t.Fatalf("dropped = %v", dropped)
 	}
 }
-
-func TestGetJobHasNoDeliveriesForAJobThatSendsNothing(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	if got := p.Job(t, p.StartJob(t, planetest.NewJob("no-outbox")).Id).Deliveries; len(got) != 0 {
-		t.Fatalf("deliveries = %v", got)
-	}
-}

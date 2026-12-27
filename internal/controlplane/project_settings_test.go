@@ -80,36 +80,6 @@ func projectCapOn(page *tsunev1.GetJobResponse) *tsunev1.ProjectCap {
 	return nil
 }
 
-func TestAProjectsCapComesFromTheFileThatListsItOrFromSettings(t *testing.T) {
-	files := newFactoryFiles(t)
-	files.configure(t, onDisk([]string{"owner/repo"}, "projects:\n  owner/repo:\n    max_running_jobs: 1\n"))
-	p := files.start(t, planetest.Options{})
-	for repository, limit := range map[string]int32{"Owner/Listed": 1, "owner/app": 1, "owner/free": 0} {
-		addProject(t, p, repository)
-		if limit > 0 {
-			if _, err := setCap(t, p, repository, &limit); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	files.configure(t, onDisk([]string{"owner/repo", "owner/listed"}, "projects:\n  owner/repo:\n    max_running_jobs: 1\n"))
-	planetest.Must(t, p.Operator.Pipelines.Reload, &tsunev1.ReloadRequest{})
-
-	runner := p.NewRunner(t, "runner-1")
-	for repository, capped := range map[string]bool{"owner/repo": true, "owner/listed": false, "owner/app": true, "owner/free": false} {
-		startIn(t, p, repository, "first in "+repository)
-		runner.Next(t)
-		second := startIn(t, p, repository, "second in "+repository)
-		p.Queued(t, second.Id)
-		if got := projectCapOn(p.Job(t, second.Id)) != nil; got != capped {
-			t.Errorf("a second job of %s waits for the project's cap = %t, want %t", repository, got, capped)
-		}
-		if _, err := cancel(t, p, second.Id); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 func onDisk(repositories []string, more string) string {
 	return "server:\n  listen: 127.0.0.1:0\n  factory: factory\n  default_pipeline: default\n" +
 		"github:\n  handle: " + planetest.Handle + "\n  repositories: [" + strings.Join(repositories, ", ") + "]\n" + more

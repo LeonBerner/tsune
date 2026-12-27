@@ -8,7 +8,6 @@ import (
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
-	"github.com/LeonBerner/tsune/internal/config"
 	"github.com/LeonBerner/tsune/internal/controlplane/planetest"
 	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
@@ -30,107 +29,10 @@ func childSteps(child *tsunev1.ChildJob) []childStepSummary {
 	return steps
 }
 
-func TestListPipelinesIncludesTriggerOnStep(t *testing.T) {
-	loaded := &factory.Factory{
-		Pipelines: map[string]factory.Pipeline{
-			"release": {
-				Name:        "release",
-				Description: "Release.",
-				OnMerge: []factory.TriggerSpec{
-					{Pipeline: "deploy", Vars: map[string]string{"environment": "staging"}},
-				},
-				Steps: []runnerv1.Step{
-					{Name: "build", Run: "build.sh"},
-					{Name: "start-deploy", Trigger: &runnerv1.Trigger{Pipeline: "deploy", Vars: map[string]string{"environment": "staging"}}},
-				},
-			},
-		},
-	}
-	p := planetest.Start(t, planetest.Options{Factory: loaded, Config: func(c *config.Config) { c.Server.DefaultPipeline = "release" }})
-	pipelines := planetest.Must(t, p.Operator.Pipelines.ListPipelines, &tsunev1.ListPipelinesRequest{}).Pipelines
-	if len(pipelines) != 1 {
-		t.Fatalf("pipelines = %v", pipelines)
-	}
-	triggerStep := pipelines[0].Steps[1]
-	if triggerStep.Name != "start-deploy" || triggerStep.Trigger == nil || triggerStep.Trigger.Pipeline != "deploy" || triggerStep.Trigger.Inputs["environment"] != "staging" {
-		t.Fatalf("triggerStep = %v", triggerStep)
-	}
-	if len(pipelines[0].OnMerge) != 1 || pipelines[0].OnMerge[0].Pipeline != "deploy" || pipelines[0].OnMerge[0].Inputs["environment"] != "staging" {
-		t.Fatalf("onMerge = %v", pipelines[0].OnMerge)
-	}
-}
-
 func titled(key, title string, inputs map[string]string) *tsunev1.CreateJobRequest {
 	request := planetest.NewJob(key)
 	request.Work, request.Inputs = &tsunev1.CreateJobRequest_Prompt{Prompt: title}, inputs
 	return request
-}
-
-func TestTriggerParentChildHTTP(t *testing.T) {
-	defaultEnv := "dev"
-	fac := &factory.Factory{
-		Pipelines: map[string]factory.Pipeline{
-			"default": {
-				Name:        "default",
-				Description: "Parent pipeline.",
-				Inputs: map[string]factory.Input{
-					"environment": {Description: "Env", Default: &defaultEnv},
-				},
-				Steps: []runnerv1.Step{
-					{Name: "build", Run: "true"},
-					{Name: "start-deploy", Trigger: &runnerv1.Trigger{Pipeline: "deploy", Vars: map[string]string{"environment": "staging"}}},
-				},
-			},
-			"deploy": {
-				Name:        "deploy",
-				Description: "Deploy pipeline.",
-				Inputs: map[string]factory.Input{
-					"environment": {Description: "Target env"},
-				},
-				Steps: []runnerv1.Step{
-					{Name: "deploy", Run: "true"},
-				},
-			},
-		},
-		Files: map[string]string{},
-	}
-
-	p := planetest.Start(t, planetest.Options{Factory: fac})
-	runner := p.NewRunner(t, "runner-1")
-	parentJob := p.StartJob(t, titled("trigger-http-parent", "Ship trigger test", map[string]string{"environment": "dev"}))
-
-	runReq := runner.Next(t)
-	runner.Complete(t, runReq.RunID, runnerv1.Completion{
-		State:  string(runs.Succeeded),
-		Report: &runnerv1.Report{Outcome: runnerv1.OutcomeNoChange, Summary: "Built."},
-		Triggers: []runnerv1.TriggerRequest{
-			{Step: "start-deploy", Pipeline: "deploy", Vars: map[string]string{"environment": "staging"}},
-		},
-	})
-
-	child := p.WaitForChildren(t, parentJob.Id, 1)[0]
-	if parent := p.Job(t, parentJob.Id).Job; parent.ParentId != "" {
-		t.Fatalf("parent should have empty parent_id, got %q", parent.ParentId)
-	}
-	if child.Pipeline != "deploy" || child.State != tsunev1.JobState_JOB_STATE_QUEUED || child.Title != "Ship trigger test" {
-		t.Fatalf("child view = %v", child)
-	}
-
-	childJob := p.Job(t, child.Id).Job
-	if childJob.ParentId != parentJob.Id || childJob.Source != record.OriginTrigger || childJob.Inputs["environment"] != "staging" {
-		t.Fatalf("child job = %v", childJob)
-	}
-
-	listed := 0
-	for _, item := range planetest.Must(t, p.Operator.Jobs.ListJobs, &tsunev1.ListJobsRequest{}).Jobs {
-		if item.Id == child.Id && item.ParentId == parentJob.Id {
-			listed++
-		}
-	}
-	if listed != 1 {
-		t.Fatalf("the child is listed %d times with its parent", listed)
-	}
-
 }
 
 func TestOnMergeControlPlaneFakeGHCapturesMergeSHA(t *testing.T) {
@@ -209,12 +111,13 @@ func TestChildJobViewsEnrichedLifecycle(t *testing.T) {
 				Description: "Parent pipeline.",
 				Steps: []runnerv1.Step{
 					{Name: "build", Run: "true"},
-					{Name: "start-deploy", Trigger: &runnerv1.Trigger{Pipeline: "deploy"}},
+					{Name: "start-deploy", Trigger: &runnerv1.Trigger{Pipeline: "deploy", Vars: map[string]string{"environment": "staging"}}},
 				},
 			},
 			"deploy": {
 				Name:        "deploy",
 				Description: "Gated deploy pipeline.",
+				Inputs:      map[string]factory.Input{"environment": {Description: "Target env"}},
 				Steps: []runnerv1.Step{
 					{Name: "checkout", Run: "true"},
 					{Name: "stage", Run: "true"},
@@ -237,7 +140,7 @@ func TestChildJobViewsEnrichedLifecycle(t *testing.T) {
 	runner.Complete(t, parentReq.RunID, runnerv1.Completion{
 		State:    string(runs.Succeeded),
 		Report:   &runnerv1.Report{Outcome: runnerv1.OutcomeNoChange, Summary: "Built."},
-		Triggers: []runnerv1.TriggerRequest{{Step: "start-deploy", Pipeline: "deploy"}},
+		Triggers: []runnerv1.TriggerRequest{{Step: "start-deploy", Pipeline: "deploy", Vars: map[string]string{"environment": "staging"}}},
 	})
 
 	fetchChild := func(t *testing.T) *tsunev1.ChildJob {
@@ -251,6 +154,13 @@ func TestChildJobViewsEnrichedLifecycle(t *testing.T) {
 	}
 	if len(child.Steps) != 4 || child.Steps[0].State != tsunev1.StepState_STEP_STATE_PENDING || child.Steps[3].State != tsunev1.StepState_STEP_STATE_PENDING {
 		t.Fatalf("queued child steps = %v", child.Steps)
+	}
+
+	if own := p.Job(t, child.Id).Job; own.ParentId != parentJob.Id || own.Source != record.OriginTrigger || own.Inputs["environment"] != "staging" {
+		t.Fatalf("child job = %v", own)
+	}
+	if !slices.ContainsFunc(listed(t, p, &tsunev1.ListJobsRequest{}).Jobs, func(job *tsunev1.Job) bool { return job.Id == child.Id && job.ParentId == parentJob.Id }) {
+		t.Fatal("the list does not have the child with its parent")
 	}
 
 	childReq1 := deployer1.Next(t)

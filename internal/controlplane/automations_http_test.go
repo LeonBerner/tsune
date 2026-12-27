@@ -281,7 +281,12 @@ func TestListPipelinesDescribesEachPipeline(t *testing.T) {
 					"notes":       {Description: "Optional notes", Default: &empty},
 					"ref":         {Description: "Git ref to deploy"},
 				},
-				Steps: []runnerv1.Step{{Name: "deploy", Run: "true"}},
+				OnMerge: []factory.TriggerSpec{{Pipeline: "audit", Vars: map[string]string{"environment": "staging"}, Sample: new(0.2)}},
+				Steps: []runnerv1.Step{
+					{Name: "deploy", Run: "true"},
+					{Name: "approve-prod", Gate: &runnerv1.Gate{Message: "Promote to production?", TimeoutMillis: (24 * time.Hour).Milliseconds(), Details: "smoke.md"}},
+					{Name: "start-audit", Trigger: &runnerv1.Trigger{Pipeline: "audit", Vars: map[string]string{"environment": "staging"}}},
+				},
 			},
 		},
 		Agents: map[string]contract.Agent{
@@ -313,7 +318,11 @@ func TestListPipelinesDescribesEachPipeline(t *testing.T) {
 			{Name: "environment", Description: "Target environment", DefaultValue: &staging},
 			{Name: "notes", Description: "Optional notes", DefaultValue: &empty},
 			{Name: "ref", Description: "Git ref to deploy"},
-		}, Steps: []*tsunev1.StepDefinition{{Name: "deploy", Run: "true", Agents: []*tsunev1.AgentRef{}}}},
+		}, OnMerge: []*tsunev1.PipelineTrigger{{Pipeline: "audit", Inputs: map[string]string{"environment": "staging"}, Sample: new(0.2)}}, Steps: []*tsunev1.StepDefinition{
+			{Name: "deploy", Run: "true", Agents: []*tsunev1.AgentRef{}},
+			{Name: "approve-prod", Gate: &tsunev1.StepGate{Message: "Promote to production?", Timeout: durationpb.New(24 * time.Hour), Details: "smoke.md"}},
+			{Name: "start-audit", Trigger: &tsunev1.PipelineTrigger{Pipeline: "audit", Inputs: map[string]string{"environment": "staging"}}},
+		}},
 		{Name: "neon", Description: "Default pipeline on Antigravity (Gemini 4 Neon).", Extends: "default", Options: &tsunev1.AgentOptions{Harness: new("agy"), Model: new("gemini-4-neon-high")}, Timeout: hour, Steps: []*tsunev1.StepDefinition{
 			{Name: "checkout", Run: "checkout.sh", Timeout: checkout, Agents: []*tsunev1.AgentRef{}},
 			{Name: "implement", Run: "tsune agent implement", Agents: []*tsunev1.AgentRef{{Name: "implement", Options: &tsunev1.AgentOptions{Harness: new("agy"), Model: new("gemini-4-neon-high")}}}},

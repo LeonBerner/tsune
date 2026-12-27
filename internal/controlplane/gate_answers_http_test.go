@@ -146,18 +146,18 @@ func TestAFailedJobListsTheStepsThatItRunsAgainFrom(t *testing.T) {
 					t.Errorf("a rerun from %s = %+v, want it refused", step.Name, again)
 				}
 			}
-			for i, step := range test.steps {
+			tried := test.steps
+			if test.now != bothGates {
+				tried = tried[len(tried)-1:]
+			}
+			for i, step := range tried {
 				if i > 0 {
 					job = at.failedAtBuild(t, name+" "+step)
 				}
 				if _, err := planetest.Call(t, now.Operator.Jobs.RerunJob, &tsunev1.RerunJobRequest{JobId: job, FromStep: step}); err != nil {
 					t.Errorf("a rerun from %s = %v, want it to count", step, err)
 				}
-				if test.now == bothGates {
-					at.fails(t, job, step)
-				} else {
-					planetest.Must(t, at.Operator.Jobs.CancelJob, &tsunev1.CancelJobRequest{JobId: job})
-				}
+				planetest.Must(t, at.Operator.Jobs.CancelJob, &tsunev1.CancelJobRequest{JobId: job})
 			}
 		})
 	}

@@ -437,48 +437,38 @@ func TestReloadConcurrentWithServeStartup(t *testing.T) {
 }
 
 func TestReloadCancelledAndRerunQueuedJobUsesReloadedConfig(t *testing.T) {
-	reload := func(t *testing.T, r *reloadable) {
-		t.Helper()
-		r.configure(t, reloadedServer, reloadedGitHub, "projects: {}\n")
-		r.files.write(t, "pipelines/default.yaml", reloadedPipeline)
-		r.files.write(t, "prompts/rules.md", "New rules v2.\n")
-		r.reload(t)
+	r := startReloadable(t, planetest.Options{})
+	runner := r.NewRunner(t, "runner-1")
+	done := r.start(t, "race-reply", "default")
+	runner.Complete(t, runner.Next(t).RunID, planetest.Succeeded("Done."))
+	r.WaitForState(t, done.Id, tsunev1.JobState_JOB_STATE_DONE)
+	queued := r.start(t, "rerun-http", "default")
+	r.configure(t, reloadedServer, reloadedGitHub, "projects: {}\n")
+	r.files.write(t, "pipelines/default.yaml", reloadedPipeline)
+	r.files.write(t, "prompts/rules.md", "New rules v2.\n")
+	r.reload(t)
+
+	if names := stepsOf(t, r.Plane, queued.Id); !slices.Equal(names, []string{"work"}) {
+		t.Fatalf("pre-cancel steps = %v, want [work]", names)
 	}
+	if _, err := cancel(t, r.Plane, queued.Id); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if _, err := rerun(t, r.Plane, queued.Id); err != nil {
+		t.Fatalf("rerun: %v", err)
+	}
+	if names := stepsOf(t, r.Plane, queued.Id); !slices.Equal(names, []string{"work-v2"}) {
+		t.Fatalf("post-rerun steps = %v, want [work-v2]", names)
+	}
+	requireReloaded(t, runner.Next(t), queued.Id)
 
-	t.Run("cancelled and run again", func(t *testing.T) {
-		r := startReloadable(t, planetest.Options{})
-		job := r.start(t, "rerun-http", "default")
-		reload(t, r)
-		if names := stepsOf(t, r.Plane, job.Id); !slices.Equal(names, []string{"work"}) {
-			t.Fatalf("pre-cancel steps = %v, want [work]", names)
-		}
-		if _, err := cancel(t, r.Plane, job.Id); err != nil {
-			t.Fatalf("cancel: %v", err)
-		}
-		if _, err := rerun(t, r.Plane, job.Id); err != nil {
-			t.Fatalf("rerun: %v", err)
-		}
-		if names := stepsOf(t, r.Plane, job.Id); !slices.Equal(names, []string{"work-v2"}) {
-			t.Fatalf("post-rerun steps = %v, want [work-v2]", names)
-		}
-		requireReloaded(t, r.NewRunner(t, "runner-1").Next(t), job.Id)
-	})
-
-	t.Run("claimed before the reload then replied to", func(t *testing.T) {
-		r := startReloadable(t, planetest.Options{})
-		runner := r.NewRunner(t, "runner-1")
-		job := r.start(t, "race-reply", "default")
-		runner.Complete(t, runner.Next(t).RunID, planetest.Succeeded("Done."))
-		r.WaitForState(t, job.Id, tsunev1.JobState_JOB_STATE_DONE)
-		reload(t, r)
-		if _, err := reply(t, r.Plane, job.Id, "Try again."); err != nil {
-			t.Fatal(err)
-		}
-		if names := stepsOf(t, r.Plane, job.Id); !slices.Equal(names, []string{"work-v2"}) {
-			t.Fatalf("post-reply steps = %v, want [work-v2]", names)
-		}
-		requireReloaded(t, runner.Next(t), job.Id)
-	})
+	if _, err := reply(t, r.Plane, done.Id, "Try again."); err != nil {
+		t.Fatal(err)
+	}
+	if names := stepsOf(t, r.Plane, done.Id); !slices.Equal(names, []string{"work-v2"}) {
+		t.Fatalf("post-reply steps = %v, want [work-v2]", names)
+	}
+	requireReloaded(t, runner.Next(t), done.Id)
 }
 
 func TestReloadGetJobWaitingForHonorsTheFactoryTheRunWasQueuedWith(t *testing.T) {
@@ -532,40 +522,7 @@ func TestReloadGetJobWaitingForHonorsTheFactoryTheRunWasQueuedWith(t *testing.T)
 	}
 }
 
-func TestReloadDetectsRunsOnChanges(t *testing.T) {
-	r := startReloadable(t, planetest.Options{})
-	nightly := func(labels string) {
-		r.files.write(t, "automations/nightly.md", "---\nschedule: \"0 9 * * *\"\ntimezone: UTC\nrepo: owner/alpha\npipeline: default\nruns_on:\n"+labels+"---\nRun nightly checks.\n")
-	}
-	nightly("  - linux\n")
-	r.changes(t, "automation added: nightly")
-
-	r.files.write(t, "pipelines/default.yaml", "description: Default v1.\nruns_on:\n  - macos\nsteps:\n  - name: work\n    run: echo old-step\n")
-	nightly("  - gpu\n  - vpc\n")
-	r.changes(t, "pipeline updated: default", "automation updated: nightly")
-	if pipeline := r.pipeline(t, "default"); !slices.Equal(pipeline.RunsOn, []string{"macos"}) {
-		t.Fatalf("pipeline = %v", pipeline)
-	}
-	if automations := automationsOf(t, r.Plane); len(automations) != 1 || !slices.Equal(automations[0].Spec.RunsOn, []string{"gpu", "vpc"}) {
-		t.Fatalf("automations = %v", automations)
-	}
-	if reloaded := r.reload(t); len(reloaded.Changed) != 0 {
-		t.Fatalf("no-op reload after runs_on update = %v", reloaded)
-	}
-}
-
-func TestReloadDetectsAnotherBaseBranch(t *testing.T) {
-	r := startReloadable(t, planetest.Options{})
-	nightly := func(base string) {
-		r.files.write(t, "automations/nightly.md", "---\nrepo: owner/alpha\npipeline: default\nbase_branch: "+base+"\n---\nRun nightly checks.\n")
-	}
-	nightly("develop")
-	r.changes(t, "automation added: nightly")
-	nightly("release")
-	r.changes(t, "automation updated: nightly")
-}
-
-func TestReloadDetectsPipelineInputsAndAutomationVarsChanges(t *testing.T) {
+func TestReloadDetectsEachChangeOfAPipelineAndAnAutomation(t *testing.T) {
 	r := startReloadable(t, planetest.Options{})
 	deploysTo := func(env string) {
 		r.files.write(t, "pipelines/deploy.yaml", "description: Deploy.\ninputs:\n  env:\n    description: Target env\n    default: "+env+"\nsteps:\n  - name: deploy\n    run: echo deploy\n")
@@ -578,6 +535,23 @@ func TestReloadDetectsPipelineInputsAndAutomationVarsChanges(t *testing.T) {
 	}
 	deploysTo("prod")
 	r.changes(t, "pipeline updated: deploy", "automation updated: deploy-nightly")
+
+	nightly := func(base, label string) {
+		r.files.write(t, "automations/nightly.md", "---\nrepo: owner/alpha\npipeline: default\nbase_branch: "+base+"\nruns_on: ["+label+"]\n---\nRun nightly checks.\n")
+	}
+	nightly("develop", "linux")
+	r.changes(t, "automation added: nightly")
+	nightly("release", "linux")
+	r.changes(t, "automation updated: nightly")
+	nightly("release", "gpu")
+	r.files.write(t, "pipelines/default.yaml", "description: Default v1.\nruns_on: [macos]\nsteps:\n  - name: work\n    run: echo old-step\n")
+	r.changes(t, "pipeline updated: default", "automation updated: nightly")
+	if pipeline := r.pipeline(t, "default"); !slices.Equal(pipeline.RunsOn, []string{"macos"}) {
+		t.Fatalf("pipeline = %v", pipeline)
+	}
+	if automation := automationNamed(t, r.Plane, "nightly"); !slices.Equal(automation.Spec.RunsOn, []string{"gpu"}) {
+		t.Fatalf("automation = %v", automation)
+	}
 
 	r.files.write(t, "pipelines/default.yaml", "description: Broken default.\ninputs:\n  target:\n    description: Required\nsteps:\n  - name: work\n    run: echo ok\n")
 	r.refuses(t, "required inputs (target)")

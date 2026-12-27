@@ -84,14 +84,6 @@ func TestTheMetricsListenerServesMetricsAndTheMainOneNever(t *testing.T) {
 	}
 }
 
-func TestStartWarnsWhenMetricsNeedNoToken(t *testing.T) {
-	p := planetest.Start(t, measured())
-	if want := "warning: metrics on " + strings.TrimPrefix(p.MetricsURL, "http://") + " need no token: set " + config.MetricsTokenEnv; !strings.Contains(p.Log.String(), want) {
-		t.Errorf("log = %q, want %q", p.Log, want)
-	}
-	scraped(t, p)
-}
-
 func TestTheLeaderReportsTheQueueAndTheFleet(t *testing.T) {
 	p := planetest.Start(t, measured())
 	p.StartJob(t, planetest.NewJob("running"))

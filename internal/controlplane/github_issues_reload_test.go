@@ -77,6 +77,9 @@ func TestReloadGitHubIssuesEnableUpdateDisableAndRejectInvalid(t *testing.T) {
 	r.keepsItsPoller(t, func() {
 		r.configure(t, "github_issues:\n  pipeline: missing-pipeline\n")
 		r.refuses(t, "missing-pipeline")
+		r.files.write(t, "pipelines/extra.yaml", "description: One more.\ninputs:\n  env:\n    description: Target\nsteps:\n  - name: work\n    run: true\n")
+		r.configure(t, "github_issues:\n  pipeline: extra\n")
+		r.refuses(t, `"extra" declares required inputs (env)`)
 	})
 	r.configure(t)
 	r.changes(t, "github_issues: disabled")
@@ -132,57 +135,6 @@ func TestGitHubIssuesRejectsPipelineWithRequiredInputs(t *testing.T) {
 		if issues := githubSettings(t, p.Beside(t, planetest.Options{Factory: loaded, Config: settings}), false).Issues; !issues.Enabled || issues.Pipeline != cmp.Or(test.pipeline, test.defaultPipeline) {
 			t.Errorf("%s: issues = %v", test.name, issues)
 		}
-	}
-}
-
-func TestReloadGitHubIssuesRejectsPipelineWithRequiredInputs(t *testing.T) {
-	t.Setenv(forge.GitHubTokenEnv, "ghp_reload_token")
-	r := startReloadable(t, planetest.Options{})
-	writePipeline := func(name string, inputs map[string]*string) {
-		t.Helper()
-		pipeline := "description: " + name + ".\ninputs:\n"
-		for input, value := range inputs {
-			pipeline += "  " + input + ":\n    description: " + input + "\n"
-			if value != nil {
-				pipeline += "    default: \"" + *value + "\"\n"
-			}
-		}
-		r.files.write(t, "pipelines/"+name+".yaml", pipeline+"steps:\n  - name: work\n    run: echo "+name+"\n")
-	}
-	for name, inputs := range requiredInputPipelines() {
-		writePipeline(name, inputs)
-	}
-
-	for _, test := range requiredInputCases {
-		before := polls(r.Plane)
-		configure := func() {
-			r.configure(t, "server:\n  listen: 127.0.0.1:0\n  factory: factory\n  default_pipeline: "+test.defaultPipeline+"\n  run_timeout: 30m\n", "github_issues:\n  pipeline: \""+test.pipeline+"\"\n")
-		}
-		if test.refused == "" {
-			configure()
-			r.reload(t)
-			if issues := githubSettings(t, r.Plane, false).Issues; !issues.Enabled || issues.Pipeline != cmp.Or(test.pipeline, test.defaultPipeline) {
-				t.Fatalf("%s: issues = %v", test.name, issues)
-			}
-			pollsAgain(t, r.Plane, "owner/alpha", before)
-			continue
-		}
-		r.keepsItsPoller(t, func() {
-			configure()
-			r.refuses(t, test.refused)
-			if test.pipeline != "" {
-				r.refuses(t, "github_issues.pipeline")
-			}
-		})
-	}
-
-	r.keepsItsPoller(t, func() {
-		r.configure(t, "github_issues: {}\n")
-		writePipeline("default", map[string]*string{"env": nil})
-		r.refuses(t, `"default" declares required inputs (env)`)
-	})
-	if pipeline := r.pipeline(t, "default"); len(pipeline.Inputs) != 1 || pipeline.Inputs[0].Name != "notes" {
-		t.Fatalf("a refused reload changed the factory: %v", pipeline)
 	}
 }
 

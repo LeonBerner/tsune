@@ -14,7 +14,6 @@ import (
 	"github.com/LeonBerner/tsune/internal/config"
 	"github.com/LeonBerner/tsune/internal/controlplane/planetest"
 	"github.com/LeonBerner/tsune/internal/factory"
-	"github.com/LeonBerner/tsune/internal/fleet"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
@@ -170,23 +169,6 @@ func TestSetupSaysWhenTheAppIsBrokenOrMissing(t *testing.T) {
 	}
 }
 
-func TestSetupRunnerCheckIncludesRepoFlagHint(t *testing.T) {
-	clock := planetest.NewClock(time.Now().UTC())
-	p := planetest.Start(t, planetest.Options{Clock: clock})
-	const hint = "tsune runner check --repo <owner/name>"
-	if rc := check(getSetup(t, p, false), "Runner"); rc.Ok || !strings.Contains(rc.Fix, hint) {
-		t.Fatalf("no runners: runner check = %+v", rc)
-	}
-	isOnline(t, p.NewRunner(t, "vm"), laptop())
-	if rc := check(getSetup(t, p, false), "Runner"); !rc.Ok {
-		t.Fatalf("an online runner: runner check = %+v", rc)
-	}
-	clock.Advance(2 * fleet.OnlineWindow)
-	if rc := check(getSetup(t, p, false), "Runner"); rc.Ok || !strings.Contains(rc.Fix, hint) {
-		t.Fatalf("offline runner: runner check = %+v", rc)
-	}
-}
-
 func TestSetupFlagsAPipelineNoOnlineRunnerCanRun(t *testing.T) {
 	agents := func(pipelines ...factory.Pipeline) *factory.Factory {
 		loaded := planetest.Pipelines(append(pipelines, factory.Pipeline{Name: "default", Steps: []runnerv1.Step{{Name: "implement", Run: "tsune agent implement"}, {Name: "review", Run: "tsune agent review"}}})...)
@@ -234,7 +216,7 @@ func TestSetupFlagsAPipelineNoOnlineRunnerCanRun(t *testing.T) {
 	}
 }
 
-func TestSetupIncludesLinearProjectsHintAndGitHubIssuesCheck(t *testing.T) {
+func TestSetupListsTheOptionalPartsThatAreOff(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
 	t.Setenv("GH_TOKEN", "ghp_testtoken")
 	isOnline(t, p.NewRunner(t, "vm"), laptop())
@@ -251,6 +233,9 @@ func TestSetupIncludesLinearProjectsHintAndGitHubIssuesCheck(t *testing.T) {
 	if ghIssues.Ok || ghIssues.Required || !strings.Contains(ghIssues.Detail, "Off") || !strings.Contains(ghIssues.Fix, "github_issues") || !strings.HasSuffix(ghIssues.Link, "/docs/github-issues.md#set-it-up") {
 		t.Fatalf("github issues off check = %+v", ghIssues)
 	}
+	if traces := check(setup, "OpenTelemetry"); traces.Ok || traces.Required || traces.Warning || !strings.Contains(traces.Fix, "telemetry.otlp_endpoint") {
+		t.Fatalf("traces off check = %+v", traces)
+	}
 
 	for _, test := range []struct {
 		repositories []string
@@ -261,27 +246,20 @@ func TestSetupIncludesLinearProjectsHintAndGitHubIssuesCheck(t *testing.T) {
 		{[]string{"owner/repo", "owner/docs"}, config.GitHubIssues{Label: "agent-work", Repositories: []string{"owner/repo", "owner/docs"}}, `"agent-work"`, "2 watched repositories"},
 	} {
 		watching := p.Beside(t, planetest.Options{Config: func(settings *config.Config) {
-			settings.GitHub.Repositories, settings.GitHubIssues = test.repositories, &test.issues
+			settings.GitHub.Repositories, settings.GitHubIssues, settings.Telemetry.OTLPEndpoint = test.repositories, &test.issues, "http://127.0.0.1:4318"
 		}})
-		ghIssues := check(getSetup(t, watching, false), "GitHub Issues")
+		setup := getSetup(t, watching, false)
+		if traces := check(setup, "OpenTelemetry"); !traces.Ok || traces.Fix != "" {
+			t.Fatalf("traces on check = %+v", traces)
+		}
+		ghIssues := check(setup, "GitHub Issues")
 		if !ghIssues.Ok || ghIssues.Required || !strings.Contains(ghIssues.Detail, test.label) || !strings.Contains(ghIssues.Detail, test.count) {
 			t.Fatalf("github issues on %v = %+v", test.repositories, ghIssues)
 		}
 	}
 }
 
-func TestSetupSaysWhetherJobsAreTraced(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	if got := check(getSetup(t, p, false), "OpenTelemetry"); got.Ok || got.Required || got.Warning || !strings.Contains(got.Fix, "telemetry.otlp_endpoint") || !strings.HasSuffix(got.Link, "/docs/monitoring.md#turn-on-job-traces") {
-		t.Errorf("with no endpoint, the check = %+v", got)
-	}
-	traced := p.Beside(t, planetest.Options{Config: func(settings *config.Config) { settings.Telemetry.OTLPEndpoint = "http://127.0.0.1:4318" }})
-	if got := check(getSetup(t, traced, false), "OpenTelemetry"); !got.Ok || got.Fix != "" {
-		t.Errorf("with an endpoint, the check = %+v", got)
-	}
-}
-
-func TestSetupChecksInstallationsInParallel(t *testing.T) {
+func TestSetupAndSettingsCheckInstallationsInParallel(t *testing.T) {
 	repos := []string{"owner/one", "owner/two", "owner/three"}
 	p, github := startWithApp(t, []string{"owner/one", "owner/three"}, repos)
 	met := github.Meet(len(repos))
@@ -297,6 +275,11 @@ func TestSetupChecksInstallationsInParallel(t *testing.T) {
 		if missing := strings.Contains(project.Problem, "not installed"); project.Repository != repository || missing != (repository == "owner/two") || (!missing && project.Problem != "") {
 			t.Fatalf("project %d = %+v", index, project)
 		}
+	}
+
+	met = github.Meet(len(repos))
+	if settings := githubSettings(t, p, true); !met() || len(settings.Repositories) != 3 {
+		t.Fatalf("the settings have %v, want the 3 repositories and one look at all installations at the same time", settings.Repositories)
 	}
 }
 

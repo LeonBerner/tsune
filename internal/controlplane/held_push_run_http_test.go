@@ -122,10 +122,10 @@ func TestAnAllowanceFromAnOldPageSaysSoAlsoWhenTheChangeOfTheNextRunWasNotSaved(
 }
 
 func TestAnAllowanceFromAnOldPageSaysSoAlsoWhenTheNextPushWasHeldAtAnotherStep(t *testing.T) {
+	at := newHeldPushes(t)
 	for name, steps := range map[string][2]string{"a later step": {"publish", "release"}, "an earlier step": {"release", "publish"}} {
 		t.Run(name, func(t *testing.T) {
-			at := newHeldPushes(t)
-			job, first := at.heldOnce(t, "two-pushes", steps[0])
+			job, first := at.heldOnce(t, name, steps[0])
 			second := at.heldAgain(t, job, steps[1], true)
 			for _, step := range steps {
 				refusedAsReadBefore(t, "from "+step, allowPush(t.Context(), at.Member.Client, job, step, first))

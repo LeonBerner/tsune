@@ -52,7 +52,7 @@ func TestCreateJobRejectsBadRequests(t *testing.T) {
 	}{
 		"no key":                       {func(r *tsunev1.CreateJobRequest) { r.Key = "" }, ""},
 		"long key":                     {func(r *tsunev1.CreateJobRequest) { r.Key = strings.Repeat("k", 201) }, ""},
-		"unknown pipeline":             {func(r *tsunev1.CreateJobRequest) { r.Pipeline = "missing" }, ""},
+		"unknown pipeline":             {func(r *tsunev1.CreateJobRequest) { r.Pipeline = "missing" }, `pipeline "missing" does not exist`},
 		"no repository":                {func(r *tsunev1.CreateJobRequest) { r.Repository = "" }, ""},
 		"other repository":             {func(r *tsunev1.CreateJobRequest) { r.Repository = "owner/other" }, "not connected"},
 		"unknown input":                {func(r *tsunev1.CreateJobRequest) { r.Inputs = map[string]string{"branch": "main"} }, ""},
@@ -112,11 +112,9 @@ func TestJobShowsWhatItsRunsUsed(t *testing.T) {
 	rerun()
 	finish(&first)
 	rerun()
-	finish(nil)
-	rerun()
 	done := finish(&second)
-	if figures := done.Figures; figures.CostUsd == nil || *figures.CostUsd != first+second || figures.Tokens != 400 {
-		t.Fatalf("figures = %v, want 400 tokens and $%v", figures, first+second)
+	if figures := done.Figures; figures.CostUsd == nil || *figures.CostUsd != first+second || figures.Tokens != 300 {
+		t.Fatalf("figures = %v, want 300 tokens and $%v", figures, first+second)
 	}
 	if got := done.Runs[1]; got.GetTokens() != 100 || got.CostUsd == nil || *got.CostUsd != first || got.Report.GetSummary() != "Done" {
 		t.Fatalf("done = %v", done)

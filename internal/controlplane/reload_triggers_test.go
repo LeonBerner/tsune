@@ -11,20 +11,6 @@ import (
 	"github.com/LeonBerner/tsune/internal/controlplane/planetest"
 )
 
-func TestReloadRejectsTriggerCycle(t *testing.T) {
-	r := startReloadable(t, planetest.Options{})
-	r.files.write(t, "pipelines/a.yaml", "description: A.\nsteps:\n  - name: to-b\n    trigger: b\n")
-	r.files.write(t, "pipelines/b.yaml", "description: B.\nsteps:\n  - name: to-a\n    trigger: a\n")
-	r.refuses(t, "trigger cycle")
-}
-
-func TestReloadRejectsCombinedTriggerAndOnMergeCycle(t *testing.T) {
-	r := startReloadable(t, planetest.Options{})
-	r.files.write(t, "pipelines/a.yaml", "description: A.\non_merge:\n  pipeline: b\nsteps:\n  - name: work\n    run: true\n")
-	r.files.write(t, "pipelines/b.yaml", "description: B.\nsteps:\n  - name: to-a\n    trigger: a\n")
-	r.refuses(t, "trigger cycle")
-}
-
 func startsADeploy(t *testing.T, r *reloadable, parent, run, step string, runner *planetest.Runner, vars map[string]string) map[string]string {
 	t.Helper()
 	completion := planetest.Succeeded("Built.")

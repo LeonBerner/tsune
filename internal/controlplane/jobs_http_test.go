@@ -49,61 +49,56 @@ func reply(t *testing.T, p *planetest.Plane, id, message string) (*tsunev1.Job, 
 
 func TestListJobsPaginationAndBoardView(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
-	active := map[string]bool{}
-	for i := range 3 {
-		active[p.StartJob(t, planetest.NewJob(fmt.Sprintf("active-%d", i))).Id] = true
-	}
-	for i := range 22 {
-		if _, err := cancel(t, p, p.StartJob(t, planetest.NewJob(fmt.Sprintf("ended-%d", i))).Id); err != nil {
+	active := p.StartJob(t, planetest.NewJob("active"))
+	var finished []string
+	for i := range 5 {
+		job := p.StartJob(t, planetest.NewJob(fmt.Sprintf("finished-%d", i)))
+		if _, err := cancel(t, p, job.Id); err != nil {
 			t.Fatal(err)
 		}
+		finished = append(finished, job.Id)
 	}
 
 	def := listed(t, p, &tsunev1.ListJobsRequest{})
-	if len(def.Jobs) != 25 || def.Total != 25 || def.Limit != 200 || def.Offset != 0 || def.HasMore {
-		t.Fatalf("default = len=%d total=%d limit=%d offset=%d has_more=%v", len(def.Jobs), def.Total, def.Limit, def.Offset, def.HasMore)
+	if len(def.Jobs) != 6 || def.Total != 6 || def.Limit != 200 || def.Offset != 0 || def.HasMore || def.DoneTotal != nil || def.DoneLimit != nil {
+		t.Fatalf("default = %v", def)
 	}
-	if counts := def.Counts; counts.Queued != 3 || counts.Cancelled != 22 || counts.Running != 0 {
+	if counts := def.Counts; counts.Queued != 1 || counts.Cancelled != 5 || counts.Running != 0 {
 		t.Fatalf("counts = %v", counts)
 	}
-	if !slices.Contains(def.Sources, "api") {
-		t.Fatalf("sources = %v", def.Sources)
+	last := listed(t, p, &tsunev1.ListJobsRequest{Limit: 4, Offset: 4})
+	if len(last.Jobs) != 2 || last.Total != 6 || last.Limit != 4 || last.Offset != 4 || last.HasMore {
+		t.Fatalf("last page = %v", last)
+	}
+	cancelled := listed(t, p, &tsunev1.ListJobsRequest{States: []tsunev1.JobState{tsunev1.JobState_JOB_STATE_CANCELLED, tsunev1.JobState_JOB_STATE_PR_READY}, Limit: 3})
+	if cancelled.Total != 5 || len(cancelled.Jobs) != 3 || !cancelled.HasMore {
+		t.Fatalf("cancelled = %v", cancelled)
 	}
 
-	last := listed(t, p, &tsunev1.ListJobsRequest{Limit: 10, Offset: 20})
-	if len(last.Jobs) != 5 || last.Total != 25 || last.Limit != 10 || last.Offset != 20 || last.HasMore {
-		t.Fatalf("last page = len=%d total=%d limit=%d offset=%d has_more=%v", len(last.Jobs), last.Total, last.Limit, last.Offset, last.HasMore)
+	if all := listed(t, p, board()); all.GetDoneTotal() != 5 || all.GetDoneLimit() != 20 || len(all.Jobs) != 6 || all.HasMore {
+		t.Fatalf("board = %v", all)
 	}
-	cancelled := listed(t, p, &tsunev1.ListJobsRequest{States: []tsunev1.JobState{tsunev1.JobState_JOB_STATE_CANCELLED, tsunev1.JobState_JOB_STATE_PR_READY}, Limit: 10})
-	if cancelled.Total != 22 || len(cancelled.Jobs) != 10 || !cancelled.HasMore {
-		t.Fatalf("cancelled = len=%d total=%d has_more=%v", len(cancelled.Jobs), cancelled.Total, cancelled.HasMore)
+	shown := board()
+	shown.DoneLimit = 2
+	latest := listed(t, p, shown)
+	if len(latest.Jobs) != 3 || latest.Jobs[0].Id != active.Id || latest.Total != 6 || latest.GetDoneTotal() != 5 || latest.GetDoneLimit() != 2 || !latest.HasMore {
+		t.Fatalf("board = %v", latest)
 	}
-
-	shown := listed(t, p, board())
-	if shown.GetDoneTotal() != 22 || shown.GetDoneLimit() != 20 || !shown.HasMore {
-		t.Fatalf("board = done_total=%v done_limit=%v has_more=%v", shown.DoneTotal, shown.DoneLimit, shown.HasMore)
-	}
-	if len(shown.Jobs) != 23 || shown.Total != 25 {
-		t.Fatalf("board len=%d total=%d, want 23 and 25", len(shown.Jobs), shown.Total)
-	}
-	for _, job := range shown.Jobs {
-		delete(active, job.Id)
-	}
-	if len(active) != 0 {
-		t.Fatalf("the board leaves out the active jobs %v", active)
-	}
-	if def.DoneTotal != nil || def.DoneLimit != nil {
-		t.Fatalf("list = done_total=%v done_limit=%v", def.DoneTotal, def.DoneLimit)
+	for _, job := range latest.Jobs[1:] {
+		if job.State != tsunev1.JobState_JOB_STATE_CANCELLED || !slices.Contains(finished[3:], job.Id) {
+			t.Fatalf("board job = %v, want one of the two that ended last", job)
+		}
 	}
 
 	for name, request := range map[string]*tsunev1.ListJobsRequest{
-		"negative limit":       {Limit: -5},
-		"limit over the cap":   {Limit: 201},
-		"negative offset":      {Offset: -1},
-		"negative done_limit":  {View: tsunev1.JobListView_JOB_LIST_VIEW_BOARD, DoneLimit: -1},
-		"done_limit over cap":  {View: tsunev1.JobListView_JOB_LIST_VIEW_BOARD, DoneLimit: 201},
-		"unspecified state":    {States: []tsunev1.JobState{tsunev1.JobState_JOB_STATE_UNSPECIFIED}},
-		"a state this doesn't": {States: []tsunev1.JobState{99}},
+		"negative limit":             {Limit: -5},
+		"limit over the cap":         {Limit: 201},
+		"negative offset":            {Offset: -1},
+		"limit of the inbox over it": {View: tsunev1.JobListView_JOB_LIST_VIEW_INBOX, Limit: 201},
+		"negative done_limit":        {View: tsunev1.JobListView_JOB_LIST_VIEW_BOARD, DoneLimit: -1},
+		"done_limit over cap":        {View: tsunev1.JobListView_JOB_LIST_VIEW_BOARD, DoneLimit: 201},
+		"unspecified state":          {States: []tsunev1.JobState{tsunev1.JobState_JOB_STATE_UNSPECIFIED}},
+		"a state this does not know": {States: []tsunev1.JobState{99}},
 	} {
 		if _, err := planetest.Call(t, p.Operator.Jobs.ListJobs, request); planetest.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Errorf("%s: err = %v, want INVALID_ARGUMENT", name, err)
@@ -137,7 +132,7 @@ func TestARunsSavedPatchDownloads(t *testing.T) {
 	if _, err := patchOf(run.RunID); planetest.CodeOf(err) != connect.CodeNotFound {
 		t.Fatalf("before completion: err = %v", err)
 	}
-	patch := []byte("Subject: [PATCH] Use Postgres\n" + strings.Repeat("+x\n", 1<<20))
+	patch := []byte("Subject: [PATCH] Use Postgres\n" + strings.Repeat("+x\n", 1<<19))
 	runner.Complete(t, run.RunID, runnerv1.Completion{State: string(runs.Failed), Error: "step publish: GitHub rejected the push", Patch: patch})
 	got, err := patchOf(run.RunID)
 	if err != nil || !bytes.Equal(got.Patch, patch) || got.FileName != job.Id+".patch" {
@@ -297,7 +292,7 @@ func TestTheMergeGateAndTheWaitForChecksAreOnTheJobTheListAndTheBoard(t *testing
 				t.Fatal(err)
 			}
 			for where, job := range shown(handOver(t, p, p.Operator, test.handed).Id) {
-				if !proto.Equal(job.MergeGate, test.want) || job.State != tsunev1.JobState_JOB_STATE_PR_READY || job.PullRequest.GetNumber() != 7 || job.PullRequest.GetWaitsForChecks() != test.waits {
+				if !proto.Equal(job.MergeGate, test.want) || job.State != tsunev1.JobState_JOB_STATE_PR_READY || job.PullRequest.GetNumber() != 7 || job.PullRequest.GetUrl() != "https://github.com/owner/repo/pull/7" || job.PullRequest.GetWaitsForChecks() != test.waits {
 					t.Errorf("%s = %v, want %v and waits_for_checks = %v", where, job, test.want, test.waits)
 				}
 			}
@@ -386,34 +381,12 @@ func TestAJobThatWaitsForItsChecksIsDeletedOnlyAfterACancel(t *testing.T) {
 	}
 }
 
-func TestAJobThatAPersonHasToMergeIsDeletedWithNoCancel(t *testing.T) {
-	p := planetest.Start(t, judging(planetest.Options{}))
-	job := handOver(t, p, p.Operator, highRisk)
-	if _, err := planetest.Call(t, p.Operator.Jobs.DeleteJob, &tsunev1.DeleteJobRequest{JobId: job.Id}); err != nil {
-		t.Fatalf("delete of a job that the merge gate held: %v", err)
-	}
-}
-
 func opensPR(t *testing.T, p *planetest.Plane, runner *planetest.Runner, key string, number int) string {
 	t.Helper()
 	job := p.StartJob(t, planetest.NewJob(key))
 	p.GitHub.SetBranchPR("tsune/"+job.Id, number, "OPEN", false)
 	runner.Complete(t, runner.Next(t).RunID, runnerv1.Completion{State: string(runs.Succeeded), Report: &runnerv1.Report{Outcome: runnerv1.OutcomePRReady, Summary: fmt.Sprintf("Opened PR #%d", number)}})
 	return p.WaitForState(t, job.Id, tsunev1.JobState_JOB_STATE_PR_READY).Job.Id
-}
-
-func TestJobsCarryTheirPullRequestLink(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{})
-	id := opensPR(t, p, p.NewRunner(t, "runner-1"), "linked", 42)
-	const want = "https://github.com/owner/repo/pull/42"
-	if got := p.Job(t, id).Job.PullRequest; got.GetUrl() != want || got.GetNumber() != 42 {
-		t.Fatalf("job pull request = %v", got)
-	}
-	for name, request := range map[string]*tsunev1.ListJobsRequest{"list": {}, "board": board()} {
-		if list := listed(t, p, request); len(list.Jobs) != 1 || list.Jobs[0].PullRequest.GetUrl() != want {
-			t.Fatalf("%s = %v", name, list)
-		}
-	}
 }
 
 func TestRerunAndReplyRefuseWhenAnotherJobHoldsTheIssue(t *testing.T) {

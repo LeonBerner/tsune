@@ -53,7 +53,7 @@ func TestReloadTreatsPublicURLTrustedProxiesAndAuthAsRestartOnly(t *testing.T) {
 	}
 }
 
-func TestReloadTreatsNotifyWebhookAsRestartOnly(t *testing.T) {
+func TestReloadTreatsNotifyWebhookAndTheOTLPEndpointAsRestartOnly(t *testing.T) {
 	received := make(chan string, 4)
 	hook := func(name string) string {
 		web := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
@@ -64,10 +64,13 @@ func TestReloadTreatsNotifyWebhookAsRestartOnly(t *testing.T) {
 		return "notify:\n  webhook: " + web.URL + "/" + name + "-secret\n"
 	}
 	r := startReloadable(t, planetest.Options{}, hook("old"))
-	r.configure(t, hook("new"))
-	r.needsARestart(t, "notify.webhook")
+	r.configure(t, hook("new"), "telemetry:\n  otlp_endpoint: http://127.0.0.1:4318\n")
+	r.needsARestart(t, "notify.webhook", "telemetry.otlp_endpoint")
 
-	r.start(t, "fails", "default")
+	job := r.start(t, "fails", "default")
+	if stored, err := r.Stores.Jobs.Job(t.Context(), job.Id); err != nil || stored.TraceID != "" {
+		t.Fatalf("a reload turned traces on: trace ID %q, err = %v", stored.TraceID, err)
+	}
 	runner := r.NewRunner(t, "runner-1")
 	runner.Complete(t, runner.Next(t).RunID, runnerv1.Completion{State: string(runs.Failed), Error: "exit 1"})
 	select {
@@ -77,15 +80,5 @@ func TestReloadTreatsNotifyWebhookAsRestartOnly(t *testing.T) {
 		}
 	case <-time.After(soon):
 		t.Fatal("no webhook was called")
-	}
-}
-
-func TestReloadTreatsTheOTLPEndpointAsRestartOnly(t *testing.T) {
-	r := startReloadable(t, planetest.Options{})
-	r.configure(t, "telemetry:\n  otlp_endpoint: http://127.0.0.1:4318\n")
-	r.needsARestart(t, "telemetry.otlp_endpoint")
-	job := r.start(t, "job", "default")
-	if stored, err := r.Stores.Jobs.Job(t.Context(), job.Id); err != nil || stored.TraceID != "" {
-		t.Fatalf("a reload turned traces on: trace ID %q, err = %v", stored.TraceID, err)
 	}
 }
