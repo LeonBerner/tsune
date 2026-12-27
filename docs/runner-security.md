@@ -50,8 +50,8 @@ network that is not internal can go around it ([Network](runners.md#network)).
 For a local runner with the sandbox on, it refuses each address that is not public, unless
 [`sandbox.reach`](sandbox.md#let-steps-reach-a-private-address) names the host and port. That setting
 never opens the address in `control_plane`, but the proxy does not check the hosts in `credentials`.
-This limits only the tools that use the proxy. A step can still connect without it. If the runner itself uses a
-proxy, that proxy looks up the names, and the runner
+On macOS, it is the only way out of a step. On Linux, it limits only the tools that use it, because a step
+can still connect without it. If the runner itself uses a proxy, that proxy looks up the names, and the runner
 [checks less](sandbox.md#limits). Without the sandbox, the proxy refuses no address.
 
 ## Local runners
@@ -93,12 +93,21 @@ With the sandbox on, a step cannot do these things:
 - reach container engines
 - write `factory/` beside the settings file, or the `tsune` program
 - on macOS, reach another Unix socket outside its run and its `sandbox.write` paths
+- on macOS, open a connection of its own to another machine without the runner's proxy
+- on macOS, connect to the port of the control plane on this machine, or listen on it
 
 The sandbox has these gaps:
 
-- **Network.** The network is open. A step can reach any host over IP, so it can send out
-  whatever it can read. It can also reach services that listen on the host's `localhost`, such as
-  the control plane. The runner's proxy refuses private addresses, but a step can go around the proxy.
+- **Data that leaves.** A step can send whatever it can read to any public host. The proxy refuses only
+  private addresses.
+- **Network on Linux.** The network is open. A step can reach any host over IP, and services that listen on
+  the host's `localhost`, such as the control plane. The runner's proxy refuses private addresses, but a step
+  can go around the proxy.
+- **Network on macOS.** A step reaches a service that starts on this machine after the step, except on 7331
+  and the port in `control_plane`. It can also reach a service that the list of macOS leaves out. The services
+  of macOS that check certificates run outside of the sandbox and can load a certificate from another machine.
+  Other machines can reach a server that a step starts on all addresses. [Limits](sandbox.md#limits) gives
+  each gap with its remedy.
 - **Processes and metadata on macOS.** A step can list the host's processes with tools such as
   `pgrep` and `lsof`. It can also read the metadata of any path, such as its size and dates, even
   where it cannot read the contents. On Linux, a step sees only its own processes, and a path
@@ -129,7 +138,7 @@ The sandbox has these gaps:
   see, unless it sets `step_users`. An example is `/etc/shadow` on Linux. Run the runner as its own
   unprivileged user.
 - **Logins in the sandbox.** With `login: true` and the sandbox, a step can read and use the logins
-  that the runner copied into its private home. It can also send them out over the open network.
+  that the runner copied into its private home. It can also send them to any public host.
   The runner copies only the Codex and Pi login files and the paths that you list in `login.copy`.
   It never copies anything back, so a step cannot change your real home. A Codex or Pi login that
   refreshes inside a run can still invalidate your own copy

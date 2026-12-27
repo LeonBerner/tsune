@@ -66,6 +66,32 @@ func TestWatchNamesEachDistinctDenialOnce(t *testing.T) {
 	}
 }
 
+func TestWatchSaysHowAStepReachesTheNetwork(t *testing.T) {
+	file, network := "Sandbox: node(41) deny(1) file-read-data /Users/me/.npmrc\ntsune-tag", "Sandbox: node(41) deny(1) network-outbound 192.0.2.1:443\ntsune-tag"
+	for name, test := range map[string]struct {
+		denied    []string
+		want, not []string
+	}{
+		"only the network":       {[]string{network}, []string{"only through the proxy", "sandbox.reach"}, []string{"sandbox.read"}},
+		"a file, and no network": {[]string{file}, []string{"sandbox.read"}, []string{"sandbox.reach"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeLog(t, true, test.denied...)
+			got := watchUnifiedLog(Policy{Tag: "tsune-tag"})(true)
+			for _, want := range test.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("the block lacks %q:\n%s", want, got)
+				}
+			}
+			for _, not := range test.not {
+				if strings.Contains(got, not) {
+					t.Errorf("the block has %q:\n%s", not, got)
+				}
+			}
+		})
+	}
+}
+
 func TestWatchCapsTheBlock(t *testing.T) {
 	var messages []string
 	for index := range 30 {
@@ -106,7 +132,7 @@ func TestWatchHintsWhenTheLogCannotBeRead(t *testing.T) {
 	t.Cleanup(func() { streamLog, watchStart = original, start })
 	streamLog = func(string) *exec.Cmd { return exec.Command(filepath.Join(t.TempDir(), "no-log")) }
 	got := watchUnifiedLog(Policy{Tag: "tsune-tag"})(true)
-	if !strings.HasPrefix(got, "tsune: could not read what the sandbox denied (") || !strings.Contains(got, `log stream --style compact --predicate 'senderImagePath ENDSWITH "/Sandbox" AND eventMessage ENDSWITH "tsune-tag"'`) || strings.Count(got, "\n") != 1 {
+	if !strings.HasPrefix(got, "tsune: could not read what the sandbox denied (") || !strings.Contains(got, `log stream --style compact --predicate 'senderImagePath ENDSWITH "/Sandbox" AND eventMessage ENDSWITH "tsune-tag"'`) || !strings.Contains(got, "sandbox.reach") || strings.Count(got, "\n") != 1 {
 		t.Fatalf("missing log: %q", got)
 	}
 

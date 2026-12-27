@@ -4,6 +4,7 @@
 package sandbox
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -44,8 +45,9 @@ type Policy struct {
 	// Uncloned folders are above a path of Protect or Deny, and cannot be cloned as a whole.
 	Uncloned []string
 	// Deny lists paths that cannot be touched, even under Read or Write.
-	Deny []string
-	Tag  string
+	Deny    []string
+	Network Network
+	Tag     string
 
 	backend  *backend
 	launcher string
@@ -54,6 +56,18 @@ type Policy struct {
 
 func (p Policy) Wrap(command []string) []string {
 	return p.backend.wrap(p.launcher, p, command)
+}
+
+// WrapStep is Wrap for a step, which also gets the free ports of this machine. It returns an error if the
+// runner cannot see which ports are free.
+func (p Policy) WrapStep(ctx context.Context, command []string) ([]string, error) {
+	if p.backend.closesNetwork {
+		var err error
+		if p.Network, err = p.Network.besideServices(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return p.Wrap(command), nil
 }
 
 func (p Policy) Protecting(root string, paths []string) Policy {
@@ -79,6 +93,8 @@ type backend struct {
 	environment func(temporary string) map[string]string
 	wrap        func(launcher string, policy Policy, command []string) []string
 	watch       func(policy Policy) (stop func(explain bool) string)
+	// closesNetwork says that wrap follows the Network of the policy.
+	closesNetwork bool
 }
 
 var backends = map[string]backend{"darwin": seatbelt, "linux": bubblewrap}
@@ -95,8 +111,9 @@ type Options struct {
 	Unwritable []string
 	// Agent is the socket of the SSH agent, or empty. No step can use it or put something else in its
 	// place, also when Write has a folder around it.
-	Agent string
-	User  *syscall.Credential
+	Agent   string
+	Network Network
+	User    *syscall.Credential
 }
 
 type Sandbox struct {
@@ -108,6 +125,7 @@ type Sandbox struct {
 	deny     []string
 	protect  []string
 	agent    string
+	network  Network
 	user     *syscall.Credential
 }
 
@@ -131,7 +149,12 @@ func newOn(host backend, launcher string, options Options) (*Sandbox, error) {
 	if err := options.checkWrite(); err != nil {
 		return nil, err
 	}
-	sandbox := &Sandbox{backend: &host, launcher: launcher, home: home, write: follow(options.Write), protect: named(options.Protect), agent: options.Agent, user: options.User}
+	if host.closesNetwork {
+		if err := options.Network.check(); err != nil {
+			return nil, fmt.Errorf("sandbox: %w", err)
+		}
+	}
+	sandbox := &Sandbox{backend: &host, launcher: launcher, home: home, write: follow(options.Write), protect: named(options.Protect), agent: options.Agent, network: options.Network, user: options.User}
 	closed := options.ClosedReads()
 	sandbox.read = append(host.systemPaths(), slices.DeleteFunc(follow(options.Read), func(path string) bool {
 		return slices.ContainsFunc(closed, func(read ClosedRead) bool { return read.Path == path })
@@ -213,6 +236,7 @@ func (s *Sandbox) Prepare(root string, readOnly, environment []string) (Policy, 
 		Kept:     s.kept(deny),
 		Uncloned: above(slices.Concat(protect, deny)),
 		Deny:     deny,
+		Network:  s.network,
 		Tag:      "tsune-" + hex.EncodeToString(tag),
 		backend:  s.backend,
 		launcher: s.launcher,

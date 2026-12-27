@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
@@ -12,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/LeonBerner/tsune/internal/runner"
@@ -19,6 +21,10 @@ import (
 )
 
 var sandboxDenial = regexp.MustCompile(`Operation not permitted`)
+
+var networkDenial = regexp.MustCompile(`operation not permitted`)
+
+func requireProxyOnly(*testing.T) {}
 
 // Every Mac has Seatbelt, so the sandbox tests fail where it cannot run.
 func requireSandbox(*testing.T) {}
@@ -69,7 +75,7 @@ func TestSandboxedStepThatFailsRecordsWhatTheSandboxDenied(t *testing.T) {
 	requireLogStream(t)
 	s := newSandboxedRunner(t, Sandbox{}, "")
 	secret := filepath.Join(s.home, ".ssh", "id_ed25519")
-	request := sandboxedRequest("cat " + quote(secret) + " || exit 1")
+	request := sandboxedRequest("curl -sS -m 5 --noproxy '*' http://" + outside + " || true; cat " + quote(secret) + " || exit 1")
 	result := s.local.Execute(t.Context(), request)
 	if result.State != runner.StateFailed || !strings.Contains(result.Error, "Operation not permitted") {
 		t.Fatalf("result = %+v", result)
@@ -79,9 +85,242 @@ func TestSandboxedStepThatFailsRecordsWhatTheSandboxDenied(t *testing.T) {
 		"tsune: sandbox denied ",
 		"  file-read-data " + secret + " (cat)\n",
 		"Allow paths with sandbox.read / sandbox.write in runner.yaml.\n",
+		"only through the proxy",
+		"sandbox.reach",
 	} {
 		if !strings.Contains(recorded, want) {
 			t.Fatalf("recorded stderr lacks %q:\n%s", want, recorded)
+		}
+	}
+}
+
+const findNames = `import ctypes, json, os, socket, sys, threading, time
+ways = {
+    "getaddrinfo": lambda name: [found[4][0] for found in socket.getaddrinfo(name, None)],
+    "gethostbyname": lambda name: socket.gethostbyname_ex(name)[2],
+}
+answers = [{"Name": name, "Way": way, "Said": "no answer in 25 seconds"} for name in sys.argv[1:] for way in ways]
+def ask(answer):
+    start = time.time()
+    try:
+        answer["Addresses"], answer["Said"] = sorted(set(ways[answer["Way"]](answer["Name"]))), "found"
+    except OSError as error:
+        answer["Said"] = str(error)
+    answer["Seconds"] = round(time.time() - start, 2)
+asked = [threading.Thread(target=ask, args=(answer,), daemon=True) for answer in answers]
+for each in asked:
+    each.start()
+limit = time.time() + 25
+for each in asked:
+    each.join(max(0, limit - time.time()))
+library, port = ctypes.CDLL(None), ctypes.c_uint()
+bootstrap = ctypes.c_uint.in_dll(library, "bootstrap_port")
+service = library.bootstrap_look_up(bootstrap, b"com.apple.dnssd.service", ctypes.byref(port)) == 0
+print(json.dumps({"Service": service, "Answers": answers}), flush=True)
+os._exit(0)
+`
+
+type lookups struct {
+	Service bool
+	Answers []struct {
+		Name, Way, Said string
+		Addresses       []string
+		Seconds         float64
+	}
+}
+
+func readLookups(t *testing.T, who string, output []byte) lookups {
+	t.Helper()
+	var found lookups
+	if err := json.Unmarshal(output, &found); err != nil {
+		t.Fatalf("%s: %v: %q", who, err, output)
+	}
+	for _, answer := range found.Answers {
+		t.Logf("%s: %s of %s: %s %v in %.2fs", who, answer.Way, answer.Name, answer.Said, answer.Addresses, answer.Seconds)
+	}
+	return found
+}
+
+func (l lookups) finds(name string) bool {
+	for _, answer := range l.Answers {
+		if answer.Name == name && len(answer.Addresses) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func TestASandboxedStepLooksUpNoNameWithoutTheProxy(t *testing.T) {
+	name, err := exec.Command("/usr/sbin/scutil", "--get", "LocalHostName").Output()
+	if err != nil {
+		t.Skipf("this machine has no name in its own network: %v", err)
+	}
+	const internet = "example.com"
+	own := strings.TrimSpace(string(name)) + ".local"
+	names := []string{own}
+	if os.Getenv("GITHUB_ACTIONS") == "true" {
+		names = append(names, internet, "tsune-test.invalid", "tsune-test-nobody.local")
+	}
+	output, err := exec.Command("/usr/bin/python3", append([]string{"-c", findNames}, names...)...).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	usual := readLookups(t, "without the sandbox", output)
+	if !usual.Service || slices.Contains(names, internet) && !usual.finds(internet) {
+		t.Fatal("without the sandbox, a program finds no names, so this test proves nothing")
+	}
+
+	s := newSandboxedRunner(t, Sandbox{}, "")
+	path := filepath.Join(s.output, "names")
+	command := "/usr/bin/python3 -c " + quote(findNames)
+	for _, name := range names {
+		command += " " + quote(name)
+	}
+	request := sandboxedRequest(command + " > " + quote(path) + "; exit 1")
+	result := s.local.Execute(t.Context(), request)
+	if output, err = os.ReadFile(path); err != nil {
+		t.Fatalf("%v: %+v", err, result)
+	}
+	step := readLookups(t, "a step", output)
+	t.Logf("a step was denied:\n%s", s.recordedStderr(t, request.RunID))
+	if step.Service {
+		t.Error("a step reaches the service that looks up names")
+	}
+	for _, answer := range step.Answers {
+		for _, address := range answer.Addresses {
+			if answer.Name != own || !belongsToThisMachine(t, address) {
+				t.Errorf("a step finds %s at %s with %s", answer.Name, address, answer.Way)
+			}
+		}
+	}
+	if step.finds(own) && !t.Failed() {
+		t.Log("a step finds only the name of this machine, and only at addresses of this machine")
+	}
+	var found []string
+	for _, name := range names {
+		if step.finds(name) {
+			found = append(found, name)
+		}
+	}
+	if len(found) > 0 {
+		logWhichServiceFinds(t, found)
+	}
+}
+
+func belongsToThisMachine(t *testing.T, address string) bool {
+	t.Helper()
+	all, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, _, _ := strings.Cut(address, "%")
+	return slices.ContainsFunc(all, func(each net.Addr) bool {
+		network, ok := each.(*net.IPNet)
+		return ok && network.IP.Equal(net.ParseIP(host))
+	})
+}
+
+func logWhichServiceFinds(t *testing.T, names []string) {
+	t.Helper()
+	box, err := sandbox.New(sandbox.Options{Home: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := canonical(t, t.TempDir())
+	policy, environment, err := box.Prepare(folder, nil, os.Environ())
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := policy.Wrap(append([]string{"/usr/bin/python3", "-c", findNames}, names...))
+	profile := slices.Index(args, "-p") + 1
+	services := regexp.MustCompile(`\(global-name "[^"]+"\)`).FindAllString(args[profile], -1)
+	allClosed := "\n(deny mach-lookup " + strings.Join(services, " ") + ")"
+	changes := map[string]string{
+		"no change":           "",
+		"each service closed": allClosed,
+		"the resolver closed": `(deny network-outbound (literal "/private/var/run/mDNSResponder"))`,
+	}
+	for _, service := range services {
+		changes["closed: "+service] = "\n(deny mach-lookup " + service + ")"
+		changes["the only service open: "+service] = allClosed + "\n(allow mach-lookup " + service + ")"
+	}
+	var looks sync.WaitGroup
+	for change, rule := range changes {
+		looks.Go(func() {
+			changed := slices.Clone(args)
+			changed[profile] += rule
+			command := exec.Command(changed[0], changed[1:]...)
+			command.Dir, command.Env = folder, environment
+			output, err := command.CombinedOutput()
+			var found lookups
+			if json.Unmarshal(output, &found) != nil {
+				t.Logf("%s: %v: %s", change, err, output)
+				return
+			}
+			t.Logf("%s: a step finds %q", change, slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !found.finds(name) }))
+		})
+	}
+	looks.Wait()
+}
+
+func requireGitHub(t *testing.T) {
+	t.Helper()
+	if os.Getenv("GITHUB_ACTIONS") != "true" {
+		t.Skip("this test runs only on GitHub, because it tries to reach another machine or to listen")
+	}
+}
+
+func TestAppleNetworkReachesNoOtherMachineFromAStep(t *testing.T) {
+	requireGitHub(t)
+	opened := freeService(t)
+	opened.start(t)
+	s := newSandboxedRunner(t, Sandbox{Reach: []string{opened.at("localhost")}}, "")
+	for address, want := range map[string]string{
+		"http://" + opened.at("127.0.0.1"): "reached",
+		"https://" + outside:               `NSPOSIXErrorDomain Code=1 "Operation not permitted"`,
+	} {
+		result, got := s.run(t, "/usr/bin/nscurl --max-time 10 "+address)
+		if !strings.Contains(got, want) {
+			t.Errorf("nscurl calls %s from a step: %q, want %q in it: %+v", address, got, want, result)
+		}
+	}
+}
+
+const appleListener = `import Foundation
+import Network
+let parameters = NWParameters.tcp
+parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(CommandLine.arguments[1])!)
+let listener = try NWListener(using: parameters)
+listener.newConnectionHandler = { $0.cancel() }
+listener.stateUpdateHandler = { state in
+  switch state {
+  case .ready, .waiting, .failed: print(state); exit(0)
+  default: break
+  }
+}
+listener.start(queue: .main)
+dispatchMain()
+`
+
+func TestAppleNetworkListensOnNoClosedPortFromAStep(t *testing.T) {
+	requireGitHub(t)
+	t.Setenv("HOME", canonical(t, t.TempDir()))
+	folder := canonical(t, t.TempDir())
+	source, program, output := filepath.Join(folder, "main.swift"), filepath.Join(folder, "listen"), filepath.Join(folder, "output")
+	if err := os.WriteFile(source, []byte(appleListener), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if said, err := exec.Command("swiftc", source, "-o", program).CombinedOutput(); err != nil {
+		t.Fatalf("swiftc: %v\n%s", err, said)
+	}
+	plane, free := freeService(t), freeService(t)
+	local, _ := newLocal(t, Settings{ControlPlane: "http://" + plane.at("127.0.0.1"), Sandbox: Sandbox{Enabled: true, Write: []string{folder}}})
+	for port, want := range map[string]string{free.port: "ready", plane.port: "Operation not permitted"} {
+		request := sandboxedRequest(quote(program) + " " + port + " > " + quote(output) + " 2>&1")
+		request.JobID = checkJob
+		result := local.Execute(t.Context(), request)
+		if got, _ := os.ReadFile(output); !strings.Contains(string(got), want) {
+			t.Errorf("a step listens on port %s: %q, want %q in it: %+v", port, got, want, result)
 		}
 	}
 }

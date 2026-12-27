@@ -63,6 +63,22 @@ func CheckReach(entries []string, controlPlane string) ([]string, error) {
 	return checked, nil
 }
 
+// LoopbackPorts are the ports of the entries that name this machine by a loopback address.
+func LoopbackPorts(entries []string) ([]uint16, error) {
+	var ports []uint16
+	for _, entry := range entries {
+		each, err := parseReach(entry)
+		if err != nil {
+			return nil, err
+		}
+		if ip, shown := shownAddress(each.host); shown && onLoopback(ip) {
+			port, _ := strconv.ParseUint(each.port, 10, 16)
+			ports = append(ports, uint16(port))
+		}
+	}
+	return ports, nil
+}
+
 type reach struct {
 	setting string
 	open    []endpoint

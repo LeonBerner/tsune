@@ -245,7 +245,8 @@ tunnels every other connection without reading it. The forge token works the sam
 bound to the forge's hosts, so it needs no entry.
 
 - With the sandbox on, the proxy [refuses a private address](sandbox.md#what-the-proxy-opens) that
-  neither a credential nor `sandbox.reach` names. A step can still connect without the proxy.
+  neither a credential nor `sandbox.reach` names. On Linux, a step can still connect without the
+  proxy.
 - A request that carries a placeholder to a bound host of another credential gets a 403. The
   runner's log names the host.
 - The value goes into headers, a Basic password, and query parameters whose name ends in `key` or

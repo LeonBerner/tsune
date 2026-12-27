@@ -41,12 +41,13 @@ env: []
 # Run every step inside a sandbox: Seatbelt on macOS, bubblewrap (bwrap) on
 # Linux. A step can then read the system and the programs on its PATH, write
 # only its own run (workspace, control directory, private home and TMPDIR),
-# and use the network. Your home, other runs and container engines stay out of
+# and use the network through the runner's proxy. Your home, other runs and container engines stay out of
 # reach. This file, config.yaml, state/ and ~/.tsune stay closed whatever read
 # says. The runner does not start when write has a folder around them, around
 # factory/ beside this file, or around the tsune program. The runner's proxy
-# refuses private addresses that reach does not name, but a step can still go
-# around the proxy. The runner refuses to start if it cannot apply the sandbox,
+# refuses private addresses that reach does not name. On macOS, the proxy is the
+# only way out of a step, and a service on this machine needs an entry in reach.
+# On Linux, a step can still go around the proxy. The runner refuses to start if it cannot apply the sandbox,
 # for example inside another Seatbelt sandbox, or on Linux without bwrap or
 # user namespaces. Works with login: true, which then seeds a private home; not
 # available with Docker or Kubernetes.
@@ -56,7 +57,7 @@ env: []
 #   enabled: true
 #   read: []    # extra paths steps may read, such as ~/.cache/tool
 #   write: []   # extra paths steps may read and write
-#   reach: []   # private addresses the runner's proxy opens, such as forge.home:3000
+#   reach: []   # private addresses and services of this machine, such as forge.home:3000
 #   deny: []    # extra paths no step may read or write, such as a key in a folder of read
 
 # Add this block to run each job in a hardened, ephemeral Docker container.

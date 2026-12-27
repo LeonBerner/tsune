@@ -46,6 +46,8 @@ type Command struct {
 
 type Sandbox interface {
 	Wrap(command []string) []string
+	// WrapStep is Wrap for a step. A step that it returns an error for does not run.
+	WrapStep(ctx context.Context, command []string) ([]string, error)
 	// Watch records what the sandbox denies from now until stop. stop(true)
 	// returns text that names what was denied, for the output of a process
 	// that failed, or "" when there is nothing to say. stop(false) discards it.
@@ -185,7 +187,13 @@ func Execute(ctx context.Context, options Options) (result Result, returnErr err
 	}
 	args := append([]string{program}, options.Command.Args[1:]...)
 	if options.Sandbox != nil {
-		args = options.Sandbox.Wrap(args)
+		args, err = options.Sandbox.WrapStep(ctx, args)
+		if ctx.Err() != nil {
+			return completeOutcome(&result, log, runDirectory, StateCancelled, 130, errors.New("run cancelled"))
+		}
+		if err != nil {
+			return completeFailure(&result, log, runDirectory, err)
+		}
 	}
 	args = withLowerPriority(args)
 	command := exec.Command(args[0], args[1:]...)

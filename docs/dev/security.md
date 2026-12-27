@@ -186,6 +186,8 @@ the other.
 | A runner token calls no method of a person | `TestARunnerTokenCallsNoMethodOfAPerson` in `internal/controlplane` |
 | A placeholder gets its value only at its own hosts, on every kind of runner | `TestEveryRunnerBindsTheSamePlaceholdersToTheSameHosts` in `internal/agentrunner` |
 | The proxy of a sandboxed runner opens no private address that `sandbox.reach` does not name, and never the address in `control_plane` | `TestTheProxyOfASandboxedRunnerOpensOnlyReach` in `internal/agentrunner`, `TestReachNeverOpensTheControlPlane` in `internal/egress` |
+| On macOS, the proxy is the only way out of a sandboxed step, and no step connects to the control plane or takes its port | `TestTheProxyIsTheOnlyWayOutOfASandboxedStep`, `TestASandboxedStepLooksUpNoNameWithoutTheProxy` and `TestTheNetworkOfAStepClosesThePortsOfAControlPlane`, and only on GitHub `TestAppleNetworkReachesNoOtherMachineFromAStep` and `TestAppleNetworkListensOnNoClosedPortFromAStep`, in `internal/agentrunner`, `TestNoOpenPortOpensAClosedPort` in `internal/sandbox` |
+| On macOS, a step does not start when the runner cannot see which ports are in use | `TestAStepStartsOnlyWhenTheRunnerSeesThePortsInUse` in `internal/sandbox` |
 | A sandboxed step reads and writes no protected path, and a runner that would let a step move one does not start | `TestSandboxReadOpensNoProtectedPath` and `TestARunnerDoesNotStartWhenAStepCouldMoveAProtectedPath` in `internal/agentrunner`, `TestAStepReadsNeitherTheSettingsNorTheStateBesideThem` in `internal/cli` |
 | Each new setting of a local runner is protected or holds no secret file | `TestEachSettingOfALocalRunnerIsProtectedOrHoldsNoSecretFile` in `internal/agentrunner` |
 | No call gives a protected path or a container engine a second name | `TestNoCopyOfAFolderHoldsAProtectedPath` and `TestNoCallGivesAContainerEngineAnotherName` in `internal/agentrunner`, on macOS |
@@ -217,14 +219,30 @@ the other.
 [Runner security](../runner-security.md) says what each kind of runner protects. These limits matter
 when you change `internal/sandbox`, `internal/egress` or a connector:
 
-- A sandboxed step can reach any host over IP. The proxy of a local runner refuses private addresses,
-  but nothing makes a step use the proxy.
+- On macOS, the proxy of the runner is the only way out of a sandboxed step. Under bubblewrap, a step can
+  reach any host over IP, and nothing makes it use the proxy.
+- `Policy.Wrap` opens only the port of the proxy. `Policy.WrapStep` also opens the free ports of this machine.
+  Use `Wrap` for a program that the runner starts itself, such as Git.
+- The rules for ports come last in the Seatbelt profile. Their order is: the ports in use, `sandbox.reach`, the
+  ports of a control plane, the proxy. Give each new rule a filter, because a rule with none does not lift a rule
+  that has one.
+- Seatbelt takes the address of another machine as `localhost` in some cases over IPv6. So each rule that lets
+  a step connect names IPv4: `remote ip4` or `remote tcp4`, never `remote ip`.
+- `netstat` and `sysctl` give a child of the runner an empty list of sockets, and no error. So the look at the
+  ports counts only if the list has the runner's own proxy.
+- The list of `nettop` can lack a port, and the name of a program can look like a socket in it. So the list is a
+  second line. Protect a port that must stay closed with `Network.Closed`.
+- The profile refuses the options that tie a socket to an interface. That is a second line too. The rules for
+  addresses keep other machines out.
+- The profile also refuses the options that join a multicast group, because a group could bring in data from the
+  local network. Seatbelt compares only the number of an option, not its level. Before you add a number, look for
+  the same number at each other level.
 - Check an address in the proxy, never a name, and connect to the address that you checked. A second
   lookup can give another one.
 - A tool that goes around the proxy sends a placeholder. So `NO_PROXY` must never name a host that a
   credential is bound to.
 - Under bubblewrap, a step also reaches each abstract socket of the host, and each socket at a path that
-  it can see. Seatbelt lets it reach none outside its run, except the DNS responder.
+  it can see. Seatbelt lets it reach none outside its run and its `sandbox.write` paths.
 - `Settings.protectedPaths` in `internal/agentrunner` is the list of protected paths. A program that knows
   more of them, such as a command that starts the server, adds them to `Sandbox.Deny`. Put a new secret
   file of Tsune in `state/` or `~/.tsune`, which are closed whole.

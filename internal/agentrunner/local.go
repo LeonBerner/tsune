@@ -56,11 +56,11 @@ func (s seat) clear() error {
 
 // With the sandbox enabled, NewLocal refuses to start a runner that cannot
 // sandbox its steps. It never runs them unsandboxed instead.
-func NewLocal(runnerConfig Settings, log io.Writer) (*Local, error) {
+func NewLocal(runnerConfig Settings, log io.Writer) (_ *Local, err error) {
 	if !runnerConfig.Local() {
 		return nil, fmt.Errorf("a local runner runs its steps on this host, and these settings are for a runner of the kind %s", runnerConfig.Kind())
 	}
-	runnerConfig, err := runnerConfig.completeSteps("")
+	runnerConfig, err = runnerConfig.completeSteps("")
 	if err != nil {
 		return nil, err
 	}
@@ -79,6 +79,15 @@ func NewLocal(runnerConfig Settings, log io.Writer) (*Local, error) {
 	}
 	local.users = append(local.users, nil)
 	local.users = append(local.users, users...)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, fmt.Errorf("serve the egress proxy: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = listener.Close()
+		}
+	}()
 	newSandbox := func(*syscall.Credential) (*sandbox.Sandbox, error) { return nil, nil }
 	if runnerConfig.Sandbox.Enabled {
 		options, err := local.sandboxOptions()
@@ -89,6 +98,9 @@ func NewLocal(runnerConfig Settings, log io.Writer) (*Local, error) {
 			if conflict := options.Conflict(filepath.Join(options.Home, path)); conflict != "" {
 				return nil, fmt.Errorf("login.copy: %s. Name another path", conflict)
 			}
+		}
+		if options.Network, err = runnerConfig.network(listener.Addr()); err != nil {
+			return nil, err
 		}
 		warnAboutClosedPaths(log, options)
 		// Seatbelt opens the folder of a run only by its usual name.
@@ -110,7 +122,7 @@ func NewLocal(runnerConfig Settings, log io.Writer) (*Local, error) {
 		if local.shared.sandbox, err = newSandbox(nil); err != nil {
 			return nil, err
 		}
-		return local, local.serveCredentials(log)
+		return local, local.serveCredentials(log, listener)
 	}
 	// A step user can pass through to its own run, but cannot list the
 	// others.
@@ -140,25 +152,18 @@ func NewLocal(runnerConfig Settings, log io.Writer) (*Local, error) {
 		}
 		local.seats <- seat{user: user, sandbox: confine}
 	}
-	return local, local.serveCredentials(log)
+	return local, local.serveCredentials(log, listener)
 }
 
 // A step without the sandbox reaches whatever the proxy does, so the proxy
 // refuses no address, and loopback hosts need no way around it.
-func (l *Local) serveCredentials(log io.Writer) error {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return fmt.Errorf("serve the egress proxy: %w", err)
-	}
+func (l *Local) serveCredentials(log io.Writer, listener net.Listener) (err error) {
 	l.credentials, err = runner.ServeCredentials(l.config.Credentials, l.proxyOptions(log), listener, listener.Addr().String(), "", l.config.Sandbox.Enabled)
-	if err != nil {
-		_ = listener.Close()
-	}
 	return err
 }
 
-// A sandboxed step still has a direct way out, so this keeps only the tools that
-// use the proxy away from private addresses.
+// On Linux, a sandboxed step still has a direct way out, so there these options limit only the tools that
+// use the proxy.
 func (l *Local) proxyOptions(log io.Writer) egress.Options {
 	if !l.config.Sandbox.Enabled {
 		return egress.Options{Log: log}
