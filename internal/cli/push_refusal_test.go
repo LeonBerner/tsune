@@ -9,6 +9,7 @@ import (
 	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/runner/gittest"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
@@ -77,5 +78,72 @@ func TestAPersonCanAllowAChangeWithTheBranchOfTheJob(t *testing.T) {
 	t.Setenv(contract.PushAllowedByEnv, "ana")
 	if code, stdout, stderr := push(t); code != 0 || pushedBranch(t, remote) != runGitCLI(t, ".", "rev-parse", "HEAD") {
 		t.Errorf("code = %d, stdout = %s, stderr = %s, want a push", code, stdout, stderr)
+	}
+}
+
+func TestARefusalNamesTheObjectThatIsNotGenuine(t *testing.T) {
+	for name, object := range map[string][2]string{
+		"a file":           {"HEAD:docs/new.txt", "other:apart.txt"},
+		"the first folder": {"HEAD^{tree}", "other^{tree}"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, remote := pushStep(t)
+			commitFile(t, ".", "docs/new.txt", "new\n")
+			shell(t, `git switch -q --orphan other; echo apart > apart.txt; git add .; git commit -qm Other; git switch -q tsune/j_1`)
+			id := runGitCLI(t, ".", "rev-parse", object[0])
+			gittest.ObjectWithOtherContent(t, ".", id, runGitCLI(t, ".", "rev-parse", object[1]))
+			before := forgeRefs(t, remote)
+			code, stdout, stderr := push(t)
+			requireNothingPushed(t, remote, before, code, stdout, stderr)
+			if want := "object " + id[:7]; !strings.Contains(stderr, want) || !strings.Contains(stderr, "is not genuine") {
+				t.Errorf("stderr = %s, want %s", stderr, want)
+			}
+		})
+	}
+}
+
+func TestARefusalSaysThatTheHistoryIsNotGenuine(t *testing.T) {
+	_, remote := pushStep(t)
+	shell(t, `git switch -q main; for n in 1 2 3; do echo "$n" > n.txt; git add .; git commit -qm "$n"; done; git push -q "$REMOTE" main
+git switch -q tsune/j_1; git merge -q --no-edit main`, "REMOTE="+remote)
+	gittest.ObjectWithOtherContent(t, ".", runGitCLI(t, ".", "rev-parse", "main~2"), runGitCLI(t, ".", "commit-tree", "-m", "Other", "main^{tree}"))
+	before := forgeRefs(t, remote)
+	code, stdout, stderr := push(t)
+	requireNothingPushed(t, remote, before, code, stdout, stderr)
+	if !strings.Contains(stderr, "a commit of the history is not genuine") {
+		t.Errorf("stderr = %s, want the reason", stderr)
+	}
+}
+
+func TestAProtectedFileIsHeldWithTheTextOfEachOlderCommit(t *testing.T) {
+	for _, text := range []string{"first", "second"} {
+		t.Run(text, func(t *testing.T) {
+			_, remote := pushStep(t)
+			shell(t, `save() { mkdir -p .github/workflows; echo "$1" > .github/workflows/ci.yml; git add .; git commit -qm "$1" --allow-empty; }
+git switch -q -c one main; save first; git switch -q -c two main; save second
+git switch -q main; git merge -q --no-ff --no-edit one; git merge -q --no-edit -s ours two; save third; git push -q "$REMOTE" main
+git switch -q tsune/j_1; git merge -q --no-edit one; git merge -q --no-edit -s ours two; save "$TEXT"`, "REMOTE="+remote, "TEXT="+text)
+			before := forgeRefs(t, remote)
+			code, stdout, stderr := push(t)
+			requireNothingPushed(t, remote, before, code, stdout, stderr)
+			if !strings.Contains(lastLine(stderr), protectedChange) {
+				t.Errorf("stderr = %s, want %q", stderr, protectedChange)
+			}
+		})
+	}
+}
+
+func TestTheCommitWithTheStarterIsCheckedAndPushed(t *testing.T) {
+	_, remote := pushStep(t)
+	runGitCLI(t, ".", "commit", "--quiet", "--amend", "--reset-author", "--no-edit")
+	t.Setenv(contract.StartedByEnv, "alice")
+	t.Setenv(contract.StartedByEmailEnv, "alice@example.test")
+	code, stdout, stderr := push(t)
+	pushed := pushedBranch(t, remote)
+	if head := runGitCLI(t, ".", "rev-parse", "HEAD"); code != 0 || pushed != head {
+		t.Fatalf("code = %d, stdout = %s, stderr = %s, the forge has %q, want %s", code, stdout, stderr, pushed, head)
+	}
+	if message := runGitCLI(t, remote, "log", "-1", "--format=%B", pushed); !strings.Contains(message, "Co-authored-by: alice <alice@example.test>") {
+		t.Errorf("the forge has the message %q, want the starter", message)
 	}
 }

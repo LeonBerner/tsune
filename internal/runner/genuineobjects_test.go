@@ -60,6 +60,18 @@ func TestGenuineObjectsHaveOnlyWhatWasCopied(t *testing.T) {
 	}
 }
 
+func TestAHistoryThatEndsEarlyIsNotCopied(t *testing.T) {
+	t.Parallel()
+	directory, origin := gittest.Repository(t)
+	shell(t, directory, `for n in 1 2; do echo "$n" > n.txt; git add .; git commit -qm "$n"; done; git push -q origin HEAD:refs/heads/more`)
+	shallow := filepath.Join(t.TempDir(), "clone")
+	shell(t, directory, `git clone -q --depth=1 --branch=more "file://$ORIGIN" "$CLONE"`, "ORIGIN="+origin, "CLONE="+shallow)
+	objects := openGenuineObjects(t, shallow)
+	if err := objects.TakeHistory(t.Context(), []string{shell(t, shallow, `git rev-parse HEAD`)}, nil); err == nil {
+		t.Error("a history that ends early was copied without an error")
+	}
+}
+
 func TestAnObjectWithOtherContentIsNotCopiedUnderItsID(t *testing.T) {
 	t.Parallel()
 	directory, _ := gittest.Repository(t)
@@ -103,6 +115,7 @@ func TestTheHistoryOfAShallowCloneLeavesTheCloneShallow(t *testing.T) {
 	if !git.IsShallow() {
 		t.Fatal("the clone is not shallow")
 	}
+	shell(t, directory, `touch .git/shallow.lock`)
 	const ends = `cat .git/shallow; git rev-list --count HEAD`
 	before := shell(t, directory, ends)
 	if got, err := git.FetchHistory(t.Context(), commit); err != nil || got != commit {
