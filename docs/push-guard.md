@@ -56,12 +56,14 @@ A pipeline changes the push guard's rules in its `push_guard:` block.
    push_guard:
      allow: ["**/package-lock.json", "**/go.sum"]
      max_files: 200
-     scanner: gitleaks stdin --no-banner --redact
+     scanner: cd / && gitleaks stdin --no-banner --redact --ignore-gitleaks-allow
    ```
 
-2. If you name a `scanner`, install it on every runner that takes the pipeline's jobs. A scanner
-   that is not there holds every push.
+2. If you name a `scanner`, install it on every runner that takes the pipeline's jobs, on the runner's `PATH`.
+   A scanner that is not there holds every push.
 3. Run `tsune reload`.
+
+[The scanner](#the-scanner) says what a scanner gets and which settings are safe.
 
 ## Apply a saved change yourself
 
@@ -174,16 +176,31 @@ not trust the files that a step wrote in the workspace, also below `.git`:
 A held push sends nothing. The step fails with `Push held:` and what was found, and saves the change
 as `change.patch`.
 
-The scanner runs with `sh -c` in the workspace. It gets the change as a patch on stdin, the commit of the
-base branch in `$TSUNE_BASE_REF`, and no forge token. Exit status 0 passes the change. Any other status,
-or a command that is not there, holds the push. The end of what the scanner prints goes to the step's
-log, with the secrets that Tsune knows masked.
-
 The guard is in `tsune push`, and an agent that runs `git push` itself would go around it. For this
 reason agents get a token that only reads, and the forge refuses their push whatever command makes
 it. `tsune push` runs no program that the settings of the repository name, and it pushes to the
 repository of the job, whatever `origin` says.
 [The git settings that count](step-reference.md#the-git-settings-that-count) has the details.
+
+### The scanner
+
+The scanner runs with `sh -c` in the workspace. It gets the change as a patch on stdin, with the text of
+each file, also of a binary one. It gets the commit of the base branch in `$TSUNE_BASE_REF`, and no forge token.
+Exit status 0 passes the change. Any other status, or a command that is not there, holds the push. The end of
+what the scanner prints goes to the step's log, with the secrets that Tsune knows masked.
+
+The steps must not decide how their work is scanned:
+
+- **Programs.** The shell, the scanner and the programs that it starts come from the `PATH` of the runner. The
+  folders of the run do not count, so a name from the factory's `scripts/` does not work. Install the scanner on
+  the runner, or write it in the pipeline with `scanner: |`.
+- **Home.** `HOME` and `XDG_CONFIG_HOME` are a new empty folder for each scan. It goes away after the scan, so keep
+  no data there.
+- **Input.** Scan stdin, and not the files of the workspace.
+- **Settings.** Take settings only from a path on the runner, and never from the workspace. The example does
+  `cd /` first, because gitleaks looks for its settings in the folder where it starts. With
+  `--ignore-gitleaks-allow`, a comment in the change does not turn the scan off for its line. For rules of your
+  own, add `--config` with a path on the runner.
 
 ### Pushes that nobody can allow
 
@@ -262,6 +279,8 @@ stderr.
 - A shallow clone of a large repository can need more than 5 minutes for its history. Then `tsune push` pushes
   nothing. Clone with the whole history in `checkout`, as the shipped `checkout.sh` does.
 - A scanner that is missing from a runner holds every push of that runner's jobs.
+- In a container, a step can replace [files of the run](runner-security.md#the-runner-in-a-container) that later
+  steps use. So the guard, with its scanner, is not complete there.
 - A patch over 4 MiB is not kept. The step's log then says that the change was not saved.
 - When the guard holds a push for a secret, the control plane still keeps the change, so that a
   person can allow the push. If the secret is real, revoke it.
