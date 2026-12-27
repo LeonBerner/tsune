@@ -222,7 +222,7 @@ func TestTheScreenOfAPullRequestThatAPersonOpened(t *testing.T) {
 
 
 
-  Merge?
+  Merge?   Read and merge #212 on the forge
   The file has only the orders that are loaded, so a long list can miss some.
 
   Then 4
@@ -296,12 +296,12 @@ func TestTheHeadSaysWhatAPersonMustKnow(t *testing.T) {
 	}{
 		"a gate": {gateJob("j_1", "Backfill", "harbor/api", 14*time.Minute, "Read it."), []string{"Backfill", "harbor/api   waits 14m", "Approve?", "Read it.", "The jobs are not known   Enter shows the change"}},
 		"a pull request with a high risk": {pullJob("j_1", "Add CSV export", "harbor/web", 3*time.Hour, 7, judged(tsunev1.MergeRisk_MERGE_RISK_HIGH, "It drops a table.")),
-			[]string{"Add CSV export", "harbor/web   #7   High risk   waits 3h", "Merge?", "It drops a table."}},
+			[]string{"Add CSV export", "harbor/web   #7   High risk   waits 3h", "Merge?   Read and merge #7 on the forge", "It drops a table."}},
 		"a pull request with no risk": {pullJob("j_1", "Add CSV export", "harbor/web", 9*time.Minute, 7, judged(0, "It is odd.")),
-			[]string{"Add CSV export", "harbor/web   #7   waits 9m", "Merge?", "It is odd."}},
+			[]string{"Add CSV export", "harbor/web   #7   waits 9m", "Merge?   Read and merge #7 on the forge", "It is odd."}},
 		"a pull request with no merge gate": {pullJob("j_1", "Add CSV export", "harbor/web", 9*time.Minute, 7, nil),
-			[]string{"Add CSV export", "harbor/web   #7   waits 9m", "Merge?", "The pull request is ready. No merge gate judged it."}},
-		"a pull request after a gate": {afterGate, []string{"Add CSV export", "harbor/web   #7   Low risk   waits 9m", "Merge?", "One file."}},
+			[]string{"Add CSV export", "harbor/web   #7   waits 9m", "Merge?   Read and merge #7 on the forge", "The pull request is ready. No merge gate judged it."}},
+		"a pull request after a gate": {afterGate, []string{"Add CSV export", "harbor/web   #7   Low risk   waits 9m", "Merge?   Read and merge #7 on the forge", "One file."}},
 		"a held push with two findings": {heldJob("j_1", "Move uploads", "harbor/ops", 2*time.Minute, "changes protected path .github/workflows/ci.yml", "a key in upload.yml"),
 			[]string{"Move uploads", "harbor/ops   2m ago", "Allow push?", "changes protected path .github/workflows/ci.yml", "a key in upload.yml"}},
 		"a failure":                    {failedJob("j_1", "Speed up search", "harbor/api", 31*time.Minute), []string{"Speed up search", "harbor/api   31m ago", "Failed"}},

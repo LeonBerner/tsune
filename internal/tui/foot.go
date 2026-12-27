@@ -49,6 +49,9 @@ func (s state) status(at time.Time) string {
 		}
 		return margin + painted(second, cut(text, columns))
 	}
+	if text := s.statusOfPull(); text != "" && why == "" {
+		return margin + painted(bold(nil), text)
+	}
 	if place := s.placeInWords(); place != "" {
 		switch {
 		case choice == noRoom || choice == needsWebApp:
@@ -121,6 +124,9 @@ func (s state) keysThatWork() (works []key) {
 		}
 		if i == 0 && now.shown > 1 {
 			one.name = fmt.Sprintf("1-%d", now.shown)
+		}
+		if one.name == keyOfPull {
+			one.does += " " + pullInShort(s.open.GetPullRequest().GetNumber())
 		}
 		works = append(works, one.key)
 	}

@@ -8,6 +8,8 @@ import (
 	"github.com/LeonBerner/tsune/internal/jobwords"
 )
 
+const keyOfPull = "o"
+
 type screen int
 
 const (
@@ -17,6 +19,7 @@ const (
 	readsAgain
 	atConfirmation
 	onItsWay
+	atAddress
 	noOpenJob
 	atNotice
 	inQuestion
@@ -35,6 +38,8 @@ type situation struct {
 	approves, denies bool
 	takesYes         bool
 	answer           jobwords.Decision
+	// opens says that there is a page of a pull request, and merges that the person must go there to answer.
+	opens, merges bool
 }
 
 func (s state) situation() situation {
@@ -48,6 +53,8 @@ func (s state) situation() situation {
 		return situation{screen: atConfirmation, scrolls: c.scrolls(), takesYes: s.takesYes(), answer: s.answer.decision}
 	case s.answer.step == sending:
 		return situation{screen: onItsWay}
+	case s.pull.step == notOpened:
+		return situation{screen: atAddress}
 	case s.help:
 		return situation{screen: inHelp}
 	case s.typed != "":
@@ -57,12 +64,12 @@ func (s state) situation() situation {
 	case s.answer.step == closed || s.notice() != noNotice:
 		return situation{screen: atNotice}
 	case s.reads:
-		now := situation{screen: inQuestion, scrolls: s.rowsOfQuestion() > s.linesOfQuestion(), files: s.change.files()}
+		now := situation{screen: inQuestion, scrolls: s.rowsOfQuestion() > s.linesOfQuestion(), files: s.change.files(), opens: s.hasPage(), merges: s.asksToMerge()}
 		now.denies = s.choice() == hasChoice
 		now.approves = now.denies && s.page.GetJob().GetGate().GetApprovalRefused() == ""
 		return now
 	}
-	return situation{screen: atJob, shown: s.rowsShown(), others: len(s.line().jobs)}
+	return situation{screen: atJob, shown: s.rowsShown(), others: len(s.line().jobs), opens: s.hasPage(), merges: s.asksToMerge()}
 }
 
 // An action with no effect here has its keys in presses, and one with no word is not in the last line.
@@ -107,12 +114,20 @@ var actions = []action{
 		works: func(now situation) bool { return now.screen == atJob }, acts: state.opensQuestion,
 	},
 	{
+		key: key{keyOfPull, "open", 0, "open"}, inHelp: key{name: keyOfPull, does: "the pull request in the browser"}, pressed: []string{keyOfPull},
+		works: func(now situation) bool { return now.opens && now.merges }, acts: state.opensPull,
+	},
+	{
 		key: key{"a", "approve", 2, ""}, inHelp: key{name: "a", does: "approve the gate, after a question"}, pressed: []string{"a"},
 		works: func(now situation) bool { return now.approves }, acts: func(s state) state { return s.asks(jobwords.Approval) },
 	},
 	{
 		key: key{"d", "deny", 2, ""}, inHelp: key{name: "d", does: "deny the gate, after a question"}, pressed: []string{"d"},
 		works: func(now situation) bool { return now.denies }, acts: func(s state) state { return s.asks(jobwords.Denial) },
+	},
+	{
+		key: key{keyOfPull, "open", 6, "open"}, pressed: []string{keyOfPull},
+		works: func(now situation) bool { return now.opens && !now.merges }, acts: state.opensPull,
 	},
 	{
 		key: key{"y", "approve", 1, ""}, inHelp: key{name: "y", does: "yes, send this answer"}, pressed: []string{"y"},
@@ -136,6 +151,10 @@ var actions = []action{
 	{
 		key: key{"esc", "back", 1, ""}, inHelp: key{name: "esc", does: "back, or drop a number"}, pressed: []string{"esc"},
 		works: readsQuestion, acts: func(s state) state { s.reads = false; return s },
+	},
+	{
+		key: key{"esc", "back", 1, ""}, pressed: []string{"esc"},
+		works: func(now situation) bool { return now.screen == atAddress }, acts: func(s state) state { s.pull.step = noPull; return s },
 	},
 	{
 		key: key{"esc", "back", 1, ""}, pressed: []string{"esc"},

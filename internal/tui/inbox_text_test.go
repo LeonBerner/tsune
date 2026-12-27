@@ -162,7 +162,7 @@ func TestTheTextOfAJobCannotControlTheScreen(t *testing.T) {
 
 func TestTheTitleOfAJobWithNoTextStillHasItsWord(t *testing.T) {
 	jobs := jobsSaying("")
-	for open, word := range []string{"Approve?", "Merge?", "Allow push?", "Over budget"} {
+	for open, word := range []string{"Approve?", "Merge?   Read and merge the pull request on the forge", "Allow push?", "Over budget"} {
 		if person := sit(t, 80, 24, inboxOf(jobs[open])); !slices.Contains(person.lines(), "  "+word) {
 			t.Errorf("the screen does not say %q:\n%s", word, person.sees())
 		}

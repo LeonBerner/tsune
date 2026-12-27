@@ -56,6 +56,7 @@ type state struct {
 	// attempts counts each answer that a person started.
 	attempts int
 	quiet    quiet
+	pull     pull
 }
 
 // questionOfJob names one question of a job. A skipped one lasts until the job asks something new.
@@ -109,6 +110,10 @@ func update(before state, message tea.Msg) (state, tea.Cmd) {
 		return after.inWindow(), timer
 	case answerCame:
 		return before.takesAnswer(message)
+	case pullOpened:
+		before = before.takesPull(message)
+	case keyWasQuiet:
+		before.pull.held = before.pull.held && message.holds != before.pull.holds
 	}
 	return before.inWindow(), nil
 }
@@ -224,7 +229,7 @@ func (s state) presses(key string) state {
 		return s
 	case now.screen == atNotice && key != "?" && s.answer.ending.hasWords:
 		return s.goesOn()
-	case now.screen != inHelp && now.screen != onItsWay && (key == "up" || key == "down"):
+	case now.screen != inHelp && now.screen != onItsWay && now.screen != atAddress && (key == "up" || key == "down"):
 		return s.scrolls(map[string]int{"up": -1, "down": 1}[key])
 	case now.screen == atNotice && key != "?":
 		return s.goesOn()

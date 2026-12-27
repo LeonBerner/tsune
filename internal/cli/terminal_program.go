@@ -35,7 +35,7 @@ func runProgram(ctx context.Context, options *commandOptions, flags serverFlags)
 	defer stop()
 	server := &serverOfPerson{options: options, flags: flags}
 	server.token.Store(flags.token)
-	err := tui.Run(ctx, server, options.stdin, options.stdout, os.Environ())
+	err := tui.Run(ctx, server, newBrowser(), options.stdin, options.stdout, os.Environ())
 	note := ""
 	open, isOpen := errors.AsType[*tui.Unconfirmed](err)
 	if isOpen {

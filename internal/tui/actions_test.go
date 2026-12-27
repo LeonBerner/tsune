@@ -24,6 +24,11 @@ func situationsWithEachAction(t *testing.T) map[string]*person {
 	all["the middle of a change"] = readsChange(t, 120, 24, manyFiles(3, 40))
 	all["the middle of a change"].types(t, "n", "n", "n")
 	all["a change that fits"] = readsChange(t, 120, 100, smallChange())
+	all["a pull request"] = sit(t, 120, 40, inboxOf(append([]*tsunev1.Job{readyPull()}, letters("AB")...)...))
+	all["a failed job with a pull request"] = sit(t, 120, 40, inboxOf(failedWithPull()))
+	all["an address"] = sit(t, 120, 40, inboxOf(readyPull()))
+	all["an address"] = all["an address"].afterTheTimersOf(t, pressedFor("o"))
+	all["an address"].gets(t, pullOpened{1, Opening{Reason: "Tsune opens no browser over SSH"}})
 	return all
 }
 
@@ -104,7 +109,7 @@ func (p *person) rawScreen() string { return view(p.now, p.at) }
 
 func TestTheHelpChangesNothingBelowIt(t *testing.T) {
 	for name, person := range situationsWithEachAction(t) {
-		if screen := person.now.situation().screen; screen == noList || screen == inHelp || screen == typesNumber {
+		if screen := person.now.situation().screen; screen == noList || screen == inHelp || screen == atAddress || screen == typesNumber {
 			continue
 		}
 		before := person.sees()
@@ -156,7 +161,7 @@ func TestTheLastLineAndTheHelpKnowEachAction(t *testing.T) {
 		}
 	}
 	for name, want := range map[string]string{
-		"nothing is known": "q quit", "all done": "? keys   q quit", "the help": "esc back   q quit", "a job that left": "? keys   q quit   any other key goes on",
+		"nothing is known": "q quit", "a pull request": "1-2 open   s skip   enter the whole question   o open #212   ? keys   q quit", "an address": "esc back   q quit", "all done": "? keys   q quit", "the help": "esc back   q quit", "a job that left": "? keys   q quit   any other key goes on",
 		"a number": "enter go to job 1   1 and another digit   esc drop the number   q quit", "a job": "1-13 open   s skip   enter the whole question   ? keys   q quit", "one job": "enter the whole question   ? keys   q quit",
 		"no rows": "s skip   enter the whole question   ? keys   q quit", "no numbers": "enter read  q quit", "a long line": "1-7 open   s skip   ↑↓ move   enter the whole question   ? keys   q quit", "a change that fits": "a approve   d deny   esc back   ? keys   q quit",
 		"a change that scrolls": "a approve  d deny  space next  b prev  ↑↓ move  n file  p prev file  esc back  ? keys  q quit",

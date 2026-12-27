@@ -92,6 +92,9 @@ a request to a host that the credential is bound to
   starts can get the token. Never import `lipgloss` or `bubbles`, because `lipgloss` runs `tmux` with the whole
   environment before `main`, in each command of `tsune`. Bubble Tea also runs `tmux` when a view has an image, or
   when it gets no color profile.
+- The address of a pull request comes from the server. Only `PageHost` in `internal/tui` decides if a browser gets it. Start
+  the browser with one argument and no shell, in `/`, in a session of its own, and with only the variables in
+  `passedToBrowser`. Never add a variable there that can hold a secret.
 - Bubble Tea prints a panic with each secret in it. So `internal/tui` catches a panic first, and `internal/cli`
   masks its text. `guarded` in `internal/tui` does not see a command inside `tea.Batch` or `tea.Sequence`. Put
   each of those behind `guarded` too. `guarded` also does not see another goroutine. So the goroutines behind
