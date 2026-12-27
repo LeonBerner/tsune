@@ -365,7 +365,7 @@ func TestTheLineOfTheChangeTakesNoLineOfTheReasonAndNoRow(t *testing.T) {
 		for _, columns := range []int{49, 80} {
 			for rows := 6; rows <= 40; rows++ {
 				gate, push := sit(t, columns, rows, with), sit(t, columns, rows, without)
-				push.now.kitLeft = true
+				push = push.withoutKit()
 				gate.requireFit(t, columns, rows)
 				if len(gate.rows()) != len(push.rows()) || gate.says(longReason) != push.says(longReason) {
 					t.Fatalf("%d by %d, %d others: the line of the change takes the place of the reason or of a row:\n%s", columns, rows, others, gate.sees())

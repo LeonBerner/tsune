@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -89,6 +90,9 @@ func inboxOf(jobs ...*tsunev1.Job) Inbox {
 type person struct {
 	now state
 	at  time.Time
+	// seen has the lines of the screen that was drawn at seenAt, until the next message.
+	seen   []string
+	seenAt time.Time
 }
 
 func sit(t *testing.T, columns, rows int, inbox Inbox) *person {
@@ -105,7 +109,7 @@ func (p *person) gets(t *testing.T, messages ...tea.Msg) {
 		if command != nil {
 			t.Fatalf("the message %#v starts a command, want only a new state", message)
 		}
-		p.now = next
+		p.now, p.seen = next, nil
 	}
 }
 
@@ -125,11 +129,13 @@ func keyOf(key string) tea.KeyPressMsg {
 }
 
 func (p *person) lines() []string {
-	lines := strings.Split(ansi.Strip(view(p.now, p.at)), "\n")
-	for i := range lines {
-		lines[i] = strings.TrimRight(lines[i], " ")
+	if p.seen == nil || !p.at.Equal(p.seenAt) {
+		p.seen, p.seenAt = strings.Split(ansi.Strip(view(p.now, p.at)), "\n"), p.at
+		for i := range p.seen {
+			p.seen[i] = strings.TrimRight(p.seen[i], " ")
+		}
 	}
-	return lines
+	return slices.Clone(p.seen)
 }
 
 func (p *person) sees() string { return strings.Join(p.lines(), "\n") }

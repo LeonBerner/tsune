@@ -148,6 +148,12 @@ func (p *person) belowTheHead(foot int) string {
 	return strings.TrimRight(strings.Join(lines[p.rowsOfTheHead():len(lines)-foot], "\n"), "\n")
 }
 
+func (p *person) withoutKit() *person {
+	plain := *p
+	plain.now.kitLeft, plain.seen = true, nil
+	return &plain
+}
+
 func TestKitTakesOnlyEmptyLines(t *testing.T) {
 	long := fiveJobs()
 	long[0].Gate.Message = longReason
@@ -164,8 +170,7 @@ func TestKitTakesOnlyEmptyLines(t *testing.T) {
 			for rows := 6; rows <= 60; rows++ {
 				person := sit(t, columns, rows, inbox)
 				person.requireFit(t, columns, rows)
-				plain := *person
-				plain.now.kitLeft = true
+				plain := person.withoutKit()
 				kit := person.hasKitInTheHead()
 				seen[kit]++
 				if got, want := person.belowTheHead(foot), plain.belowTheHead(foot); got != want {
