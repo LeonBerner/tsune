@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
@@ -157,22 +158,22 @@ func guard(ctx context.Context, options PushOptions, base, head string, log io.W
 	return &PushHeldError{Findings: held}
 }
 
-func keepPatch(ctx context.Context, options PushOptions, base, head string, log io.Writer) (kept bool) {
+func keepPatch(ctx context.Context, options PushOptions, base, head string, log io.Writer) error {
 	if options.Patch == "" {
-		return false
+		return errors.New("there is no place for it")
 	}
 	fmt.Fprintln(log, "▸ Save the change as a patch")
 	if err := savePatch(ctx, options, base, head, log); err != nil {
 		fmt.Fprintf(log, "tsune: the change was not saved as a patch: %v\n", err)
-		return false
+		return err
 	}
-	return true
+	return nil
 }
 
 // format-patch skips merge commits. So when the branch has one, the patch is
 // instead one commit of everything the branch changed since it forked from the
 // base branch. A patch that could not be made in full is removed, so a partial
-// one is never taken for the change.
+// one is never taken for the change. So is one that the runner would not keep.
 func savePatch(ctx context.Context, options PushOptions, base, head string, log io.Writer) (err error) {
 	commits := base + ".." + head
 	merges, err := gitOutput(ctx, options.Git, "rev-list", "--merges", "--count", commits)
@@ -201,8 +202,12 @@ func savePatch(ctx context.Context, options PushOptions, base, head string, log 
 	if err != nil {
 		return errors.New(firstLine(stderr, err))
 	}
-	if info, err := file.Stat(); err != nil || info.Size() == 0 {
+	info, err := file.Stat()
+	if err != nil || info.Size() == 0 {
 		return fmt.Errorf("the branch has no commits beyond %s", contract.ShownRef(options.Base))
+	}
+	if info.Size() > runnerv1.MaxPatchBytes {
+		return fmt.Errorf("it is larger than %d MiB", runnerv1.MaxPatchBytes>>20)
 	}
 	return nil
 }

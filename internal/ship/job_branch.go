@@ -37,11 +37,17 @@ func jobHead(ctx context.Context, git Git, branch string) (string, error) {
 // refuse ends a push that nobody can allow. The workspace goes away with the run, so a person has only the
 // patch, if there is one.
 func refuse(ctx context.Context, options PushOptions, base, head string, cause error, log io.Writer) error {
-	next := "The work could not be saved as a patch. Run the job again from the start"
-	if keepPatch(ctx, options, base, head, log) {
-		next = "The work is in " + filepath.Base(options.Patch) + ". Run the job again from the start, or apply the patch in a new clone, look at it and push it"
+	next := "Run the job again from the start"
+	if other, wrong := errors.AsType[*otherBranchError](cause); wrong {
+		next = "Change the step that leaves " + other.job + ", then run the job again from the start"
 	}
-	return fmt.Errorf("pushed nothing, because %s. %s", firstLine(cause.Error(), cause), next)
+	place := "The work is in " + filepath.Base(options.Patch)
+	if err := keepPatch(ctx, options, base, head, log); err != nil {
+		place = "The work could not be saved as a patch: " + firstLine(err.Error(), err)
+	} else {
+		next += ", or apply the patch in a new clone, look at it and push it"
+	}
+	return fmt.Errorf("pushed nothing, because %s. %s. %s", firstLine(cause.Error(), cause), place, next)
 }
 
 // refuseBranch saves the work of the branch that is checked out, or that of the job's branch when the other

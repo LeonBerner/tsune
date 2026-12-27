@@ -31,6 +31,18 @@ func TestThePatchHasTheWorkOfTheBranchThatIsCheckedOut(t *testing.T) {
 	}
 }
 
+func TestARefusalDoesNotNameAPatchThatIsTooLargeToKeep(t *testing.T) {
+	control, remote := pushStep(t)
+	shell(t, `git switch -qc other main; head -c 5000000 /dev/zero | tr '\0' x > large.txt; git add .; git commit -qm Large`)
+	before := forgeRefs(t, remote)
+	code, stdout, stderr := push(t)
+	requireNothingPushed(t, remote, before, code, stdout, stderr)
+	_, err := os.Stat(filepath.Join(control, contract.PatchFile))
+	if said := lastLine(stderr); !os.IsNotExist(err) || strings.Contains(said, contract.PatchFile) || !strings.Contains(said, "could not be saved as a patch: it is larger than 4 MiB") {
+		t.Errorf("the last line is %q and the patch gives %v, want no patch and the reason", said, err)
+	}
+}
+
 func TestABranchThatMovedAfterTheCheckIsNotRebased(t *testing.T) {
 	_, remote := pushStep(t)
 	person := filepath.Join(t.TempDir(), "person")

@@ -195,9 +195,9 @@ next. The job does not show as Push held, and an allowance does not count:
 | The workspace is on another branch than `$TSUNE_BRANCH`, or on no branch | Change the step that leaves the branch of the job. Then run the job again from the start |
 | The guard cannot check the change, for example because an object is missing, is damaged or has another content than its ID | Run the job again from the start |
 
-If `change.patch` has the work, the message says so. Then you can also apply the patch in a new clone, look at it
-and push it. For another branch, the patch has the commits of the branch that is checked out. If that one has none,
-the patch has those of the job's branch.
+The message says if `change.patch` has the work, and if not, why. If it has, you can also apply the patch in a new
+clone, look at it and push it. For another branch, the patch has the commits of the branch that is checked out. If
+that one has none, the patch has those of the job's branch.
 
 ### Pushes and failed steps
 
@@ -262,7 +262,7 @@ stderr.
 - A shallow clone of a large repository can need more than 5 minutes for its history. Then `tsune push` pushes
   nothing. Clone with the whole history in `checkout`, as the shipped `checkout.sh` does.
 - A scanner that is missing from a runner holds every push of that runner's jobs.
-- A patch over 4 MiB is not kept.
+- A patch over 4 MiB is not kept. The step's log then says that the change was not saved.
 - When the guard holds a push for a secret, the control plane still keeps the change, so that a
   person can allow the push. If the secret is real, revoke it.
 - If a change not committed adds what looks like a secret, the run saves no checkpoint. Nobody can

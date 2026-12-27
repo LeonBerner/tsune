@@ -138,8 +138,8 @@ func checkEachFolder(answer *bufio.Reader, folders []string) error {
 	return nil
 }
 
-// damagedFolder says if a name is empty, has a slash, is there twice or is out of order. In the order of
-// git, the name of a folder ends with a slash.
+// damagedFolder says if a mode is no number, or a name is empty, has a slash, is there twice or is out of
+// order. In the order of git, the name of a folder ends with a slash.
 func damagedFolder(entries []byte, idSize int) bool {
 	names, last := map[string]bool{}, ""
 	for len(entries) > 0 {
@@ -149,7 +149,11 @@ func damagedFolder(entries []byte, idSize int) bool {
 			return true
 		}
 		names[name] = true
-		if strings.TrimLeft(mode, "0") == "40000" {
+		kind, err := strconv.ParseUint(mode, 8, 32)
+		if err != nil {
+			return true
+		}
+		if kind&0o170000 == 0o040000 {
 			name += "/"
 		}
 		if name < last {
