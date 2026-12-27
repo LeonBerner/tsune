@@ -294,7 +294,7 @@ func TestAnEvalJobWhoseCandidateIsGoneCannotRun(t *testing.T) {
 func TestAnEvalRunWithoutItsCandidateIsRefusedNotRunWithTheCurrentFactory(t *testing.T) {
 	e := newSnapshotEngine(t, loadSources(t, sourcesWith(quickPipeline, "rules")))
 	job := newEvalJob(t, e, lostSnapshot{})
-	if _, err := e.Store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, lostSnapshot{}, 0); err != nil {
+	if _, err := e.Store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, lostSnapshot{}, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	request, err := e.Assign(t.Context(), "runner-1", runnerv1.Hello{Harnesses: []string{"steps"}})

@@ -71,6 +71,8 @@ type Querier interface {
 	GetLatestEntryBody(ctx context.Context, arg GetLatestEntryBodyParams) (string, error)
 	GetLatestRun(ctx context.Context, jobID string) (GetLatestRunRow, error)
 	GetLatestSourceJob(ctx context.Context, source string) (Job, error)
+	// The latest run that is no merge gate run.
+	GetLatestWorkRun(ctx context.Context, jobID string) (GetLatestWorkRunRow, error)
 	// The rows of each kind not yet delivered, and the earliest time one of them became due by now,
 	// empty when none is due. It reads only idx_outbox_due.
 	GetOutboxBacklog(ctx context.Context, now string) ([]GetOutboxBacklogRow, error)

@@ -92,7 +92,11 @@ func (p PersonActions) GateTriggers(ctx context.Context, job record.Job) ([]Gate
 	if job.State != jobs.Waiting {
 		return nil, nil
 	}
-	pipeline, ok := p.Factory().Pipeline(job.Agent)
+	loaded, err := p.Judge.JobFactory(ctx, job)
+	if err != nil {
+		return nil, err
+	}
+	pipeline, ok := loaded.Pipeline(job.Agent)
 	if !ok {
 		return nil, nil
 	}
@@ -104,11 +108,6 @@ func (p PersonActions) GateTriggers(ctx context.Context, job record.Job) ([]Gate
 		return nil, err
 	}
 	return GateTriggers(pipeline.WithAgentOptions(job.AgentOptions), checkpoint), nil
-}
-
-// SendBackStep is empty when the gate cannot send the job back.
-func (p PersonActions) SendBackStep(job record.Job) string {
-	return sendBackStep(p.Factory(), job)
 }
 
 type SendBack struct {
@@ -141,7 +140,11 @@ func (p PersonActions) SendBack(ctx context.Context, id, by string, actsFor jobs
 	if err != nil {
 		return record.Job{}, err
 	}
-	toStep := p.SendBackStep(job)
+	answers, err := p.Judge.Answers(ctx, job)
+	if err != nil {
+		return record.Job{}, err
+	}
+	toStep := answers.SendBackTo
 	if toStep == "" {
 		return record.Job{}, errNoSendBack(job)
 	}

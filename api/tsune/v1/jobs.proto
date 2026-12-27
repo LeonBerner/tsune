@@ -652,6 +652,9 @@ message GetJobResponse {
   // longer has, the steps that the runs reported come first. While a run is
   // queued or works, the other steps of the pipeline follow.
   repeated StepProgress progress = 15;
+  // rerun_steps are the steps that RerunJob takes as from_step, in order. It is
+  // empty unless the job failed.
+  repeated string rerun_steps = 16;
 }
 
 message StepProgress {
@@ -1023,6 +1026,10 @@ message Gate {
   // DenyGate, so that the decision counts only for the gate that you read. It is
   // empty when the job does not wait at the gate.
   string run_id = 12;
+  // approval_refused says why ApproveGate refuses the gate now, and what the
+  // person can do. Only GetJob sets it. It is empty when Tsune takes an approval,
+  // or when the job does not wait at the gate.
+  string approval_refused = 13;
 }
 
 // PullRequest is the pull request a job opened.

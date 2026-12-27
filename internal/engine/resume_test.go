@@ -91,22 +91,25 @@ func TestARerunDoesNotPassAGateNobodyApproved(t *testing.T) {
 }
 
 func TestARerunFromAStepNeedsTheFailedStepInThePipeline(t *testing.T) {
-	for name, change := range map[string]func(map[string]factory.Pipeline){
-		"the failed step has a new name": func(pipelines map[string]factory.Pipeline) {
+	for name, test := range map[string]struct {
+		change func(map[string]factory.Pipeline)
+		said   string
+	}{
+		"the failed step has a new name": {func(pipelines map[string]factory.Pipeline) {
 			pipeline := pipelines["default"]
 			pipeline.Steps = slices.Clone(pipeline.Steps)
 			pipeline.Steps[1].Name = "design"
 			pipelines["default"] = pipeline
-		},
-		"the pipeline is gone": func(pipelines map[string]factory.Pipeline) { delete(pipelines, "default") },
+		}, `the work stopped at step "spec", which is no longer in the pipeline. Run the job again from step "design" to keep its change.`},
+		"the pipeline is gone": {func(pipelines map[string]factory.Pipeline) { delete(pipelines, "default") }, "use a full rerun instead"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, job := twoGates(t)
 			failAtSpec(t, e)
-			change(factoryOf(e).Pipelines)
+			test.change(factoryOf(e).Pipelines)
 			var refused *engine.RefusedError
 			_, err := e.Signal(t.Context(), job.ID, orchestrator.Rerun{By: "alice", FromStep: "deploy"})
-			if !errors.As(err, &refused) || !strings.Contains(err.Error(), "use a full rerun instead") {
+			if !errors.As(err, &refused) || !strings.Contains(err.Error(), test.said) {
 				t.Fatalf("a rerun past two gates = %v, want it refused", err)
 			}
 			if got := state(t, e, job.ID); got != jobs.Failed {

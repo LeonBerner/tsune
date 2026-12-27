@@ -130,7 +130,7 @@ func everyEvent(t *testing.T, store *Store) (ids []string) {
 	apply(stuck, jobs.CannotRun{Reason: `Pipeline "fix" is not in the factory.`})
 
 	unclaimed := start("walk:queue-timeout")
-	waited, err := store.QueueRun(ctx, unclaimed.ID, "claude", nil, time.Minute)
+	waited, err := store.QueueRun(ctx, unclaimed.ID, "claude", nil, time.Minute, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func everyEvent(t *testing.T, store *Store) (ids []string) {
 		t.Fatal(err)
 	}
 	track(retried)
-	if _, err := store.QueueRun(ctx, retried.ID, "claude", nil, 0); err != nil {
+	if _, err := store.QueueRun(ctx, retried.ID, "claude", nil, 0, resumeSteps(t, store, retried.ID)); err != nil {
 		t.Fatal(err)
 	}
 	lost, err := store.ClaimRun(ctx, "runner-1", []string{"claude"}, clock.Add(time.Minute), nil, nil)

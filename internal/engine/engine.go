@@ -219,7 +219,7 @@ func (e *Engine) queueNextRun(ctx context.Context, job record.Job) error {
 	if cfg.hash != "" && e.Snapshots != nil {
 		snapshot = e.Snapshots.ForRun(cfg.hash, cfg.body)
 	}
-	_, err = e.Store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, snapshot, e.queueTimeout(pipeline))
+	_, err = e.Store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, snapshot, e.queueTimeout(pipeline), nil)
 	if errors.Is(err, jobs.ErrNotWorking) || errors.Is(err, jobs.ErrNoRunDue) {
 		return nil
 	}

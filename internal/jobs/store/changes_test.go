@@ -25,7 +25,7 @@ func TestOnChangeNamesEachCommittedChangeToAJobAndItsRuns(t *testing.T) {
 	}
 
 	*seen = nil
-	queued, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 0)
+	queued, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestOnChangeIsNeverCalledForARolledBackTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	*seen = nil
-	if _, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 0); !errors.Is(err, jobs.ErrNotWorking) {
+	if _, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 0, nil); !errors.Is(err, jobs.ErrNotWorking) {
 		t.Fatalf("QueueRun of a cancelled job = %v", err)
 	}
 	if len(*seen) != 0 {

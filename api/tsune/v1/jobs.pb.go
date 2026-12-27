@@ -1718,7 +1718,10 @@ type GetJobResponse struct {
 	// started from its first step. When a run had a step that the pipeline no
 	// longer has, the steps that the runs reported come first. While a run is
 	// queued or works, the other steps of the pipeline follow.
-	Progress      []*StepProgress `protobuf:"bytes,15,rep,name=progress,proto3" json:"progress,omitempty"`
+	Progress []*StepProgress `protobuf:"bytes,15,rep,name=progress,proto3" json:"progress,omitempty"`
+	// rerun_steps are the steps that RerunJob takes as from_step, in order. It is
+	// empty unless the job failed.
+	RerunSteps    []string `protobuf:"bytes,16,rep,name=rerun_steps,json=rerunSteps,proto3" json:"rerun_steps,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1833,6 +1836,13 @@ func (x *GetJobResponse) GetStartCommit() string {
 func (x *GetJobResponse) GetProgress() []*StepProgress {
 	if x != nil {
 		return x.Progress
+	}
+	return nil
+}
+
+func (x *GetJobResponse) GetRerunSteps() []string {
+	if x != nil {
+		return x.RerunSteps
 	}
 	return nil
 }
@@ -3616,9 +3626,13 @@ type Gate struct {
 	// run_id is the run that paused at the gate. Give it to ApproveGate or
 	// DenyGate, so that the decision counts only for the gate that you read. It is
 	// empty when the job does not wait at the gate.
-	RunId         string `protobuf:"bytes,12,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	RunId string `protobuf:"bytes,12,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	// approval_refused says why ApproveGate refuses the gate now, and what the
+	// person can do. Only GetJob sets it. It is empty when Tsune takes an approval,
+	// or when the job does not wait at the gate.
+	ApprovalRefused string `protobuf:"bytes,13,opt,name=approval_refused,json=approvalRefused,proto3" json:"approval_refused,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Gate) Reset() {
@@ -3731,6 +3745,13 @@ func (x *Gate) GetSendBackTo() string {
 func (x *Gate) GetRunId() string {
 	if x != nil {
 		return x.RunId
+	}
+	return ""
+}
+
+func (x *Gate) GetApprovalRefused() string {
+	if x != nil {
+		return x.ApprovalRefused
 	}
 	return ""
 }
@@ -7187,7 +7208,7 @@ const file_tsune_v1_jobs_proto_rawDesc = "" +
 	"\fneeds_person\x18\x06 \x01(\x05R\vneedsPerson\x12\x1c\n" +
 	"\tcancelled\x18\a \x01(\x05R\tcancelled\"&\n" +
 	"\rGetJobRequest\x12\x15\n" +
-	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"\xe3\x04\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"\x84\x05\n" +
 	"\x0eGetJobResponse\x12\x1f\n" +
 	"\x03job\x18\x01 \x01(\v2\r.tsune.v1.JobR\x03job\x120\n" +
 	"\ahistory\x18\x02 \x03(\v2\x16.tsune.v1.HistoryEntryR\ahistory\x12!\n" +
@@ -7202,7 +7223,9 @@ const file_tsune_v1_jobs_proto_rawDesc = "" +
 	"\x04hold\x18\f \x01(\tR\x04hold\x121\n" +
 	"\bcompared\x18\r \x03(\v2\x15.tsune.v1.ComparedJobR\bcompared\x12!\n" +
 	"\fstart_commit\x18\x0e \x01(\tR\vstartCommit\x122\n" +
-	"\bprogress\x18\x0f \x03(\v2\x16.tsune.v1.StepProgressR\bprogressJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\n" +
+	"\bprogress\x18\x0f \x03(\v2\x16.tsune.v1.StepProgressR\bprogress\x12\x1f\n" +
+	"\vrerun_steps\x18\x10 \x03(\tR\n" +
+	"rerunStepsJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\n" +
 	"\x10\vR\x15waiting_for_harnessesR\x12waiting_for_labelsR\x15waiting_for_isolation\"\xec\x01\n" +
 	"\fStepProgress\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12)\n" +
@@ -7346,7 +7369,7 @@ const file_tsune_v1_jobs_proto_rawDesc = "" +
 	"\bHeldPush\x12\x12\n" +
 	"\x04step\x18\x01 \x01(\tR\x04step\x12\x1a\n" +
 	"\bfindings\x18\x02 \x03(\tR\bfindings\x12\x15\n" +
-	"\x06run_id\x18\x03 \x01(\tR\x05runId\"\xdc\x03\n" +
+	"\x06run_id\x18\x03 \x01(\tR\x05runId\"\x87\x04\n" +
 	"\x04Gate\x12\x12\n" +
 	"\x04step\x18\x01 \x01(\tR\x04step\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x18\n" +
@@ -7364,7 +7387,8 @@ const file_tsune_v1_jobs_proto_rawDesc = "" +
 	" \x03(\v2\x15.tsune.v1.GateTriggerR\btriggers\x12 \n" +
 	"\fsend_back_to\x18\v \x01(\tR\n" +
 	"sendBackTo\x12\x15\n" +
-	"\x06run_id\x18\f \x01(\tR\x05runId\"\xf6\x01\n" +
+	"\x06run_id\x18\f \x01(\tR\x05runId\x12)\n" +
+	"\x10approval_refused\x18\r \x01(\tR\x0fapprovalRefused\"\xf6\x01\n" +
 	"\vPullRequest\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x05R\x06number\x120\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1a.tsune.v1.PullRequestStateR\x05state\x12D\n" +

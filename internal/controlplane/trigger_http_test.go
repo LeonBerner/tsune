@@ -274,7 +274,7 @@ func TestChildJobViewsEnrichedLifecycle(t *testing.T) {
 	deployer1.Complete(t, childReq1.RunID, runnerv1.Completion{
 		State:      string(runs.Waiting),
 		GateStep:   "approve-prod",
-		Checkpoint: &runnerv1.Checkpoint{Patch: []byte("stage-patch")},
+		Checkpoint: &runnerv1.Checkpoint{FailedStep: "approve-prod", Patch: []byte("stage-patch")},
 		Stages: []runnerv1.StageResult{
 			{Name: "checkout", Kind: "step", State: "succeeded", DurationMillis: 2000},
 			{Name: "stage", Kind: "step", State: "succeeded", DurationMillis: 5000},

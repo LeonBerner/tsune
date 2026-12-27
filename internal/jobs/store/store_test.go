@@ -39,9 +39,21 @@ func createJob(t *testing.T, store *Store, key string) record.Job {
 	return job
 }
 
+func resumeSteps(t *testing.T, store *Store, jobID string) []jobs.Step {
+	t.Helper()
+	job, err := store.Job(t.Context(), jobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job.ResumeFromStep == "" {
+		return nil
+	}
+	return []jobs.Step{{Name: job.ResumeFromStep}}
+}
+
 func claimRun(t *testing.T, store *Store, job record.Job) *record.Claim {
 	t.Helper()
-	if _, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 0); err != nil {
+	if _, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 0, resumeSteps(t, store, job.ID)); err != nil {
 		t.Fatal(err)
 	}
 	claim, err := store.ClaimRun(t.Context(), "runner-1", []string{"claude"}, time.Now().Add(time.Minute), nil, nil)

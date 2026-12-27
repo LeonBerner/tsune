@@ -33,7 +33,7 @@ type Store interface {
 
 	// Runs
 	AwaitsRun(ctx context.Context, jobID string) (bool, error)
-	QueueRun(ctx context.Context, jobID, harness string, snapshot record.Snapshot, queueTimeout time.Duration) (record.Run, error)
+	QueueRun(ctx context.Context, jobID, harness string, snapshot record.Snapshot, queueTimeout time.Duration, steps []jobs.Step) (record.Run, error)
 	QueuedRunOf(ctx context.Context, jobID string) (record.Run, bool, error)
 	Queue(ctx context.Context, harnesses []string) ([]record.QueuedRun, error)
 	WaitsForPlace(ctx context.Context, job record.Job, caps record.ProjectCaps) (*record.PlaceWait, error)

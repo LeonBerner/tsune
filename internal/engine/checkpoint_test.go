@@ -7,12 +7,14 @@ import (
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/engine"
+	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	"github.com/LeonBerner/tsune/internal/runs"
 )
 
 func TestEngineCheckpointAssignAndFullRerun(t *testing.T) {
 	e := newEngine(t)
+	factoryOf(e).Pipelines["default"] = factory.Pipeline{Name: "default", Steps: []runnerv1.Step{{Name: "checkout", Run: "true"}, {Name: "implement", Run: "true"}, {Name: "review", Run: "true"}}}
 	job := newJob(t, e, record.NewJob{Title: "Fix it", Body: "Do the work", SourceKey: "api:cp-1"})
 	req1 := assignRun(t, e)
 	if req1.ResumeFromStep != "" || req1.Checkpoint != nil {
