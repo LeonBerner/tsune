@@ -212,7 +212,7 @@ func servedStep(t *testing.T, base, setup string) (control, origin string, serve
 	}
 	control = t.TempDir()
 	for name, value := range map[string]string{
-		"TSUNE_DIR": control, "TSUNE_JOB_ID": "j_1", "TSUNE_REPO": gittest.ForgeRepository, contract.StartedByEnv: "",
+		"TSUNE_DIR": control, "TSUNE_JOB_ID": "j_1", "TSUNE_REPO": gittest.ForgeRepository, contract.StartedByEnv: "", contract.BranchEnv: "tsune/j_1",
 		"GIT_AUTHOR_NAME": "tester", "GIT_AUTHOR_EMAIL": "tester@example.test", "GIT_COMMITTER_NAME": "tester", "GIT_COMMITTER_EMAIL": "tester@example.test",
 		contract.BaseSHAEnv: "", contract.BaseBranchEnv: base, contract.BaseRefEnv: contract.BaseRef(base), contract.PushGuardEnv: "", contract.PushAllowedByEnv: "",
 	} {
