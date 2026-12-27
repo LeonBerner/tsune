@@ -2,13 +2,32 @@ import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
+CLOSED_TO_ROOT = 0o000
+OPEN = 0o700
+
+AS_ACCOUNT = """/usr/bin/touch "$ROOT/busy-$ACCOUNT.$$"
+/bin/chmod 0700 "$ROOT/home/$ACCOUNT"
+/bin/mv "$ROOT/etc/tsune" "$ROOT/etc/of-root" 2>/dev/null
+/usr/bin/env "$@"
+status=$?
+/bin/mv "$ROOT/etc/of-root" "$ROOT/etc/tsune" 2>/dev/null
+/bin/rm "$ROOT/busy-$ACCOUNT.$$"
+/bin/ls "$ROOT/busy-$ACCOUNT".* >/dev/null 2>&1 || /bin/chmod 0000 "$ROOT/home/$ACCOUNT"
+exit $status"""
+
 FAKES = {
-    "id": '[ "${1-}" != -u ] || echo 0',
+    "id": 'if [ "${1-}" = -u ]; then echo 0; else [ -d "$ROOT/home/$1" ]; fi',
+    "useradd": 'mkdir "$ROOT/home/${@: -1}"',
+    "chmod": """case ${@: -1} in
+"$ROOT"/home/tsune|"$ROOT"/home/tsune-runner) echo "$*" >>"$ROOT/modes" ;;
+*) exec /bin/chmod "$@" ;;
+esac""",
     "sysctl": "echo 0",
     "getent": 'echo "$2:x:1:1::$ROOT/home/$2:/bin/bash"',
     "curl": """while [ $# -gt 0 ]; do
@@ -18,23 +37,85 @@ FAKES = {
   esac
   shift
 done
+echo "$url" >>"$ROOT/fetched"
+[ "$url" != "${BROKEN-}" ] || exit 22
 [ -z "${file-}" ] || cp "$UNITS/${url##*/}" "$file\"""",
-    "apt-get": "",
+    "apt-get": '[ "${BROKEN-}" != "apt-get $1" ]',
+    "git": """[ "$1" = clone ] || exit 1
+echo "${ACCOUNT-root}" >"$ROOT/cloned"
+mkdir -p "${@: -1}"
+echo "github: {handle: ours}" >"${@: -1}/config.yaml\"""",
     "install": 'words=(); while [ $# -gt 0 ]; do case $1 in -o|-g) shift ;; *) words+=("$1") ;; esac; shift; done; exec /usr/bin/install "${words[@]}"',
     "runuser": """while [ "$1" != -- ]; do
   [ "$1" != -u ] || export ACCOUNT=$2
   shift
 done
 shift
-exec "$@\"""",
-    "tsune": """[ "$1" = init ] || exit 1
-shift
+echo "$ACCOUNT $*" >>"$ROOT/runs"
+""" + AS_ACCOUNT,
+    "su": """login=
+[ "$1" != - ] || { login=1; shift; }
+export ACCOUNT=$1 HOME=$ROOT/home/$1
+[ "$2" = -c ] || exit 1
+if [ -n "$login" ]; then
+  set -- env -i PATH="$PATH" ROOT="$ROOT" ACCOUNT="$ACCOUNT" HOME="$HOME" /bin/bash -c "cd && $3"
+else
+  set -- /bin/bash -c "$3"
+fi
+""" + AS_ACCOUNT,
+    "tsune": """echo "${ACCOUNT-root} $*" >>"$ROOT/tsune-calls"
+PATH=/usr/bin:/bin
 folder=$HOME/.tsune
-for word in "$@"; do case $word in -*) ;; *) folder=$word ;; esac; done
-mkdir -p "$folder/state"
-for name in config.yaml runner.yaml state/runner.token; do
-  [ -e "$folder/$name" ] || echo made >"$folder/$name"
-done""",
+settings=$folder/runner.yaml
+token=
+[ ! -e "$settings" ] || token=$(sed -n 's/^token_file: "\\(.*\\)"$/\\1/p' "$settings")
+[ ! -e "$ROOT/reads-$ACCOUNT" ] || token=$(cat "$ROOT/reads-$ACCOUNT")
+case ${token:=state/runner.token} in
+/*) ;;
+'~/'*) token=$HOME/${token#'~/'} ;;
+*) token=$folder/$token ;;
+esac
+check_settings() {
+  if [ -e "$settings" ] && grep -q '^fault' "$settings"; then
+    echo "tsune: parse config $settings: unknown key fault on line 1" >&2
+    exit 2
+  fi
+}
+case "$*" in
+init*)
+  check_settings
+  mkdir -p "$folder/state"
+  for name in config.yaml runner.yaml; do
+    [ -e "$folder/$name" ] || echo made >"$folder/$name"
+  done
+  if [ ! -e "$token" ]; then
+    if [ -e "$ROOT/local-is-revoked" ]; then
+      echo 'tsune: the token "local" is revoked, so tsune init cannot replace it. To make a new token, run tsune token create local-2 --runner' >&2
+      exit 2
+    fi
+    mkdir -p "$(dirname "$token")"
+    echo made >"$token"
+  fi ;;
+"runner set-token --check")
+  check_settings
+  if [ -e "$ROOT/answer" ]; then
+    cat "$ROOT/answer"
+  elif [ -e "$settings" ] && grep -q '^control_plane: http://10[.]' "$settings"; then
+    echo elsewhere
+  elif [ -e "$token" ]; then
+    echo present
+  else
+    echo missing
+  fi ;;
+"runner set-token")
+  check_settings
+  [ ! -e "$ROOT/write-fails" ] || exit 2
+  umask 077
+  mkdir -p "$(dirname "$token")"
+  cat >"$token" ;;
+"runner check --repo owner/name") echo "$ACCOUNT $HOME ${GH_TOKEN-none}" >>"$ROOT/checked" ;;
+*) echo "tsune: unknown command: $*" >&2; exit 2 ;;
+esac""",
     "systemctl": """echo "$*" >>"$ROOT/calls"
 command=$1; shift
 for unit in "$@"; do
@@ -81,7 +162,10 @@ class SetupVMTests(unittest.TestCase):
             self.program(self.root / "opt/tsune-agents/.local/bin" / name, "")
         text = (ROOT / "scripts" / "setup-vm.sh").read_text(encoding="utf-8")
         self.script = self.root / "setup-vm.sh"
-        self.script.write_text(re.sub(r"(?<![\w/.:>}~])/(?=(?:etc|opt|usr/local|home)/)", f"{self.root}/", text), encoding="utf-8")
+        self.script.write_text(self.moved(text), encoding="utf-8")
+
+    def moved(self, text):
+        return re.sub(r"(?<![\w/.:>}~])/(?=(?:etc|opt|usr/local|home)/)", f"{self.root}/", text)
 
     def program(self, path, body):
         path.write_text(f"#!/bin/bash\n{body}\n", encoding="utf-8")
@@ -90,21 +174,45 @@ class SetupVMTests(unittest.TestCase):
     def environment(self):
         return {"PATH": f"{self.root}/bin:/usr/bin:/bin", "HOME": str(self.root), "ROOT": str(self.root), "UNITS": str(ROOT / "deploy" / "systemd"), "TSUNE_VERSION": "v1.0.0"}
 
-    def set_up(self, fails=False):
-        for name in ("started", "calls", "opens"):
+    def set_up(self, fails=False, broken=""):
+        for name in ("started", "calls", "opens", "runs", "modes", "fetched", "tsune-calls"):
             (self.root / name).unlink(missing_ok=True)
-        result = subprocess.run(
-            ["/bin/bash", str(self.script)],
-            env=self.environment(),
-            cwd=self.root,
-            capture_output=True,
-            text=True,
-        )
+        self.set_homes(CLOSED_TO_ROOT)
+        try:
+            result = subprocess.run(
+                ["/bin/bash", str(self.script)],
+                env={**self.environment(), "BROKEN": broken},
+                cwd=self.root,
+                capture_output=True,
+                text=True,
+            )
+        finally:
+            self.set_homes(OPEN)
         self.said = result.stdout + result.stderr
         if fails is not None:
             self.assertEqual(result.returncode != 0, fails, result.stdout + result.stderr)
         started = self.root / "started"
         return result.stdout, started.read_text(encoding="utf-8").split() if started.exists() else []
+
+    def set_homes(self, mode):
+        for home in (self.root / "home").iterdir():
+            home.chmod(mode)
+
+    def lines(self, name):
+        path = self.root / name
+        return path.read_text(encoding="utf-8").replace(str(self.root), "").splitlines() if path.exists() else []
+
+    def files(self):
+        return {
+            str(path.relative_to(self.root)): path.read_bytes()
+            for folder in ("home", "etc")
+            for path in sorted((self.root / folder).rglob("*"))
+            if path.is_file()
+        }
+
+    def assertNoTokenChanged(self):
+        calls = [call for call in self.lines("tsune-calls") if not call.endswith(" --check")]
+        self.assertEqual(calls, [], "init can end the token of the runner")
 
     def test_a_new_machine_has_no_account_so_the_control_plane_waits(self):
         output, started = self.set_up()
@@ -121,7 +229,7 @@ class SetupVMTests(unittest.TestCase):
         self.set_up()
         for unit in ("tsune-control-plane", "tsune-runner"):
             (self.root / f"active-{unit}").touch()
-        self.assertIn("tsune-control-plane", self.set_up()[1])
+        self.assertEqual(sorted(self.set_up()[1]), ["tsune-control-plane", "tsune-runner"])
 
     def test_a_second_run_starts_nothing_that_a_person_stopped(self):
         self.set_up()
@@ -154,64 +262,118 @@ class SetupVMTests(unittest.TestCase):
                 folder = "" if token_file.startswith("/") else ".tsune/"
                 self.assertEqual(self.read(f"tsune-runner/{folder}keys/token"), "made\n")
 
-    def test_a_new_token_goes_where_each_form_of_the_path_leads(self):
-        self.set_up()
-        for written, place in (
-            ("token_file: ~/keys/token", "keys/token"),
-            ('token_file: "~/my keys/token"  # of the runner', "my keys/token"),
-            ("token_file: '~/my keys/token'", "my keys/token"),
-            ("token_file: my keys/token", ".tsune/my keys/token"),
-            ('token_file: "my keys/token"', ".tsune/my keys/token"),
-            ("token_file:\tkeys/#1 # of the runner", ".tsune/keys/#1"),
-            ("token_file: ~keys/token\r", ".tsune/~keys/token"),
-            ("token_file:", ".tsune/state/runner.token"),
-            ('token_file: ""\nslots: 2', ".tsune/state/runner.token"),
-            ("# token_file: keys/token\nslots: 2 # and no token_file", ".tsune/state/runner.token"),
-        ):
+    def test_a_new_token_goes_where_tsune_reads_it_and_not_where_the_text_seems_to_say(self):
+        for written in ("token_file: >-\n  keys/token", "token_file: decoy", 'token_file: "decoy"', "# token_file: decoy", "{token_file: decoy}", '"token\\u005ffile": decoy'):
             with self.subTest(written=written):
                 self.empty_the_homes()
-                self.write({"tsune-runner/.tsune/runner.yaml": f"slots: 7\n{written}\n"})
+                self.write({"tsune-runner/.tsune/runner.yaml": f"{written}\n"})
+                (self.root / "reads-tsune-runner").write_text("~/of tsune/token", encoding="utf-8")
                 self.set_up()
-                self.assertEqual(self.read(f"tsune-runner/{place}"), "made\n", self.said)
+                self.assertEqual(self.read("tsune-runner/of tsune/token"), "made\n", self.said)
+                names = sorted(str(path.relative_to(self.root / "home/tsune-runner")) for path in (self.root / "home/tsune-runner").rglob("*") if path.is_file())
+                self.assertEqual(names, [".tsune/runner.yaml", "of tsune/token"])
+                self.assertIsNone(self.read("tsune/.tsune/state/runner.token"), "an agent of the control plane's user could read it")
 
-    def test_the_token_that_init_made_is_found_in_the_home_of_its_account(self):
-        self.write({"tsune/.tsune/runner.yaml": 'token_file: "~/my keys/token"\n', "tsune/my keys/token": "mch_made\n"})
+    def test_the_token_follows_the_settings_that_a_person_wrote_before_the_first_run(self):
+        self.write({"tsune/.tsune/runner.yaml": 'token_file: "~/my keys/token"\n'})
         self.set_up()
-        self.assertEqual(self.read("tsune-runner/my keys/token"), "mch_made\n")
-        self.assertIsNone(self.read("tsune/my keys/token"), "an agent of the control plane's user could read it")
+        self.assertEqual(self.read("tsune-runner/.tsune/runner.yaml"), 'token_file: "~/my keys/token"\n')
+        self.assertEqual(self.read("tsune-runner/my keys/token"), "made\n")
+        left = [name for name in self.files() if name.startswith("home/tsune/") and "token" in name or name == "home/tsune/.tsune/runner.yaml"]
+        self.assertEqual(left, [], "an agent of the control plane's user could read it")
 
-    def test_a_path_that_the_script_cannot_read_stops_it_before_the_old_token_ends(self):
-        for written in (
-            'token_file: "keys\\ttoken"',
-            "token_file: 'it''s/token'",
-            'token_file: "keys #1/token"',
-            "token_file: &key keys/token",
-            "token_file: >-\n  keys/token",
-            "token_file: keys/token\n\n  of the runner",
-            "token_file:\n  keys/token",
-            "token_file: ~",
-            "token_file: null",
-            "{slots: 2, token_file: keys/token}",
-            '"token_file": keys/token',
-            "? token_file\n: keys/token",
-        ):
-            with self.subTest(written=written):
+    def test_settings_that_no_runner_uses_do_not_hide_the_new_token(self):
+        self.write({"tsune-runner/.tsune/runner.yaml": "slots: 7\n", "tsune/.tsune/runner.yaml": 'token_file: "keys/token"\n'})
+        self.set_up()
+        self.assertEqual(self.read("tsune-runner/.tsune/runner.yaml"), "slots: 7\n")
+        self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), "made\n")
+        self.assertIsNone(self.read("tsune/.tsune/keys/token"), "an agent of the control plane's user could read it")
+
+    def test_a_fault_in_the_settings_stops_it_before_the_old_token_ends(self):
+        for owner in ("tsune-runner", "tsune"):
+            with self.subTest(owner=owner):
                 self.empty_the_homes()
-                files = {"tsune-runner/.tsune/runner.yaml": f"{written}\n", "tsune-runner/.tsune/state/runner.token": "mch_old\n"}
-                self.write(files)
-                self.set_up(fails=True)
-                self.assertRegex(self.said, r"token_file in \S*/home/tsune-runner/\.tsune/runner\.yaml")
-                self.assertIsNone(self.read("tsune/.tsune/state/runner.token"), "init ran, so the token of the runner does not work now")
-                self.assertEqual({name: self.read(name) for name in files}, files)
+                self.write({f"{owner}/.tsune/runner.yaml": "fault: 1\n"})
+                for run in ("first", "second"):
+                    self.set_up(fails=True)
+                    self.assertRegex(self.said, r"home/tsune(-runner)?/\.tsune/runner\.yaml: unknown key fault")
+                    self.assertNoTokenChanged()
+                    kept = [self.read(f"{account}/.tsune/runner.yaml") for account in ("tsune", "tsune-runner")]
+                    self.assertIn("fault: 1\n", kept, f"the {run} run deletes the only copy")
 
-    def test_a_settings_file_of_the_control_plane_that_the_script_cannot_read_stops_it_before_the_old_token_ends(self):
+    def test_an_answer_that_the_script_does_not_know_stops_it_before_the_old_token_ends(self):
+        for answer in ("", "perhaps\n", "missing token\n"):
+            with self.subTest(answer=answer):
+                self.empty_the_homes()
+                (self.root / "answer").write_text(answer, encoding="utf-8")
+                self.set_up(fails=True)
+                self.assertNoTokenChanged()
+
+    def test_a_later_run_keeps_the_token_that_the_runner_has(self):
         self.set_up()
-        files = {"tsune/.tsune/runner.yaml": "token_file: >-\n  keys/token\n", "tsune-runner/.tsune/state/runner.token": "mch_old\n"}
-        self.write(files)
+        self.write({"tsune-runner/.tsune/state/runner.token": "mch_works\n"})
+        for unit in ("tsune-control-plane", "tsune-runner"):
+            (self.root / f"active-{unit}").touch()
+        before = self.files()
+        self.set_up()
+        self.assertEqual(self.files(), before)
+        self.assertNoTokenChanged()
+
+    def test_a_failed_download_changes_no_token_and_no_unit(self):
+        self.set_up()
+        needs = ["apt-get update", "apt-get install", *self.lines("fetched")]
+        self.assertGreaterEqual(len(needs), 7, needs)
+        for broken in needs:
+            for waits in (False, True):
+                with self.subTest(broken=broken, waits=waits):
+                    self.empty_the_homes()
+                    self.write({"tsune-runner/.tsune/runner.yaml": 'token_file: "keys/new"\n', "tsune-runner/.tsune/state/runner.token": "mch_old\n"})
+                    if waits:
+                        self.write({"tsune/.tsune/state/runner.token": "mch_next\n"})
+                    (self.root / "etc/systemd/system/tsune-runner.service").write_text("of the last release\n", encoding="utf-8")
+                    (self.root / "active-tsune-runner").touch()
+                    before = self.files()
+                    _, started = self.set_up(fails=True, broken=broken)
+                    self.assertEqual(self.files(), before)
+                    self.assertNoTokenChanged()
+                    self.assertEqual(started, [])
+
+    def test_a_runner_of_another_control_plane_keeps_its_token(self):
+        settings = "control_plane: http://10.0.0.5:7331\n"
+        for owner in ("tsune-runner", "tsune"):
+            for token in ("mch_theirs\n", None):
+                with self.subTest(owner=owner, token=token):
+                    self.empty_the_homes()
+                    self.write({f"{owner}/.tsune/runner.yaml": settings, "tsune/.tsune/state/runner.token": "mch_of_this_machine\n"})
+                    if token:
+                        self.write({"tsune-runner/.tsune/state/runner.token": token})
+                    for run in ("first", "second"):
+                        self.set_up()
+                        self.assertNoTokenChanged()
+                        self.assertEqual(self.read("tsune-runner/.tsune/runner.yaml"), settings)
+                        self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), token)
+                        said = [line for line in self.said.splitlines() if "another machine" in line and "token" in line]
+                        self.assertEqual(len(said), 1, f"the {run} run says nothing about the token:\n{self.said}")
+
+    def test_a_revoked_token_named_local_stops_no_run_while_the_runner_has_a_token(self):
+        self.set_up()
+        (self.root / "local-is-revoked").touch()
+        self.write({"tsune-runner/.tsune/state/runner.token": "mch_local-2\n"})
+        for _ in range(2):
+            self.set_up()
+            self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), "mch_local-2\n")
+
+    def test_the_advice_of_init_about_a_revoked_token_helps_for_each_later_run(self):
+        self.set_up()
+        (self.root / "local-is-revoked").touch()
+        (self.root / "home/tsune-runner/.tsune/state/runner.token").unlink()
         self.set_up(fails=True)
-        self.assertRegex(self.said, r"token_file in \S*/home/tsune/\.tsune/runner\.yaml")
-        self.assertIsNone(self.read("tsune/.tsune/state/runner.token"), "init ran, so the token of the runner does not work now")
-        self.assertEqual({name: self.read(name) for name in files}, files)
+        self.assertIn("tsune token create local-2 --runner", self.said)
+        self.write({"tsune/.tsune/state/runner.token": "mch_local-2\n"})
+        for _ in range(3):
+            self.set_up()
+            self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), "mch_local-2\n")
+            self.assertIsNone(self.read("tsune/.tsune/state/runner.token"))
 
     def opened_by(self, program):
         """The account and the arguments of each call of the program."""
@@ -222,10 +384,12 @@ class SetupVMTests(unittest.TestCase):
     def test_each_account_reads_and_deletes_only_its_own(self):
         for run in ("first", "second"):
             with self.subTest(run=run):
+                (self.root / "home/tsune-runner/.tsune/state/runner.token").unlink(missing_ok=True)
                 self.set_up()
-                for program in ("cat", "rm"):
+                for program in ("cat", "rm", "mv", "sed"):
                     homes = [(account, home) for account, arguments in self.opened_by(program) for home in re.findall(r"/home/([^/]+)/", arguments)]
-                    self.assertIn(("tsune", "tsune"), homes)
+                    if program in ("cat", "rm"):
+                        self.assertIn(("tsune", "tsune"), homes)
                     self.assertEqual([call for call in homes if call[0] != call[1]], [], f"{program} runs as the wrong account")
                 self.assertIn(("tsune-runner", "-e /home/tsune-runner/.tsune/runner.yaml"), self.opened_by("test"), "root follows a link of the account")
 
@@ -237,7 +401,7 @@ class SetupVMTests(unittest.TestCase):
         for path, mode in ((home, 0o700), (home / "state", 0o700), (home / "runner.yaml", 0o600), (home / "state/runner.token", 0o600)):
             self.assertEqual(oct(path.stat().st_mode & 0o777), oct(mode), path)
         self.assertEqual(sorted(path.name for path in home.rglob("*")), ["runner.token", "runner.yaml", "state"], "a part of a copy stays")
-        self.assertNotIn("mch_secret", self.said + (self.root / "opens").read_text(encoding="utf-8"))
+        self.assertNotIn("mch_secret", self.said + "".join((self.root / name).read_text(encoding="utf-8") for name in ("opens", "runs", "tsune-calls")), "the list of processes shows it to each user")
 
     def test_a_new_machine_needs_no_config_in_its_units(self):
         self.set_up()
@@ -259,14 +423,14 @@ class SetupVMTests(unittest.TestCase):
                 self.assertEqual(self.read("tsune-runner/.tsune/runner.yaml"), "slots: 7\n")
                 self.assertIsNone(self.read("tsune/.tsune/runner.yaml"))
 
-                self.write({"tsune/.tsune/state/runner.token": "next\n"})
+                self.write({"tsune/.tsune/state/runner.token": "mch_next\n"})
                 self.stop_when(kind)
                 self.set_up(fails=True)
                 self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), "made\n", "the runner has half a token")
-                self.assertEqual(self.read("tsune/.tsune/state/runner.token"), "next\n")
+                self.assertEqual(self.read("tsune/.tsune/state/runner.token"), "mch_next\n")
                 self.go_on(kind)
                 self.set_up()
-                self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), "next\n")
+                self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), "mch_next\n")
 
     def empty_the_homes(self):
         for account in ("tsune", "tsune-runner"):
@@ -296,6 +460,21 @@ class SetupVMTests(unittest.TestCase):
                 self.assertTrue([line for line in opens if line.startswith("tsune ")], "the test sees no program of an account")
                 self.assertEqual([line for line in opens if re.search(r"^root .*/home/tsune(-runner)?/", line)], [], "an account can put a link there, and root follows it")
 
+    def test_root_cannot_open_a_home_with_a_redirect(self):
+        text = self.script.read_text(encoding="utf-8")
+        self.set_up()
+        home = f"{self.root}/home/tsune-runner/.tsune"
+        for line, fails in ((f'echo x >"{home}/x"', True), (f'read -r _ <"{home}/runner.yaml"', True), (f'[[ -e {home}/runner.yaml ]]', True), (f'echo x >"{self.root}/etc/tsune/x"', False)):
+            with self.subTest(line=line):
+                self.script.write_text(f"{text}\n{line}\n", encoding="utf-8")
+                self.set_up(fails=fails)
+
+    def test_no_other_user_can_open_the_homes(self):
+        for run in ("first", "second"):
+            with self.subTest(run=run):
+                self.set_up()
+                self.assertEqual(sorted(self.lines("modes")), ["0700 /home/tsune", "0700 /home/tsune-runner"])
+
     def test_root_deletes_nothing_through_a_link_of_an_account(self):
         victim = self.root / "etc/other"
         for name in ("runner.yaml", "state/runner.token"):
@@ -311,6 +490,48 @@ class SetupVMTests(unittest.TestCase):
 
         for name in ("runner.yaml", "state/runner.token"):
             self.assertTrue((victim / name).exists(), f"root deletes {name} in a folder that a link of the account names")
+
+    def run_as_root(self, command):
+        result = subprocess.run(["/bin/bash", "-euc", self.moved(command)], env=self.environment(), cwd=self.root, capture_output=True, text=True)
+        self.set_homes(OPEN)
+        self.assertEqual(result.returncode, 0, f"{command}\n{result.stdout}{result.stderr}")
+        return result.stdout + result.stderr
+
+    def section(self, heading):
+        page = (ROOT / "docs/vm-deployment.md").read_text(encoding="utf-8")
+        return re.search(rf"(?ms)^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", page).group(1)
+
+    def blocks(self, text):
+        return [textwrap.dedent(block) for block in re.findall(r"(?ms)^ *```sh\n(.*?)^ *```", text)]
+
+    def test_the_steps_that_check_the_runner_work_as_they_are_written(self):
+        printed, _ = self.set_up()
+        steps = self.section("Configure Tsune")
+        secrets = self.root / "etc/tsune/runner.env"
+        secrets.write_text("GH_TOKEN=ghp_fixture\n", encoding="utf-8")
+        for name, text in (("printed", printed.replace(str(self.root), "")), ("docs", steps)):
+            with self.subTest(text=name):
+                (self.root / "checked").unlink(missing_ok=True)
+                commands = [command for command in [*re.findall(r"(?<!`)`([^`]+)`(?!`)", text), *self.blocks(text)] if "tsune runner check" in command]
+                self.assertEqual(len(commands), 1, commands)
+                said = self.run_as_root(commands[0])
+                self.assertEqual(self.lines("checked"), ["tsune-runner /home/tsune-runner ghp_fixture"])
+                self.assertNotIn("ghp_fixture", said + commands[0])
+                self.assertEqual(oct(secrets.stat().st_mode & 0o777), oct(0o600))
+                self.assertEqual(oct(secrets.parent.stat().st_mode & 0o777), oct(0o700))
+
+    def test_the_page_makes_the_account_before_the_checkout_in_its_home(self):
+        for account in ("tsune", "tsune-runner"):
+            (self.root / "home" / account).rmdir()
+        commands = [block for block in self.blocks(self.section("Install with the script")) if "setup-vm.sh" not in block]
+        self.assertTrue(commands, "the page has no commands for the checkout")
+        for command in commands:
+            self.run_as_root(command)
+        self.assertEqual(self.lines("cloned"), ["tsune"], "root owns the checkout, so the control plane cannot write to it")
+        self.assertEqual(self.read("tsune/.tsune/config.yaml"), "github: {handle: ours}\n")
+        self.set_up()
+        self.assertEqual(self.read("tsune/.tsune/config.yaml"), "github: {handle: ours}\n")
+        self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), "made\n")
 
 
 if __name__ == "__main__":

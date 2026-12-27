@@ -9,7 +9,7 @@ import (
 )
 
 func TestOnlyTheseCommandsHideTheirEnvironment(t *testing.T) {
-	hide := []string{"tsune", "tsune start", "tsune runner", "tsune runner start", "tsune runner check", "tsune eval start"}
+	hide := []string{"tsune", "tsune start", "tsune runner", "tsune runner start", "tsune runner check", "tsune runner set-token", "tsune eval start"}
 	seen := 0
 	var check func(command *cobra.Command)
 	check = func(command *cobra.Command) {
