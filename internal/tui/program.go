@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
+	"github.com/LeonBerner/tsune/internal/jobwords"
 )
 
 // Server is the server that the person named, or the one of this machine.
@@ -24,6 +25,8 @@ type Server interface {
 	Open(job string)
 	// ReadChange names the gate of the next Change by its job and its run, and it gets empty names when nobody reads one.
 	ReadChange(job, run string)
+	// Ask reads the question of a gate again, and it ends when ctx ends. With no Question, NoQuestion says why.
+	Ask(ctx context.Context, job string, decision jobwords.Decision) (Question, NoQuestion)
 }
 
 // Inbox is what is known now. List holds the text of others, and Address and Reason are safe to show on a terminal.
@@ -48,6 +51,8 @@ type Page struct {
 	Read *tsunev1.GetJobResponse
 	// Reason says why the last read failed, and then Read has the answer before it.
 	Reason string
+	// WebApp is the address of the job in the web app, and it is safe to show on a terminal.
+	WebApp string
 }
 
 // Change is the last answer about the change of a gate, and Read holds the text of others.
@@ -81,9 +86,9 @@ func Run(ctx context.Context, server Server, input io.Reader, output io.Writer, 
 	defer context.AfterFunc(ctx, func() { shown.Send(tea.Quit()) })()
 	_, err := shown.Run()
 	if broken, ok := errors.AsType[*Panic](context.Cause(ctx)); ok {
-		return broken
+		err = broken
 	}
-	return err
+	return errors.Join(err, screens.unconfirmed())
 }
 
 // Without this, the library runs tmux to find the colors, and it ignores a NO_COLOR such as yes.
@@ -106,6 +111,9 @@ type program struct {
 	now    state
 	opened string
 	asked  [2]string
+	// called is the last step of an answer that had a call, and leave ends the call of Ask.
+	called [2]int
+	leave  context.CancelFunc
 }
 
 func (p *program) Init() tea.Cmd {
@@ -136,6 +144,10 @@ func (p *program) Update(message tea.Msg) (after tea.Model, next tea.Cmd) {
 	if _, ok := message.(timePassed); ok {
 		return after, p.guarded(p.tick)
 	}
+	// An answer that ends because the program ends is not what the server said.
+	if p.ctx.Err() != nil {
+		return after, nil
+	}
 	p.now, next = update(p.now, message)
 	if open := p.now.open.GetId(); open != p.opened {
 		p.opened = open
@@ -145,7 +157,41 @@ func (p *program) Update(message tea.Msg) (after tea.Model, next tea.Cmd) {
 		p.asked = [2]string{job, run}
 		p.server.ReadChange(job, run)
 	}
-	return after, p.guarded(next)
+	return after, tea.Batch(p.guarded(next), p.guarded(p.calls()))
+}
+
+// calls gives each step of an answer that needs the server its one call.
+func (p *program) calls() tea.Cmd {
+	now := p.now.answer
+	if step := [2]int{now.attempt, int(now.step)}; step == p.called {
+		return nil
+	} else {
+		p.called = step
+	}
+	if p.leave != nil {
+		p.leave()
+		p.leave = nil
+	}
+	switch now.step {
+	case asking:
+		ctx, leave := context.WithCancel(p.ctx)
+		job := p.now.open.GetId()
+		p.leave = leave
+		return func() tea.Msg {
+			question, none := p.server.Ask(ctx, job, now.decision)
+			return questionCame{now.attempt, question, none}
+		}
+	case sending:
+		return func() tea.Msg { return answerCame{now.attempt, now.question.Send(p.ctx)} }
+	}
+	return nil
+}
+
+func (p *program) unconfirmed() error {
+	if p.now.answer.step != sending {
+		return nil
+	}
+	return &Unconfirmed{p.now.open.GetId(), p.now.answer.decision}
 }
 
 func (p *program) View() (shown tea.View) {

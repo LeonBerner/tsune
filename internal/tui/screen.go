@@ -120,7 +120,8 @@ func (s state) headline(at time.Time) headline {
 	if !s.inbox.LostSince.IsZero() {
 		line.right, line.urgent = []part{{strong, "No connection"}, {strong, " for " + inWords(at.Sub(s.inbox.LostSince))}}, true
 	}
-	switch needed, all := int(list.GetCounts().GetNeedsPerson()), int(list.GetTotal()); {
+	settled := s.settledInList()
+	switch needed, all := int(list.GetCounts().GetNeedsPerson())-settled, int(list.GetTotal())-settled; {
 	case needed > 0:
 		line.short = []part{{bold(colors.needs), "Kit needs you."}}
 		line.count = []part{{nil, counted(needed, "job waits", "jobs wait") + " for your answer"}}
@@ -146,10 +147,14 @@ func (s state) body(at time.Time) []string {
 	switch {
 	case s.inbox.List == nil:
 		return s.beforeTheList()
+	case s.answer.step == confirming || s.answer.step == sending:
+		return s.confirmationScreen()
 	case s.help:
 		return s.keysInWords()
 	case s.open == nil:
 		return s.noJob()
+	case s.answer.ending.hasWords:
+		return s.endingScreen(at)
 	case s.reads:
 		head, _ := s.headOfQuestion(at)
 		return append(head, s.rowsFrom(s.readAbove, s.linesOfQuestion())...)
@@ -241,6 +246,17 @@ func (s state) wordWithJobs() string {
 	return margin + drawn(cutParts(s.partsOfWordWithJobs(), s.columns()))
 }
 
+// wordOfQuestion says in the head what the answer waits for, because a low window hides the place of the change.
+func (s state) wordOfQuestion() string {
+	parts := s.partsOfWordWithJobs()
+	if s.isNotRead() && !s.hasUnknownJobs() {
+		if more := append(slices.Clone(parts), part{nil, "   "}, part{s.palette().second, "The change is not read"}); widthOf(more) <= s.columns() {
+			parts = more
+		}
+	}
+	return margin + drawn(cutParts(parts, s.columns()))
+}
+
 func (s state) wordAndMore() string {
 	parts, gap := s.partsOfWordWithJobs(), "   "
 	if len(parts) > 1 {
@@ -300,7 +316,7 @@ func (s state) about(at time.Time) string {
 		rest = append(rest, jobwords.Risk(s.open.GetMergeGate().GetRisk()))
 	}
 	switch passed := age(s.open.GetWaitingSince(), at); {
-	case passed == "":
+	case passed == "" || s.movedOn():
 	case passed == "now":
 		rest = append(rest, "just now")
 	case s.open.GetGroup() == tsunev1.JobGroup_JOB_GROUP_FAILED:
@@ -308,7 +324,7 @@ func (s state) about(at time.Time) string {
 	default:
 		rest = append(rest, "waits "+passed)
 	}
-	if end := s.open.GetGate().GetTimeoutAt(); end != nil && jobwords.QuestionOf(s.open).Kind == jobwords.Approve {
+	if end := s.open.GetGate().GetTimeoutAt(); end != nil && jobwords.QuestionOf(s.open).Kind == jobwords.Approve && !s.movedOn() {
 		rest = append(rest, timesOut(end.AsTime().Sub(at)))
 	}
 	rest = slices.DeleteFunc(rest, func(text string) bool { return text == "" })
@@ -542,7 +558,7 @@ func (s state) headOfQuestion(at time.Time) (head []string, wholeTitle bool) {
 	title, columns := named(oneLine(s.open.GetTitle())), s.columns()-termtext.Width(quoteBar)
 	inFull, inOneLine := s.titleBehindBar(slices.Collect(wrapped(title, columns))), s.titleBehindBar([]string{cut(title, columns)})
 	for _, title := range [][]string{inFull, inOneLine} {
-		head := slices.Concat([]string{""}, title, []string{s.about(at), "", s.wordWithJobs()})
+		head := slices.Concat([]string{""}, title, []string{s.about(at), "", s.wordOfQuestion()})
 		if s.room()-len(above)-len(head) >= leastQuestion {
 			return append(above, head...), len(title) == len(inFull)
 		}
@@ -609,6 +625,11 @@ func (s state) sections() (all []section) {
 	if jobwords.QuestionOf(s.open).Kind == jobwords.Approve {
 		quote(detailsSection, s.open.GetGate().GetDetails())
 	}
+	if refused := s.page.GetJob().GetGate().GetApprovalRefused(); refused != "" {
+		quote(refusedSection, refused)
+		refusal := &all[len(all)-1]
+		refusal.rows = append(s.indented(bold(nil), cut("Nobody can approve this gate now", s.columns())), refusal.rows...)
+	}
 	switch {
 	case s.planned != nil:
 		all = append(all, section{kind: startsSection, long: s.planned})
@@ -618,6 +639,9 @@ func (s state) sections() (all []section) {
 	if id := oneLine(s.open.GetId()); id != "" {
 		lines := slices.Collect(wrapped("tsune job show "+id+" says more about this job", s.columns()))
 		all = append(all, section{kind: jobSection, rows: s.indented(second, lines...)})
+	}
+	if s.needsWebApp() {
+		all = append(all, section{kind: webAppSection, rows: s.wrappedLines("", strings.TrimSpace("Answer this question in the web app: "+s.inbox.Page.WebApp))})
 	}
 	switch _, _, asks := s.gate(); {
 	case s.change != nil:

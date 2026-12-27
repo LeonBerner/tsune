@@ -10,6 +10,7 @@ import (
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
+	"github.com/LeonBerner/tsune/internal/platform/termtext"
 	"github.com/LeonBerner/tsune/internal/tui"
 )
 
@@ -123,7 +124,7 @@ func (r *inboxReader) getsPage(answer pageAnswer) {
 		}
 		return
 	}
-	r.inbox.Page.Job = answer.job
+	r.inbox.Page.Job, r.inbox.Page.WebApp = answer.job, termtext.VisibleControls(foundJob{id: answer.job, plane: r.plane}.webPage())
 	if answer.err != nil {
 		p.outdated = true
 		if r.pace.connected {

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -54,6 +55,22 @@ func TestAKeyWorksExactlyWhereItsActionSaysSo(t *testing.T) {
 			}
 		}
 	}
+	for name, person := range situationsOfAnAnswer(t) {
+		now := person.now.situation()
+		for _, one := range actions {
+			for _, key := range one.pressed {
+				after := person.afterTheTimersOf(t, pressedFor(key))
+				does := slices.ContainsFunc(actions, func(other action) bool { return slices.Contains(other.pressed, key) && other.works(now) })
+				changes := after.rawScreen() != person.rawScreen()
+				if changes && !does && !slices.Contains(scrolls, key) {
+					t.Errorf("%s: %s changes the screen, and no action says so", name, key)
+				}
+				if changes && does {
+					seen[key] = true
+				}
+			}
+		}
+	}
 	for _, one := range actions {
 		for _, key := range one.pressed {
 			if !seen[key] {
@@ -62,6 +79,28 @@ func TestAKeyWorksExactlyWhereItsActionSaysSo(t *testing.T) {
 		}
 	}
 }
+
+func (p *person) afterTheTimersOf(t *testing.T, message tea.Msg) *person {
+	t.Helper()
+	after := *p
+	inBubble(func(*testing.T) {
+		for messages := []tea.Msg{message}; len(messages) > 0; messages = messages[1:] {
+			if commands, ok := commandsIn(messages[0]); ok {
+				for _, command := range commands {
+					messages = append(messages, command())
+				}
+				continue
+			}
+			var next tea.Cmd
+			if after.now, next = update(after.now, messages[0]); next != nil {
+				messages = append(messages, next())
+			}
+		}
+	})(t)
+	return &after
+}
+
+func (p *person) rawScreen() string { return view(p.now, p.at) }
 
 func TestTheHelpChangesNothingBelowIt(t *testing.T) {
 	for name, person := range situationsWithEachAction(t) {
@@ -79,7 +118,9 @@ func TestTheHelpChangesNothingBelowIt(t *testing.T) {
 }
 
 func TestOneKeyHasOnlyOneActionOnAScreen(t *testing.T) {
-	for name, person := range situationsWithEachAction(t) {
+	situations := situationsWithEachAction(t)
+	maps.Copy(situations, situationsOfAnAnswer(t))
+	for name, person := range situations {
 		owner := map[string]int{}
 		for i, one := range actions {
 			for _, key := range one.pressed {
@@ -117,8 +158,8 @@ func TestTheLastLineAndTheHelpKnowEachAction(t *testing.T) {
 	for name, want := range map[string]string{
 		"nothing is known": "q quit", "all done": "? keys   q quit", "the help": "esc back   q quit", "a job that left": "? keys   q quit   any other key goes on",
 		"a number": "enter go to job 1   1 and another digit   esc drop the number   q quit", "a job": "1-13 open   s skip   enter the whole question   ? keys   q quit", "one job": "enter the whole question   ? keys   q quit",
-		"no rows": "s skip   enter the whole question   ? keys   q quit", "no numbers": "enter read  q quit", "a long line": "1-7 open   s skip   ↑↓ move   enter the whole question   ? keys   q quit", "a change that fits": "esc back   ? keys   q quit",
-		"a change that scrolls": "space next page   b previous page   ↑↓ move   n next file   p previous file   esc back   ? keys   q quit",
+		"no rows": "s skip   enter the whole question   ? keys   q quit", "no numbers": "enter read  q quit", "a long line": "1-7 open   s skip   ↑↓ move   enter the whole question   ? keys   q quit", "a change that fits": "a approve   d deny   esc back   ? keys   q quit",
+		"a change that scrolls": "a approve  d deny  space next  b prev  ↑↓ move  n file  p prev file  esc back  ? keys  q quit",
 	} {
 		person, found := situationsWithEachAction(t)[name]
 		if !found {

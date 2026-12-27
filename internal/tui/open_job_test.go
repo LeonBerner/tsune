@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/LeonBerner/tsune/internal/jobwords"
 	"github.com/LeonBerner/tsune/internal/terminaltest"
 )
 
@@ -70,4 +71,12 @@ func TestTheServerLearnsWhichJobIsOpen(t *testing.T) {
 		}
 		_ = typed.Close()
 	})
+}
+
+func (tellsOnce) Ask(context.Context, string, jobwords.Decision) (Question, NoQuestion) {
+	return nil, NoQuestion{}
+}
+
+func (*notesOpenJobs) Ask(context.Context, string, jobwords.Decision) (Question, NoQuestion) {
+	return nil, NoQuestion{}
 }

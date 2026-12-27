@@ -26,7 +26,9 @@ type state struct {
 	page *tsunev1.GetJobResponse
 	// planned has the jobs of page that an approval starts, and it is nil if there are none.
 	planned *textView
-	skipped []skip
+	skipped []questionOfJob
+	// settled has the questions that got their answer, so that an old list cannot bring them back.
+	settled []questionOfJob
 	// above is how many rows of the line are above the window.
 	above int
 
@@ -45,11 +47,19 @@ type state struct {
 	wantsChange bool
 	// change is nil until the server gave the change of the question of open.
 	change *textView
-	help   bool
+	// changeRead is what change shows.
+	changeRead *tsunev1.GetGateChangeResponse
+	reading    reading
+	help       bool
+
+	answer answer
+	// attempts counts each answer that a person started.
+	attempts int
+	quiet    quiet
 }
 
-// skip lasts until the job asks something new.
-type skip struct {
+// questionOfJob names one question of a job. A skipped one lasts until the job asks something new.
+type questionOfJob struct {
 	job      string
 	question jobwords.Question
 }
@@ -71,9 +81,7 @@ const (
 func update(before state, message tea.Msg) (state, tea.Cmd) {
 	switch message := message.(type) {
 	case tea.WindowSizeMsg:
-		before.width, before.height = message.Width, message.Height
-		before.kitLeft = false
-		before = before.goesBackTo(before.chosen)
+		return before.takesSize(message)
 	case tea.ColorProfileMsg:
 		before.profile = message.Profile
 	case tea.BackgroundColorMsg:
@@ -82,37 +90,76 @@ func update(before state, message tea.Msg) (state, tea.Cmd) {
 			before.ground, before.behind = groundOf(message), rgbOf(message)
 		}
 	case Inbox:
-		before = before.gets(message).goesBackTo(before.here())
+		after, timer := before.gets(message)
+		after = after.comparesReading()
+		if after.answer.step != closed || before.answer.step == closed {
+			after = after.goesBackTo(before.here())
+		}
+		return after.inWindow(), timer
 	case tea.KeyPressMsg:
-		key := message.String()
-		if command := commandOf(key); command != nil {
-			return before, command
-		}
-		after := before.presses(key).inWindow()
-		if !before.reads || after.readAbove != before.readAbove {
-			after.chosen = after.here()
-		}
-		return after, nil
+		return before.takesKey(message.String())
+	case tea.PasteMsg, tea.PasteStartMsg, tea.PasteEndMsg:
+		return before.takesDisturbance()
+	case tea.ResumeMsg:
+		return before.takesDisturbance()
+	case momentPassed:
+		return before.takesMoment(message.number), nil
+	case questionCame:
+		after, timer := before.takesQuestion(message)
+		return after.inWindow(), timer
+	case answerCame:
+		return before.takesAnswer(message)
 	}
 	return before.inWindow(), nil
 }
 
-func (s state) gets(inbox Inbox) state {
+// takesSize asks for a new quiet moment before a confirmation that the person could not see.
+func (s state) takesSize(size tea.WindowSizeMsg) (state, tea.Cmd) {
+	saw := s.takesYes()
+	s.width, s.height = size.Width, size.Height
+	s.kitLeft = false
+	s = s.goesBackTo(s.chosen).inWindow()
+	if !saw && s.takesYes() && !s.answer.saidYes {
+		return s.waitsForQuiet(quietBeforeAYes)
+	}
+	return s, nil
+}
+
+func (s state) gets(inbox Inbox) (state, tea.Cmd) {
+	wasLost := s.isLost()
+	if inbox.List == nil && s.answer.step == sending {
+		inbox.List = s.inbox.List
+	}
+	hasNewPage := inbox.Page.Read != s.inbox.Page.Read
 	s.inbox = inbox
 	if inbox.List == nil {
-		return s
+		return s.goesBack(), nil
 	}
-	s.skipped = slices.DeleteFunc(slices.Clone(s.skipped), func(skipped skip) bool {
+	s.skipped = slices.DeleteFunc(slices.Clone(s.skipped), func(skipped questionOfJob) bool {
 		job := s.current(skipped.job)
 		return job != nil && jobwords.QuestionOf(job) != skipped.question
 	})
 	if s.open == nil {
-		return s.opensNext()
+		return s.opensNext(), nil
 	}
-	if s.notice() == noNotice {
-		s.open = s.current(s.open.GetId())
+	if s.answer.step == asking || s.answer.step == confirming {
+		if after, timer := s.comparesNews(hasNewPage); after.answer.step == closed {
+			return after, timer
+		}
 	}
-	return s.takesPage().takesChange()
+	if job := s.current(s.open.GetId()); job != nil && s.answer.step == noAnswer && s.notice() == noNotice {
+		s.open = job
+	}
+	// The page of a question that was read again is newer than the last one of the inbox.
+	if hasNewPage || s.page == nil {
+		s = s.takesPage()
+	}
+	s = s.takesChange()
+	if s.answer.step == confirming && wasLost != s.isLost() {
+		s.answer.saidYes = false
+		return s.waitsForQuiet(quietBeforeAYes)
+	}
+	return s, nil
 }
 
 // takesPage leaves out a late answer for another job, and one that belongs to a question that the person does not see.
@@ -146,7 +193,7 @@ func (s state) changeToRead() (job, run string) {
 func (s state) takesChange() state {
 	read := s.inbox.Change.Read
 	if _, run, _ := s.gate(); s.change == nil && s.isAnswered() && read != nil && run != "" && read.GetRunId() == run {
-		s.change = viewOf(read)
+		s.change, s.changeRead = viewOf(read), read
 	}
 	return s
 }
@@ -168,7 +215,16 @@ func (s state) presses(key string) state {
 			s.typed = ""
 		}
 		return s
-	case now.screen != inHelp && (key == "up" || key == "down"):
+	case now.screen == atConfirmation && slices.Contains([]string{"up", "down", "pgup", "pgdown"}, key):
+		c, _ := s.confirmed()
+		page := max(c.room-1, 1)
+		s.answer.above += map[string]int{"up": -1, "down": 1, "pgup": -page, "pgdown": page}[key]
+		return s
+	case now.screen == atNotice && key != "?" && s.answer.step == closed && (!s.quiet.passed || key == "y"):
+		return s
+	case now.screen == atNotice && key != "?" && s.answer.ending.hasWords:
+		return s.goesOn()
+	case now.screen != inHelp && now.screen != onItsWay && (key == "up" || key == "down"):
 		return s.scrolls(map[string]int{"up": -1, "down": 1}[key])
 	case now.screen == atNotice && key != "?":
 		return s.goesOn()
@@ -183,8 +239,8 @@ func (s state) presses(key string) state {
 }
 
 func (s state) opensQuestion() state {
-	s.reads, s.readAbove, s.wantsChange = true, 0, true
-	return s.takesChange()
+	s.reads, s.readAbove, s.wantsChange, s.reading = true, 0, true, reading{}
+	return s.takesChange().comparesReading()
 }
 
 // onePage keeps one line of the old one, so that a person finds their place.
@@ -232,13 +288,19 @@ func (s state) opensNumber(typed string) state {
 
 func (s state) skips() state {
 	id := s.open.GetId()
-	others := slices.DeleteFunc(slices.Clone(s.skipped), func(skipped skip) bool { return skipped.job == id })
-	s.skipped = append(others, skip{id, jobwords.QuestionOf(s.open)})
+	others := slices.DeleteFunc(slices.Clone(s.skipped), func(skipped questionOfJob) bool { return skipped.job == id })
+	s.skipped = append(others, questionOfJob{id, jobwords.QuestionOf(s.open)})
 	return s.opensNext()
 }
 
 // goesOn is the only way from a question that is gone to the next one, so that no key for the old one reaches it.
 func (s state) goesOn() state {
+	how := s.answer.ending
+	isOnScreen := s.answer.step == closed && how.outcome == 0 && how.notice != leftInbox
+	s = s.goesBack()
+	if isOnScreen {
+		return s
+	}
 	if job := s.current(s.open.GetId()); job != nil {
 		return s.opens(job)
 	}
@@ -255,11 +317,19 @@ func (s state) opensNext() state {
 
 func (s state) opens(job *tsunev1.Job) state {
 	s.open, s.page, s.above, s.reads, s.readAbove, s.kitLeft = job, nil, 0, false, 0, false
-	s.planned, s.wantsChange, s.change = nil, false, nil
+	s.planned, s.wantsChange, s.change, s.changeRead = nil, false, nil, nil
 	return s.takesPage()
 }
 
+// current is nil also for a question that got its answer.
 func (s state) current(id string) *tsunev1.Job {
+	if job := s.listed(id); job != nil && !s.isSettled(job) {
+		return job
+	}
+	return nil
+}
+
+func (s state) listed(id string) *tsunev1.Job {
 	for _, job := range s.inbox.List.GetJobs() {
 		if job.GetId() == id {
 			return job
@@ -269,12 +339,14 @@ func (s state) current(id string) *tsunev1.Job {
 }
 
 func (s state) notice() notice {
-	if s.open == nil {
-		return noNotice
+	if s.open == nil || s.answer.step != noAnswer {
+		return s.answer.ending.notice
 	}
-	switch job := s.current(s.open.GetId()); {
-	case job == nil:
+	switch job := s.listed(s.open.GetId()); {
+	case job == nil || s.isSettled(s.open):
 		return leftInbox
+	case s.isSettled(job):
+		return noNotice
 	case jobwords.QuestionOf(job) != jobwords.QuestionOf(s.open):
 		return newQuestion
 	}
@@ -291,10 +363,11 @@ func (s state) line() line {
 		places[skipped.job] = i
 	}
 	last := make([]*tsunev1.Job, len(s.skipped))
-	all := line{total: int(s.inbox.List.GetTotal())}
+	all := line{total: int(s.inbox.List.GetTotal()) - s.settledInList()}
 	for _, job := range s.inbox.List.GetJobs() {
 		place, isSkipped := places[job.GetId()]
 		switch {
+		case s.isSettled(job):
 		case s.open != nil && job.GetId() == s.open.GetId():
 			all.total--
 		case isSkipped:
@@ -308,7 +381,20 @@ func (s state) line() line {
 	return all
 }
 
+func (s state) settledInList() (count int) {
+	for _, job := range s.inbox.List.GetJobs() {
+		if s.isSettled(job) {
+			count++
+		}
+	}
+	return count
+}
+
 func (s state) inWindow() state {
+	if s.answer.step == confirming || s.answer.step == sending {
+		c, _ := s.confirmed()
+		s.answer.above = between(0, s.answer.above, len(c.rest)-c.room)
+	}
 	s.kitLeft = s.kitLeft || !s.hasRoomForSmallKit()
 	if shown := s.rowsShown(); shown > 0 {
 		s.above = between(0, s.above, len(s.line().jobs)-shown)

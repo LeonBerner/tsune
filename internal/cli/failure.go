@@ -74,6 +74,11 @@ type failure struct {
 func (f *failure) Error() string { return f.err.Error() }
 func (f *failure) Unwrap() error { return f.err }
 
+// leavesOpen says that the control plane may have done the work.
+func (f *failure) leavesOpen() bool {
+	return f.kind == failed || f.kind.exitCode == unavailable.exitCode
+}
+
 func wrongUse(err error) error { return &failure{kind: usage, err: err} }
 
 func kindOf(ctx context.Context, command *cobra.Command, started bool, err error) failureKind {
@@ -118,7 +123,7 @@ func lostAnswer(ctx context.Context, err error, note string) error {
 		return &leftBehind{ctx.Err(), note}
 	}
 	known, ok := errors.AsType[*failure](err)
-	if !ok || known.kind != failed && known.kind.exitCode != unavailable.exitCode {
+	if !ok || !known.leavesOpen() {
 		return err
 	}
 	return &failure{kind: known.kind, err: &leftBehind{err, note}, fromServer: known.fromServer}

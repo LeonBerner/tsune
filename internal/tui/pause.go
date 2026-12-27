@@ -20,7 +20,7 @@ func pauses(ctx context.Context, input io.Reader) func(tea.Model, tea.Msg) tea.M
 	return func(_ tea.Model, message tea.Msg) tea.Msg {
 		// The pause of the library waits forever when the kernel drops the SIGTSTP, because no shell can bring the program back.
 		if _, ok := message.(tea.SuspendMsg); ok {
-			return tea.Exec(pause{ctx, input}, nil)()
+			return tea.Exec(pause{ctx, input}, func(error) tea.Msg { return tea.ResumeMsg{} })()
 		}
 		return message
 	}

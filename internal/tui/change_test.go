@@ -157,7 +157,7 @@ func TestTheChangeFollowsTheWholeQuestionInOneScroll(t *testing.T) {
   Commit 1 of 1   1a2b3c4   2 files, +3 −1
   ────────────────────────────────────────────────────────────────────────────
   Lines 1 to 7 of 32
-  space next  b prev  ↑↓ move  n file  p prev file  esc back  ? keys  q quit`)
+  a approve  d deny  space next  b prev  n file  esc back  ? keys  q quit`)
 	seen := map[string]bool{}
 	for range 40 {
 		for _, line := range person.lines() {
@@ -756,8 +756,14 @@ func TestTheScreenNamesTheKeysAndThePlace(t *testing.T) {
 		person.types(t, "n", "n", "down", "down", "down")
 		person.requireFit(t, columns, 24)
 		lines := person.lines()
-		if last := lines[23]; !regexp.MustCompile(`\bn (next )?file\b`).MatchString(last) || !strings.Contains(last, "space next") || !strings.Contains(last, "esc back") || !strings.Contains(last, "q quit") {
-			t.Errorf("%d columns: the last line is %q", columns, last)
+		names := []string{"a approve", "d deny", "esc back", "q quit"}
+		if columns >= 60 {
+			names = append(names, "space next", "n file")
+		}
+		for _, name := range names {
+			if last := strings.ReplaceAll(lines[23], "n next file", "n file"); !strings.Contains(last, name) {
+				t.Errorf("%d columns: the last line is %q, want %s", columns, last, name)
+			}
 		}
 		if place := lines[22]; !regexp.MustCompile(`^  Lines \d+ to \d+ of \d+   File 2 of 5$`).MatchString(place) {
 			t.Errorf("%d columns: the place is %q, want the lines and file 2 of 5", columns, place)
@@ -765,6 +771,9 @@ func TestTheScreenNamesTheKeysAndThePlace(t *testing.T) {
 		person.types(t, "?")
 		if entry := entryOf(person.lines(), regexp.MustCompile(`^  n p `)); !strings.Contains(entry, "file") || !strings.Contains(entry, "next") {
 			t.Errorf("%d columns: the help says %q about n and p:\n%s", columns, entry, person.sees())
+		}
+		if entry := entryOf(person.lines(), regexp.MustCompile(`^  space `)); !strings.Contains(entry, "next page") {
+			t.Errorf("%d columns: the help says %q about space:\n%s", columns, entry, person.sees())
 		}
 	}
 	few := readsChange(t, 80, 60, smallChange())
