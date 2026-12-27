@@ -572,29 +572,40 @@ func TestAJobWithNoGateBeforeItGetsTheInputsOfTheDayWhenItStarts(t *testing.T) {
 }
 
 func TestAPlanThatCannotStartAnyMoreStartsNone(t *testing.T) {
+	const two = `[{"repo":"acme/payments-api","prompt":"Return it.","pipeline":"careful"},{"repo":"acme/storefront","prompt":"Show it."}]`
 	noChange := planWith("pipelines/plan.yaml", "[change, careful]", "[careful]")
 	delete(noChange, "pipelines/change.yaml")
 	for name, test := range map[string]struct {
 		change func(t *testing.T, p gatePlan)
 		reason string
+		during bool
 	}{
-		"the repository is no project": {func(_ *testing.T, p gatePlan) { setHome(p.eng, "", "acme/storefront") }, "acme/storefront"},
-		"the pipeline is gone":         {func(t *testing.T, p gatePlan) { p.reload(t, noChange) }, "change"},
+		"the repository is no project": {func(_ *testing.T, p gatePlan) { setHome(p.eng, "", "acme/storefront") }, "acme/storefront", false},
+		"the pipeline is gone":         {func(t *testing.T, p gatePlan) { p.reload(t, noChange) }, "change", false},
 		"an input is gone": {func(t *testing.T, p gatePlan) {
 			p.reload(t, planWith("pipelines/change.yaml", "  level: { description: How much, default: low }\n", ""))
-		}, "level"},
+		}, "level", false},
 		"an optional input is new": {func(t *testing.T, p gatePlan) {
 			p.reload(t, planWith("pipelines/change.yaml", "steps:", "  mode: { description: How, default: fast }\nsteps:"))
-		}, "mode"},
+		}, "mode", false},
+		"an optional input is new while the run works": {func(t *testing.T, p gatePlan) {
+			p.reload(t, planWith("pipelines/change.yaml", "steps:", "  mode: { description: How, default: fast }\nsteps:"))
+		}, "mode", true},
 		"an input is required now": {func(t *testing.T, p gatePlan) {
 			p.reload(t, planWith("pipelines/change.yaml", "steps:", "  owner: { description: Who }\nsteps:"))
-		}, "owner"},
+		}, "owner", false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := atThePlanGate(t, planSources(), planOfOne)
+			p := atThePlanGate(t, planSources(), two)
 			p.approves(t)
-			test.change(t, p)
-			p.reports(t, p.next(t), planOfOne)
+			if !test.during {
+				test.change(t, p)
+			}
+			run := p.next(t)
+			if test.during {
+				test.change(t, p)
+			}
+			p.reports(t, run, two)
 			p.startsNone(t, "start-work", test.reason)
 		})
 	}
