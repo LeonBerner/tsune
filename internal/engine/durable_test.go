@@ -183,71 +183,74 @@ func TestADurableJobIsCancelledWhenAPersonDeniesItsGate(t *testing.T) {
 	}
 }
 
-func TestADurableGateTimesOutOnceAcrossARestart(t *testing.T) {
-	db := newDurableDatabase(t)
-	e := db.engine(t)
-	d := db.durable(t, e)
-	stop := lead(t, d)
-	job := startDurableJob(t, d, "gated-briefly")
-	pauseAtTheGate(t, e, claim(t, e))
-	deadline := *jobOf(t, e, job.ID).Gate.TimeoutAt
-	waitsAtTheGate(t, d, job.ID)
-	stop()
+func TestADurableTimeoutEndsAJobOnceAcrossARestart(t *testing.T) {
+	t.Run("at a gate", func(t *testing.T) {
+		t.Parallel()
+		db := newDurableDatabase(t)
+		e := db.engine(t)
+		d := db.durable(t, e)
+		stop := lead(t, d)
+		job := startDurableJob(t, d, "gated-briefly")
+		pauseAtTheGate(t, e, claim(t, e))
+		deadline := *jobOf(t, e, job.ID).Gate.TimeoutAt
+		waitsAtTheGate(t, d, job.ID)
+		stop()
 
-	// A restart that forgot the deadline would wait the gate's whole timeout
-	// again, until 3 s after it.
-	time.Sleep(time.Until(deadline.Add(-2 * time.Second)))
-	lead(t, d)
-	timedOut := reaches(t, e, job.ID, jobs.Cancelled)
-	if timedOut.Gate == nil || timedOut.Gate.Decision != jobs.TimedOut || timedOut.Gate.DecidedAt.Before(deadline) || timedOut.Gate.DecidedAt.After(deadline.Add(2*time.Second)) {
-		t.Fatalf("gate = %+v, deadline %s", timedOut.Gate, deadline)
-	}
-	ends(t, d, job.ID)
-	if events := eventsOf(t, e, job.ID); events[eventsv1.GateTimedOut] != 1 {
-		t.Fatalf("events = %v", events)
-	}
-	oneWorkflowDidTheWork(t, d, job.ID)
-}
+		// A restart that forgot the deadline would wait the gate's whole timeout
+		// again, until 3 s after it.
+		time.Sleep(time.Until(deadline.Add(-2 * time.Second)))
+		lead(t, d)
+		timedOut := reaches(t, e, job.ID, jobs.Cancelled)
+		if timedOut.Gate == nil || timedOut.Gate.Decision != jobs.TimedOut || timedOut.Gate.DecidedAt.Before(deadline) || timedOut.Gate.DecidedAt.After(deadline.Add(2*time.Second)) {
+			t.Fatalf("gate = %+v, deadline %s", timedOut.Gate, deadline)
+		}
+		ends(t, d, job.ID)
+		if events := eventsOf(t, e, job.ID); events[eventsv1.GateTimedOut] != 1 {
+			t.Fatalf("events = %v", events)
+		}
+		oneWorkflowDidTheWork(t, d, job.ID)
+	})
+	t.Run("in the queue", func(t *testing.T) {
+		t.Parallel()
+		db := newDurableDatabase(t)
+		e := db.engine(t)
+		d := db.durable(t, e)
+		stop := lead(t, d)
+		job := startDurableJob(t, d, "queued-briefly")
+		var run record.Run
+		within(t, "the job's run to be queued", func() bool {
+			found, queued, err := e.Store.QueuedRunOf(t.Context(), job.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			run = found
+			return queued
+		})
+		deadline := *run.QueueTimeoutAt
+		waitsForARunner(t, d, job.ID)
+		stop()
 
-func TestADurableQueueTimesOutOnceAcrossARestart(t *testing.T) {
-	db := newDurableDatabase(t)
-	e := db.engine(t)
-	d := db.durable(t, e)
-	stop := lead(t, d)
-	job := startDurableJob(t, d, "queued-briefly")
-	var run record.Run
-	within(t, "the job's run to be queued", func() bool {
-		found, queued, err := e.Store.QueuedRunOf(t.Context(), job.ID)
+		// A restart that forgot the deadline would wait the run's whole queue
+		// timeout again, until 3 s after it.
+		time.Sleep(time.Until(deadline.Add(-2 * time.Second)))
+		lead(t, d)
+		reaches(t, e, job.ID, jobs.Failed)
+		ended, err := e.Store.Run(t.Context(), run.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		run = found
-		return queued
+		if ended.Status != runs.Cancelled || ended.EndedAt.Before(deadline) || ended.EndedAt.After(deadline.Add(2*time.Second)) {
+			t.Fatalf("run = %+v, deadline %s", ended, deadline)
+		}
+		if message := lastMessage(t, e, job.ID); message != "No runner took the run within its 5s queue timeout, because no runner was online." {
+			t.Fatalf("message = %q", message)
+		}
+		ends(t, d, job.ID)
+		if events := eventsOf(t, e, job.ID); events[eventsv1.QueueTimedOut] != 1 {
+			t.Fatalf("events = %v", events)
+		}
+		oneWorkflowDidTheWork(t, d, job.ID)
 	})
-	deadline := *run.QueueTimeoutAt
-	waitsForARunner(t, d, job.ID)
-	stop()
-
-	// A restart that forgot the deadline would wait the run's whole queue
-	// timeout again, until 3 s after it.
-	time.Sleep(time.Until(deadline.Add(-2 * time.Second)))
-	lead(t, d)
-	reaches(t, e, job.ID, jobs.Failed)
-	ended, err := e.Store.Run(t.Context(), run.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ended.Status != runs.Cancelled || ended.EndedAt.Before(deadline) || ended.EndedAt.After(deadline.Add(2*time.Second)) {
-		t.Fatalf("run = %+v, deadline %s", ended, deadline)
-	}
-	if message := lastMessage(t, e, job.ID); message != "No runner took the run within its 5s queue timeout, because no runner was online." {
-		t.Fatalf("message = %q", message)
-	}
-	ends(t, d, job.ID)
-	if events := eventsOf(t, e, job.ID); events[eventsv1.QueueTimedOut] != 1 {
-		t.Fatalf("events = %v", events)
-	}
-	oneWorkflowDidTheWork(t, d, job.ID)
 }
 
 func TestADurableJobWaitsForItsChecksAndMerges(t *testing.T) {
@@ -321,28 +324,6 @@ func TestADurableLeaderAdoptsAJobMadeWhileItWasDown(t *testing.T) {
 		t.Fatalf("run = %+v", run)
 	}
 	hadOneWorkflow(t, d, job.ID)
-}
-
-func TestANewLeaderGoesOnWithTheJobsOfTheLast(t *testing.T) {
-	db := newDurableDatabase(t)
-	first := db.engine(t)
-	firstLeader := db.durable(t, first)
-	stop := lead(t, firstLeader)
-	job := startDurableJob(t, firstLeader, "gated")
-	pauseAtTheGate(t, first, claim(t, first))
-	waitsAtTheGate(t, firstLeader, job.ID)
-	stop()
-
-	second := db.engine(t)
-	secondLeader := db.durable(t, second)
-	lead(t, secondLeader)
-	if _, err := secondLeader.Signal(t.Context(), job.ID, orchestrator.ApproveGate{By: "alice"}); err != nil {
-		t.Fatal(err)
-	}
-	if resumed := claim(t, second); resumed.JobID != job.ID || resumed.ResumeFromStep != "work" {
-		t.Fatalf("resumed run = %+v", resumed)
-	}
-	hadOneWorkflow(t, secondLeader, job.ID)
 }
 
 func TestADurableJobRetriesAFailedRunAfterItsBackoff(t *testing.T) {

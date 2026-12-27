@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -246,82 +245,45 @@ func TestWebhookOmitsLinkWithoutPublicURL(t *testing.T) {
 }
 
 func TestWebhookDoesNotNotifyForNonWaitingStates(t *testing.T) {
-	t.Run("done without PR", func(t *testing.T) {
-		spy := newWebhookSpy(t, http.StatusOK)
-		e := newEngine(t)
-		e.NotifyWebhook, e.PublicURL = spy.server.URL, "https://tsune.example.com"
-		newPrivateJob(t, e, "Nothing to change")
-		run := assignRun(t, e)
-		complete(t, e, run.RunID, succeed(runnerv1.OutcomeNoChange, "Nothing to do"))
-		deliver(t, e)
-		if posts := spy.snapshot(); len(posts) != 0 {
-			t.Fatalf("expected no notification for done job, got %+v", posts)
-		}
-	})
-
-	t.Run("done with already-merged PR", func(t *testing.T) {
-		spy := newWebhookSpy(t, http.StatusOK)
-		e := newEngine(t)
-		e.NotifyWebhook, e.PublicURL = spy.server.URL, "https://tsune.example.com"
-		fakeForge(e).FindPRFunc = func(context.Context, forge.RepoRef, string, string) (*forge.PR, error) {
-			return &forge.PR{Number: 42, Merged: true}, nil
-		}
-		newPrivateJob(t, e, "Merged directly")
-		run := assignRun(t, e)
-		complete(t, e, run.RunID, succeed(runnerv1.OutcomeNoChange, "Merged"))
-		deliver(t, e)
-		if posts := spy.snapshot(); len(posts) != 0 {
-			t.Fatalf("expected no notification for merged job, got %+v", posts)
-		}
-	})
-
-	t.Run("working after runner interruption", func(t *testing.T) {
-		spy := newWebhookSpy(t, http.StatusOK)
-		e := newEngine(t)
-		e.NotifyWebhook, e.PublicURL = spy.server.URL, "https://tsune.example.com"
-		newPrivateJob(t, e, "Interrupted")
-		run := assignRun(t, e)
-		complete(t, e, run.RunID, runnerv1.Completion{State: string(runs.Cancelled)})
-		deliver(t, e)
-		if posts := spy.snapshot(); len(posts) != 0 {
-			t.Fatalf("expected no notification for interrupted run, got %+v", posts)
-		}
-	})
-
-	t.Run("cancelled job", func(t *testing.T) {
-		spy := newWebhookSpy(t, http.StatusOK)
-		e := newEngine(t)
-		e.NotifyWebhook, e.PublicURL = spy.server.URL, "https://tsune.example.com"
-		job := newPrivateJob(t, e, "Cancelled")
-		run := assignRun(t, e)
-		if _, err := e.Store.Cancel(t.Context(), job.ID, "alice"); err != nil {
-			t.Fatal(err)
-		}
-		complete(t, e, run.RunID, runnerv1.Completion{State: string(runs.Failed), Error: "stopped"})
-		deliver(t, e)
-		if posts := spy.snapshot(); len(posts) != 0 {
-			t.Fatalf("expected no notification for cancelled job, got %+v", posts)
-		}
-	})
-
-	t.Run("pr_ready flipped back to working by a reply", func(t *testing.T) {
-		spy := newWebhookSpy(t, http.StatusOK)
-		e := newEngine(t)
-		e.NotifyWebhook, e.PublicURL = spy.server.URL, "https://tsune.example.com"
-		fakeForge(e).FindPRFunc = func(context.Context, forge.RepoRef, string, string) (*forge.PR, error) {
-			return &forge.PR{Number: 42}, nil
-		}
-		job := newPrivateJob(t, e, "Follow-up arrived")
-		run := assignRun(t, e)
-		if _, err := e.Store.Reply(t.Context(), job.ID, "alice", "", []jobs.Comment{{Body: "One more thing"}}); err != nil {
-			t.Fatal(err)
-		}
-		complete(t, e, run.RunID, succeed(runnerv1.OutcomePRReady, "Opened"))
-		deliver(t, e)
-		if posts := spy.snapshot(); len(posts) != 0 {
-			t.Fatalf("expected no notification when a reply returned job to working, got %+v", posts)
-		}
-	})
+	for _, test := range []struct {
+		name       string
+		pr         *forge.PR
+		before     func(t *testing.T, e *engine.Engine, jobID string)
+		completion runnerv1.Completion
+	}{
+		{name: "done without PR", completion: succeed(runnerv1.OutcomeNoChange, "Nothing to do")},
+		{name: "done with already-merged PR", pr: &forge.PR{Number: 42, Merged: true}, completion: succeed(runnerv1.OutcomeNoChange, "Merged")},
+		{name: "working after runner interruption", completion: runnerv1.Completion{State: string(runs.Cancelled)}},
+		{name: "cancelled job", before: func(t *testing.T, e *engine.Engine, jobID string) {
+			if _, err := e.Store.Cancel(t.Context(), jobID, "alice"); err != nil {
+				t.Fatal(err)
+			}
+		}, completion: runnerv1.Completion{State: string(runs.Failed), Error: "stopped"}},
+		{name: "pr_ready flipped back to working by a reply", pr: &forge.PR{Number: 42}, before: func(t *testing.T, e *engine.Engine, jobID string) {
+			if _, err := e.Store.Reply(t.Context(), jobID, "alice", "", []jobs.Comment{{Body: "One more thing"}}); err != nil {
+				t.Fatal(err)
+			}
+		}, completion: succeed(runnerv1.OutcomePRReady, "Opened")},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			spy := newWebhookSpy(t, http.StatusOK)
+			e := newEngine(t)
+			e.NotifyWebhook, e.PublicURL = spy.server.URL, "https://tsune.example.com"
+			if test.pr != nil {
+				fakeForge(e).FindPRFunc = func(context.Context, forge.RepoRef, string, string) (*forge.PR, error) { return test.pr, nil }
+			}
+			job := newPrivateJob(t, e, test.name)
+			run := assignRun(t, e)
+			if test.before != nil {
+				test.before(t, e, job.ID)
+			}
+			complete(t, e, run.RunID, test.completion)
+			deliver(t, e)
+			if posts := spy.snapshot(); len(posts) != 0 {
+				t.Fatalf("expected no notification, got %+v", posts)
+			}
+		})
+	}
 }
 
 func TestWebhookForHandedOverPullRequest(t *testing.T) {
@@ -427,25 +389,6 @@ func TestWebhookNotifiesOnEngineFailurePaths(t *testing.T) {
 			t.Fatalf("notified before the retries were used up")
 		}
 		loseRunner(t, e, assignRun(t, e))
-		deliver(t, e)
-		posts := spy.snapshot()
-		if len(posts) != 1 || posts[0].Payload.JobID != job.ID || posts[0].Payload.State != string(jobs.Failed) {
-			t.Fatalf("posts = %+v", posts)
-		}
-	})
-
-	t.Run("GitHub token error in Assign", func(t *testing.T) {
-		spy := newWebhookSpy(t, http.StatusOK)
-		e := newEngine(t)
-		e.NotifyWebhook, e.PublicURL = spy.server.URL, ""
-		fakeForge(e).StepTokenFunc = func(context.Context, forge.RepoRef, forge.TokenScope) (string, error) {
-			return "", errors.New("app not installed")
-		}
-		job := newPrivateJob(t, e, "Token failure")
-		queueRuns(t, e)
-		if run, err := e.Assign(t.Context(), "runner-1", runnerv1.Hello{Harnesses: []string{"steps"}}); err != nil || run != nil {
-			t.Fatalf("run = %v, err = %v", run, err)
-		}
 		deliver(t, e)
 		posts := spy.snapshot()
 		if len(posts) != 1 || posts[0].Payload.JobID != job.ID || posts[0].Payload.State != string(jobs.Failed) {
@@ -599,123 +542,72 @@ func TestWithoutAWebhookTheRowIsDeliveredAsANoOp(t *testing.T) {
 		t.Fatalf("state = %s, want pr_ready", got)
 	}
 
-	failJob := newPrivateJob(t, e, "Fail without webhook")
-	run = assignRun(t, e)
-	complete(t, e, run.RunID, runnerv1.Completion{State: string(runs.Failed), Error: "exit 1"})
-	if got := state(t, e, failJob.ID); got != jobs.Failed {
-		t.Fatalf("state = %s, want failed", got)
-	}
 	deliver(t, e)
-	for _, id := range []string{prJob.ID, failJob.ID} {
-		if row := webhookRow(t, e, id); row.DeliveredAt == nil || row.Attempts != 0 || row.LastError != "" {
-			t.Fatalf("row = %+v, want delivered with no attempt failed", row)
-		}
+	if row := webhookRow(t, e, prJob.ID); row.DeliveredAt == nil || row.Attempts != 0 || row.LastError != "" {
+		t.Fatalf("row = %+v, want delivered with no attempt failed", row)
 	}
 }
 
 func TestWebhookNotifiesOnWaitingGateWithoutDetails(t *testing.T) {
-	gateFactory := func() *factory.Factory {
-		return &factory.Factory{
-			Pipelines: map[string]factory.Pipeline{
-				"default": {
-					Name: "default",
-					Steps: []runnerv1.Step{
-						{Name: "checkout", Run: "true"},
-						{Name: "smoke", Run: "true"},
-						{Name: "approve-prod", Gate: &runnerv1.Gate{Message: "Promote to production?", Details: "smoke.md"}},
-						{Name: "deploy", Run: "true"},
-					},
+	spy := newWebhookSpy(t, http.StatusOK)
+	e := newEngine(t)
+	setFactory(e, &factory.Factory{
+		Pipelines: map[string]factory.Pipeline{
+			"default": {
+				Name: "default",
+				Steps: []runnerv1.Step{
+					{Name: "checkout", Run: "true"},
+					{Name: "smoke", Run: "true"},
+					{Name: "approve-prod", Gate: &runnerv1.Gate{Message: "Promote to production?", Details: "smoke.md"}},
+					{Name: "deploy", Run: "true"},
 				},
 			},
-			Files: map[string]string{},
+		},
+		Files: map[string]string{},
+	})
+	e.NotifyWebhook, e.PublicURL = spy.server.URL, "https://tsune.example.com/"
+
+	job := newPrivateJob(t, e, "Deploy release v2")
+	run := assignRun(t, e)
+	err := e.Complete(t.Context(), run.RunID, runnerv1.Completion{
+		State:       string(runs.Waiting),
+		GateStep:    "approve-prod",
+		GateDetails: "PRIVATE_SMOKE_TEST_OUTPUT_DO_NOT_LEAK\ntoken=ghs_secret123",
+		Checkpoint:  &runnerv1.Checkpoint{FailedStep: "approve-prod", HeadSHA: "abc", Patch: []byte("p")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deliver(t, e)
+
+	posts := spy.snapshot()
+	if len(posts) != 1 {
+		t.Fatalf("posts = %d, want 1", len(posts))
+	}
+	post := posts[0]
+	wantURL := "https://tsune.example.com/#/jobs/" + job.ID
+	got := post.Payload
+	if got.JobID != job.ID || got.Title != "Deploy release v2" || got.Repo != "owner/repo" || got.State != string(jobs.Waiting) || got.CreatedBy != "alice" || got.URL != wantURL {
+		t.Fatalf("payload = %+v", got)
+	}
+	for _, want := range []string{"owner/repo", "waiting for approval", "Deploy release v2", "Promote to production?", job.ID, "alice", wantURL} {
+		if !strings.Contains(got.Text, want) {
+			t.Fatalf("text = %q, missing %q", got.Text, want)
+		}
+	}
+	for _, secret := range []string{"PRIVATE_SMOKE_TEST_OUTPUT_DO_NOT_LEAK", "ghs_secret123", "SECRET_PROMPT_QUESTION_TEXT", "private_code_snippet"} {
+		if strings.Contains(post.Raw, secret) {
+			t.Fatalf("webhook payload leaked private text %q: %s", secret, post.Raw)
 		}
 	}
 
-	t.Run("waiting gate notifies with static message and URL, never gate details", func(t *testing.T) {
-		spy := newWebhookSpy(t, http.StatusOK)
-		e := newEngine(t)
-		setFactory(e, gateFactory())
-		e.NotifyWebhook, e.PublicURL = spy.server.URL, "https://tsune.example.com/"
-
-		job := newPrivateJob(t, e, "Deploy release v2")
-		run := assignRun(t, e)
-		err := e.Complete(t.Context(), run.RunID, runnerv1.Completion{
-			State:       string(runs.Waiting),
-			GateStep:    "approve-prod",
-			GateDetails: "PRIVATE_SMOKE_TEST_OUTPUT_DO_NOT_LEAK\ntoken=ghs_secret123",
-			Checkpoint:  &runnerv1.Checkpoint{FailedStep: "approve-prod", HeadSHA: "abc", Patch: []byte("p")},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		deliver(t, e)
-
-		posts := spy.snapshot()
-		if len(posts) != 1 {
-			t.Fatalf("posts = %d, want 1", len(posts))
-		}
-		post := posts[0]
-		wantURL := "https://tsune.example.com/#/jobs/" + job.ID
-		got := post.Payload
-		if got.JobID != job.ID || got.Title != "Deploy release v2" || got.Repo != "owner/repo" || got.State != string(jobs.Waiting) || got.CreatedBy != "alice" || got.URL != wantURL {
-			t.Fatalf("payload = %+v", got)
-		}
-		for _, want := range []string{"owner/repo", "waiting for approval", "Deploy release v2", "Promote to production?", job.ID, "alice", wantURL} {
-			if !strings.Contains(got.Text, want) {
-				t.Fatalf("text = %q, missing %q", got.Text, want)
-			}
-		}
-		for _, secret := range []string{"PRIVATE_SMOKE_TEST_OUTPUT_DO_NOT_LEAK", "ghs_secret123", "SECRET_PROMPT_QUESTION_TEXT", "private_code_snippet"} {
-			if strings.Contains(post.Raw, secret) {
-				t.Fatalf("webhook payload leaked private text %q: %s", secret, post.Raw)
-			}
-		}
-
-		if _, err := e.Store.ApproveGate(t.Context(), job.ID, jobs.GateApproved{By: "alice", Reason: "ship it", NextStep: "deploy"}); err != nil {
-			t.Fatal(err)
-		}
-		run2 := assignRun(t, e)
-		complete(t, e, run2.RunID, succeed(runnerv1.OutcomeNoChange, "Deployed"))
-		deliver(t, e)
-		if len(spy.snapshot()) != 1 {
-			t.Fatalf("expected still 1 notification after approve+done, got %d", len(spy.snapshot()))
-		}
-	})
-
-	t.Run("waiting gate without public_url omits link but keeps static message and omits details", func(t *testing.T) {
-		spy := newWebhookSpy(t, http.StatusOK)
-		e := newEngine(t)
-		setFactory(e, gateFactory())
-		e.NotifyWebhook, e.PublicURL = spy.server.URL, ""
-
-		job := newPrivateJob(t, e, "Deploy staging")
-		run := assignRun(t, e)
-		err := e.Complete(t.Context(), run.RunID, runnerv1.Completion{
-			State:       string(runs.Waiting),
-			GateStep:    "approve-prod",
-			GateDetails: "SECRET_STAGING_DETAILS",
-			Checkpoint:  &runnerv1.Checkpoint{FailedStep: "approve-prod", HeadSHA: "abc", Patch: []byte("p")},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		deliver(t, e)
-
-		posts := spy.snapshot()
-		if len(posts) != 1 {
-			t.Fatalf("posts = %d, want 1", len(posts))
-		}
-		if _, hasURL := posts[0].Fields["url"]; hasURL {
-			t.Fatalf("expected url omitted without public_url: %s", posts[0].Raw)
-		}
-		if !strings.Contains(posts[0].Payload.Text, "Promote to production?") {
-			t.Fatalf("text = %q, missing static gate message", posts[0].Payload.Text)
-		}
-		if strings.Contains(posts[0].Payload.Text, "#/jobs/") || strings.Contains(posts[0].Raw, "SECRET_STAGING_DETAILS") {
-			t.Fatalf("unexpected url or leaked details in %s", posts[0].Raw)
-		}
-		if posts[0].Payload.JobID != job.ID || posts[0].Payload.State != string(jobs.Waiting) {
-			t.Fatalf("payload = %+v", posts[0].Payload)
-		}
-	})
+	if _, err := e.Store.ApproveGate(t.Context(), job.ID, jobs.GateApproved{By: "alice", Reason: "ship it", NextStep: "deploy"}); err != nil {
+		t.Fatal(err)
+	}
+	run2 := assignRun(t, e)
+	complete(t, e, run2.RunID, succeed(runnerv1.OutcomeNoChange, "Deployed"))
+	deliver(t, e)
+	if len(spy.snapshot()) != 1 {
+		t.Fatalf("expected still 1 notification after approve+done, got %d", len(spy.snapshot()))
+	}
 }

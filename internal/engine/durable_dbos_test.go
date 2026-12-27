@@ -6,8 +6,10 @@ import (
 	"maps"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+	_ "unsafe"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 
@@ -21,12 +23,23 @@ import (
 	"github.com/LeonBerner/tsune/internal/runs"
 )
 
+//go:linkname queuePoll github.com/dbos-inc/dbos-transact-golang/dbos/internal/models.DefaultBasePollingInterval
+var queuePoll time.Duration
+
+//go:linkname signalPoll github.com/dbos-inc/dbos-transact-golang/dbos/internal/sysdb.NotificationPollInterval
+var signalPoll time.Duration
+
+var hurryWorkflows = sync.OnceFunc(func() {
+	queuePoll, signalPoll = 40*time.Millisecond, 40*time.Millisecond
+})
+
 type durableDatabase struct {
 	path, schema string
 }
 
 func newDurableDatabase(t *testing.T) durableDatabase {
 	t.Helper()
+	hurryWorkflows()
 	pgURL := os.Getenv(databasetest.Env)
 	if pgURL == "" {
 		path := databasetest.SQLitePath(t)

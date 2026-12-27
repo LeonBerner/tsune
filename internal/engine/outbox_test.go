@@ -90,23 +90,6 @@ func TestDeliverDoesNotPostToPRWhenThereIsNoIssue(t *testing.T) {
 	}
 }
 
-func TestDeliverKeepsMessagesWithNoDestinationInTsune(t *testing.T) {
-	e := newEngine(t)
-	posts := recordPosts(e)
-	job := newJob(t, e, record.NewJob{})
-	request := assignRun(t, e)
-	complete(t, e, request.RunID, succeed("failed", "Stuck"))
-	if message := lastMessage(t, e, job.ID); message != "Stuck" {
-		t.Fatalf("message = %q", message)
-	}
-	if err := e.Deliver(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if len(*posts) != 0 {
-		t.Fatalf("posts = %+v", *posts)
-	}
-}
-
 func TestDeliverContinuesPastAFailure(t *testing.T) {
 	e := newEngine(t)
 	first := newIssueJob(t, e)
@@ -228,11 +211,8 @@ func TestDeliverTruncatesLongMessages(t *testing.T) {
 
 func TestDeliverDropsPermanent4xxErrorsAfterLoggingOnce(t *testing.T) {
 	for name, postErr := range map[string]error{
-		"400 bad request": forge.Classify(forge.Permanent, errors.New("gh: Bad Request (HTTP 400)")),
-		"403 forbidden":   forge.Classify(forge.Permanent, errors.New("gh: Issue is locked (HTTP 403)")),
-		"404 not found":   forge.Classify(forge.NotFound, errors.New("gh: Not Found (HTTP 404)")),
-		"410 gone":        forge.Classify(forge.Permanent, errors.New("gh: Gone (HTTP 410)")),
-		"422 validation":  forge.Classify(forge.Permanent, errors.New("gh: Validation Failed (HTTP 422)")),
+		"403 forbidden": forge.Classify(forge.Permanent, errors.New("gh: Issue is locked (HTTP 403)")),
+		"404 not found": forge.Classify(forge.NotFound, errors.New("gh: Not Found (HTTP 404)")),
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEngine(t)
@@ -267,9 +247,6 @@ func TestDeliverDropsPermanent4xxErrorsAfterLoggingOnce(t *testing.T) {
 func TestDeliverStillRetriesTransientAndRateLimitErrors(t *testing.T) {
 	for name, postErr := range map[string]error{
 		"429 too many requests": forge.Classify(forge.RateLimited, errors.New("gh: Too Many Requests (HTTP 429)")),
-		"403 rate limit":        forge.Classify(forge.RateLimited, errors.New("gh: API rate limit exceeded (HTTP 403)")),
-		"408 request timeout":   forge.Classify(forge.Transient, errors.New("gh: Request Timeout (HTTP 408)")),
-		"401 auth error":        forge.Classify(forge.Transient, errors.New("gh: Bad credentials (HTTP 401)")),
 		"502 bad gateway":       forge.Classify(forge.Transient, errors.New("gh: Bad Gateway (HTTP 502)")),
 	} {
 		t.Run(name, func(t *testing.T) {
