@@ -562,7 +562,7 @@ anyway. With the sandbox, `login: true` works as
 [Login mode](credentials.md#login-mode) lists the files, the Claude token and what a token
 refresh inside a run costs.
 
-A step can write in its `HOME`, so the `tsune` commands of a step take no `git`, `gh` or
+A step can write in its `HOME`, so the `tsune` commands of a step take no `git`, `git-lfs`, `gh` or
 [scanner](push-guard.md#the-scanner) from there. With `login: true` and no sandbox, install these programs
 outside the home of the runner's user.
 

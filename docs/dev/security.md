@@ -149,8 +149,11 @@ An earlier step can write anything in the workspace, in `.git` and in the contro
 - Give git the whole name of a ref, such as `refs/remotes/origin/main`, because a tag wins over a short name.
   Show a person the short one, through `contract.ShownRef`.
 - In a step, start a program that gets a token, and the scanner of the push guard, only from `runner.StepProgram`.
-  It leaves out the folder of the job, the home of the run and each relative folder of `PATH`. Start each `gh` in
-  an empty folder, because it starts git where it is. The scanner starts in one too.
+  It leaves out the folder of the job, the home of the run, a link to one of them and each relative folder of `PATH`.
+  It gives an error for a program that is not on the rest. Start each `gh` in an empty folder, because it starts git
+  where it is.
+- Start the scanner in `/`, with one new empty folder for its home and its temporary files. Pass on only
+  `scannerVariables` in `internal/cli`, and add none that names a file that a step can write.
 - Compare for the push guard only in `ship.GenuineObjects`, which gives each object the ID of its content. The
   workspace says only what to copy there. A list of the workspace never says that the copy is complete.
 - Read the commit of the job's branch once, with `jobHead`. Check and push that commit, and never `HEAD`,

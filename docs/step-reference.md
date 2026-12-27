@@ -90,8 +90,8 @@ with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdou
 - **What does not count.** No other setting of the repository counts, and no hook runs. What
   `git replace`, a commit-graph or a bitmap says does not count.
 - **The programs.** They look for `git` and `gh` only in folders of `PATH` with an absolute path. They leave out
-  `$TSUNE_DIR`, the `HOME` of the run and each folder below them. The `git` that `gh` starts comes from the same folders.
-  `gh` runs in an empty folder, and not in the workspace.
+  `$TSUNE_DIR`, the `HOME` of the run, each folder below them and each link to one. A program that is not in the
+  other folders is not found. The `git` that `gh` starts comes from the same folders. `gh` runs in an empty folder, and not in the workspace.
 - **The log.** `tsune checkout` and `tsune push` name the `http.*`, `url.*` and `filter.*` settings of the
   repository that they do not use, without the values. The runner does the same after the `checkout` step. The
   log does not name `remote.origin.*`, such as another address of `origin`.

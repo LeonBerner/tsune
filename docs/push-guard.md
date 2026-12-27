@@ -185,26 +185,35 @@ repository of the job, whatever `origin` says.
 
 ### The scanner
 
-The scanner runs with `sh -c` in a new empty folder, and not in the workspace. It gets the change as a patch on
-stdin, with the text of each file, also of a binary one. It gets no forge token and no `$TSUNE_BASE_REF`. Exit
-status 0 passes the change. Any other status, or a command that is not there, holds the push. The end of what the
-scanner prints goes to the step's log, with the secrets that Tsune knows masked.
+The scanner runs with `sh -c` in `/`, and not in the workspace. It gets the change as a patch on stdin, with the
+text of each file, also of a binary one. Exit status 0 passes the change. Any other status, or a command that is not
+there, holds the push. The end of what the scanner prints goes to the step's log, with the secrets that Tsune knows
+masked.
 
-The steps must not decide how their work is scanned:
+The scanner decides about the work of the steps. So it does not get everything that a step gets:
 
-- **Programs.** The shell, the scanner and the programs that it starts come from the `PATH` of the runner. Install
-  the scanner there, or write it in the pipeline with `scanner: |`. These entries of `PATH` do not count:
+- **Programs.** The shell, the scanner and each other program of its command must be on the `PATH` of the runner.
+  Install the scanner there, or write it in the pipeline with `scanner: |`. These entries of `PATH` do not count:
   - `$TSUNE_DIR` and each folder below it, so a name from the factory's `scripts/` does not work
-  - the `HOME` of the run and each folder below it. With [`login: true` and no sandbox](runners.md#what-a-local-step-gets),
-    this is the home of the runner's user
+  - the `HOME` of the run and each folder below it. With `login: true` and no sandbox, this is
+    [the home of the runner's user](runners.md#what-a-local-step-gets)
+  - a link to one of these folders
   - an empty entry and a relative folder
-- **Home.** `HOME` and `XDG_CONFIG_HOME` are the empty folder too. It goes away after the scan, so keep no programs,
-  login or data there.
+- **Folders.** `HOME`, `XDG_CONFIG_HOME`, `TMPDIR`, `TMP` and `TEMP` are one new empty folder. It goes away after the
+  scan, so keep no programs, login or data there.
+- **Variables.** Of the environment of the step, the scanner gets only the variables in the table below. Set
+  another one in the command itself, or read it from a file at a path on the runner.
 - **Input.** Scan stdin, and do not go to the workspace.
 - **Settings.** Take settings only from a path on the runner, and never from the workspace. For rules of your own,
   add `--config` with such a path to the example.
 - **Pipes.** A pipe has the exit status of its last command. Put the scanner last, so that a missing one holds the
   push.
+
+| Variables that the scanner gets | Use |
+| --- | --- |
+| `LANG`, `LANGUAGE`, `LC_*`, `TZ`, `TERM` | Language, time zone and terminal |
+| `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, also in small letters | The proxy of the runner |
+| `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO` | The certificates that the runner trusts |
 
 The example puts empty lines before the change, because gitleaks can take the start of its input for a file type
 that it skips. The line numbers in its output are higher for this reason. With `--ignore-gitleaks-allow`, a comment
@@ -292,8 +301,12 @@ stderr.
 - Tsune gives the scanner no sandbox of its own. On a runner with no sandbox and no
   [step users](sandbox.md#run-steps-as-another-user), a step can replace programs and settings that the runner's
   user can write.
+- A process that an earlier step left running as the same user can write in the empty folder of the scanner.
+- A scanner that looks in the folders above its `TMPDIR` can find files that a step left there.
+- If the command of the scanner names a shared folder that steps can write, a step can change what is there.
 - In a container, a step can replace [files of the run](runner-security.md#the-runner-in-a-container) that later
-  steps use. So the guard, with its scanner, is not complete there.
+  steps use. A step that is root in its container can replace the scanner too. So the guard, with its scanner, is not
+  complete there.
 - A patch over 4 MiB is not kept. The step's log then says that the change was not saved.
 - When the guard holds a push for a secret, the control plane still keeps the change, so that a
   person can allow the push. If the secret is real, revoke it.
