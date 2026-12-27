@@ -15,7 +15,6 @@ import (
 
 const (
 	margin     = "  "
-	headLines  = 1
 	footLines  = 3
 	leastWidth = 20
 	leastRoom  = 2
@@ -61,23 +60,24 @@ func view(now state, at time.Time) string {
 	}
 	body := now.body(at)
 	body = append(body, make([]string, max(now.room()-len(body), 0))...)
-	return strings.Join(slices.Concat([]string{now.firstLine(at)}, body, now.foot(at)), "\n")
+	return strings.Join(slices.Concat(now.head(at), body, now.foot(at)), "\n")
 }
 
 func (s state) tooSmall() bool { return s.width < leastWidth || s.room() < leastRoom }
 
 func (s state) palette() palette { return paletteOf(s.profile, s.ground) }
 
-func (s state) room() int { return s.height - headLines - footLines }
+func (s state) room() int { return s.height - s.headLines() - footLines }
 
 // columns is never too small to wrap a text, also in a window that is too small to show one.
 func (s state) columns() int { return max(s.width, leastWidth) - 2*len(margin) }
 
 // firstLine always fits, because the last choice is never wider than the least window.
 func (s state) firstLine(at time.Time) string {
-	left, short, right, urgent := s.headline(at)
+	line := s.headline(at)
+	left, short, right := line.left, line.short, line.right
 	choices := [][2][]part{{left, right}, {left, nil}, {short, nil}}
-	if urgent {
+	if line.urgent {
 		choices = [][2][]part{{left, right}, {short, right}, {nil, right}, {nil, right[:1]}}
 	}
 	for _, choice := range choices {
@@ -90,40 +90,46 @@ func (s state) firstLine(at time.Time) string {
 	return ""
 }
 
-// headline has a short form for a narrow window, and an urgent right side stays longer than the left one.
-func (s state) headline(at time.Time) (left, short, right []part, urgent bool) {
+// An urgent right side stays longer than the left one.
+type headline struct {
+	left, right []part
+	// short and count are the two halves of left, or short is the form of left for a narrow window.
+	short, count []part
+	urgent       bool
+}
+
+func (s state) headline(at time.Time) headline {
 	colors, strong := s.palette(), bold(nil)
 	tsune, address := []part{{strong, "Tsune"}}, []part{{colors.second, cut(s.inbox.Address, s.columns())}}
 	list := s.inbox.List
 	switch {
 	case s.inbox.Ended:
-		return tsune, tsune, []part{{strong, "Not connected"}}, true
+		return headline{left: tsune, short: tsune, right: []part{{strong, "Not connected"}}, urgent: true}
 	case list == nil && s.inbox.Reason != "":
-		return tsune, tsune, nil, false
+		return headline{left: tsune, short: tsune}
 	case list == nil && s.inbox.Address != "":
 		connecting := []part{{nil, cut("Connecting to "+s.inbox.Address, s.columns())}}
-		return connecting, connecting, nil, false
+		return headline{left: connecting, short: connecting}
 	case list == nil:
-		looking := []part{{nil, "Tsune looks for the server."}}
-		return looking, tsune, nil, false
+		return headline{left: []part{{nil, "Tsune looks for the server."}}, short: tsune}
 	}
+	line := headline{right: address}
 	if !s.inbox.LostSince.IsZero() {
-		right, urgent = []part{{strong, "No connection"}, {strong, " for " + inWords(at.Sub(s.inbox.LostSince))}}, true
-	} else {
-		right = address
+		line.right, line.urgent = []part{{strong, "No connection"}, {strong, " for " + inWords(at.Sub(s.inbox.LostSince))}}, true
 	}
 	switch needed, all := int(list.GetCounts().GetNeedsPerson()), int(list.GetTotal()); {
 	case needed > 0:
-		short = []part{{bold(colors.needs), "Kit needs you."}}
-		left = append(short, part{nil, "  " + counted(needed, "job waits", "jobs wait") + " for your answer"})
+		line.short = []part{{bold(colors.needs), "Kit needs you."}}
+		line.count = []part{{nil, counted(needed, "job waits", "jobs wait") + " for your answer"}}
 	case all > 0:
-		short = []part{{bold(colors.stopped), "Kit stopped."}}
-		left = append(short, part{nil, "  " + counted(all, "job", "jobs") + " failed"})
+		line.short = []part{{bold(colors.stopped), "Kit stopped."}}
+		line.count = []part{{nil, counted(all, "job", "jobs") + " failed"}}
 	default:
-		short = []part{{strong, "All done."}}
-		left = append(short, part{nil, "  No job needs you"})
+		line.short = []part{{strong, "All done."}}
+		line.count = []part{{nil, "No job needs you"}}
 	}
-	return left, short, right, urgent
+	line.left = slices.Concat(line.short, []part{{nil, "  "}}, line.count)
+	return line
 }
 
 func counted(count int, one, more string) string {
@@ -146,8 +152,10 @@ func (s state) body(at time.Time) []string {
 		lines := s.question()
 		return append(head, lines[s.readAbove:min(s.readAbove+s.linesOfQuestion(), len(lines))]...)
 	}
-	return append(s.openJob(at), s.shortLines(at)...)
+	return s.jobScreen(at)
 }
+
+func (s state) jobScreen(at time.Time) []string { return append(s.openJob(at), s.shortLines(at)...) }
 
 func (s state) indented(style ansi.Style, texts ...string) (lines []string) {
 	for _, text := range texts {
@@ -158,7 +166,7 @@ func (s state) indented(style ansi.Style, texts ...string) (lines []string) {
 
 func (s state) beforeTheList() (lines []string) {
 	if s.inbox.Reason == "" {
-		return nil
+		return s.belowKit(nil)
 	}
 	text, room := s.inbox.Reason, s.room()
 	if !s.inbox.Ended {
@@ -172,13 +180,13 @@ func (s state) beforeTheList() (lines []string) {
 	if all && !s.inbox.Ended && room-len(reason) >= 2 {
 		lines = append(append(lines, ""), s.indented(s.palette().second, cut("Tsune tries again", s.columns()))...)
 	}
-	return lines
+	return s.belowKit(lines)
 }
 
 func (s state) noJob() []string {
 	lines := s.whyEnded()
 	text, _ := linesWithMark("Start a job with tsune job start, or from an issue", s.columns(), s.room()-len(lines)-1)
-	return slices.Concat(lines, []string{""}, s.indented(nil, text...))
+	return s.belowKit(slices.Concat(lines, []string{""}, s.indented(nil, text...)))
 }
 
 // whyEnded stands above an old list, and it is empty while Tsune still tries.

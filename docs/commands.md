@@ -45,6 +45,10 @@ at a time. The open job is at the top, with its question. The other jobs stand b
   1-2 open   s skip   enter the whole question   ? keys   q quit
 ```
 
+Kit, the white fox, is large when no job needs you, and when there is no server yet. Kit sleeps when all is
+done. In a window of at least 49 columns, a small Kit stands beside the headline, if no job loses its line. On
+a light background, Kit is dark.
+
 It cannot answer a question yet. Answer in the web app.
 
 | Key | What it does |

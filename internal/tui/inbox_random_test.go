@@ -16,6 +16,7 @@ import (
 type afternoon struct {
 	random *rand.Rand
 	person *person
+	size   [2]int
 	story  []string
 	made   int
 
@@ -116,7 +117,7 @@ func (a *afternoon) goOn() {
 	if a.opened = a.now(a.opened); a.opened == nil {
 		a.openNext()
 	}
-	a.reads = strings.Contains(a.person.lines()[39], "esc")
+	a.reads = strings.Contains(a.person.lines()[a.size[1]-1], "esc")
 }
 
 var scrolls = []string{"up", "down", "pgup", "pgdown", "b"}
@@ -165,8 +166,8 @@ func (a *afternoon) theWindowIsTooSmallForAMoment(t *testing.T) (problem string)
 		a.story = append(a.story, fmt.Sprintf("the person presses %s at %d by %d", key, size[0], size[1]))
 		a.person.types(t, key)
 	}
-	a.person.resizes(t, [2]int{120, 40})
-	patient.resizes(t, [2]int{120, 40})
+	a.person.resizes(t, a.size)
+	patient.resizes(t, a.size)
 	if a.person.sees() != patient.sees() {
 		return "the keys in the small window did something, without them the screen is\n" + patient.sees()
 	}
@@ -223,8 +224,8 @@ func (a *afternoon) problem() string {
 		}
 		return ""
 	}
-	if !slices.ContainsFunc(a.person.lines(), func(line string) bool { return line == "  "+a.opened.Title }) {
-		return fmt.Sprintf("the open job is not %q", a.opened.Title)
+	if open := a.person.open(); open != a.opened.Title {
+		return fmt.Sprintf("the open job is %q, want %q", open, a.opened.Title)
 	}
 	if a.typed != "" {
 		return ""
@@ -247,21 +248,42 @@ func (a *afternoon) problem() string {
 }
 
 func TestNoKeyReachesAnotherJobThanTheOneOnTheScreen(t *testing.T) {
-	for seed := range uint64(100) {
-		a := &afternoon{random: rand.New(rand.NewPCG(seed, 919)), person: sit(t, 120, 40, inboxOf())}
-		for range 80 {
-			problem := ""
-			switch event := a.random.IntN(12); {
-			case event == 0:
-				problem = a.theWindowIsTooSmallForAMoment(t)
-			case event <= 4:
-				a.theServerChanges(t)
-			default:
-				a.thePersonPresses(t, a.nextKey())
+	for name, test := range map[string]struct {
+		size          [2]int
+		afternoons    uint64
+		with, without bool
+	}{
+		"always with Kit":                    {[2]int{120, 40}, 100, true, false},
+		"Kit comes and goes":                 {[2]int{120, 32}, 30, true, true},
+		"Kit comes and goes, narrow":         {[2]int{49, 32}, 30, true, true},
+		"no Kit, because of the few columns": {[2]int{48, 40}, 30, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			seen := map[bool]int{}
+			for seed := range test.afternoons {
+				a := &afternoon{random: rand.New(rand.NewPCG(seed, 919)), person: sit(t, test.size[0], test.size[1], inboxOf()), size: test.size}
+				for range 80 {
+					problem := ""
+					switch event := a.random.IntN(12); {
+					case event == 0:
+						problem = a.theWindowIsTooSmallForAMoment(t)
+					case event <= 4:
+						a.theServerChanges(t)
+					default:
+						a.thePersonPresses(t, a.nextKey())
+					}
+					if problem = cmp.Or(problem, a.problem()); problem != "" {
+						t.Fatalf("seed %d: %s\nafter this:\n  %s\nthe screen is\n%s", seed, problem, strings.Join(a.story, "\n  "), a.person.sees())
+					}
+					if a.opened != nil && !a.reads {
+						seen[a.person.hasKitInTheHead()]++
+					}
+				}
 			}
-			if problem = cmp.Or(problem, a.problem()); problem != "" {
-				t.Fatalf("seed %d: %s\nafter this:\n  %s\nthe screen is\n%s", seed, problem, strings.Join(a.story, "\n  "), a.person.sees())
+			if seen[true] > 0 != test.with || seen[false] > 0 != test.without {
+				t.Errorf("%d screens of a job have Kit and %d have none", seen[true], seen[false])
 			}
-		}
+		})
 	}
 }

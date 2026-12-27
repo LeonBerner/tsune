@@ -159,10 +159,17 @@ func (p *person) rows() (titles []string) {
 }
 
 func (p *person) open() string {
-	if lines := p.lines(); len(lines) > 2 {
-		return strings.TrimSpace(lines[2])
+	lines, at := p.lines(), p.rowsOfTheHead()+1
+	if at < 2 || at >= len(lines) {
+		return ""
 	}
-	return ""
+	title := strings.TrimSpace(lines[at])
+	for i, line := range lines {
+		if i != at && title != "" && line == lines[at] {
+			return title + ", and again on line " + strconv.Itoa(i+1)
+		}
+	}
+	return title
 }
 
 func TestTheScreenOfAJobAtAGate(t *testing.T) {
@@ -226,8 +233,8 @@ func TestTheScreenOfAPullRequestThatAPersonOpened(t *testing.T) {
 }
 
 func TestTheScreenWhenKitStopped(t *testing.T) {
-	sit(t, 80, 24, inboxOf(fiveJobs()[2:4]...)).wantScreen(t, `
-  Kit stopped.  2 jobs failed                            http://127.0.0.1:4711
+	person := sit(t, 80, 24, inboxOf(fiveJobs()[2:4]...))
+	person.wantScreen(t, person.smallKitBeside("Kit stopped.", "2 jobs failed", address)+`
 
   Move uploads to the new bucket
   harbor/ops   2m ago
@@ -243,19 +250,17 @@ func TestTheScreenWhenKitStopped(t *testing.T) {
   1  Failed       Speed up search                                          31m
 
 
-
-
-
-
-
   ────────────────────────────────────────────────────────────────────────────
 
   1 open   s skip   enter the whole question   ? keys   q quit`)
 }
 
 func TestTheScreenWhenAllIsDone(t *testing.T) {
-	sit(t, 80, 24, inboxOf()).wantScreen(t, `
+	person := sit(t, 80, 24, inboxOf())
+	person.wantScreen(t, strings.Replace(`
   All done.  No job needs you                            http://127.0.0.1:4711
+
+KIT
 
   Start a job with tsune job start, or from an issue
 
@@ -263,22 +268,9 @@ func TestTheScreenWhenAllIsDone(t *testing.T) {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
   ────────────────────────────────────────────────────────────────────────────
 
-  ? keys   q quit`)
+  ? keys   q quit`, "KIT", person.largeKit(), 1))
 }
 
 func TestTheHeadSaysWhatAPersonMustKnow(t *testing.T) {
@@ -310,7 +302,8 @@ func TestTheHeadSaysWhatAPersonMustKnow(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var got []string
-			for _, line := range sit(t, 80, 24, inboxOf(test.job)).lines()[1:21] {
+			person := sit(t, 80, 24, inboxOf(test.job))
+			for _, line := range person.lines()[max(person.rowsOfTheHead(), 0):21] {
 				if line != "" {
 					got = append(got, strings.TrimPrefix(line, "  "))
 				}
@@ -360,8 +353,8 @@ func TestTheFirstLineSaysHowItStands(t *testing.T) {
 		"ended after a list":       {endedWithAList, "", "Not connected"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			first := sit(t, 80, 24, test.inbox).lines()[0]
-			if !strings.HasPrefix(first, strings.TrimRight("  "+test.left, " ")) || !strings.HasSuffix(first, " "+test.right) {
+			first := sit(t, 80, 24, test.inbox).headline()
+			if !strings.HasPrefix(first, test.left) || !strings.HasSuffix(first, " "+test.right) {
 				t.Errorf("the first line is %q, want %q on the left and %q on the right", first, test.left, test.right)
 			}
 		})

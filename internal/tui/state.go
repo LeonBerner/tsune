@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/internal/jobwords"
@@ -17,6 +18,7 @@ type state struct {
 	width, height int
 	profile       colorprofile.Profile
 	ground        ground
+	behind        ansi.RGBColor
 
 	// open is the job as the person saw it, also after it left the inbox or asked something new.
 	open    *tsunev1.Job
@@ -27,6 +29,9 @@ type state struct {
 	typed string
 	// still is the line that the person sees while they type a number.
 	still line
+
+	// kitLeft lasts until another job opens or the window changes, so that news moves the open job at most once.
+	kitLeft bool
 
 	reads     bool
 	readAbove int
@@ -57,10 +62,14 @@ func update(before state, message tea.Msg) (state, tea.Cmd) {
 	switch message := message.(type) {
 	case tea.WindowSizeMsg:
 		before.width, before.height = message.Width, message.Height
+		before.kitLeft = false
 	case tea.ColorProfileMsg:
 		before.profile = message.Profile
 	case tea.BackgroundColorMsg:
-		before.ground = groundOf(message)
+		// The library gives no color for an answer that it cannot read.
+		if message.Color != nil {
+			before.ground, before.behind = groundOf(message), rgbOf(message)
+		}
 	case Inbox:
 		before = before.gets(message)
 	case tea.KeyPressMsg:
@@ -199,7 +208,7 @@ func (s state) opensNext() state {
 }
 
 func (s state) opens(job *tsunev1.Job) state {
-	s.open, s.above, s.reads, s.readAbove = job, 0, false, 0
+	s.open, s.above, s.reads, s.readAbove, s.kitLeft = job, 0, false, 0, false
 	return s
 }
 
@@ -253,6 +262,7 @@ func (s state) line() line {
 }
 
 func (s state) inWindow() state {
+	s.kitLeft = s.kitLeft || !s.hasRoomForSmallKit()
 	if shown := s.rowsShown(); shown > 0 {
 		s.above = between(0, s.above, len(s.line().jobs)-shown)
 	} else {

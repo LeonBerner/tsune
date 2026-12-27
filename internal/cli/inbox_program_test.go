@@ -23,7 +23,7 @@ func TestTheInboxOfTheProgramFollowsTheServer(t *testing.T) {
 	plane := newInboxPlane(first, second)
 	url := httptestServer(t, plane.handler())
 	program := openProgram(t, 80, 24, "--url", url, "--token", secretToken)
-	program.wantOpen(t, "First job", "Kit needs you.  2 jobs wait for your answer", url, "Then 1", "Approve?     Second job")
+	program.wantOpen(t, "First job", "Kit needs you.", "2 jobs wait for your answer", url, "Then 1", "Approve?     Second job")
 
 	plane.set(func() { plane.jobs = []*tsunev1.Job{second, third} })
 	plane.says("j_1")
