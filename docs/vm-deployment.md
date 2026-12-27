@@ -58,7 +58,7 @@ not turn on the [sandbox](#the-sandbox-on-a-vm), which the script turns on.
    useradd --create-home --shell /bin/bash tsune-runner
    chmod 0700 /home/tsune /home/tsune-runner
    install -d -m 0755 /opt/tsune-agents
-   env HOME=/opt/tsune-agents bash -o pipefail -c 'umask 022 && curl -fsSL https://claude.ai/install.sh | bash'
+   env -u SUDO_USER HOME=/opt/tsune-agents bash -o pipefail -c 'umask 022 && curl -fsSL https://claude.ai/install.sh | bash'
    env -i PATH="$PATH" HOME=/home/tsune runuser -P -u tsune -- tsune init
    env -i PATH="$PATH" bash -o pipefail -c '
      setsid --wait runuser -u tsune -- cat /home/tsune/.tsune/runner.yaml |

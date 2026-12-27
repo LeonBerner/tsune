@@ -71,7 +71,7 @@ runner_home=$(home_of "$runner_user")
 agent_home=/opt/tsune-agents
 install -d -m 0755 "$agent_home"
 env HOME="$agent_home" bash -o pipefail -c 'umask 022 && curl -fsSL https://chatgpt.com/codex/install.sh | sh'
-env HOME="$agent_home" bash -o pipefail -c 'umask 022 && curl -fsSL https://claude.ai/install.sh | bash'
+env -u SUDO_USER HOME="$agent_home" bash -o pipefail -c 'umask 022 && curl -fsSL https://claude.ai/install.sh | bash'
 for agent_command in codex claude; do
   agent_path="$agent_home/.local/bin/$agent_command"
   if [[ ! -x "$agent_path" ]]; then
@@ -117,11 +117,9 @@ move_settings() {
   if ! as_account "$runtime_user" test -e "$made_config"; then
     return
   fi
-  if ! as_account "$runner_user" test -e "$runner_config"; then
-    as_account "$runtime_user" cat "$made_config" |
-      as_account "$runner_user" sh -c 'umask 077 && mkdir -p "$(dirname "$1")" && cat >"$1.new"' sh "$runner_config"
-    as_account "$runner_user" mv -f "$runner_config.new" "$runner_config"
-  fi
+  as_account "$runtime_user" cat "$made_config" |
+    as_account "$runner_user" sh -c 'umask 077 && mkdir -p "$(dirname "$1")" && cat >"$1.new"' sh "$runner_config"
+  as_account "$runner_user" sh -c 'if [ -e "$1" ]; then rm -f "$1.new"; else mv -f "$1.new" "$1"; fi' sh "$runner_config"
   as_account "$runtime_user" rm -f "$made_config"
 }
 

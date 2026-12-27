@@ -771,6 +771,25 @@ class SetupVMTests(unittest.TestCase):
         for name in ("runner.yaml", "state/runner.token"):
             self.assertEqual(self.read(f"tsune-runner/.tsune/{name}"), "made\n")
 
+    def test_an_error_of_the_system_never_replaces_the_settings_of_the_runner(self):
+        fails = """if [ "$2" = tsune-runner ]; then
+  echo call >>"$ROOT/runner-calls"
+  [ $(/usr/bin/grep -c . "$ROOT/runner-calls") != "$(/bin/cat "$ROOT/call-that-fails")" ] || exit 1
+fi
+"""
+        self.program(self.root / "bin/runuser", fails + FAKES["runuser"])
+        for call in (1, 2, 3):
+            with self.subTest(call=call):
+                self.empty_the_homes()
+                self.write({"tsune/.tsune/runner.yaml": "made\n", "tsune-runner/.tsune/runner.yaml": "slots: 7\n", "tsune-runner/.tsune/runner.yaml.new": "slo"})
+                for fault in (call, 0):
+                    (self.root / "runner-calls").unlink(missing_ok=True)
+                    (self.root / "call-that-fails").write_text(str(fault), encoding="utf-8")
+                    self.set_up(fails=fault != 0)
+                    self.assertEqual(self.read("tsune-runner/.tsune/runner.yaml"), "slots: 7\n")
+                self.assertIsNone(self.read("tsune-runner/.tsune/runner.yaml.new"))
+                self.assertIsNone(self.read("tsune/.tsune/runner.yaml"))
+
     def test_the_page_gives_no_token_to_a_runner_without_settings(self):
         self.makes_tokens()
         block = next(block for block in self.blocks(self.section("Replace a lost runner token")) if "set-token" in block)
@@ -806,7 +825,7 @@ exit {code}""")
 
     def test_a_build_from_source_installs_the_agent_as_the_script_does(self):
         script = (ROOT / "scripts/setup-vm.sh").read_text(encoding="utf-8")
-        commands = [line.replace('"$agent_home"', "/opt/tsune-agents") for line in script.splitlines() if re.match(r"install -d .*agent_home|env HOME=.*claude", line)]
+        commands = [line.replace('"$agent_home"', "/opt/tsune-agents") for line in script.splitlines() if re.match(r"install -d .*agent_home|env .*claude", line)]
         self.assertEqual(len(commands), 2)
         build = [line.strip() for line in self.section("Build from source instead").splitlines()]
         self.assertEqual([line for line in build if "claude" in line or "tsune-agents" in line], commands)
