@@ -18,7 +18,7 @@ func (err *otherBranchError) Error() string {
 	if err.now != "" {
 		place = "is on the branch " + err.now
 	}
-	return fmt.Sprintf("the workspace %s and not on %s, the branch of the job", place, err.job)
+	return fmt.Sprintf("HEAD %s and not on %s, the branch of the job", place, err.job)
 }
 
 // jobHead gives the commit of the job's branch, which must be checked out. Everything after it uses this
