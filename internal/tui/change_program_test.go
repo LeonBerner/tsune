@@ -24,7 +24,7 @@ func TestTheServerLearnsWhoseChangeThePersonReads(t *testing.T) {
 		keys, typed := io.Pipe()
 		server := &notesOpenJobs{inboxes: make(chan Inbox)}
 		ended := make(chan error, 1)
-		go func() { ended <- Run(t.Context(), server, keys, person.Terminal, []string{"TERM=xterm-256color"}) }()
+		go func() { ended <- Run(t.Context(), server, nil, keys, person.Terminal, []string{"TERM=xterm-256color"}) }()
 		want := func(changes ...string) {
 			t.Helper()
 			time.Sleep(time.Second)

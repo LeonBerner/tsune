@@ -105,7 +105,11 @@ func (s state) takesDisturbance() (state, tea.Cmd) {
 }
 
 func (s state) takesKey(key string) (state, tea.Cmd) {
-	command := s.situation().commandOf(key)
+	if key != keyOfPull {
+		s = s.takesOtherKey()
+	}
+	now := s.situation()
+	command := now.commandOf(key)
 	if command != nil {
 		// The time of a pause is no quiet moment, so only the return starts a new one.
 		after, _ := s.takesDisturbance()
@@ -115,6 +119,10 @@ func (s state) takesKey(key string) (state, tea.Cmd) {
 		return s.takesDisturbance()
 	}
 	after := s.presses(key).inWindow()
+	var hold tea.Cmd
+	if key == keyOfPull && now.opens {
+		after, hold = after.holdsKey()
+	}
 	if !s.reads || after.readAbove != s.readAbove {
 		after.chosen = after.here()
 	}
@@ -122,7 +130,7 @@ func (s state) takesKey(key string) (state, tea.Cmd) {
 		return after.waitsForQuiet(quietAfterAYes)
 	}
 	after, timer := after.takesDisturbance()
-	return after, timer
+	return after, tea.Batch(timer, hold)
 }
 
 func (s state) isLost() bool { return !s.inbox.LostSince.IsZero() || s.inbox.Ended }

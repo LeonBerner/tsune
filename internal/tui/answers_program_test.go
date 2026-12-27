@@ -91,7 +91,7 @@ func runsAtTheQuestion(t *testing.T, test func(t *testing.T, r *running)) {
 			_ = typed.Close()
 			r.waits(time.Hour)
 		}()
-		go func() { r.ended <- Run(ctx, server, read, person.Terminal, []string{"TERM=xterm-256color"}) }()
+		go func() { r.ended <- Run(ctx, server, nil, read, person.Terminal, []string{"TERM=xterm-256color"}) }()
 		server.inboxes <- inbox
 		r.waits(time.Second)
 		r.types("\r")

@@ -34,6 +34,9 @@ func (s state) status(at time.Time) string {
 	if text := s.statusOfAnswer(); text != "" {
 		return margin + painted(bold(s.palette().needs), text)
 	}
+	if text := s.statusOfPull(); text != "" {
+		return margin + painted(bold(nil), text)
+	}
 	choice, why := noGate, ""
 	if s.reads && s.answer.step == noAnswer {
 		choice = s.choice()
@@ -121,6 +124,9 @@ func (s state) keysThatWork() (works []key) {
 		}
 		if i == 0 && now.shown > 1 {
 			one.name = fmt.Sprintf("1-%d", now.shown)
+		}
+		if one.name == keyOfPull {
+			one.does += " " + pullInShort(s.open.GetPullRequest().GetNumber())
 		}
 		works = append(works, one.key)
 	}

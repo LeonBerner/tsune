@@ -19,6 +19,7 @@ const (
 	refusedSection
 	startsSection
 	jobSection
+	pullSection
 	webAppSection
 	changeSection
 )

@@ -73,10 +73,10 @@ type Panic struct {
 
 func (p *Panic) Error() string { return fmt.Sprintf("panic: %v\n\n%s", p.value, p.stack) }
 
-func Run(ctx context.Context, server Server, input io.Reader, output io.Writer, environment []string) error {
+func Run(ctx context.Context, server Server, browser Browser, input io.Reader, output io.Writer, environment []string) error {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	screens := &program{ctx: ctx, stop: stop, server: server}
+	screens := &program{ctx: ctx, stop: stop, server: server, browser: browser}
 	shown := tea.NewProgram(screens,
 		tea.WithInput(input), tea.WithOutput(output), tea.WithEnvironment(environment),
 		tea.WithColorProfile(colorsOf(environment)), tea.WithoutSignalHandler(), tea.WithFilter(pauses(ctx, input)),
@@ -104,16 +104,19 @@ func colorsOf(environment []string) colorprofile.Profile {
 }
 
 type program struct {
-	ctx    context.Context
-	stop   context.CancelCauseFunc
-	server Server
-	tell   func(Inbox)
-	now    state
-	opened string
-	asked  [2]string
+	ctx     context.Context
+	stop    context.CancelCauseFunc
+	server  Server
+	browser Browser
+	tell    func(Inbox)
+	now     state
+	opened  string
+	asked   [2]string
 	// called is the last step of an answer that had a call, and leave ends the call of Ask.
 	called [2]int
 	leave  context.CancelFunc
+	// pulled is the last attempt to open a page that had a call.
+	pulled int
 }
 
 func (p *program) Init() tea.Cmd {
@@ -157,7 +160,16 @@ func (p *program) Update(message tea.Msg) (after tea.Model, next tea.Cmd) {
 		p.asked = [2]string{job, run}
 		p.server.ReadChange(job, run)
 	}
-	return after, tea.Batch(p.guarded(next), p.guarded(p.calls()))
+	return after, tea.Batch(p.guarded(next), p.guarded(p.calls()), p.guarded(p.opensPull()))
+}
+
+func (p *program) opensPull() tea.Cmd {
+	asked := p.now.pull
+	if asked.attempt == p.pulled {
+		return nil
+	}
+	p.pulled = asked.attempt
+	return func() tea.Msg { return pullOpened{p.browser.Open(p.ctx, asked.address)} }
 }
 
 // calls gives each step of an answer that needs the server its one call.

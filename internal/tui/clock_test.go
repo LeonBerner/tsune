@@ -47,7 +47,7 @@ func TestTheTimesOnTheScreenGoOnWithNoNews(t *testing.T) {
 		inbox.ReadAt = time.Now()
 		server := tellsOnce{inbox, make(chan struct{})}
 		ended := make(chan error, 1)
-		go func() { ended <- Run(t.Context(), server, keys, person.Terminal, []string{"TERM=xterm-256color"}) }()
+		go func() { ended <- Run(t.Context(), server, nil, keys, person.Terminal, []string{"TERM=xterm-256color"}) }()
 		time.Sleep(7*time.Minute + 31*time.Second)
 		synctest.Wait()
 		if _, err := person.Terminal.WriteString(beforeTheKey); err != nil {

@@ -149,6 +149,8 @@ func (s state) body(at time.Time) []string {
 		return s.beforeTheList()
 	case s.answer.step == confirming || s.answer.step == sending:
 		return s.confirmationScreen()
+	case s.pull.step == notOpened:
+		return s.addressScreen()
 	case s.help:
 		return s.keysInWords()
 	case s.open == nil:
@@ -287,6 +289,8 @@ func (s state) partsOfWord() []part {
 	kind := jobwords.QuestionOf(s.open).Kind
 	parts := []part{{bold(s.toneOf(kind)), kind.Word()}}
 	switch kind {
+	case jobwords.Merge:
+		return s.whatToMerge()
 	case jobwords.Failed:
 		if step, _ := jobwords.FailureOf(s.page); oneLine(step) != "" {
 			parts[0].text += " at " + oneLine(step)
@@ -639,6 +643,9 @@ func (s state) sections() (all []section) {
 	if id := oneLine(s.open.GetId()); id != "" {
 		lines := slices.Collect(wrapped("tsune job show "+id+" says more about this job", s.columns()))
 		all = append(all, section{kind: jobSection, rows: s.indented(second, lines...)})
+	}
+	if pull := s.open.GetPullRequest(); pull.GetUrl() != "" {
+		all = append(all, section{kind: pullSection, rows: append([]string{""}, s.aboutPull(pull)...)})
 	}
 	if s.needsWebApp() {
 		all = append(all, section{kind: webAppSection, rows: s.wrappedLines("", strings.TrimSpace("Answer this question in the web app: "+s.inbox.Page.WebApp))})
