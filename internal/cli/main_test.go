@@ -52,6 +52,7 @@ func TestMain(m *testing.M) {
 			panic(err)
 		}
 	}
+	madeFolders = filepath.Join(home, "made")
 	if err := fakegh.Refuse(home, os.Getenv(refusedEnv)); err != nil {
 		panic(err)
 	}

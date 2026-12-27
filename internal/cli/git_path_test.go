@@ -37,11 +37,8 @@ func TestCheckoutStartsNoProgramFromAFolderThatAStepCanWrite(t *testing.T) {
 		path   string
 		filter bool
 	}{
-		"the folder of the job before git": {"$SCRIPTS:$PATH", false},
-		"an empty entry before git":        {"$SCRIPTS::$PATH", false},
-		"a relative folder before git":     {"$SCRIPTS:.git:$PATH", false},
-		"an empty entry after git":         {"$SCRIPTS:$PATH:", true},
-		"the current folder after git":     {"$SCRIPTS:$PATH:.", true},
+		"before git": {"$SCRIPTS::.git:$PATH", false},
+		"after git":  {"$SCRIPTS:$PATH::.", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			directory, _ := stepRepository(t, template)

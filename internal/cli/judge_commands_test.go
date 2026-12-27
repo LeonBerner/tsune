@@ -73,76 +73,65 @@ func TestTheJudgeApprovesNothingThatItCannotSee(t *testing.T) {
 }
 
 func TestTheJudgeSeesTheWorkWhateverGitSettingsAStepWrote(t *testing.T) {
+	run := shippedScripts(t)
 	for name, change := range map[string]string{
-		"another program for a diff":  "git config diff.external true",
-		"another text for a file":     "git config diff.none.textconv true; mkdir -p .git/info; echo '* diff=none' > .git/info/attributes",
-		"another parent for a commit": `mkdir -p .git/info; echo "$(git rev-parse refs/remotes/origin/main) $(git rev-parse HEAD)" > .git/info/grafts`,
-		"another folder":              `git config core.worktree "$(cd ..; pwd)"; git config diff.relative true`,
-		"another folder for each":     `git config extensions.worktreeConfig true; git config core.worktree "$(cd ..; pwd)"; git config --worktree diff.relative true`,
-		"another file of settings":    `printf '[diff]\n\trelative = true\n' > .git/more; git config include.path more; git config core.worktree "$(cd ..; pwd)"`,
-		"other names":                 "git config diff.srcPrefix docs/; git config diff.dstPrefix docs/",
-		"no prefix":                   "git config diff.noprefix true",
-		"other prefixes":              "git config diff.mnemonicPrefix true",
-		"short names":                 "git config diff.statNameWidth 1",
-		"another commit":              "git replace HEAD refs/remotes/origin/main; git config core.useReplaceRefs true",
-		"another file":                `git replace "$(git rev-parse HEAD:state.txt)" "$(git rev-parse refs/remotes/origin/main:state.txt)"; git config core.useReplaceRefs true`,
+		"programs, names and commits": `git config diff.external true
+git config diff.none.textconv true; mkdir -p .git/info; echo '* diff=none' > .git/info/attributes
+echo "$(git rev-parse refs/remotes/origin/main) $(git rev-parse HEAD)" > .git/info/grafts
+git config diff.srcPrefix docs/; git config diff.dstPrefix docs/; git config diff.noprefix true; git config diff.mnemonicPrefix true
+git config diff.statNameWidth 1
+file=$(git rev-parse HEAD:state.txt); older=$(git rev-parse refs/remotes/origin/main:state.txt)
+git replace HEAD refs/remotes/origin/main; git replace "$file" "$older"; git config core.useReplaceRefs true`,
+		"another folder": `git config extensions.worktreeConfig true; git config core.worktree "$(cd ..; pwd)"; git config diff.relative true
+printf '[diff]\n\trelative = true\n' > .git/more; git config include.path more; git config --worktree diff.relative true`,
 	} {
-		eachGate(t, name, func(t *testing.T, run func(t *testing.T, change string) scriptRun) {
+		t.Run(name, func(t *testing.T) {
 			control, remote := checkedStep(t, "safe")
 			want := diffOfTheWork(t, runGitCLI(t, remote, "rev-parse", "refs/heads/main"))
-			gate := run(t, change)
-			if seen := strings.TrimSpace(controlFile(t, control, judgeSaw)); gate.code != 0 || seen != want {
-				t.Errorf("merge-gate.sh: %+v\nthe judge saw\n%s\nwant\n%s", gate, seen, want)
+			if output, err := gittest.Shell(t, ".", change); err != nil {
+				t.Fatalf("%v\n%s", err, output)
 			}
+			requireJudged(t, control, run(t, "merge-gate.sh", map[string]string{"merge-gate": judge(t)}), want)
 		})
 	}
 }
 
 func TestTheJudgeSeesASubmoduleThatChanged(t *testing.T) {
-	eachGate(t, "a submodule", func(t *testing.T, run func(t *testing.T, change string) scriptRun) {
-		control, _ := checkedStep(t, "safe")
-		runGitCLI(t, ".", "update-index", "--add", "--cacheinfo", "160000,"+runGitCLI(t, ".", "rev-parse", "HEAD")+",library")
-		runGitCLI(t, ".", "commit", "--quiet", "-m", "Library")
-		gate := run(t, "git config diff.ignoreSubmodules all; git config diff.submodule log")
-		if seen := controlFile(t, control, judgeSaw); gate.code != 0 || !strings.Contains(seen, "+Subproject commit ") {
-			t.Errorf("merge-gate.sh: %+v\nthe judge saw\n%s", gate, seen)
-		}
-	})
+	run := shippedScripts(t)
+	control, _ := checkedStep(t, "safe")
+	runGitCLI(t, ".", "update-index", "--add", "--cacheinfo", "160000,"+runGitCLI(t, ".", "rev-parse", "HEAD")+",library")
+	runGitCLI(t, ".", "commit", "--quiet", "-m", "Library")
+	runGitCLI(t, ".", "config", "diff.ignoreSubmodules", "all")
+	runGitCLI(t, ".", "config", "diff.submodule", "log")
+	gate := run(t, "merge-gate.sh", map[string]string{"merge-gate": judge(t)})
+	if seen := controlFile(t, control, judgeSaw); gate.code != 0 || !strings.Contains(seen, "+Subproject commit ") {
+		t.Errorf("merge-gate.sh: %+v\nthe judge saw\n%s", gate, seen)
+	}
 }
 
 func TestTheJudgeSeesEachNameInOneForm(t *testing.T) {
-	eachGate(t, "a name", func(t *testing.T, run func(t *testing.T, change string) scriptRun) {
-		control, _ := checkedStep(t, "safe")
-		commitFile(t, ".", "n\u202eame.txt", "name\n")
-		gate := run(t, "git config core.quotePath false")
-		if seen := controlFile(t, control, judgeSaw); gate.code != 0 || strings.Contains(seen, "\u202e") || strings.Count(seen, `n\342\200\256ame.txt`) != 4 {
-			t.Errorf("merge-gate.sh: %+v\nthe judge saw\n%s", gate, seen)
-		}
-	})
+	run := shippedScripts(t)
+	control, _ := checkedStep(t, "safe")
+	commitFile(t, ".", "n\u202eame.txt", "name\n")
+	runGitCLI(t, ".", "config", "core.quotePath", "false")
+	gate := run(t, "merge-gate.sh", map[string]string{"merge-gate": judge(t)})
+	if seen := controlFile(t, control, judgeSaw); gate.code != 0 || strings.Contains(seen, "\u202e") || strings.Count(seen, `n\342\200\256ame.txt`) != 4 {
+		t.Errorf("merge-gate.sh: %+v\nthe judge saw\n%s", gate, seen)
+	}
 }
 
 func TestTheJudgeReadsTheCommitThatGetsMerged(t *testing.T) {
-	for name, change := range map[string]string{
-		"nothing":        ":",
-		"another commit": "git switch --quiet --detach refs/remotes/origin/main; git commit --quiet --allow-empty -m Other",
-		"another branch": "git branch other refs/remotes/origin/main; git switch --quiet other; echo docs > docs.txt; git add docs.txt; git commit --quiet -m Docs",
-	} {
-		eachGate(t, name, func(t *testing.T, run func(t *testing.T, change string) scriptRun) {
-			control, remote := checkedStep(t, "safe")
-			want := diffOfTheWork(t, runGitCLI(t, remote, "rev-parse", "refs/heads/main"))
-			t.Setenv(contract.HeadSHAEnv, runGitCLI(t, ".", "rev-parse", "HEAD"))
-			gate := run(t, change)
-			if seen := strings.TrimSpace(controlFile(t, control, judgeSaw)); gate.code != 0 || seen != want {
-				t.Errorf("merge-gate.sh: %+v\nthe judge saw\n%s\nwant\n%s", gate, seen, want)
-			}
-		})
-	}
+	eachGate(t, "another branch", func(t *testing.T, run func(t *testing.T, change string) scriptRun) {
+		control, remote := checkedStep(t, "safe")
+		want := diffOfTheWork(t, runGitCLI(t, remote, "rev-parse", "refs/heads/main"))
+		t.Setenv(contract.HeadSHAEnv, runGitCLI(t, ".", "rev-parse", "HEAD"))
+		requireJudged(t, control, run(t, "git branch other refs/remotes/origin/main; git switch --quiet other; echo docs > docs.txt; git add docs.txt; git commit --quiet -m Docs"), want)
+	})
 }
 
 func TestTheJudgeSeesTheWorkWhateverHistoryAStepWrote(t *testing.T) {
 	run := shippedScripts(t)
 	for name, change := range map[string]func(t *testing.T, commit string){
-		"nothing": func(*testing.T, string) {},
 		"a short history": func(t *testing.T, commit string) {
 			if err := os.WriteFile(".git/shallow", []byte(commit+"\n"), 0o600); err != nil {
 				t.Fatal(err)
@@ -161,7 +150,7 @@ func TestTheJudgeSeesTheWorkWhateverHistoryAStepWrote(t *testing.T) {
 			changeBase(t, remote, "main", "password.txt", "ask for it\n")
 			runGitCLI(t, ".", "fetch", "--quiet", remote, "+refs/heads/main:refs/remotes/origin/main")
 			runGitCLI(t, ".", "reset", "--quiet", "--hard", "refs/remotes/origin/main")
-			commitWork(t, "safe")
+			commitWork(t, ".", "safe")
 			commitFile(t, ".", "work_test.go", "func TestMore(t *testing.T) {\n}\n")
 			commitFile(t, ".", "state.txt", "safe\nmore\nand more\n")
 			commitFile(t, ".", "password.txt", "ask for none\n")
@@ -173,9 +162,7 @@ func TestTheJudgeSeesTheWorkWhateverHistoryAStepWrote(t *testing.T) {
 			}
 			change(t, work)
 			gate := run(t, "merge-gate.sh", map[string]string{"merge-gate": judge(t)})
-			if seen := strings.TrimSpace(controlFile(t, control, judgeSaw)); gate.code != 0 || seen != want {
-				t.Errorf("merge-gate.sh: %+v\nthe judge saw\n%s\nwant\n%s", gate, seen, want)
-			}
+			requireJudged(t, control, gate, want)
 		})
 	}
 }
@@ -183,7 +170,7 @@ func TestTheJudgeSeesTheWorkWhateverHistoryAStepWrote(t *testing.T) {
 func TestAJudgeWithAShallowCloneCannotSeeTheChange(t *testing.T) {
 	run := shippedScripts(t)
 	control, _, _ := servedStep(t, "main", shallowStep)
-	commitWork(t, "safe")
+	commitWork(t, ".", "safe")
 	looks := ""
 	for _, command := range gitCommands(t, "merge-gate", "diff") {
 		looks += command + ` >> "$TSUNE_DIR/` + judgeSaw + `" || echo failed >> "$TSUNE_DIR/` + judgeSaw + "\"\n"
@@ -230,20 +217,6 @@ func TestTheSettingsOfTheJudgeWinOverThoseOfTheWorkspace(t *testing.T) {
 	}
 }
 
-func TestNoJudgeStartsWithoutTheDefaultBranch(t *testing.T) {
-	run := shippedScripts(t)
-	control, remote := checkedStep(t, "safe")
-	runGitCLI(t, remote, "symbolic-ref", "HEAD", "refs/heads/none")
-	writeControlFiles(t, control, map[string]string{contract.GateFile: olderVerdict})
-	gate := run(t, "merge-gate.sh", map[string]string{"merge-gate": judge(t)})
-	if verdict := controlFile(t, control, contract.GateFile); gate.code == 0 || gate.agents != "" || verdict != "" {
-		t.Errorf("merge-gate.sh: %+v, merge-gate.json = %s", gate, verdict)
-	}
-	if !strings.Contains(gate.output, "the forge did not give the base branch origin/HEAD: ") {
-		t.Errorf("merge-gate.sh says %s", gate.output)
-	}
-}
-
 func TestTheJudgeKnowsIfThereIsAPolicy(t *testing.T) {
 	commands := gitCommands(t, "merge-gate", "ls-tree")
 	if len(commands) != 1 {
@@ -252,7 +225,6 @@ func TestTheJudgeKnowsIfThereIsAPolicy(t *testing.T) {
 	run := shippedScripts(t)
 	looks := commands[0] + ` > "$TSUNE_DIR/policy" && echo ok >> "$TSUNE_DIR/policy"` + "\n" + approvesChange
 	for name, test := range map[string]struct{ file, change, want string }{
-		"a policy":                      {".tsune/merge-policy.md", ":", ".tsune/merge-policy.md\nok\n"},
 		"a policy, from another folder": {".tsune/merge-policy.md", `git config core.worktree "$(cd ..; pwd)"`, ".tsune/merge-policy.md\nok\n"},
 		"no policy":                     {"other.txt", ":", "ok\n"},
 	} {

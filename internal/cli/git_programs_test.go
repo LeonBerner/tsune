@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,10 +16,7 @@ const stepOrigin = gittest.ForgeURL
 // stepRepository is the workspace of a step whose forge does not answer.
 func stepRepository(t *testing.T, template string) (directory, origin string) {
 	t.Helper()
-	root := t.TempDir()
-	if err := os.CopyFS(root, os.DirFS(template)); err != nil {
-		t.Fatal(err)
-	}
+	root := copyOf(t, template)
 	directory, origin = filepath.Join(root, "work"), filepath.Join(root, "origin.git")
 	control := t.TempDir()
 	image := "\x89PNG\r\n\x1a\n" + strings.Repeat("0", 64)
@@ -52,8 +50,9 @@ func stepRepository(t *testing.T, template string) (directory, origin string) {
 // stepTemplate has work that each command reads.
 func stepTemplate(t *testing.T) string {
 	t.Helper()
-	directory, _ := gittest.Repository(t)
-	if output, err := gittest.Shell(t, directory, `
+	return madeOnce(t, "the work of a step", func(folder string) {
+		directory, _ := gittest.Repository(t)
+		if output, err := gittest.Shell(t, directory, `
 git stash -q -u
 git switch -q main
 echo before > held_test.go; git add .; git commit -qm 'Add a test'
@@ -66,9 +65,26 @@ git rebase -q main
 echo work > work_test.go; git add .; git commit -qm Work
 git stash pop -q
 git remote set-url origin `+stepOrigin); err != nil {
-		t.Fatalf("%v\n%s", err, output)
+			t.Fatalf("%v\n%s", err, output)
+		}
+		if err := os.CopyFS(folder, os.DirFS(filepath.Dir(directory))); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// together is one setting with the settings of these names. None of them hides another.
+func together(t *testing.T, settings []gittest.Setting, names ...string) gittest.Setting {
+	t.Helper()
+	all := gittest.Setting{Name: strings.Join(names, " and ")}
+	for _, name := range names {
+		index := slices.IndexFunc(settings, func(setting gittest.Setting) bool { return setting.Name == name })
+		if index < 0 {
+			t.Fatalf("there is no setting %q", name)
+		}
+		all.Script += settings[index].Script + "\n"
 	}
-	return filepath.Dir(directory)
+	return all
 }
 
 func TestACommandInAStepStartsNoProgramThatAnEarlierStepNamed(t *testing.T) {
@@ -84,8 +100,21 @@ func TestACommandInAStepStartsNoProgramThatAnEarlierStepNamed(t *testing.T) {
 		{"job", "start", "--url", "http://127.0.0.1:1", "--token", "reader", "Work"},
 	}
 	template := stepTemplate(t)
-	for _, setting := range gittest.Settings {
-		t.Run(setting.Name, func(t *testing.T) {
+	// The runner proves each setting on its own. Here is each kind of program for each command.
+	for _, names := range [][]string{
+		{"missing object, program of the remote"},
+		{"transport by program"},
+		{"transport by ssh"},
+		{"push of a submodule"},
+		{
+			"hooks", "file system monitor", "external diff", "editor", "signature", "signed push", "credential helper", "credential helper of an address",
+			"program of the remote for a fetch", "program of the remote for a push", "hooks of another repository for a push",
+		},
+		{"folder of hooks", "filter", "text conversion", "merge driver", "signature by ssh"},
+		{"hooks by a setting", "filter as a process", "diff of an attribute"},
+	} {
+		t.Run(names[0], func(t *testing.T) {
+			setting := together(t, gittest.Settings, names...)
 			directory, _ := stepRepository(t, template)
 			base := runGitCLI(t, directory, "rev-parse", "origin/main")
 			program, started := gittest.Program(t)
