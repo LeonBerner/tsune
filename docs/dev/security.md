@@ -129,8 +129,10 @@ An earlier step can write anything in the workspace, in `.git` and in the contro
 - Show and apply a saved change only through `contract.ReadCheckpoint`. Read and apply it in a
   `cleanGit`, which uses no setting, attribute or ref that a step wrote. Compare the Git IDs before a
   step starts.
-- Take the base of a gate only from `noteBase`, which runs right after `checkout`. Take the base of a push only
-  from the forge, through `StepGit.FetchBranch`.
+- Take the base of a gate only from `noteBase`, which runs right after `checkout`. In a
+  command of a step, take the base only from `stepBase` in `internal/cli`, and give it to `internal/ship`. There,
+  `currentBase` asks the forge, and it is the only place with the time limit. Add no flag or variable that names
+  another base.
 - Give git the whole name of a ref, such as `refs/remotes/origin/main`, because a tag wins over a short name.
   Show a person the short one, through `contract.ShownRef`.
 - In a step, start a program that gets a token only from `runner.StepProgram`, which leaves out the folder of

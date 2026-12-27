@@ -230,7 +230,7 @@ The `default` pipeline runs a read-only `merge-gate` step, `scripts/merge-gate.s
 and before `merge`. It judges the blast radius of the change, not its quality. `implement`, and any
 `review` step, check the code and its tests, and CI runs before the merge.
 
-The step skips a branch with no commits, and a branch whose review was not accepted. Otherwise it runs
+The step skips a branch whose review was not accepted. Otherwise it runs
 the judge, `agents/merge-gate.md`, on `haiku` by default. The judge reads the diff against
 `${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}`. It decides whether the change is reversible, low-risk work, or needs
 a person, and writes `merge-gate.json`. Then the step runs the [tripwire](#tripwire).
@@ -304,7 +304,8 @@ that token must be able to merge.
 
 ### Tripwire
 
-`tsune gate --tripwire` scans the git diff in plain Go. When it finds a [tripwire
+`tsune gate --tripwire` gets the base branch from the forge and scans what the branch changes beyond it, in
+plain Go. When the forge does not give the base branch, the step fails. When it finds a [tripwire
 path](#tripwire-paths), it rewrites `merge-gate.json` to `human_review` at `high` risk, whatever the
 judge returned.
 

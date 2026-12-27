@@ -105,11 +105,14 @@ the step, so a broken file never passes as no file. A repository without the fil
 
 ### Repository checks
 
-`tsune check` reads `.tsune/checks.yaml` from `$TSUNE_BASE_REF` (or `--base`), never from the
-change, so a change cannot turn off the checks that run on it. It runs every check in order, even
-after one fails. It runs them without the step's forge token, because a check runs the change's own
+`tsune check` gets the base branch from the forge and reads `.tsune/checks.yaml` there, never from the
+change. [The base of the checks](#the-base-of-the-checks) has the details. It runs every check in order,
+even after one fails. It runs them without the step's forge token, because a check runs the change's own
 code. It writes [`checks.json`](step-reference.md#control-files) and fails when a check failed. Its last
 line names the checks that failed, so the job's result does too.
+
+A check must leave `HEAD` at the commit that it checks. If a check moves `HEAD` to another commit, the step
+fails at once and leaves no `checks.json`.
 
 The default pipeline's `check` step runs `scripts/check.sh`. When a check fails, the `fix-checks`
 agent gets its output and one round to fix it and commit. Then the checks run again, and the second
@@ -117,8 +120,8 @@ run decides. A check that still fails fails the job before anything is pushed, a
 the step's log.
 
 The step also fails when the agent leaves tracked files with uncommitted changes,
-because only commits are pushed. It runs nothing for a branch with no commits. A
-[PR Steward](pr-steward.md) run goes through the same step.
+because only commits are pushed. When the branch has no commits beyond the base branch, `tsune check` runs
+nothing and passes. A [PR Steward](pr-steward.md) run goes through the same step.
 
 ### Formal checks
 
@@ -126,13 +129,13 @@ A [repository check](#repository-checks) runs on every change and fails the job 
 formal check runs only when a change touches the code that it covers, and it holds the merge. Tsune
 runs the checks, and Go code decides whether a result holds the merge.
 
-`tsune verify` reads the checks from `$TSUNE_BASE_REF` (or `--base`), never from the change. A
-change cannot remove a check that is meant to run on it. For each check whose covered code the
+`tsune verify` gets the base branch from the forge and reads the checks there, never from the change.
+[The base of the checks](#the-base-of-the-checks) has the details. For each check whose covered code the
 change touches since the merge base, it runs `command` and records one result. The results go to
 `verify.json` in the control directory, with the head commit that they are for. Each command runs
 without the step's forge token, because it runs the change's own code.
 
-The step fails only when it cannot read the repository. A failed check holds the pull request and
+The step fails only when it cannot read the repository or get the base branch. A failed check holds the pull request and
 does not fail the job. `tsune merge` reads `verify.json` when there is one. A check that failed or
 drifted leaves the pull request open, and the merge gate's comment says why.
 
@@ -142,8 +145,23 @@ weakens a check without a person seeing it. Together these rules send every chan
 to a person. Such a change drifts unless it updates its check, and an update to the check trips the
 tripwire.
 
+### The base of the checks
+
+`tsune check` and `tsune verify` ask the forge for the base branch each time that they run. The base branch is
+`$TSUNE_BASE_BRANCH`, or the default branch of the forge when that is empty. No ref of the workspace decides
+if the checks run, and which ones. The log has a line such as `▸ Get origin/main from the forge`. Only an
+[eval job](evals.md#try-a-factory-change-on-past-jobs) has a fixed commit instead, `$TSUNE_BASE_SHA`.
+
+When the forge does not give the base branch in 5 minutes, or refuses it, nothing is checked and the step
+fails. A `checks.json` or `verify.json` of an earlier step is then gone, so no script reads an old result.
+Run the job again from the step when the forge answers.
+
 ## Limits
 
+- The command of a repository check comes from the base branch, but it runs files of the change, such as the
+  `justfile`. To hold a change to such a file, add it to `protect` in the
+  [push guard](push-guard.md#change-the-push-guard). A list there replaces the default one, so name the
+  default paths too.
 - The tripwire covers a formal check's folder only. It does not cover a file outside it, such as a
   recipe in the repository's `justfile`.
 - Repository checks need their tools on the runner. CI still runs everything on the pull request.

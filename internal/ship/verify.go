@@ -2,6 +2,7 @@ package ship
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -47,40 +49,52 @@ type Shell func(ctx context.Context, command string) error
 type VerifyOptions struct {
 	Git   Git
 	Shell Shell
-	// Base is the base branch's ref. The checks come from it, never from the
-	// change, so a change cannot remove a check meant to run on it.
-	Base    string
-	Control string
-	Log     io.Writer
+	// Base and FetchBase are as in PushOptions. The checks come from the base
+	// branch, never from the change, so a change cannot remove a check meant to run
+	// on it.
+	Base      string
+	FetchBase FetchBase
+	Control   string
+	Log       io.Writer
 }
 
 // Verify runs each formal check in the base branch's VerifyDir whose covers the
 // change since the merge base touches. A check the base branch has but cannot
 // be read fails whatever the change touches, since nothing says what it covers.
-// Verify returns an error only when it cannot look at the repository or write
-// verify.json.
+// Verify returns an error only when it cannot get the base branch, look at the
+// repository or write verify.json. It removes any verify.json first, so the file is
+// there only when the checks ran.
 func Verify(ctx context.Context, options VerifyOptions) (Verification, error) {
 	if options.Log == nil {
 		options.Log = io.Discard
 	}
 	log := options.Log
+	file := filepath.Join(options.Control, contract.VerifyFile)
+	if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return Verification{}, err
+	}
 	head, err := commitOf(ctx, options.Git, "HEAD")
 	if err != nil {
 		return Verification{}, err
 	}
-	base, err := commitOf(ctx, options.Git, options.Base)
+	ref := cmp.Or(options.Base, contract.DefaultBaseRef)
+	shown := contract.ShownRef(ref)
+	base, err := currentBase(ctx, ref, options.FetchBase, log)
 	if err != nil {
+		return Verification{}, fmt.Errorf("checked nothing, because %w", err)
+	}
+	if base, err = commitOf(ctx, options.Git, base); err != nil {
 		return Verification{}, err
 	}
 	from, err := gitOutput(ctx, options.Git, "merge-base", base, head)
 	if err != nil {
-		return Verification{}, fmt.Errorf("find where the change starts from %s: %w", contract.ShownRef(options.Base), err)
+		return Verification{}, fmt.Errorf("find where the change starts from %s: %w", shown, err)
 	}
 	folders, err := gitOutput(ctx, options.Git, "ls-tree", "--full-tree", "-d", "-z", "--name-only", base, VerifyDir+"/")
 	if err != nil {
-		return Verification{}, fmt.Errorf("list the formal checks on %s: %w", contract.ShownRef(options.Base), err)
+		return Verification{}, fmt.Errorf("list the formal checks on %s: %w", shown, err)
 	}
-	fmt.Fprintf(log, "▸ Formal checks from %s (%s)\n", contract.ShownRef(options.Base), shortSHA(base))
+	fmt.Fprintf(log, "▸ Formal checks from %s (%s)\n", shown, shortSHA(base))
 	verification := Verification{Head: head, Checks: []CheckReport{}}
 	for folder := range strings.SplitSeq(folders, "\x00") {
 		if folder == "" {
@@ -106,7 +120,7 @@ func Verify(ctx context.Context, options VerifyOptions) (Verification, error) {
 	if err != nil {
 		return Verification{}, err
 	}
-	if err := os.WriteFile(filepath.Join(options.Control, contract.VerifyFile), append(body, '\n'), 0o600); err != nil {
+	if err := os.WriteFile(file, append(body, '\n'), 0o600); err != nil {
 		return Verification{}, err
 	}
 	return verification, nil

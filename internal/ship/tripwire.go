@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -58,6 +59,27 @@ var skippedTestMarkers = []skippedTestMarker{
 // true or to a string reason. It leaves out skip: false, numbers such as a
 // page's skip: 10, and longer names such as shouldSkip or skipLines.
 var skipOptionPattern = regexp.MustCompile("(?:^|[^\\w$.])(skip|todo)\\s*:\\s*(?:true\\b|['\"`])")
+
+type TripwireOptions struct {
+	Git Git
+	// Base and FetchBase are as in PushOptions.
+	Base      string
+	FetchBase FetchBase
+	Log       io.Writer
+}
+
+// RunTripwire gives the findings of CheckTripwire on the change since the base
+// branch that the forge has now.
+func RunTripwire(ctx context.Context, options TripwireOptions) ([]string, error) {
+	if options.Log == nil {
+		options.Log = io.Discard
+	}
+	base, err := currentBase(ctx, options.Base, options.FetchBase, options.Log)
+	if err != nil {
+		return nil, fmt.Errorf("the tripwire looked at nothing, because %w", err)
+	}
+	return CheckTripwire(ctx, options.Git, base)
+}
 
 // CheckTripwire runs deterministic checks on the branch diff against base
 // (defaulting to origin/HEAD) that no LLM judgment can override:

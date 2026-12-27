@@ -2,6 +2,7 @@ package ship
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -122,10 +123,12 @@ type CheckCommand func(ctx context.Context, command string, output io.Writer) (e
 type ChecksOptions struct {
 	Git Git
 	Run CheckCommand
-	// Base is the base branch's ref. The checks come from it, never from the
-	// change, so a change cannot turn off the checks that run on it.
-	Base    string
-	Control string
+	// Base and FetchBase are as in PushOptions. The checks come from the base
+	// branch, never from the change, so a change cannot turn off the checks that
+	// run on it.
+	Base      string
+	FetchBase FetchBase
+	Control   string
 	// Secrets are the values checks.json never shows. The runner masks the
 	// step's log, but not a control file.
 	Secrets []string
@@ -133,9 +136,10 @@ type ChecksOptions struct {
 }
 
 // RunChecks runs every check the base branch declares, in order, even after one
-// fails, and writes checks.json. It returns an error only when it cannot read
-// the checks or write the file. It removes any checks.json first, so the file
-// is there only when the checks ran.
+// fails, and writes checks.json. Without work beyond the base it returns a
+// NoWorkError. Any other error means that the checks say nothing, such as after a
+// check that moved HEAD. It removes any checks.json first, so the file is there
+// only when the checks ran.
 func RunChecks(ctx context.Context, options ChecksOptions) (RepositoryChecks, error) {
 	if options.Log == nil {
 		options.Log = io.Discard
@@ -148,7 +152,15 @@ func RunChecks(ctx context.Context, options ChecksOptions) (RepositoryChecks, er
 	if err != nil {
 		return RepositoryChecks{}, err
 	}
-	declared, err := repositoryChecksAt(ctx, options.Git, options.Base)
+	shown := cmp.Or(options.Base, contract.DefaultBaseRef)
+	base, err := currentBase(ctx, shown, options.FetchBase, options.Log)
+	if err != nil {
+		return RepositoryChecks{}, fmt.Errorf("checked nothing, because %w", err)
+	}
+	if err := requireWork(ctx, options.Git, base, shown); err != nil {
+		return RepositoryChecks{}, err
+	}
+	declared, err := repositoryChecksAt(ctx, options.Git, base, contract.ShownRef(shown))
 	if err != nil {
 		return RepositoryChecks{}, err
 	}
@@ -157,6 +169,12 @@ func RunChecks(ctx context.Context, options ChecksOptions) (RepositoryChecks, er
 		report := runCheck(ctx, options, check)
 		if ctx.Err() != nil {
 			return RepositoryChecks{}, ctx.Err()
+		}
+		// A later check can move HEAD back, so one look at the end is not enough.
+		if now, err := commitOf(ctx, options.Git, "HEAD"); err != nil {
+			return RepositoryChecks{}, fmt.Errorf("check %s moved HEAD: %w", check.Name, err)
+		} else if now != head {
+			return RepositoryChecks{}, fmt.Errorf("check %s moved HEAD from %s to %s", check.Name, shortSHA(head), shortSHA(now))
 		}
 		fmt.Fprintf(options.Log, "%s: %s\n", report.Name, report.Result)
 		checks.Checks = append(checks.Checks, report)
@@ -168,25 +186,25 @@ func RunChecks(ctx context.Context, options ChecksOptions) (RepositoryChecks, er
 	return checks, os.WriteFile(path, body, 0o600)
 }
 
-func repositoryChecksAt(ctx context.Context, git Git, ref string) ([]RepositoryCheck, error) {
+func repositoryChecksAt(ctx context.Context, git Git, ref, shown string) ([]RepositoryCheck, error) {
 	base, err := commitOf(ctx, git, ref)
 	if err != nil {
 		return nil, err
 	}
 	listed, err := gitOutput(ctx, git, "ls-tree", "--full-tree", "--name-only", base, "--", RepositoryChecksPath)
 	if err != nil {
-		return nil, fmt.Errorf("look for %s on %s: %w", RepositoryChecksPath, contract.ShownRef(ref), err)
+		return nil, fmt.Errorf("look for %s on %s: %w", RepositoryChecksPath, shown, err)
 	}
 	if listed == "" {
 		return nil, nil
 	}
 	body, err := gitOutput(ctx, git, "cat-file", "blob", base+":"+RepositoryChecksPath)
 	if err != nil {
-		return nil, fmt.Errorf("read %s on %s: %w", RepositoryChecksPath, contract.ShownRef(ref), err)
+		return nil, fmt.Errorf("read %s on %s: %w", RepositoryChecksPath, shown, err)
 	}
 	checks, err := ParseRepositoryChecks(body)
 	if err != nil {
-		return nil, fmt.Errorf("%s on %s %w", RepositoryChecksPath, contract.ShownRef(ref), err)
+		return nil, fmt.Errorf("%s on %s %w", RepositoryChecksPath, shown, err)
 	}
 	return checks, nil
 }

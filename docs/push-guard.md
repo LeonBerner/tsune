@@ -124,6 +124,9 @@ what the branch changes beyond that commit, in plain code. It holds the push whe
 A secret is a token of GitHub, Anthropic, OpenAI, AWS or Tsune, or a private key. The value of the
 step's forge token, or of a variable in the runner's `env` list, is a secret too.
 
+When the branch has no commits beyond the base branch, `tsune push` pushes nothing, runs no scanner and changes
+no commit. It then ends with [exit code 3](step-reference.md#exit-code-3-of-tsune-push).
+
 The base branch is `$TSUNE_BASE_BRANCH`, or the default branch of the forge when that is empty. No ref of
 the workspace decides the base. Only an [eval job](evals.md#try-a-factory-change-on-past-jobs)
 has a fixed commit instead, `$TSUNE_BASE_SHA`.
@@ -154,8 +157,8 @@ repository of the job, whatever `origin` says.
 
 `tsune push` checks the change against the push guard, then pushes the job's branch. When the forge
 rejects the push, for example because the token cannot change workflow files, the step fails with
-the forge's answer. The job fails, says why, and the merge step never runs. A job whose branch has
-no commits pushes nothing and is done without a pull request.
+the forge's answer. The job fails, says why, and the merge step never runs. In the shipped pipelines, a job
+whose branch has no commits pushes nothing and is done without a pull request.
 
 The job's branch can move during the run. For example, a reviewer pushes a commit to it, or a person
 clicks **Update branch** on the forge. Then `tsune push` does these steps once, and the step's log
