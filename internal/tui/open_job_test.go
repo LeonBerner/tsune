@@ -18,6 +18,7 @@ func (tellsOnce) Open(string) {}
 type notesOpenJobs struct {
 	inboxes chan Inbox
 	opened  []string
+	changes []string
 }
 
 func (s *notesOpenJobs) Follow(ctx context.Context, tell func(Inbox)) {

@@ -28,17 +28,20 @@ func groundOf(answer tea.BackgroundColorMsg) ground {
 	return lightGround
 }
 
-type palette struct{ needs, stopped, second, kit ansi.Style }
+type palette struct{ needs, stopped, second, kit, added, removed ansi.Style }
 
 // The own colors need a known ground, because each of them is hard to read on the other one.
 func paletteOf(profile colorprofile.Profile, on ground) palette {
 	switch {
 	case profile == colorprofile.TrueColor && on == darkGround:
-		return palette{needs: colored(0xffc24a), stopped: colored(0x9aa2b4), second: colored(0xa9aab2)}
+		return palette{needs: colored(0xffc24a), stopped: colored(0x9aa2b4), second: colored(0xa9aab2), added: colored(0x7ed38d), removed: colored(0xff8f88)}
 	case profile == colorprofile.TrueColor && on == lightGround:
-		return palette{needs: colored(0x8a5200), stopped: colored(0x5b6273), second: colored(0x5d5d66)}
+		return palette{needs: colored(0x8a5200), stopped: colored(0x5b6273), second: colored(0x5d5d66), added: colored(0x176b2e), removed: colored(0xb3261e)}
 	}
-	colors := palette{needs: ansi.NewStyle().ForegroundColor(ansi.Yellow), second: ansi.NewStyle().ForegroundColor(ansi.BrightBlack)}
+	colors := palette{
+		needs: ansi.NewStyle().ForegroundColor(ansi.Yellow), second: ansi.NewStyle().ForegroundColor(ansi.BrightBlack),
+		added: ansi.NewStyle().ForegroundColor(ansi.Green), removed: ansi.NewStyle().ForegroundColor(ansi.Red),
+	}
 	switch {
 	case profile < colorprofile.ANSI:
 	case on == darkGround:

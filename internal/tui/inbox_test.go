@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -89,6 +90,9 @@ func inboxOf(jobs ...*tsunev1.Job) Inbox {
 type person struct {
 	now state
 	at  time.Time
+	// seen has the lines of the screen that was drawn at seenAt, until the next message.
+	seen   []string
+	seenAt time.Time
 }
 
 func sit(t *testing.T, columns, rows int, inbox Inbox) *person {
@@ -105,7 +109,7 @@ func (p *person) gets(t *testing.T, messages ...tea.Msg) {
 		if command != nil {
 			t.Fatalf("the message %#v starts a command, want only a new state", message)
 		}
-		p.now = next
+		p.now, p.seen = next, nil
 	}
 }
 
@@ -125,11 +129,13 @@ func keyOf(key string) tea.KeyPressMsg {
 }
 
 func (p *person) lines() []string {
-	lines := strings.Split(ansi.Strip(view(p.now, p.at)), "\n")
-	for i := range lines {
-		lines[i] = strings.TrimRight(lines[i], " ")
+	if p.seen == nil || !p.at.Equal(p.seenAt) {
+		p.seen, p.seenAt = strings.Split(ansi.Strip(view(p.now, p.at)), "\n"), p.at
+		for i := range p.seen {
+			p.seen[i] = strings.TrimRight(p.seen[i], " ")
+		}
 	}
-	return lines
+	return slices.Clone(p.seen)
 }
 
 func (p *person) sees() string { return strings.Join(p.lines(), "\n") }
@@ -187,13 +193,13 @@ func TestTheScreenOfAJobAtAGate(t *testing.T) {
 
   Approve?
   Changes the orders table. Read the migration before it runs.
+  Enter shows the change
 
   Then 4
   1  Merge?       Add CSV export                                            9m
   2  Allow push?  Move uploads to the new bucket                            2m
   3  Failed       Speed up search                                          31m
   4  Over budget  Update dependencies                                       3h
-
 
 
 
@@ -287,7 +293,7 @@ func TestTheHeadSaysWhatAPersonMustKnow(t *testing.T) {
 		job  *tsunev1.Job
 		want []string
 	}{
-		"a gate": {gateJob("j_1", "Backfill", "harbor/api", 14*time.Minute, "Read it."), []string{"Backfill", "harbor/api   waits 14m", "Approve?", "Read it."}},
+		"a gate": {gateJob("j_1", "Backfill", "harbor/api", 14*time.Minute, "Read it."), []string{"Backfill", "harbor/api   waits 14m", "Approve?", "Read it.", "Enter shows the change"}},
 		"a pull request with a high risk": {pullJob("j_1", "Add CSV export", "harbor/web", 3*time.Hour, 7, judged(tsunev1.MergeRisk_MERGE_RISK_HIGH, "It drops a table.")),
 			[]string{"Add CSV export", "harbor/web   #7   High risk   waits 3h", "Merge?", "It drops a table."}},
 		"a pull request with no risk": {pullJob("j_1", "Add CSV export", "harbor/web", 9*time.Minute, 7, judged(0, "It is odd.")),

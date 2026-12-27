@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
@@ -170,6 +171,80 @@ func quoted(text string, width int) (lines []string) {
 		lines = append(lines, moreMark)
 	}
 	return lines
+}
+
+func isPlainASCII(text string) bool {
+	for i := range len(text) {
+		if text[i] < ' ' || text[i] > '~' {
+			return false
+		}
+	}
+	return true
+}
+
+// inFull keeps each character of a text of others on one line, and it writes those that a person cannot see as an escape.
+func inFull(text string) string { return withSpaces(termtext.VisibleSigns(text)) }
+
+// subjectInFull lets an emoji have its sign, because a subject has a meaning only for a person.
+func subjectInFull(text string) string { return withSpaces(termtext.VisibleControls(text)) }
+
+func withSpaces(text string) string {
+	if isPlainASCII(text) {
+		return text
+	}
+	const stop = 4
+	var line strings.Builder
+	column := 0
+	for i, part := range strings.Split(strings.ReplaceAll(text, "\n", `\n`), "\t") {
+		if i > 0 {
+			spaces := stop - column%stop
+			line.WriteString(strings.Repeat(" ", spaces))
+			column += spaces
+		}
+		line.WriteString(part)
+		column += termtext.Width(part)
+	}
+	return line.String()
+}
+
+func isBlank(r rune) bool { return r == '\t' || r == '\u2800' || unicode.Is(unicode.Zs, r) }
+
+func blanksAsCodes(text string) string {
+	var codes strings.Builder
+	for _, r := range text {
+		switch {
+		case !isBlank(r):
+			codes.WriteRune(r)
+		case r == '\t':
+			codes.WriteString(`\t`)
+		case r == ' ':
+			codes.WriteString(`\x20`)
+		default:
+			fmt.Fprintf(&codes, `\u%04x`, r)
+		}
+	}
+	return codes.String()
+}
+
+// nameInFull shows each blank that is not a space inside the name as a code, because two names can differ only there.
+func nameInFull(name string) string {
+	if name == "" {
+		return "No name"
+	}
+	text := strings.ReplaceAll(termtext.VisibleSigns(name), "\n", `\n`)
+	inner := strings.Trim(text, " ")
+	before := strings.Index(text, inner)
+	words := strings.Split(inner, " ")
+	for i := range words {
+		words[i] = blanksAsCodes(words[i])
+	}
+	return blanksAsCodes(text[:before]) + strings.Join(words, " ") + blanksAsCodes(text[before+len(inner):])
+}
+
+// changedInFull also shows the blanks at the end of a line.
+func changedInFull(line string) string {
+	text := strings.TrimRightFunc(line, isBlank)
+	return inFull(text) + blanksAsCodes(line[len(text):])
 }
 
 func age(at *timestamppb.Timestamp, now time.Time) string {
