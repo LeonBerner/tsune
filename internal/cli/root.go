@@ -61,6 +61,9 @@ func Execute(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		fmt.Fprintf(stderr, "tsune: %s\n", errorText(outcome))
 		return outcome.ExitCode
 	}
+	if code, ok := errors.AsType[answerCode](err); ok {
+		return int(code)
+	}
 	kind := kindOf(ctx, command, started, err)
 	if kind == interrupted {
 		err = errors.New(interruptedText(err))
