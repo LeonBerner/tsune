@@ -103,8 +103,8 @@ func checkedStep(t *testing.T, kind string) (control, remote string) {
 		"TSUNE_DIR": control, "TSUNE_REPO": "forge.example.test/owner/repo", "GH_TOKEN": "forge-token-0123456789",
 		"MY_API_KEY": "not-a-known-shape-0123456789", contract.SecretNamesEnv: "MY_API_KEY",
 		"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "url." + remote + ".insteadOf", "GIT_CONFIG_VALUE_0": address,
-		"GIT_COMMITTER_NAME": "tester", "GIT_COMMITTER_EMAIL": "tester@example.test", contract.BaseSHAEnv: "",
-		contract.BaseBranchEnv: "main", contract.BaseRefEnv: contract.BaseRef("main"), contract.PushGuardEnv: "", contract.PushAllowedByEnv: "",
+		"GIT_AUTHOR_NAME": "tester", "GIT_AUTHOR_EMAIL": "tester@example.test", "GIT_COMMITTER_NAME": "tester", "GIT_COMMITTER_EMAIL": "tester@example.test",
+		contract.BaseSHAEnv: "", contract.BranchEnv: "tsune/j_1", contract.BaseBranchEnv: "main", contract.BaseRefEnv: contract.BaseRef("main"), contract.PushGuardEnv: "", contract.PushAllowedByEnv: "",
 	} {
 		t.Setenv(name, value)
 	}
@@ -217,7 +217,7 @@ func TestNoRefOfTheWorkspaceDecidesWhatIsChecked(t *testing.T) {
 
 func TestNoCommandTakesItsBaseFromTheVariableForAgents(t *testing.T) {
 	control, remote := checkedStep(t, "unsafe")
-	for _, value := range []string{"", "HEAD"} {
+	for _, value := range []string{"", "HEAD", "refs/heads/tsune/j_1", emptyCommit(t)} {
 		t.Run(value, func(t *testing.T) {
 			t.Setenv(contract.BaseRefEnv, value)
 			requireChecked(t, control, "unsafe")

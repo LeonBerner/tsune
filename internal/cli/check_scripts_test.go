@@ -70,8 +70,8 @@ esac
 func TestNoRefOfTheWorkspaceDecidesWhatAScriptDoes(t *testing.T) {
 	run := shippedScripts(t)
 	for name, script := range map[string]string{
-		"nothing":  "rev-parse HEAD",
-		"the base": "update-ref refs/remotes/origin/main HEAD",
+		"the base is not there":                "update-ref -d refs/remotes/origin/main",
+		"the base and refs with the same name": namesOfTheBase + " +HEAD:refs/remotes/origin/main",
 	} {
 		move := func(t *testing.T) {
 			t.Helper()

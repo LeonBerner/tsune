@@ -76,7 +76,7 @@ func eachGate(t *testing.T, name string, test func(t *testing.T, gate func(t *te
 
 func TestTheJudgeReadsTheWorkBeyondTheBaseOfTheForge(t *testing.T) {
 	for _, test := range []struct{ name, base, change string }{
-		{"the default branch", "", ":"},
+		{"the default branch, and the base is not there", "", "git update-ref -d refs/remotes/origin/main"},
 		{"another base", "main", "git update-ref refs/remotes/origin/main HEAD"},
 		{"a replaced commit", "main", "git replace refs/remotes/origin/main EMPTY"},
 	} {

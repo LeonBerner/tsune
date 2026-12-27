@@ -64,6 +64,7 @@ func onAFakeClock(t *testing.T, plane *inboxPlane, token string, test func(t *te
 	works := commandTransport
 	t.Cleanup(func() { commandTransport = works })
 	synctest.Test(t, func(t *testing.T) {
+		t.Cleanup(func() { time.Sleep(time.Second) })
 		transport := jobclienttest.Serve(t, plane.handler())
 		commandTransport = func() http.RoundTripper { return countsOpenPageReads{transport, plane} }
 		ctx, leave := context.WithCancel(t.Context())
