@@ -8,7 +8,6 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -461,14 +460,14 @@ func TestAWatchNamesAJobAtOnceWhenTheForgeAnswers(t *testing.T) {
 		readable, hidden := w.job(openRepo, "readable"), w.job("owner/hidden", "hidden")
 		stream := w.watch("dev", nil)
 		w.change(readable)
+		if got := stream.heard(); len(got) != 1 || got[0].jobID != readable || got[0].at != 0 {
+			t.Fatalf("the client heard %v, want the job at once", got)
+		}
 		w.change(hidden)
 		w.change(readable)
+		w.change(readable)
 		time.Sleep(time.Second)
-		got := stream.heard()
-		requireNamed(t, "within a second", got, map[string]int{readable: 1})
-		if !slices.ContainsFunc(got, func(h heard) bool { return h.jobID == readable && h.at < time.Second }) {
-			t.Errorf("the client heard %v, want the job at once", got)
-		}
+		requireNamed(t, "within a second", stream.heard(), map[string]int{readable: 1})
 		time.Sleep(5 * time.Minute)
 		requireNamed(t, "after that", stream.close(), map[string]int{})
 	})
