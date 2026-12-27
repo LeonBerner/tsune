@@ -281,8 +281,9 @@ For each job, the gate shows the repository, title, pipeline and whole prompt, a
 also shows all inputs that the job gets, with those that it takes over from this job and the defaults of its
 pipeline. A person approves those jobs, not a summary that an agent wrote.
 
-A reload of the factory after the pause does not change the plan, but it can stop it, as the table shows. A
-rerun from a later step, a retry and the end of a usage limit start the same plan.
+A reload of the factory after the pause does not change the plan, but it can stop it, as the table shows. The
+list `pipelines` of the trigger step is the one from the start of the run. A rerun from a later step, a retry
+and the end of a usage limit start the same plan.
 
 Tsune checks the whole plan when the run ends, and starts its jobs after that, normally within seconds. If a
 reload in this time stops one of the jobs, the others still start. The job page shows the reason under
