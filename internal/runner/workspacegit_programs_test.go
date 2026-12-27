@@ -1,54 +1,79 @@
 package runner
 
 import (
+	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/runner/gittest"
 )
 
+// copyOfRepository copies a workspace that gittest made, with its origin and the settings in it.
+func copyOfRepository(t *testing.T, directory string) (copied, origin string) {
+	t.Helper()
+	from, to := filepath.Dir(directory), t.TempDir()
+	if err := os.CopyFS(to, os.DirFS(from)); err != nil {
+		t.Fatal(err)
+	}
+	copied, origin = filepath.Join(to, "work"), filepath.Join(to, "origin.git")
+	config := filepath.Join(copied, ".git", "config")
+	settings, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, []byte(strings.ReplaceAll(string(settings), from, to)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return copied, origin
+}
+
+func useOrigin(t *testing.T, origin, other string) {
+	t.Helper()
+	if err := errors.Join(os.RemoveAll(origin), os.CopyFS(origin, os.DirFS(other))); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTheGitOfTheRunnerStartsNoProgramThatAStepNamed(t *testing.T) {
-	calls := map[string]func(t *testing.T, origin string) func(Workspace){
-		"the checkpoint of a gate": func(*testing.T, string) func(Workspace) {
-			return func(workspace Workspace) { _, _ = captureCheckpoint(workspace, "", "main", "approve") }
+	_, later := gittest.Repository(t)
+	checkpoint := checkpointOnALaterBase(t, later)
+	calls := map[string]func(t *testing.T, workspace Workspace, origin string){
+		"the checkpoint of a gate": func(_ *testing.T, workspace Workspace, _ string) {
+			_, _ = captureCheckpoint(workspace, "", "main", "approve")
 		},
-		"the restore of a checkpoint": func(t *testing.T, origin string) func(Workspace) {
-			checkpoint := checkpointOnALaterBase(t, origin)
-			return func(workspace Workspace) { _ = restoreCheckpoint(t.Context(), workspace, checkpoint, "", nil) }
+		"the restore of a checkpoint": func(t *testing.T, workspace Workspace, origin string) {
+			useOrigin(t, origin, later)
+			_ = restoreCheckpoint(t.Context(), workspace, checkpoint, "", nil)
 		},
-		"the count of the change": func(*testing.T, string) func(Workspace) {
-			return func(workspace Workspace) { captureChange(workspace, "main", "") }
-		},
-		"the head of a review": func(*testing.T, string) func(Workspace) {
-			return func(workspace Workspace) { workspaceHead(workspace) }
-		},
-		"the check of a warm workspace": func(t *testing.T, _ string) func(Workspace) {
-			return func(workspace Workspace) {
-				checkWarm(t.Context(), workspace.Directory, true, workspace.Environment, nil)
-			}
+		"the count of the change": func(_ *testing.T, workspace Workspace, _ string) { captureChange(workspace, "main", "") },
+		"the head of a review":    func(_ *testing.T, workspace Workspace, _ string) { workspaceHead(workspace) },
+		"the check of a warm workspace": func(t *testing.T, workspace Workspace, _ string) {
+			checkWarm(t.Context(), workspace.Directory, true, workspace.Environment, nil)
 		},
 	}
-	for name, prepare := range calls {
-		for _, setting := range gittest.Settings {
-			t.Run(name+"/"+setting.Name, func(t *testing.T) {
-				t.Parallel()
-				directory, origin := gittest.Repository(t)
-				call := prepare(t, origin)
-				program, started := gittest.Program(t)
-				setting.Plant(t, directory, program, started)
-				call(Workspace{Directory: directory, Control: t.TempDir(), Environment: append(os.Environ(), "HOME="+t.TempDir())})
+	for _, setting := range gittest.Settings {
+		t.Run(setting.Name, func(t *testing.T) {
+			t.Parallel()
+			planted, _ := gittest.Repository(t)
+			program, started := gittest.Program(t)
+			setting.Plant(t, planted, program, started)
+			for name, call := range calls {
+				directory, origin := copyOfRepository(t, planted)
+				call(t, gitWorkspace(t, directory), origin)
 				if got := started(); got != "" {
-					t.Errorf("git started %s", got)
+					t.Errorf("%s: git started %s", name, got)
 				}
-			})
-		}
+			}
+		})
 	}
 }
 
 func TestTheGitThatTsuneOpensStartsNoProgramOfTheRepository(t *testing.T) {
-	for name, open := range map[string]func(t *testing.T, directory string) *exec.Cmd{
+	openers := map[string]func(t *testing.T, directory string) *exec.Cmd{
 		"the runner": func(t *testing.T, directory string) *exec.Cmd {
 			return openGit(t, gitWorkspace(t, directory)).command(t.Context())
 		},
@@ -60,19 +85,21 @@ func TestTheGitThatTsuneOpensStartsNoProgramOfTheRepository(t *testing.T) {
 			t.Cleanup(remove)
 			return git.command(t.Context())
 		},
-	} {
-		for _, setting := range gittest.Settings {
-			t.Run(name+"/"+setting.Name, func(t *testing.T) {
-				t.Parallel()
-				directory, _ := gittest.Repository(t)
-				program, started := gittest.Program(t)
-				setting.Plant(t, directory, program, started)
+	}
+	for _, setting := range gittest.Settings {
+		t.Run(setting.Name, func(t *testing.T) {
+			t.Parallel()
+			planted, _ := gittest.Repository(t)
+			program, started := gittest.Program(t)
+			setting.Plant(t, planted, program, started)
+			for name, open := range openers {
+				directory, _ := copyOfRepository(t, planted)
 				_, _ = gittest.Shell(t, directory, setting.Control, append(open(t, directory).Env, "EDITOR=true", "VISUAL=true")...)
 				if got := started(); got != "" {
-					t.Errorf("git started %s", got)
+					t.Errorf("%s: git started %s", name, got)
 				}
-			})
-		}
+			}
+		})
 	}
 }
 

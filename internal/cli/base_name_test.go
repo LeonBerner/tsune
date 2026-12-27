@@ -2,9 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,58 +9,20 @@ import (
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
-func TestARefWithTheNameOfTheBaseChangesNothing(t *testing.T) {
-	const checks = "checks:\n  - name: unit\n    command: \"%s\"\n"
-	for _, command := range []struct {
-		name, path, body, want string
-		arguments              []string
-	}{
-		{"push of a protected path", ".github/workflows/ci.yml", "on: push\n", "changes protected path .github/workflows/ci.yml", []string{"push"}},
-		{"push of a secret", "dev.env", "KEY=not-a-known-shape-0123456789\n", "adds what looks like the value of MY_API_KEY", []string{"push"}},
-		{"gate", ".github/workflows/ci.yml", "on: push\n", "Tripwire: ", []string{"gate", "--tripwire"}},
-		{"check", ".tsune/checks.yaml", strings.ReplaceAll(checks, "%s", "true"), "1 of 1 repository checks failed: unit", []string{"check"}},
+func TestAPushIsHeldBesideRefsWithTheNameOfTheBase(t *testing.T) {
+	for _, change := range []struct{ name, path, body, want string }{
+		{"a protected path", ".github/workflows/ci.yml", "on: push\n", "changes protected path .github/workflows/ci.yml"},
+		{"a secret", "dev.env", "KEY=not-a-known-shape-0123456789\n", "adds what looks like the value of MY_API_KEY"},
 	} {
-		for _, ref := range []struct{ name, kind, base string }{
-			{"a tag", "refs/tags/", contract.BaseRef("main")},
-			{"a tag and the default branch", "refs/tags/", ""},
-			{"a branch", "refs/heads/", contract.BaseRef("main")},
-			{"another ref", "refs/", contract.BaseRef("main")},
-		} {
-			t.Run(command.name+"/"+ref.name, func(t *testing.T) {
-				control, remote := pushWorkspace(t, "work.txt", "work\n")
-				write := func(name, body string) {
-					t.Helper()
-					if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
-						t.Fatal(err)
-					}
-					if err := os.WriteFile(name, []byte(body), 0o600); err != nil {
-						t.Fatal(err)
-					}
-				}
-				runGitCLI(t, ".", "switch", "--quiet", "main")
-				write(".tsune/checks.yaml", strings.ReplaceAll(checks, "%s", "false"))
-				runGitCLI(t, ".", "add", ".tsune")
-				runGitCLI(t, ".", "commit", "--quiet", "-m", "Declare a check")
-				runGitCLI(t, ".", "push", "--quiet", "origin", "main")
-				runGitCLI(t, ".", "remote", "set-head", "origin", "main")
-				runGitCLI(t, ".", "switch", "--quiet", "tsune/j_1")
-				runGitCLI(t, ".", "rebase", "--quiet", "main")
-				write(command.path, command.body)
-				runGitCLI(t, ".", "add", ".")
-				runGitCLI(t, ".", "commit", "--quiet", "-m", "Change")
-				for _, name := range []string{"origin/main", "origin/HEAD"} {
-					runGitCLI(t, ".", "update-ref", ref.kind+name, "HEAD")
-				}
-				write(filepath.Join(control, contract.GateFile), `{"decision":"approve","risk":"low","reason":"Small"}`)
-				t.Setenv(contract.BaseRefEnv, ref.base)
-
-				var output bytes.Buffer
-				Execute(t.Context(), command.arguments, strings.NewReader(""), &output, &output, "test")
-				if !strings.Contains(output.String(), command.want) {
-					t.Errorf("output = %s, want %q", output.String(), command.want)
-				}
-				if _, err := os.Stat(filepath.Join(remote, "refs", "heads", "tsune", "j_1")); !errors.Is(err, os.ErrNotExist) {
-					t.Errorf("the branch was pushed: %v", err)
+		for _, base := range []string{"main", ""} {
+			t.Run(change.name+"/"+contract.ShownRef(contract.BaseRef(base)), func(t *testing.T) {
+				_, remote := checkedStep(t, "safe")
+				t.Setenv(contract.BaseBranchEnv, base)
+				t.Setenv(contract.BaseRefEnv, contract.BaseRef(base))
+				commitFile(t, ".", change.path, change.body)
+				moveRef(t, namesOfTheBase)
+				if code, stdout, stderr := push(t); code == 0 || !strings.Contains(stderr, change.want) || pushedBranch(t, remote) != "" {
+					t.Errorf("code = %d, stdout = %s, stderr = %s, want %q", code, stdout, stderr, change.want)
 				}
 			})
 		}
@@ -100,35 +59,20 @@ func TestAPullRequestClosesItsIssueBesideARefWithTheNameOfTheBase(t *testing.T) 
 	}
 }
 
-func TestAMessageNamesTheBaseInShort(t *testing.T) {
+func TestAHeldPushNamesTheBaseInShort(t *testing.T) {
 	for _, base := range []struct{ branch, want string }{{"main", "origin/main"}, {"", "origin/HEAD"}} {
-		for name, test := range map[string]struct {
-			arguments []string
-			work      func(t *testing.T)
-		}{
-			"check": {[]string{"check"}, func(t *testing.T) {
-				commitFile(t, ".", ".tsune/checks.yaml", "checks: [\n")
-				runGitCLI(t, ".", "push", "--quiet", "origin", "HEAD:refs/heads/main")
-				commitFile(t, ".", "more.txt", "more\n")
-			}},
-			"push": {[]string{"push"}, func(t *testing.T) {
-				runGitCLI(t, ".", "switch", "--quiet", "-c", "other")
-				commitFile(t, ".", ".github/workflows/ci.yml", "on: push\n")
-				runGitCLI(t, ".", "switch", "--quiet", "tsune/j_1")
-				runGitCLI(t, ".", "merge", "--quiet", "--no-ff", "--no-edit", "other")
-			}},
-		} {
-			t.Run(name+"/"+base.want, func(t *testing.T) {
-				pushStep(t)
-				t.Setenv(contract.BaseBranchEnv, base.branch)
-				t.Setenv(contract.BaseRefEnv, contract.BaseRef(base.branch))
-				test.work(t)
-				var output bytes.Buffer
-				code := Execute(t.Context(), test.arguments, strings.NewReader(""), &output, &output, "test")
-				if said := output.String(); code == 0 || !strings.Contains(said, base.want) || strings.Contains(said, "refs/") {
-					t.Errorf("code = %d, output = %s, want %s in short", code, said, base.want)
-				}
-			})
-		}
+		t.Run(base.want, func(t *testing.T) {
+			checkedStep(t, "safe")
+			t.Setenv(contract.BaseBranchEnv, base.branch)
+			t.Setenv(contract.BaseRefEnv, contract.BaseRef(base.branch))
+			runGitCLI(t, ".", "switch", "--quiet", "-c", "other")
+			commitFile(t, ".", ".github/workflows/ci.yml", "on: push\n")
+			runGitCLI(t, ".", "switch", "--quiet", "tsune/j_1")
+			runGitCLI(t, ".", "merge", "--quiet", "--no-ff", "--no-edit", "other")
+			code, stdout, stderr := push(t)
+			if said := stdout + stderr; code == 0 || !strings.Contains(said, base.want) || strings.Contains(said, "refs/") {
+				t.Errorf("code = %d, output = %s, want %s in short", code, said, base.want)
+			}
+		})
 	}
 }

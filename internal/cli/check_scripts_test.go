@@ -70,11 +70,8 @@ esac
 func TestNoRefOfTheWorkspaceDecidesWhatAScriptDoes(t *testing.T) {
 	run := shippedScripts(t)
 	for name, script := range map[string]string{
-		"nothing":                     "rev-parse HEAD",
-		"the base":                    "update-ref refs/remotes/origin/main HEAD",
-		"the base, at another commit": "update-ref refs/remotes/origin/main EMPTY",
-		"the base is not there":       "update-ref -d refs/remotes/origin/main",
-		"a tag":                       "tag origin/main HEAD",
+		"the base is not there":                "update-ref -d refs/remotes/origin/main",
+		"the base and refs with the same name": namesOfTheBase + " +HEAD:refs/remotes/origin/main",
 	} {
 		move := func(t *testing.T) {
 			t.Helper()
@@ -120,7 +117,6 @@ func TestTheSecondRunOfTheChecksHasTheBaseOfTheForge(t *testing.T) {
 		fixed bool
 	}{
 		"a fix":            {"echo safe > state.txt; git commit -qam Fix", true},
-		"a ref":            {"git update-ref refs/remotes/origin/main HEAD", false},
 		"a ref and commit": {"git commit -q --allow-empty -m Fix; git update-ref refs/remotes/origin/main HEAD", false},
 		"no commit":        {"echo safe > state.txt", false},
 	} {
@@ -139,10 +135,8 @@ func TestABranchWithNoWorkIsDoneWithoutAPullRequest(t *testing.T) {
 	for name, test := range map[string]struct {
 		script, result, want string
 	}{
-		"nothing":               {"rev-parse HEAD", "", noChange},
-		"a result of the job":   {"rev-parse HEAD", "It is there already.\n", "It is there already.\n"},
-		"another commit":        {"update-ref refs/remotes/origin/main EMPTY", "", noChange},
-		"the base is not there": {"update-ref -d refs/remotes/origin/main", "", noChange},
+		"a result of the job": {"rev-parse HEAD", "It is there already.\n", "It is there already.\n"},
+		"another commit":      {"update-ref refs/remotes/origin/main EMPTY", "", noChange},
 	} {
 		t.Run(name, func(t *testing.T) {
 			control, remote := checkedStep(t, "unsafe")

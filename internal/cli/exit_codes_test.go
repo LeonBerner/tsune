@@ -66,7 +66,6 @@ func TestAnErrorOfTheServerGivesTheExitCodeThatSaysWhatToDoNext(t *testing.T) {
 
 func TestAServerThatGivesNoAnswerIsUnreachable(t *testing.T) {
 	operator, blame := operatorCallTimeout, blameCallTimeout
-	operatorCallTimeout, blameCallTimeout = 250*time.Millisecond, 250*time.Millisecond
 	t.Cleanup(func() { operatorCallTimeout, blameCallTimeout = operator, blame })
 	breakOffAfter := func(sent string) http.HandlerFunc {
 		return func(w http.ResponseWriter, _ *http.Request) {
@@ -90,6 +89,11 @@ func TestAServerThatGivesNoAnswerIsUnreachable(t *testing.T) {
 		"it redirects":                          http.RedirectHandler(httptestServer(t, http.NotFoundHandler())+"/elsewhere", http.StatusTemporaryRedirect).ServeHTTP,
 	} {
 		t.Run(name, func(t *testing.T) {
+			wait := operator
+			if name == "it hangs" {
+				wait = 20 * time.Millisecond
+			}
+			operatorCallTimeout, blameCallTimeout = wait, wait
 			first := recordCalls(t, answer)
 			second := serveAnswers(t, nil, answer)
 			for path, call := range cases {

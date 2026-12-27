@@ -38,8 +38,14 @@ func TestTheTokenOfAStepGoesOnlyToTheForgeOfTheJob(t *testing.T) {
 		{[]string{"checkout", "--read", gittest.ForgeRepository}, ""},
 	}
 	template := stepTemplate(t)
-	for _, setting := range gittest.TokenSettings {
-		t.Run(setting.Name, func(t *testing.T) {
+	for _, names := range [][]string{
+		{"no setting"},
+		{"address of the remote"},
+		{"rewritten address", "rewritten address for a push"},
+		{"proxy", "proxy of an address", "proxy of the remote", "address of the remote for a push", "credential helper", "credential helper of an address"},
+	} {
+		t.Run(names[0], func(t *testing.T) {
+			setting := together(t, gittest.TokenSettings, names...)
 			directory, origin, served := forgeStep(t, template)
 			stranger := gittest.NewStranger(t)
 			base := runGitCLI(t, directory, "rev-parse", "refs/remotes/origin/main")

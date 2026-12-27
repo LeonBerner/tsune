@@ -81,7 +81,7 @@ func NewForge(t *testing.T, origin string) *Forge {
 	if err := os.Symlink(origin, filepath.Join(root, "owner", "repo.git")); err != nil {
 		t.Fatal(err)
 	}
-	if output, err := Shell(t, origin, `git config http.receivepack true; git config uploadpack.allowFilter true; git config uploadpack.allowAnySHA1InWant true`); err != nil {
+	if output, err := Shell(t, origin, `printf '[http]\n\treceivepack = true\n[uploadpack]\n\tallowFilter = true\n\tallowAnySHA1InWant = true\n' >> config`); err != nil {
 		t.Fatalf("%v\n%s", err, output)
 	}
 	git, err := exec.LookPath("git")

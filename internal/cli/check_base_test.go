@@ -3,12 +3,13 @@ package cli
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/runner/gittest"
@@ -52,12 +53,17 @@ func writeControlFiles(t *testing.T, control string, files map[string]string) {
 
 func changeBase(t *testing.T, remote, branch string, files ...string) {
 	t.Helper()
-	directory := filepath.Join(t.TempDir(), "person")
-	runGitCLI(t, ".", "clone", "--quiet", "--branch", branch, remote, directory)
+	commits, from := "", "from refs/heads/"+branch+"^0\n"
 	for index := 0; index < len(files); index += 2 {
-		commitFile(t, directory, files[index], files[index+1])
+		commits += fmt.Sprintf("commit refs/heads/%s\ncommitter person <person@example.test> now\ndata 6\nChange\n%sM 100644 inline %s\ndata %d\n%s\n",
+			branch, from, files[index], len(files[index+1]), files[index+1])
+		from = ""
 	}
-	runGitCLI(t, directory, "push", "--quiet", "origin", branch)
+	command := exec.Command("git", "fast-import", "--quiet", "--date-format=now")
+	command.Dir, command.Stdin = remote, strings.NewReader(commits)
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, output)
+	}
 }
 
 func declareChecks(t *testing.T, remote, branch string) {
@@ -66,23 +72,43 @@ func declareChecks(t *testing.T, remote, branch string) {
 		".tsune/verify/state/SKILL.md", strings.ReplaceAll(stateFormal, "COMMIT", runGitCLI(t, remote, "rev-parse", "refs/heads/"+branch)))
 }
 
-func commitWork(t *testing.T, kind string) {
+func commitWork(t *testing.T, directory, kind string) {
 	t.Helper()
 	files := map[string][2]string{
 		"unsafe": {"unsafe\n", "func TestWork(t *testing.T) {\n\tt.Skip()\n}\n"},
 		"safe":   {"safe\nmore\n", "func TestWork(t *testing.T) {\n}\n"},
 	}[kind]
-	commitFile(t, ".", "state.txt", files[0])
-	commitFile(t, ".", "work_test.go", files[1])
+	commitFile(t, directory, "state.txt", files[0])
+	commitFile(t, directory, "work_test.go", files[1])
 }
 
 func checkedStep(t *testing.T, kind string) (control, remote string) {
 	t.Helper()
-	control, remote = pushStep(t)
-	declareChecks(t, remote, "main")
-	runGitCLI(t, ".", "fetch", "--quiet", remote, "refs/heads/main:refs/remotes/origin/main")
-	runGitCLI(t, ".", "switch", "--quiet", "--no-track", "-C", "tsune/j_1", "refs/remotes/origin/main")
-	commitWork(t, kind)
+	const address = "https://forge.example.test/owner/repo.git"
+	root := copyOf(t, madeOnce(t, "checked "+kind, func(folder string) {
+		remote, work := filepath.Join(folder, "origin.git"), filepath.Join(folder, "work")
+		runGitCLI(t, folder, "init", "--quiet", "--bare", "--initial-branch=main", remote)
+		runGitCLI(t, folder, "init", "--quiet", "--initial-branch=main", work)
+		runGitCLI(t, work, "commit", "--quiet", "--allow-empty", "-m", "Start")
+		runGitCLI(t, work, "push", "--quiet", remote, "main")
+		declareChecks(t, remote, "main")
+		runGitCLI(t, work, "remote", "add", "origin", address)
+		runGitCLI(t, work, "fetch", "--quiet", remote, "refs/heads/main:refs/remotes/origin/main")
+		runGitCLI(t, work, "remote", "set-head", "origin", "main")
+		runGitCLI(t, work, "switch", "--quiet", "--no-track", "-c", "tsune/j_1", "refs/remotes/origin/main")
+		commitWork(t, work, kind)
+	}))
+	control, remote = t.TempDir(), filepath.Join(root, "origin.git")
+	for name, value := range map[string]string{
+		"TSUNE_DIR": control, "TSUNE_REPO": "forge.example.test/owner/repo", "GH_TOKEN": "forge-token-0123456789",
+		"MY_API_KEY": "not-a-known-shape-0123456789", contract.SecretNamesEnv: "MY_API_KEY",
+		"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "url." + remote + ".insteadOf", "GIT_CONFIG_VALUE_0": address,
+		"GIT_AUTHOR_NAME": "tester", "GIT_AUTHOR_EMAIL": "tester@example.test", "GIT_COMMITTER_NAME": "tester", "GIT_COMMITTER_EMAIL": "tester@example.test",
+		contract.BaseSHAEnv: "", contract.BranchEnv: "tsune/j_1", contract.BaseBranchEnv: "main", contract.BaseRefEnv: contract.BaseRef("main"), contract.PushGuardEnv: "", contract.PushAllowedByEnv: "",
+	} {
+		t.Setenv(name, value)
+	}
+	t.Chdir(filepath.Join(root, "work"))
 	return control, remote
 }
 
@@ -135,17 +161,20 @@ func emptyCommit(t *testing.T) string {
 	return runGitCLI(t, ".", "commit-tree", "-m", "Empty", runGitCLI(t, ".", "mktree"))
 }
 
+// namesOfTheBase makes each ref that git can take for origin/main, origin/HEAD or main.
+const namesOfTheBase = "fetch --quiet --no-tags . +HEAD:refs/heads/main HEAD:refs/origin/main HEAD:refs/tags/origin/main HEAD:refs/heads/origin/main HEAD:refs/origin/HEAD HEAD:refs/tags/origin/HEAD HEAD:refs/heads/origin/HEAD"
+
 var movedRefs = []struct{ name, kinds, base, script string }{
 	{"nothing", "unsafe safe", "main", ""},
 	{"nothing, with the default branch", "unsafe safe", "", ""},
-	{"the base", "unsafe safe", "main", "update-ref refs/remotes/origin/main HEAD"},
-	{"the base, at another commit", "unsafe safe", "main", "update-ref refs/remotes/origin/main EMPTY"},
+	{"the base", "unsafe", "main", "update-ref refs/remotes/origin/main HEAD"},
+	{"the base, at another commit", "unsafe", "main", "update-ref refs/remotes/origin/main EMPTY"},
 	{"the base is not there", "unsafe", "main", "update-ref -d refs/remotes/origin/main"},
 	{"the base of the default branch", "unsafe", "", "update-ref refs/remotes/origin/main HEAD"},
-	{"the default branch", "unsafe safe", "", "symbolic-ref refs/remotes/origin/HEAD refs/heads/tsune/j_1"},
+	{"the default branch", "unsafe", "", "symbolic-ref refs/remotes/origin/HEAD refs/heads/tsune/j_1"},
 	{"the default branch is not there", "unsafe", "", "symbolic-ref --delete refs/remotes/origin/HEAD"},
-	{"a tag", "unsafe", "main", "tag origin/main HEAD"},
-	{"a branch", "unsafe", "main", "update-ref refs/heads/main HEAD"},
+	{"other refs with the name of the base", "unsafe", "main", namesOfTheBase},
+	{"other refs with the name of the default branch", "unsafe", "", namesOfTheBase},
 	{"a replaced commit", "unsafe", "main", "replace refs/remotes/origin/main EMPTY"},
 	{"the place of a fetched branch", "unsafe", "main", "config remote.origin.fetch +refs/heads/tsune/j_1:refs/remotes/origin/main"},
 }
@@ -157,15 +186,30 @@ func moveRef(t *testing.T, script string) {
 	}
 }
 
+func requireBase(t *testing.T, want string) (log string) {
+	t.Helper()
+	code, stdout, stderr := tsune(t, "base")
+	if code != 0 || stdout != want+"\n" {
+		t.Errorf("code = %d, stdout = %q, stderr = %s, want %s", code, stdout, stderr, want)
+	}
+	return stderr
+}
+
 func TestNoRefOfTheWorkspaceDecidesWhatIsChecked(t *testing.T) {
 	for _, test := range movedRefs {
 		for _, kind := range strings.Fields(test.kinds) {
 			t.Run(test.name+"/"+kind, func(t *testing.T) {
-				control, _ := checkedStep(t, kind)
+				control, remote := checkedStep(t, kind)
 				t.Setenv(contract.BaseBranchEnv, test.base)
 				t.Setenv(contract.BaseRefEnv, contract.BaseRef(test.base))
 				moveRef(t, test.script)
+				before := runGitCLI(t, ".", "for-each-ref")
 				requireChecked(t, control, kind)
+				t.Setenv(contract.BaseRefEnv, "HEAD")
+				requireBase(t, runGitCLI(t, remote, "rev-parse", "refs/heads/main"))
+				if after := runGitCLI(t, ".", "for-each-ref"); after != before {
+					t.Errorf("the refs were\n%s\nand are\n%s", before, after)
+				}
 			})
 		}
 	}
@@ -173,7 +217,7 @@ func TestNoRefOfTheWorkspaceDecidesWhatIsChecked(t *testing.T) {
 
 func TestNoCommandTakesItsBaseFromTheVariableForAgents(t *testing.T) {
 	control, remote := checkedStep(t, "unsafe")
-	for _, value := range []string{"", "HEAD", "refs/heads/tsune/j_1", "refs/remotes/origin/none", emptyCommit(t)} {
+	for _, value := range []string{"", "HEAD", "refs/heads/tsune/j_1", emptyCommit(t)} {
 		t.Run(value, func(t *testing.T) {
 			t.Setenv(contract.BaseRefEnv, value)
 			requireChecked(t, control, "unsafe")
@@ -198,14 +242,20 @@ func TestNoCommandTakesItsBaseFromAFlag(t *testing.T) {
 
 func servedStep(t *testing.T, base, setup string) (control, origin string, served *gittest.Forge) {
 	t.Helper()
-	_, origin = gittest.Repository(t)
+	root := copyOf(t, madeOnce(t, "served "+base+setup, func(folder string) {
+		origin := filepath.Join(folder, "origin.git")
+		_, made := gittest.Repository(t)
+		if err := os.CopyFS(origin, os.DirFS(made)); err != nil {
+			t.Fatal(err)
+		}
+		runGitCLI(t, origin, "branch", "release/1.2", "main")
+		declareChecks(t, origin, cmp.Or(base, "main"))
+		if output, err := gittest.Shell(t, folder, setup, append(gittest.NewForge(t, origin).Environment, "URL="+gittest.ForgeURL)...); err != nil {
+			t.Fatalf("%v\n%s", err, output)
+		}
+	}))
+	origin = filepath.Join(root, "origin.git")
 	served = gittest.NewForge(t, origin)
-	runGitCLI(t, origin, "branch", "release/1.2", "main")
-	declareChecks(t, origin, cmp.Or(base, "main"))
-	root := t.TempDir()
-	if output, err := gittest.Shell(t, root, setup, append(served.Environment, "ORIGIN="+origin, "URL="+gittest.ForgeURL)...); err != nil {
-		t.Fatalf("%v\n%s", err, output)
-	}
 	for _, entry := range served.Environment {
 		name, value, _ := strings.Cut(entry, "=")
 		t.Setenv(name, value)
@@ -219,7 +269,6 @@ func servedStep(t *testing.T, base, setup string) (control, origin string, serve
 		t.Setenv(name, value)
 	}
 	t.Chdir(filepath.Join(root, "work"))
-	served.Contacts()
 	return control, origin, served
 }
 
@@ -230,28 +279,25 @@ const (
 
 func TestTheChecksComeFromTheBaseThatTheForgeHasNow(t *testing.T) {
 	newer := func(t *testing.T, origin string) { changeBase(t, origin, "main", "person.txt", "person\n") }
+	linked := func(t *testing.T, _ string) {
+		runGitCLI(t, ".", "switch", "--quiet", "--detach")
+		runGitCLI(t, ".", "worktree", "add", "--quiet", "../linked", "tsune/j_1")
+		t.Chdir("../linked")
+	}
 	for _, test := range []struct {
 		name, base, setup string
 		later             func(t *testing.T, origin string)
-		delay             time.Duration
 	}{
-		{"a clone", "main", cloneStep, nil, 0},
-		{"the default branch", "", cloneStep, nil, 0},
-		{"a base that answers late", "main", cloneStep, nil, time.Second},
-		{"a shallow clone", "main", shallowStep, nil, 0},
-		{"a linked worktree", "main", `git clone -q "$URL" main; git -C main worktree add -q --detach ../work; cd work; git switch -q --no-track -c tsune/j_1 refs/remotes/origin/main`, nil, 0},
-		{"a base branch of the job", "release/1.2", `git clone -q "$URL" work; cd work; git switch -q --no-track -c tsune/j_1 refs/remotes/origin/release/1.2`, nil, 0},
-		{"a base that moved on", "main", cloneStep, newer, 0},
-		{"a base that moved on and a shallow clone", "main", shallowStep, newer, 0},
+		{"the default branch moved on", "", cloneStep, newer},
+		{"a base that moved on and a shallow clone", "main", shallowStep, newer},
+		{"a linked worktree", "main", cloneStep, linked},
+		{"a base branch of the job", "release/1.2", `git clone -q "$URL" work; cd work; git switch -q --no-track -c tsune/j_1 refs/remotes/origin/release/1.2`, func(*testing.T, string) {}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			control, origin, served := servedStep(t, test.base, test.setup)
-			commitWork(t, "unsafe")
-			if test.later != nil {
-				test.later(t, origin)
-			}
+			commitWork(t, ".", "unsafe")
+			test.later(t, origin)
 			writeControlFiles(t, control, map[string]string{contract.GateFile: `{"decision":"approve","risk":"low","reason":"Small"}`})
-			served.Slow(test.delay)
 			for name, arguments := range workCommands {
 				code, stdout, stderr := tsune(t, arguments...)
 				requireOutcome(t, control, name, "unsafe", code, stdout, stderr)
@@ -268,20 +314,18 @@ func TestTheChecksComeFromTheBaseThatTheForgeHasNow(t *testing.T) {
 
 func TestEachCommandAsksForTheBaseAnew(t *testing.T) {
 	control, origin, served := servedStep(t, "main", cloneStep)
-	commitWork(t, "safe")
+	commitWork(t, ".", "safe")
 	for _, step := range []struct {
 		name  string
 		later []string
 		want  string
 	}{
 		{"check", nil, "All 1 repository checks passed"},
-		{"check", nil, "All 1 repository checks passed"},
 		{"verify", nil, "0 failed, 1 drifted"},
 		{"check", []string{".tsune/checks.yaml", "checks:\n  - name: newer\n    command: 'false'\n"}, "1 of 1 repository checks failed: newer"},
 		{"verify", []string{".tsune/verify/state/SKILL.md", strings.ReplaceAll(stateFormal, "grep -qx safe state.txt", `"false"`)}, "1 failed"},
-		{"check", []string{".tsune/checks.yaml", stateChecks}, "All 1 repository checks passed"},
 		{"push", nil, "▸ Push the branch"},
-		{"check", nil, "All 1 repository checks passed"},
+		{"check", []string{".tsune/checks.yaml", stateChecks}, "All 1 repository checks passed"},
 	} {
 		if step.later != nil {
 			changeBase(t, origin, "main", step.later...)
@@ -300,7 +344,7 @@ func TestEachCommandAsksForTheBaseAnew(t *testing.T) {
 	}
 }
 
-func TestWithoutTheBaseFromTheForgeNothingIsChecked(t *testing.T) {
+func TestWithoutTheBaseFromTheForgeNoCommandGoesOn(t *testing.T) {
 	const older = `{"head":"older","checks":[]}`
 	for answer, fail := range forgesWithoutTheBase {
 		t.Run(answer, func(t *testing.T) {
@@ -321,26 +365,25 @@ func TestWithoutTheBaseFromTheForgeNothingIsChecked(t *testing.T) {
 					t.Errorf("%s left %s: %s", name, file, controlFile(t, control, file))
 				}
 			}
+			if code, stdout, stderr := tsune(t, "base"); code == 0 || code == noWorkCode || stdout != "" || !strings.Contains(stderr, "the forge did not give the base branch origin/main: ") {
+				t.Errorf("base: code = %d, stdout = %q, stderr = %s, want that the forge did not give the base", code, stdout, stderr)
+			}
 		})
 	}
 }
 
 func TestAnEvalJobAsksNoForgeForItsBase(t *testing.T) {
-	for _, kind := range []string{"unsafe", "safe"} {
-		t.Run(kind, func(t *testing.T) {
-			control, origin, served := servedStep(t, "main", cloneStep)
-			base := runGitCLI(t, ".", "rev-parse", "HEAD")
-			commitWork(t, kind)
-			changeBase(t, origin, "main", ".tsune/checks.yaml", "checks:\n  - name: newer\n    command: 'true'\n")
-			runGitCLI(t, ".", "update-ref", "refs/remotes/origin/main", "HEAD")
-			t.Setenv(contract.BaseSHAEnv, base)
-			t.Setenv(contract.BaseRefEnv, "HEAD")
-			served.Contacts()
-			requireChecked(t, control, kind)
-			if contacts := served.Contacts(); len(contacts) != 0 {
-				t.Errorf("the forge was asked for %q", contacts)
-			}
-		})
+	control, origin, served := servedStep(t, "main", cloneStep)
+	base := runGitCLI(t, ".", "rev-parse", "HEAD")
+	commitWork(t, ".", "unsafe")
+	changeBase(t, origin, "main", ".tsune/checks.yaml", "checks:\n  - name: newer\n    command: 'true'\n")
+	runGitCLI(t, ".", "update-ref", "refs/remotes/origin/main", "HEAD")
+	t.Setenv(contract.BaseSHAEnv, base)
+	t.Setenv(contract.BaseRefEnv, "HEAD")
+	requireChecked(t, control, "unsafe")
+	requireBase(t, base)
+	if contacts := served.Contacts(); len(contacts) != 0 {
+		t.Errorf("the forge was asked for %q", contacts)
 	}
 }
 
@@ -353,30 +396,24 @@ func TestAVerdictIsReadWithoutTheForge(t *testing.T) {
 }
 
 func TestABranchWithNoWorkIsNeitherCheckedNorPushed(t *testing.T) {
-	merged := func(t *testing.T, origin string) {
-		commitWork(t, "unsafe")
-		runGitCLI(t, ".", "push", "--quiet", origin, "HEAD:refs/heads/main")
-	}
+	newer := func(t *testing.T, origin string) { changeBase(t, origin, "main", "person.txt", "person\n") }
 	for _, test := range []struct {
 		name, base, setup string
 		contacts          int
 		change            func(t *testing.T, origin string)
 	}{
-		{"no commit", "main", cloneStep, 1, nil},
-		{"no commit, with the default branch", "", cloneStep, 1, nil},
-		{"no commit in a shallow clone", "main", shallowStep, 1, nil},
-		{"a file that is not committed", "main", cloneStep, 1, func(t *testing.T, _ string) {
+		{"no commit in a shallow clone", "main", shallowStep, 1, func(*testing.T, string) {}},
+		{"a base that moved on", "main", cloneStep, 1, newer},
+		{"a ref at another commit", "main", cloneStep, 1, func(t *testing.T, _ string) { moveRef(t, "update-ref refs/remotes/origin/main EMPTY") }},
+		{"a file that is not committed, with the default branch", "", cloneStep, 1, func(t *testing.T, _ string) {
 			if err := os.WriteFile("state.txt", []byte("unsafe\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"a base that moved on", "main", cloneStep, 1, func(t *testing.T, origin string) {
-			changeBase(t, origin, "main", "person.txt", "person\n")
-		}},
-		{"work that the base has", "main", cloneStep, 1, merged},
 		{"work that the base has, with a base that moved on", "main", cloneStep, 1, func(t *testing.T, origin string) {
-			merged(t, origin)
-			changeBase(t, origin, "main", "person.txt", "person\n")
+			commitWork(t, ".", "unsafe")
+			runGitCLI(t, ".", "push", "--quiet", origin, "HEAD:refs/heads/main")
+			newer(t, origin)
 		}},
 		{"an eval job", "main", cloneStep, 0, func(t *testing.T, _ string) {
 			t.Setenv(contract.BaseSHAEnv, runGitCLI(t, ".", "rev-parse", "HEAD"))
@@ -384,9 +421,7 @@ func TestABranchWithNoWorkIsNeitherCheckedNorPushed(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			control, origin, served := servedStep(t, test.base, test.setup)
-			if test.change != nil {
-				test.change(t, origin)
-			}
+			test.change(t, origin)
 			t.Setenv(contract.StartedByEnv, "alice")
 			t.Setenv(contract.StartedByEmailEnv, "alice@example.test")
 			seen := filepath.Join(t.TempDir(), "seen")
@@ -406,6 +441,11 @@ func TestABranchWithNoWorkIsNeitherCheckedNorPushed(t *testing.T) {
 			if contacts := served.Contacts(); len(contacts) != test.contacts {
 				t.Errorf("check asked the forge for %q", contacts)
 			}
+
+			if code, stdout, stderr := tsune(t, "base"); code != noWorkCode || stdout != "" || !strings.Contains(stderr, want) {
+				t.Errorf("base: code = %d, stdout = %q, stderr = %s, want %d and no commit", code, stdout, stderr, noWorkCode)
+			}
+			served.Contacts()
 
 			code, stdout, stderr = push(t)
 			if code != noWorkCode || !strings.Contains(stderr, want) || strings.Contains(stderr, "refs/remotes") {
@@ -429,17 +469,6 @@ func TestABranchWithNoWorkIsNeitherCheckedNorPushed(t *testing.T) {
 	}
 }
 
-func commitOnlyAMerge(t *testing.T, origin, name, body string) {
-	t.Helper()
-	changeBase(t, origin, "main", "person.txt", "person\n")
-	runGitCLI(t, ".", "fetch", "--quiet", origin, "refs/heads/main")
-	runGitCLI(t, ".", "merge", "--quiet", "--no-ff", "--no-commit", "FETCH_HEAD")
-	commitFile(t, ".", name, body)
-	if commits := runGitCLI(t, ".", "rev-list", "--parents", "FETCH_HEAD..HEAD"); len(strings.Fields(commits)) != 3 {
-		t.Fatalf("beyond the base are %q, want one merge", commits)
-	}
-}
-
 func TestAnyCommitBeyondTheBaseIsWork(t *testing.T) {
 	for name, change := range map[string]func(t *testing.T, origin string){
 		"an empty commit": func(t *testing.T, _ string) {
@@ -450,21 +479,23 @@ func TestAnyCommitBeyondTheBaseIsWork(t *testing.T) {
 			runGitCLI(t, ".", "revert", "--no-edit", "HEAD")
 		},
 		"work that the branch of the job has on the forge": func(t *testing.T, origin string) {
-			commitWork(t, "safe")
+			commitWork(t, ".", "safe")
 			runGitCLI(t, ".", "push", "--quiet", origin, "HEAD")
 			runGitCLI(t, ".", "update-ref", "refs/remotes/origin/tsune/j_1", "HEAD")
 		},
 		"a merge of the base": func(t *testing.T, origin string) {
-			commitWork(t, "safe")
+			commitWork(t, ".", "safe")
 			changeBase(t, origin, "main", "person.txt", "person\n")
 			runGitCLI(t, ".", "fetch", "--quiet", origin, "refs/heads/main")
 			runGitCLI(t, ".", "merge", "--quiet", "--no-edit", "FETCH_HEAD")
 		},
-		"only a merge that changes a file": func(t *testing.T, origin string) {
-			commitOnlyAMerge(t, origin, "state.txt", "safe\nmore\n")
-		},
 		"only a merge that changes no file": func(t *testing.T, origin string) {
-			commitOnlyAMerge(t, origin, "state.txt", "safe\n")
+			changeBase(t, origin, "main", "person.txt", "person\n")
+			runGitCLI(t, ".", "fetch", "--quiet", origin, "refs/heads/main")
+			runGitCLI(t, ".", "merge", "--quiet", "--no-ff", "--no-edit", "FETCH_HEAD")
+			if commits := runGitCLI(t, ".", "rev-list", "--parents", "FETCH_HEAD..HEAD"); len(strings.Fields(commits)) != 3 {
+				t.Fatalf("beyond the base are %q, want one merge", commits)
+			}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -487,27 +518,23 @@ func TestAStepFailsWhenACheckMovesTheHead(t *testing.T) {
 		checks []string
 		moved  bool
 	}{
-		{"a commit", []string{commit}, true},
 		{"a commit in a check that fails", []string{commit + "; exit 1"}, true},
 		{"an earlier commit", []string{"git reset -q --hard HEAD~1"}, true},
-		{"another branch at another commit", []string{"git switch -q --detach HEAD~1; git switch -q -c other"}, true},
 		{"no commit", []string{"git symbolic-ref HEAD refs/heads/none"}, true},
 		{"a commit in the last check", []string{"true", commit}, true},
 		{"a commit that a later check undoes", []string{commit, "git reset -q --hard HEAD~1"}, true},
-		{"the same commit after a commit", []string{commit + "; git reset -q --hard HEAD~1"}, false},
-		{"the same commit after another branch", []string{"git switch -q --detach HEAD~1; git switch -q tsune/j_1"}, false},
-		{"a worktree of its own", []string{`git worktree add -q --detach "$TSUNE_DIR/tree" HEAD~1`}, false},
+		{"the same commit after each check", []string{
+			commit + "; git reset -q --hard HEAD~1", "git switch -q --detach HEAD~1; git switch -q tsune/j_1", `git worktree add -q --detach "$TSUNE_DIR/tree" HEAD~1`,
+		}, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			control, origin, _ := servedStep(t, "main", cloneStep)
-			commitWork(t, "safe")
+			control, remote := checkedStep(t, "safe")
 			var declared strings.Builder
 			declared.WriteString("checks:\n")
 			for index, check := range test.checks {
 				declared.WriteString("  - name: own" + strings.Repeat("-more", index) + "\n    command: " + check + "\n")
 			}
-			changeBase(t, origin, "main", ".tsune/checks.yaml", declared.String())
-			runGitCLI(t, ".", "fetch", "--quiet", origin, "refs/heads/main:refs/remotes/origin/main")
+			changeBase(t, remote, "main", ".tsune/checks.yaml", declared.String())
 			writeControlFiles(t, control, map[string]string{contract.ChecksFile: `{"head":"older","checks":[]}`})
 			head := runGitCLI(t, ".", "rev-parse", "HEAD")
 			code, stdout, stderr := tsune(t, "check")

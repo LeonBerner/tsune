@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -61,11 +60,9 @@ const planeURL = "http://tsune.example.test"
 func onAFakeClock(t *testing.T, plane *inboxPlane, token string, test func(t *testing.T, inbox *follows)) {
 	t.Helper()
 	ownTerminal(t)
-	works := commandTransport
-	t.Cleanup(func() { commandTransport = works })
 	synctest.Test(t, func(t *testing.T) {
-		transport := jobclienttest.Serve(t, plane.handler())
-		commandTransport = func() http.RoundTripper { return countsOpenPageReads{transport, plane} }
+		t.Cleanup(func() { time.Sleep(time.Second) })
+		useTransport(t, countsOpenPageReads{jobclienttest.Serve(t, plane.handler()), plane})
 		ctx, leave := context.WithCancel(t.Context())
 		inbox := &follows{leave: leave, ended: make(chan struct{})}
 		var server tui.Server = &serverOfPerson{options: &commandOptions{}, flags: serverFlags{url: planeURL, token: token}}

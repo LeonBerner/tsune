@@ -26,9 +26,7 @@ func TestAStepThatHitAUsageLimitSaysWhenToTryAgain(t *testing.T) {
 		{"a harness that is no word", fmt.Sprintf(`printf '{"usage_limit":{"harness":"$(rm -rf)","resets_at":%q}}' > "$TSUNE_DIR/usage.json"; exit 75`, resets.Format(time.RFC3339)), nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			bare := initBareRemote(t)
 			req := stepsRequest(
-				runnerv1.Step{Name: "checkout", Run: checkoutScript(bare)},
 				runnerv1.Step{Name: "implement", Run: `echo work > work.txt`},
 				runnerv1.Step{Name: "review", Run: test.step},
 				runnerv1.Step{Name: "open-pr", Run: `true`},

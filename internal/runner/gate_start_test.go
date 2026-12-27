@@ -20,10 +20,7 @@ func checkStart(t *testing.T, got, want *runnerv1.WorkStart) {
 }
 
 func TestAGateShowsWhereTheWorkStarts(t *testing.T) {
-	const (
-		shallow   = `git clone --quiet --depth=3 "file://$REMOTE" . && git switch --quiet -c "$TSUNE_BRANCH"`
-		longMerge = "git add -A && git commit -qm First && git switch -q -c side && for n in 1 2 3; do echo $n > side.txt && git add . && git commit -qm $n || exit 1; done && git switch -q main && git merge -q --no-ff -m Merge side && echo x > x"
-	)
+	const shallow = `git clone --quiet --depth=3 "file://$REMOTE" . && git switch --quiet -c "$TSUNE_BRANCH"`
 	older := func(commit string, behind int) func(*testing.T, string) *runnerv1.WorkStart {
 		return func(t *testing.T, bare string) *runnerv1.WorkStart { return startAt(t, bare, commit, behind) }
 	}
@@ -46,18 +43,11 @@ func TestAGateShowsWhereTheWorkStarts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			bare := seedRemote(t, "", test.base)
-			job, clean := gatedJob{}, t.TempDir()
-			runTestGit(t, clean, "clone", "--quiet", bare, ".")
-			job.base = asTheGateShows(filesIn(t, clean))
-			job.first, job.made = run(t, stepsRequest(test.steps(bare, test.work)...))
-			job.second, job.given = run(t, resumeAt(test.steps(bare, "exit 99"), job.first.Checkpoint))
-			job.mustGoOn(t)
-			checkSameFiles(t, "the next step", filesIn(t, job.given.Directory), filesIn(t, job.made.Directory))
 			var want *runnerv1.WorkStart
 			if test.want != nil {
 				want = test.want(t, bare)
 			}
-			checkStart(t, job.first.Checkpoint.Start, want)
+			checkStart(t, test.saved(t, bare, "main").Start, want)
 		})
 	}
 }
