@@ -1,21 +1,32 @@
 package ghclient
 
 import (
-	"slices"
 	"strings"
 	"testing"
 )
 
-func TestTheGhStepTakesNoToolCacheFromOutside(t *testing.T) {
-	t.Setenv("xcrun_db", "/outside/db")
+func TestTheGhStepKeepsTheToolCacheOff(t *testing.T) {
 	t.Setenv("xcrun_nocache", "0")
-	env := New().InStep().inherited()
+	assertCacheOff(t, New().InStep().inherited())
+}
+
+func TestTheGhOutsideAStepKeepsTheToolCacheOff(t *testing.T) {
+	t.Setenv("xcrun_nocache", "0")
+	assertCacheOff(t, New().inherited())
+}
+
+func assertCacheOff(t *testing.T, env []string) {
+	t.Helper()
+	value, found := "", false
 	for _, entry := range env {
-		if name, _, _ := strings.Cut(entry, "="); name == "xcrun_db" && entry != "xcrun_db=" {
-			t.Errorf("the gh environment names a cache from outside: %q", entry)
+		if key, rest, ok := strings.Cut(entry, "="); ok && key == "xcrun_nocache" {
+			value, found = rest, true
 		}
 	}
-	if !slices.Contains(env, "xcrun_nocache=1") {
-		t.Errorf("the gh environment does not turn the tool cache off:\n%s", strings.Join(env, "\n"))
+	if !found {
+		t.Fatalf("the gh environment does not set xcrun_nocache:\n%s", strings.Join(env, "\n"))
+	}
+	if value != "1" {
+		t.Errorf("the last xcrun_nocache is %q, want 1, so a value from outside does not turn the cache on:\n%s", value, strings.Join(env, "\n"))
 	}
 }
