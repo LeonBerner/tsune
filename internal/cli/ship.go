@@ -252,7 +252,10 @@ func pushGuard(base string, options *commandOptions) (*ship.Guard, error) {
 		}
 		defer os.RemoveAll(home)
 		var output bytes.Buffer
-		shell := scannerShell(ctx, command, home)
+		shell, err := scannerShell(ctx, command, home)
+		if err != nil {
+			return err
+		}
 		shell.Stdin, shell.Stdout, shell.Stderr = patch, &output, &output
 		err = shell.Run()
 		// Masked whole before it is cut, so no secret is cut into an unknown one.
@@ -487,17 +490,31 @@ func tokenlessShell(ctx context.Context, command string) *exec.Cmd {
 	return shell
 }
 
-// scannerShell starts in home, and names no commit, because a file of the workspace must not decide what the
-// scanner says about it.
-func scannerShell(ctx context.Context, command, home string) *exec.Cmd {
-	program, path := runner.StepProgram("sh")
+// scannerVariables pass from the step to the scanner, with each LC_ variable. Any other one can name a file that
+// a step wrote and a tool loads.
+var scannerVariables = []string{
+	"LANG", "LANGUAGE", "TZ", "TERM",
+	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+	"SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO",
+}
+
+func scannerShell(ctx context.Context, command, home string) (*exec.Cmd, error) {
+	program, path, err := runner.StepProgram("sh")
+	if err != nil {
+		return nil, err
+	}
 	shell := exec.CommandContext(ctx, program, "-c", command)
-	shell.Dir = home
-	environment := slices.DeleteFunc(withoutForgeToken(os.Environ()), func(entry string) bool {
-		return strings.HasPrefix(entry, contract.BaseRefEnv+"=")
+	// Some tools look for settings in each folder above the one where they start.
+	shell.Dir = "/"
+	shell.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return !strings.HasPrefix(name, "LC_") && !slices.Contains(scannerVariables, name)
 	})
-	shell.Env = append(environment, "PATH="+path, "HOME="+home, "XDG_CONFIG_HOME="+home)
-	return shell
+	shell.Env = append(shell.Env, "PATH="+path)
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "TMPDIR", "TMP", "TEMP"} {
+		shell.Env = append(shell.Env, name+"="+home)
+	}
+	return shell, nil
 }
 
 func tokenVariables() []string {
