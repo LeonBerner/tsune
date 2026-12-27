@@ -112,20 +112,22 @@ func (f *facts) gate(job *tsunev1.Job) {
 
 func (f *facts) triggers(triggers []*tsunev1.GateTrigger) {
 	for _, trigger := range triggers {
-		starts := "after an approval, step " + trigger.GetStep()
-		switch {
-		case trigger.GetMissing():
-			f.plain("Starts", starts+" starts the jobs of "+trigger.GetFrom()+", but no step wrote this file yet")
-		case trigger.GetInvalid() != "":
-			f.plain("Starts", starts+" starts the jobs of "+trigger.GetFrom()+", but this file is not valid now: "+trigger.GetInvalid())
-		default:
-			count := "1 job"
-			if len(trigger.GetJobs()) != 1 {
-				count = fmt.Sprintf("%d jobs", len(trigger.GetJobs()))
-			}
-			*f = append(*f, Fact{Label: "Starts", Text: starts + " starts " + count, Jobs: planned("", trigger.GetJobs())})
-		}
+		*f = append(*f, Fact{Label: "Starts", Text: TriggerText(trigger), Jobs: planned("", trigger.GetJobs())})
 	}
+}
+
+// TriggerText can hold escape sequences of an agent, so pass it through termtext.OneLine, and start no line of the screen with it.
+func TriggerText(trigger *tsunev1.GateTrigger) string {
+	starts := "after an approval, step " + trigger.GetStep()
+	switch {
+	case trigger.GetMissing():
+		return starts + " starts the jobs of " + trigger.GetFrom() + ", but no step wrote this file yet"
+	case trigger.GetInvalid() != "":
+		return starts + " starts the jobs of " + trigger.GetFrom() + ", but this file is not valid now: " + trigger.GetInvalid()
+	case len(trigger.GetJobs()) == 1:
+		return starts + " starts 1 job"
+	}
+	return fmt.Sprintf("%s starts %d jobs", starts, len(trigger.GetJobs()))
 }
 
 func planned(when string, jobs []*tsunev1.PlannedJob) (all []PlannedJob) {

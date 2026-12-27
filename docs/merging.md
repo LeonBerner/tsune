@@ -134,6 +134,7 @@ merges from the web app. Someone else must approve too.
 
 The web app merges only the commit that its dialog shows. If the merge gate judged another commit since,
 Tsune refuses the merge, and the dialog then shows the new commit with its verdict.
+[`tsune job merge`](commands.md#decide-about-a-job) also merges only the commit that it shows.
 
 ## Outcome labels
 

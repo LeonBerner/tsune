@@ -80,7 +80,7 @@ func TestShowSaysHowAJobStands(t *testing.T) {
 		}, []string{"failed", "interrupted", "The runner went away."}},
 		"a push that the guard held": {stateFailed, inFailed, func(page *tsunev1.GetJobResponse) {
 			page.Job.HeldPush = &tsunev1.HeldPush{RunId: lastRun, Step: "push", Findings: []string{"changes protected path .github/workflows/ci.yml"}}
-		}, []string{"push", "changes protected path .github/workflows/ci.yml", "allow the push in the web app"}},
+		}, []string{"push", "changes protected path .github/workflows/ci.yml", "allow the push", "tsune job rerun " + jobID + " --allow-held-push"}},
 		"a held push that names no run": {stateFailed, inFailed, func(page *tsunev1.GetJobResponse) {
 			page.Job.HeldPush = &tsunev1.HeldPush{Step: "push", Findings: []string{"changes protected path .github/workflows/ci.yml"}}
 		}, []string{"changes protected path .github/workflows/ci.yml", "Run the job again", "nobody can allow it"}},
@@ -129,7 +129,12 @@ func TestShowSaysWhatAGateAsksAndWhatAPersonCanDo(t *testing.T) {
 	url := planeWith(atAGate()).serve(t).URL
 	text := requireAnswer(t, runJob(t, url, "show", "5be2"))
 	requireSays(t, text, "waiting", "needs-person", "approve-spec", "Build this spec?", "It adds a retry.", "It changes 3 files.", lastRun,
-		"2026-12-03T09:00:00Z", url+"/#/jobs/"+jobID)
+		"2026-12-03T09:00:00Z", url+"/#/jobs/"+jobID, "tsune job approve "+jobID, "tsune job deny "+jobID)
+	if strings.Contains(text, "tsune job send-back") {
+		t.Errorf("the page offers to send back a job whose gate names no step for it:\n%s", text)
+	}
+	requireSays(t, requireAnswer(t, runJob(t, planeWith(atAGateToDecide()).serve(t).URL, "show", jobID)), "tsune job send-back "+jobID)
+	requireSays(t, requireAnswer(t, runJob(t, planeWith(judgedJob()).serve(t).URL, "show", jobID)), "tsune job merge "+jobID)
 	requireCommandsExist(t, text)
 	if question, next := strings.Index(text, "Build this spec?"), strings.Index(text, url); next < question {
 		t.Errorf("the next step comes before the question:\n%s", text)

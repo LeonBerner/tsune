@@ -126,17 +126,14 @@ func (s jobSheet) planned(mark string, jobs []jobwords.PlannedJob) {
 }
 
 func printJobPage(sheet jobSheet, found foundJob) {
-	job, runs := found.page.GetJob(), found.page.GetRuns()
+	runs := found.page.GetRuns()
 	for _, fact := range jobwords.FactsOf(found.id, found.page) {
 		sheet.fact(fact)
 	}
 	printRuns(sheet, runs)
 	fmt.Fprintln(sheet.out)
-	sheet.row("Next", nextText(job))
-	if job.GetState() == tsunev1.JobState_JOB_STATE_FAILED {
-		sheet.exact("Run again", "tsune job rerun "+found.id+found.flags)
-	}
-	sheet.exact("Web app", found.plane.shown()+"/#/jobs/"+found.id)
+	printNext(sheet, found)
+	sheet.exact("Web app", found.webPage())
 	if len(runs) > 0 {
 		sheet.exact("Output", "tsune job log "+found.id+found.flags)
 	}
@@ -172,21 +169,35 @@ func printRuns(sheet jobSheet, runs []*tsunev1.Run) {
 	}
 }
 
-func nextText(job *tsunev1.Job) string {
-	switch jobwords.NextOf(job) {
-	case jobwords.DecideGateOrSendBack:
-		return "Approve the gate, deny it or send the job back, in the web app"
-	case jobwords.DecideGate:
-		return "Approve or deny the gate in the web app"
+func printNext(sheet jobSheet, found foundJob) {
+	job := found.page.GetJob()
+	command := func(label, name, flag string) {
+		sheet.exact(label, "tsune job "+name+" "+found.id+flag+found.flags)
+	}
+	switch next := jobwords.NextOf(job); next {
+	case jobwords.DecideGateOrSendBack, jobwords.DecideGate:
+		sheet.row("Next", "Decide about the gate. Each command shows what it is about, and asks first")
+		command("Approve", "approve", "")
+		command("Deny", "deny", "")
+		if next == jobwords.DecideGateOrSendBack {
+			command("Send back", "send-back", " --message -")
+		}
 	case jobwords.DecideHeldPush:
 		if job.GetHeldPush().GetRunId() == "" {
-			return "Run the job again. Then read what the push guard finds. Tsune held this push before an update, so nobody can allow it"
+			sheet.row("Next", "Run the job again. Then read what the push guard finds. Tsune held this push before an update, so nobody can allow it")
+			break
 		}
-		return "Read what the push guard found. Then allow the push in the web app, or run the job again"
+		sheet.row("Next", "Read what the push guard found. Then allow the push, or run the job again")
+		command("Allow push", "rerun", " --allow-held-push")
 	case jobwords.RunAgain:
-		return "Read the output. Then run the job again"
+		sheet.row("Next", "Read the output. Then run the job again")
 	case jobwords.ReviewPullRequest:
-		return "Review the pull request, and merge it"
+		sheet.row("Next", "Review the pull request, and merge it")
+		if job.GetMergeGate() != nil {
+			command("Merge", "merge", "")
+		}
 	}
-	return ""
+	if job.GetState() == tsunev1.JobState_JOB_STATE_FAILED {
+		command("Run again", "rerun", "")
+	}
 }

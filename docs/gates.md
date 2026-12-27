@@ -59,7 +59,7 @@ On the job page, **Approve** is off until the change is on the page. If the chan
 approve there.
 
 To answer, you need the `run` scope: an `admin` or `member` user, or a `full` or `run` token. The
-[Run API](run-api.md#decide-a-gate) gives the same answers.
+[commands](commands.md#decide-about-a-job) and the [Run API](run-api.md#decide-a-gate) give the same answers.
 [Gate fields](#gate-fields) says which step a job goes back to.
 
 ## What a gate shows
