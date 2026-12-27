@@ -28,7 +28,7 @@ const (
 // pull is the pull request that the person opened last.
 type pull struct {
 	step pullStep
-	// attempt counts the pages, so that each one gets one call.
+	// attempt tells the late message of an older page apart, and each one gets one call.
 	attempt      int
 	job, address string
 	number       int32
@@ -38,7 +38,10 @@ type pull struct {
 	holds int
 }
 
-type pullOpened struct{ result Opening }
+type pullOpened struct {
+	attempt int
+	result  Opening
+}
 
 type keyWasQuiet struct{ holds int }
 
@@ -47,7 +50,7 @@ func (s state) hasPage() bool { return s.open.GetPullRequest().GetUrl() != "" }
 func (s state) asksToMerge() bool { return jobwords.QuestionOf(s.open).Kind == jobwords.Merge }
 
 func (s state) opensPull() state {
-	if s.pull.held || s.pull.step == opening {
+	if s.pull.held || s.pull.step == opening && s.pull.job == s.open.GetId() {
 		return s
 	}
 	asked := s.open.GetPullRequest()
@@ -73,7 +76,7 @@ func (s state) takesOtherKey() state {
 
 // takesPull never puts an address over another job or over an answer.
 func (s state) takesPull(came pullOpened) state {
-	if s.pull.step != opening {
+	if s.pull.step != opening || s.pull.attempt != came.attempt {
 		return s
 	}
 	s.pull.result = came.result
@@ -116,11 +119,15 @@ func (s state) statusOfPull() string {
 	return ""
 }
 
-// whatToMerge leads a person to the forge, because nobody merges here.
+// whatToMerge names the host of the page, because a server can name any one.
 func (s state) whatToMerge() []part {
 	word := part{bold(s.toneOf(jobwords.Merge)), jobwords.Merge.Word()}
 	short := pullInShort(s.open.GetPullRequest().GetNumber())
-	for _, text := range []string{"Read and merge " + short + " on the forge", "Merge " + short + " on the forge", "On the forge"} {
+	texts := []string{"Read and merge " + short + " on the forge", "Merge " + short + " on the forge", "On the forge"}
+	if host, opens := PageHost(s.open.GetPullRequest().GetUrl()); opens {
+		texts = []string{"Press o to open " + short + " on " + host, "Open " + short + " on " + host, "Press o to open " + short, "Press o"}
+	}
+	for _, text := range texts {
 		if parts := []part{word, {nil, "   "}, {nil, text}}; widthOf(parts) <= s.columns() {
 			return parts
 		}
@@ -128,7 +135,7 @@ func (s state) whatToMerge() []part {
 	return []part{word}
 }
 
-// addressScreen drops the words before the address, because a person must have all of the address.
+// addressScreen shows no part of an address, because a part can lead to another page.
 func (s state) addressScreen() []string {
 	result, address := s.pull.result, s.rowsOfAddress()
 	why := s.wrappedLines(result.Reason)
@@ -142,7 +149,8 @@ func (s state) addressScreen() []string {
 			return all
 		}
 	}
-	return address[:min(len(address), s.room())]
+	lines, _ := linesWithMark("The window is too small for the address. Make it larger", s.columns(), s.room())
+	return s.indented(nil, lines...)
 }
 
 // rowsOfAddress starts a long address at the edge, so that a person copies no blanks with it.

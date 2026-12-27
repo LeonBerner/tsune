@@ -34,9 +34,6 @@ func (s state) status(at time.Time) string {
 	if text := s.statusOfAnswer(); text != "" {
 		return margin + painted(bold(s.palette().needs), text)
 	}
-	if text := s.statusOfPull(); text != "" {
-		return margin + painted(bold(nil), text)
-	}
 	choice, why := noGate, ""
 	if s.reads && s.answer.step == noAnswer {
 		choice = s.choice()
@@ -51,6 +48,9 @@ func (s state) status(at time.Time) string {
 			text += " Tsune tries again: " + oneLine(s.inbox.Reason)
 		}
 		return margin + painted(second, cut(text, columns))
+	}
+	if text := s.statusOfPull(); text != "" && why == "" {
+		return margin + painted(bold(nil), text)
 	}
 	if place := s.placeInWords(); place != "" {
 		switch {

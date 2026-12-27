@@ -28,7 +28,7 @@ func situationsWithEachAction(t *testing.T) map[string]*person {
 	all["a failed job with a pull request"] = sit(t, 120, 40, inboxOf(failedWithPull()))
 	all["an address"] = sit(t, 120, 40, inboxOf(readyPull()))
 	all["an address"] = all["an address"].afterTheTimersOf(t, pressedFor("o"))
-	all["an address"].gets(t, pullOpened{Opening{Reason: "Tsune opens no browser over SSH"}})
+	all["an address"].gets(t, pullOpened{1, Opening{Reason: "Tsune opens no browser over SSH"}})
 	return all
 }
 

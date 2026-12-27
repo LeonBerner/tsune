@@ -169,7 +169,7 @@ func (p *program) opensPull() tea.Cmd {
 		return nil
 	}
 	p.pulled = asked.attempt
-	return func() tea.Msg { return pullOpened{p.browser.Open(p.ctx, asked.address)} }
+	return func() tea.Msg { return pullOpened{asked.attempt, p.browser.Open(p.ctx, asked.address)} }
 }
 
 // calls gives each step of an answer that needs the server its one call.

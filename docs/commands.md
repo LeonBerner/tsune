@@ -212,13 +212,13 @@ screen shows the counts until you open another job. The place in the text stays 
 ### Open a pull request
 
 You read, approve and merge finished work on the forge. If a pull request waits for you, the first screen says so.
-Press `o` to open it in your browser:
+Press `o` to open it in your browser. If the window is wide enough, the line names the host of the page:
 
 ```text
   Add CSV export
   harbor/web   #212   Medium risk   waits 9m
 
-  Merge?   Read and merge #212 on the forge
+  Merge?   Press o to open #212 on github.com
   The file has only the orders that are loaded, so a long list can miss some.
 ```
 
@@ -228,10 +228,10 @@ Press `o` to open it in your browser:
 - Tsune starts `open` on macOS and `xdg-open` on Linux. This program gets no token, and only a few variables of your
   shell.
 - Over SSH, Tsune opens no browser, because the page would open on the other machine. The screen shows the whole
-  address, so that you can copy it. It does the same if there is no display, or if the program is missing or fails. Press
-  Esc to go back.
-- Tsune opens only a plain `https` address of a page, or `http` on this machine. It opens no address with a user, a
-  password, a query or an unusual sign. The screen then shows the address behind a bar.
+  address, so that you can copy it. It does the same if there is no display, or if the program is missing or fails. If the
+  window is too small for the whole address, the screen says so. Press Esc to go back.
+- Tsune opens only a plain `https` address of a page. It opens no address with a user, a password, a query or an unusual
+  sign. The screen then shows the address behind a bar, and the first screen names no host.
 
 ### The keys
 

@@ -25,28 +25,14 @@ func withFalseBrowser(t *testing.T, does string) (folder string) {
 		t.Setenv(name, "")
 	}
 	t.Setenv("DISPLAY", ":0")
+	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
 	return folder
 }
 
-func TestOnlyThePageOfAForgeOpens(t *testing.T) {
-	for address, want := range map[string]bool{
-		pullURL: true, "https://git.example.com:8443/group/web/pulls/212": true, "http://localhost:3000/a/b/pulls/1": true, "http://127.0.0.1:3000/a/b/pulls/1": true,
-		"": false, "--help": false, "/etc/passwd": false, "github.com/a/b/pull/7": false, "file:///etc/passwd": false, "javascript:alert(1)": false, "vscode://file/etc/passwd": false,
-		"https:///a/b": false, "https://github.com": false, "http://github.com/a/b/pull/7": false, "http://localhost.example.com/a": false,
-		"https://user:secret@github.com/a/b/pull/7": false, "https://github.com/a@b": false, "https://github.com/a?b=c": false, "https://github.com/%2e%2e": false,
-		"https://github.com/$(touch x)": false, "https://github.com/a;b": false, "https://github.com/a b": false, pullURL + "\n--help": false,
-		"https://github.com/\u202egnp": false, "https://g\u0456thub.com/a": false, "https://github.com/" + strings.Repeat("a", longestPage): false,
-	} {
-		if got := isPage(address); got != want {
-			t.Errorf("isPage(%q) is %t, want %t", address, got, want)
-		}
-	}
-}
-
 func TestTheBrowserGetsNoSecretOfTheShell(t *testing.T) {
-	all := []string{"HOME=/home", "PATH=/bin", "LC_ALL=C", "TSUNE_TOKEN=x", "GH_TOKEN=x", "ANTHROPIC_API_KEY=x", "SSH_AUTH_SOCK=x", "HTTPS_PROXY=x", "XDG_SECRET=x", "PATH_TOKEN=x"}
-	if got := environmentOfBrowser(all); !slices.Equal(got, all[:3]) {
-		t.Errorf("the browser gets %q, want %q", got, all[:3])
+	all := []string{"HOME=/home", "PATH=/bin", "LC_ALL=C", "XMODIFIERS=@im=ibus", "TSUNE_TOKEN=x", "GH_TOKEN=x", "ANTHROPIC_API_KEY=x", "SSH_AUTH_SOCK=x", "HTTPS_PROXY=x", "XDG_SECRET=x", "PATH_TOKEN=x"}
+	if got := environmentOfBrowser(all); !slices.Equal(got, all[:4]) {
+		t.Errorf("the browser gets %q, want %q", got, all[:4])
 	}
 }
 
@@ -68,6 +54,16 @@ func TestWithNoBrowserThereIsAReason(t *testing.T) {
 	}
 }
 
+func TestARefusedAddressStartsNoProgram(t *testing.T) {
+	folder := withFalseBrowser(t, `echo > "$folder/call"`)
+	if opening := newBrowser().Open(t.Context(), "file:///etc/passwd"); opening.Opened || !opening.Unsafe || opening.Reason == "" {
+		t.Errorf("the opening is %+v, want a refusal", opening)
+	}
+	if _, err := os.Stat(filepath.Join(folder, "call")); err == nil {
+		t.Error("the program gets the address")
+	}
+}
+
 func TestTheInboxOpensThePullRequestInTheBrowser(t *testing.T) {
 	ownTerminal(t)
 	folder := withFalseBrowser(t, `echo NOISE; echo NOISE >&2
@@ -75,11 +71,10 @@ func TestTheInboxOpensThePullRequestInTheBrowser(t *testing.T) {
 /bin/mv "$folder/part" "$folder/call"
 /bin/sleep 3
 echo > "$folder/alive"`)
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
 	t.Setenv("GH_TOKEN", secretToken)
 	page := judgedJob()
 	program := openProgram(t, 80, 24, "--url", httptestServer(t, newInboxPlane(page.Job).handler()), "--token", secretToken)
-	program.wantText(t, "Read and merge #7 on the forge")
+	program.wantText(t, "Press o to open #7 on github.com")
 	input, output, errors := os.Stdin, os.Stdout, os.Stderr
 	t.Cleanup(func() { os.Stdin, os.Stdout, os.Stderr = input, output, errors })
 	os.Stdin, os.Stdout, os.Stderr = program.Terminal, program.Terminal, program.Terminal

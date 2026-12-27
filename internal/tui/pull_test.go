@@ -29,12 +29,15 @@ func failedWithPull() *tsunev1.Job {
 
 type falseBrowser struct {
 	opens   []string
+	takes   time.Duration
 	opening Opening
 }
 
-func (b *falseBrowser) Open(_ context.Context, address string) Opening {
+func (b *falseBrowser) Open(ctx context.Context, address string) Opening {
 	b.opens = append(b.opens, address)
-	return b.opening
+	opening := b.opening
+	waits(ctx, b.takes)
+	return opening
 }
 
 func atThePull(t *testing.T, columns, rows int, opening Opening, jobs ...*tsunev1.Job) (*desk, *falseBrowser) {
@@ -64,7 +67,7 @@ func TestTheFirstScreenOfAReadyPullRequestLeadsToTheForge(t *testing.T) {
 
 
 
-  Merge?   Read and merge #212 on the forge
+  Merge?   Press o to open #212 on github.com
   The file has only the orders that are loaded, so a long list can miss some.
 
   Then 4
@@ -135,4 +138,62 @@ func TestARefusedAddressStandsBehindABarWithItsHiddenSigns(t *testing.T) {
 		d.types(t, "o")
 		d.wantSays(t, `│ https://github.com/\u202egnp`)
 	})(t)
+}
+
+func TestASecondPageOpensWhileTheFirstOneStillOpens(t *testing.T) {
+	inBubble(func(t *testing.T) {
+		other := failedWithPull()
+		other.PullRequest = &tsunev1.PullRequest{Number: 207, Url: "https://github.com/harbor/web/pull/207"}
+		d, browser := atThePull(t, 80, 24, Opening{Reason: overSSH}, readyPull(), other)
+		browser.takes = time.Second
+		d.types(t, "o", "s")
+		browser.takes, browser.opening = 2*time.Second, Opening{Opened: true}
+		d.types(t, "o")
+		d.passes(t, 3*time.Second)
+		browser.wantOpens(t, pullPage, other.PullRequest.Url)
+		d.wantSays(t, "Tsune sent pull request #207 to the browser")
+		d.wantNotSays(t, overSSH)
+	})(t)
+}
+
+func TestAWindowTooSmallForTheAddressShowsNoPartOfIt(t *testing.T) {
+	inBubble(func(t *testing.T) {
+		job := readyPull()
+		job.PullRequest.Url = "https://github.com/" + strings.Repeat("harbor/", 20) + "pull/212"
+		d, _ := atThePull(t, 29, 9, Opening{Reason: overSSH}, job)
+		d.types(t, "o")
+		d.wantSays(t, "The window is too small for the address")
+		d.wantNotSays(t, "github", "harbor/")
+	})(t)
+}
+
+func TestAReasonAndALostConnectionWinOverASentPage(t *testing.T) {
+	inBubble(func(t *testing.T) {
+		job := gateWith(func(gate *tsunev1.Gate) { gate.ApprovalRefused = "The pipeline changed." })
+		job.PullRequest = readyPull().PullRequest
+		d := atTheQuestion(t, 80, 40, job)
+		d.program.browser = &falseBrowser{opening: Opening{Opened: true}}
+		d.types(t, "o")
+		d.wantSays(t, "Nobody can approve this gate now")
+		d.types(t, "esc")
+		d.passes(t, untilOpensAgain)
+		d.types(t, "o")
+		d.gets(t, lostInbox(d.inbox))
+		d.wantSays(t, "Tsune tries again")
+	})(t)
+}
+
+func TestOnlyThePageOfAForgeOpens(t *testing.T) {
+	for address, want := range map[string]string{
+		pullPage: "github.com", "https://git.example.com:8443/group/web/pulls/212": "git.example.com:8443",
+		"": "", "--help": "", "/etc/passwd": "", "github.com/a/b/pull/7": "", "file:///etc/passwd": "", "javascript:alert(1)": "", "vscode://file/etc/passwd": "",
+		"https:///a/b": "", "https://github.com": "", "http://github.com/a/b/pull/7": "", "http://localhost:3000/a/b/pulls/1": "",
+		"https://user:secret@github.com/a/b/pull/7": "", "https://github.com/a@b": "", "https://github.com/a?b=c": "", "https://github.com/%2e%2e": "",
+		"https://github.com/$(touch x)": "", "https://github.com/a;b": "", "https://github.com/a b": "", pullPage + "\n--help": "",
+		"https://github.com/\u202egnp": "", "https://g\u0456thub.com/a": "", "https://github.com/" + strings.Repeat("a", longestPage): "",
+	} {
+		if host, opens := PageHost(address); host != want || opens != (want != "") {
+			t.Errorf("the host of %q is %q, %t, want %q", address, host, opens, want)
+		}
+	}
 }
