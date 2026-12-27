@@ -31,11 +31,11 @@ func TestWhatAnApprovalStarts(t *testing.T) {
 		return &tsunev1.GateTrigger{Jobs: make([]*tsunev1.PlannedJob, count)}
 	}
 	for want, triggers := range map[string][]*tsunev1.GateTrigger{
-		"":                                   {jobs(0)},
+		"":                                   {jobs(0), {Invalid: "no title"}},
 		"An approval starts 1 job":           {jobs(1)},
-		"An approval starts 5 jobs":          {jobs(2), jobs(3)},
+		"An approval starts 5 jobs":          {jobs(2), jobs(3), {Invalid: "no title"}},
 		"An approval starts jobs":            {{Missing: true}},
-		"An approval starts at least 2 jobs": {jobs(2), {Invalid: "no title"}},
+		"An approval starts at least 2 jobs": {jobs(2), {Missing: true}},
 	} {
 		if got := StartsOf(&tsunev1.Gate{Triggers: triggers}); got != want {
 			t.Errorf("got %q, want %q", got, want)

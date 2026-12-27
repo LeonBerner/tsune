@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/database/databasetest"
 	"github.com/LeonBerner/tsune/internal/engine"
 	"github.com/LeonBerner/tsune/internal/factory/live"
 	"github.com/LeonBerner/tsune/internal/forge"
@@ -23,6 +25,7 @@ import (
 
 const (
 	planOfOne     = `[{"repo":"acme/storefront","prompt":"Show the currency."}]`
+	afterAMerge   = `[{"repo":"acme/payments-api","prompt":"Return it.","on_merge":[{"repo":"acme/storefront","prompt":"Show it."}]}]`
 	planOfAnother = `[{"repo":"acme/storefront","prompt":"Delete the prices."}]`
 
 	theJobOfOne = `acme/storefront: Show the currency.
@@ -402,6 +405,7 @@ func TestNoRunAfterAGateStartsJobsThatTheGateDidNotShow(t *testing.T) {
 	for name, test := range map[string]struct{ atGate, now, want string }{
 		"the same jobs":              {planOfOne, planOfOne, theDeploy + theJobOfOne},
 		"other jobs":                 {planOfOne, planOfAnother, ""},
+		"an empty list":              {`[]`, planOfOne, ""},
 		"a file that was refused":    {notAllowed, planOfOne, ""},
 		"a file that was not a list": {`{`, planOfOne, ""},
 	} {
@@ -429,7 +433,6 @@ func TestAChangedPipelineChangesNoJobThatTheGateShowed(t *testing.T) {
 		"an input of a trigger step": planWith("pipelines/plan.yaml", "target: staging", "target: production"),
 		"the first pipeline":         planWith("pipelines/plan.yaml", "[change, careful]", "[careful, change]"),
 		"a default":                  planWith("pipelines/change.yaml", "default: low", "default: high"),
-		"a new input":                planWith("pipelines/change.yaml", "steps:", "  mode: { description: How, default: fast }\nsteps:"),
 	}
 	for moment, goOn := range map[string]func(t *testing.T, p gatePlan, change func()){
 		"before the approval": func(t *testing.T, p gatePlan, change func()) {
@@ -463,27 +466,109 @@ func TestAChangedPipelineChangesNoJobThatTheGateShowed(t *testing.T) {
 	}
 }
 
-func TestATriggerStepThatIsNewSinceTheGateStartsNoJob(t *testing.T) {
-	const next = "  - name: approve-end"
-	added := func(trigger string) map[string]string {
-		return planWith("pipelines/plan.yaml", next, "  - name: start-more\n    trigger: "+trigger+"\n"+next)
+func (p gatePlan) notDelivered(t *testing.T, id string) string {
+	t.Helper()
+	rows, err := p.store.Deliveries(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Run("with a pipeline", func(t *testing.T) {
-		p := atThePlanGate(t, planSources(), planOfOne)
-		p.approves(t)
-		p.reload(t, added("{ pipeline: deploy, vars: { target: more } }"))
-		p.reports(t, p.next(t), planOfOne)
-		if started := p.startedText(t); strings.Contains(started, "target=more") {
-			t.Errorf("a job starts that the gate did not show:\n%s", started)
+	if rows, err = engine.HideTriggerErrors(t.Context(), rows, func(context.Context, []string) (jobs.Repos, error) { return jobs.EveryRepo(), nil }); err != nil {
+		t.Fatal(err)
+	}
+	var reasons []string
+	for _, row := range rows {
+		if row.Kind == record.DeliverTrigger && row.DeliveredAt != nil && row.LastError != "" {
+			reasons = append(reasons, row.LastError)
 		}
-	})
-	t.Run("with a file", func(t *testing.T) {
-		p := atThePlanGate(t, planSources(), planOfOne)
-		p.approves(t)
-		p.reload(t, added("{ from: jobs.json, pipelines: [change], max: 4 }"))
-		p.reports(t, p.next(t), planOfOne)
-		p.startsNone(t, "start-more", "approve")
-	})
+	}
+	return strings.Join(reasons, "\n")
+}
+
+const stepAfterTheTriggers = "  - name: approve-end"
+
+func withTheTrigger(trigger string) map[string]string {
+	return planWith("pipelines/plan.yaml", stepAfterTheTriggers, "  - name: start-more\n    trigger: "+trigger+"\n"+stepAfterTheTriggers)
+}
+
+func TestAFixedTriggerThatIsNotAsTheGateShowedSaysWhyItStartsNoJob(t *testing.T) {
+	for name, test := range map[string]struct {
+		files        map[string]string
+		want, reason string
+	}{
+		"the step is new": {withTheTrigger("{ pipeline: deploy, vars: { target: more } }"), theDeploy + theJobOfOne, "gate approve"},
+		"an input is new": {planWith("pipelines/deploy.yaml", "steps:", "  mode: { description: How, default: fast }\nsteps:"), theJobOfOne, "mode"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := atThePlanGate(t, planSources(), planOfOne)
+			p.approves(t)
+			p.reload(t, test.files)
+			p.reports(t, p.next(t), planOfOne)
+			if started := p.startedText(t); started != test.want {
+				t.Errorf("these jobs start:\n%s\nwant:\n%s", started, test.want)
+			}
+			if got := reloaded(t, p.eng, p.parent); got.State != jobs.Waiting {
+				t.Errorf("the job is %s, want it at the next gate", got.State)
+			}
+			if reasons := p.notDelivered(t, p.parent.ID); !strings.Contains(reasons, test.reason) {
+				t.Errorf("the page says %q, want a reason with %q", reasons, test.reason)
+			}
+		})
+	}
+}
+
+func TestATriggerStepWithAFileThatIsNewSinceTheGateStartsNoJob(t *testing.T) {
+	p := atThePlanGate(t, planSources(), planOfOne)
+	p.approves(t)
+	p.reload(t, withTheTrigger("{ from: jobs.json, pipelines: [change], max: 4 }"))
+	p.reports(t, p.next(t), planOfOne)
+	p.startsNone(t, "start-more", "approve")
+}
+
+func TestAGateWithNoKeptPlanStartsNoJob(t *testing.T) {
+	p := atThePlanGate(t, planSources(), planOfOne)
+	p.approves(t)
+	if _, err := databasetest.SQL(p.db).ExecContext(t.Context(), `UPDATE runs SET gate_plan=''`); err != nil {
+		t.Fatal(err)
+	}
+	p.reports(t, p.next(t), planOfOne)
+	p.startsNone(t, "start-work", "approve")
+}
+
+func TestTheLastGateBeforeAStepShowsItsJob(t *testing.T) {
+	p := atThePlanGate(t, planSources(), planOfOne)
+	p.approves(t)
+	p.reports(t, p.next(t), planOfOne)
+	last := strings.Replace(theDeploy, "staging", "end", 1)
+	if shown := shownText(p.shows(t)); shown != last {
+		t.Fatalf("the last gate shows:\n%s\nwant:\n%s", shown, last)
+	}
+	p.approves(t)
+	p.reports(t, p.next(t), planOfOne)
+	if started, want := p.startedText(t), last+theDeploy+theJobOfOne; started != want {
+		t.Errorf("these jobs start:\n%s\nwant:\n%s", started, want)
+	}
+}
+
+func TestAJobWithNoGateBeforeItGetsTheInputsOfTheDayWhenItStarts(t *testing.T) {
+	const first = "acme/payments-api: Return it.\n  runs change\n  area=eu\n  level=low\n  > Return it.\n"
+	for name, test := range map[string]struct{ old, now, inputs string }{
+		"an optional input is gone": {"  level: { description: How much, default: low }\n", "", "  area=eu\n"},
+		"an optional input is new":  {"steps:", "  mode: { description: How, default: fast }\nsteps:", "  area=eu\n  level=low\n  mode=fast\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			noGate := planWith("pipelines/plan.yaml", "  - name: approve\n    gate: { message: \"Start these jobs?\", send_back_to: plan }\n", "")
+			p := newGatePlan(t, noGate)
+			p.reports(t, p.next(t), afterAMerge)
+			p.children(t, p.parent.ID)
+			changed := planWith("pipelines/change.yaml", test.old, test.now)
+			changed["pipelines/plan.yaml"] = noGate["pipelines/plan.yaml"]
+			p.reload(t, changed)
+			want := theDeploy + first + under("on_merge", "acme/storefront: Show it.\n  runs change\n"+test.inputs+"  > Show it.\n")
+			if started := p.startedText(t); started != want {
+				t.Errorf("these jobs start:\n%s\nwant:\n%s", started, want)
+			}
+		})
+	}
 }
 
 func TestAPlanThatCannotStartAnyMoreStartsNone(t *testing.T) {
@@ -498,6 +583,9 @@ func TestAPlanThatCannotStartAnyMoreStartsNone(t *testing.T) {
 		"an input is gone": {func(t *testing.T, p gatePlan) {
 			p.reload(t, planWith("pipelines/change.yaml", "  level: { description: How much, default: low }\n", ""))
 		}, "level"},
+		"an optional input is new": {func(t *testing.T, p gatePlan) {
+			p.reload(t, planWith("pipelines/change.yaml", "steps:", "  mode: { description: How, default: fast }\nsteps:"))
+		}, "mode"},
 		"an input is required now": {func(t *testing.T, p gatePlan) {
 			p.reload(t, planWith("pipelines/change.yaml", "steps:", "  owner: { description: Who }\nsteps:"))
 		}, "owner"},
@@ -530,14 +618,33 @@ func TestAGateThatAsksAgainShowsAndStartsTheNewPlan(t *testing.T) {
 }
 
 func TestAJobThatStartsLaterHasTheInputsThatTheGateShowed(t *testing.T) {
-	const file = `[{"repo":"acme/payments-api","prompt":"Return it.","on_merge":[{"repo":"acme/storefront","prompt":"Show it."}]}]`
-	p := atThePlanGate(t, planSources(), file)
+	p := atThePlanGate(t, planSources(), afterAMerge)
 	shown := shownText(p.shows(t))
 	p.approves(t)
-	p.reports(t, p.next(t), file)
-	p.reload(t, planWith("pipelines/change.yaml", "default: low }", "default: high }\n  mode: { description: How, default: fast }"))
+	p.reports(t, p.next(t), afterAMerge)
+	p.reload(t, planWith("pipelines/change.yaml", "default: low }", "default: high }"))
 	if started := p.startedText(t); started != shown {
 		t.Errorf("these jobs start:\n%s\nbut the gate showed:\n%s", started, shown)
+	}
+}
+
+func TestANewInputStopsAJobThatStartsLater(t *testing.T) {
+	p := atThePlanGate(t, planSources(), afterAMerge)
+	p.approves(t)
+	p.reports(t, p.next(t), afterAMerge)
+	started := p.children(t, p.parent.ID)
+	at := slices.IndexFunc(started, func(job record.Job) bool { return job.Repo == "acme/payments-api" })
+	if at < 0 {
+		t.Fatalf("these jobs start:\n%+v\nwant the first one of the plan", started)
+	}
+	p.reload(t, planWith("pipelines/change.yaml", "steps:", "  mode: { description: How, default: fast }\nsteps:"))
+	p.finish(t, started[at], runs.Succeeded, openPR())
+	p.merge(t, started[at], "merged")
+	if late := p.children(t, started[at].ID); len(late) != 0 {
+		t.Errorf("these jobs start after the merge:\n%s", p.textOf(t, late))
+	}
+	if reasons := p.notDelivered(t, started[at].ID); !strings.Contains(reasons, "mode") {
+		t.Errorf("the page says %q, want a reason with the new input", reasons)
 	}
 }
 

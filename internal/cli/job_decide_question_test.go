@@ -204,8 +204,7 @@ func TestAnApprovalShowsTheWholeRequestOfEachJobThatItStarts(t *testing.T) {
 	requireSays(t, screen, "spread", "acme/web", "Use the new API", "Then delete the old one.", "careful", "acme/docs", "Write about it.", "Name the author.",
 		"acme/infra", "Roll it out.", "acme/last", "Clean up.", "Drop the table.", "acme/app", "The second one.")
 	requireLine(t, screen, "level", "high")
-	requireLine(t, screen, "later.yaml", "no step wrote")
-	requireLine(t, screen, "broken.yaml", "not valid", "line 3 has no prompt")
+	requireSays(t, screen, "gate cannot show the jobs of later.yaml, because the file is written after it", "broken starts no job: line 3 has no prompt")
 	piped := decideAt(t, plane.serve(t).URL, "approve", jobID, "--yes")
 	requireSays(t, piped.stderr, "Then delete the old one.", "Drop the table.")
 }

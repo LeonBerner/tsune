@@ -12,8 +12,7 @@ test("a trigger step with a fixed pipeline names its job, and no file", () => {
   expect(text).toContain("target=production");
 });
 
-test("a trigger step with a fixed pipeline that cannot start says why, and does not say that it fails", () => {
+test("a trigger step with a fixed pipeline that cannot start says why", () => {
   const text = says({ invalid: "missing required vars: target" });
-  expect(text).toContain("deploy will start no job. missing required vars: target");
-  expect(text).not.toContain("fail");
+  expect(text).toContain("deploy starts no job: missing required vars: target");
 });

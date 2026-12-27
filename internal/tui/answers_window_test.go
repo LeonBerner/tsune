@@ -43,8 +43,7 @@ func TestAWindowThatHidesHowManyJobsStartTakesNoApproval(t *testing.T) {
 
 func TestTheConfirmationSaysThatNobodyKnowsAllJobs(t *testing.T) {
 	for name, trigger := range map[string]*tsunev1.GateTrigger{
-		"a file that is missing":   {Step: "spread", From: "jobs.json", Missing: true},
-		"a file that is not valid": {Step: "spread", From: "jobs.json", Invalid: "entry 3: prompt is required"},
+		"a file that is missing": {Step: "spread", From: "jobs.json", Missing: true},
 	} {
 		t.Run(name, inBubble(func(t *testing.T) {
 			d := atTheQuestion(t, 80, 24, gateWith(func(gate *tsunev1.Gate) { gate.Triggers = []*tsunev1.GateTrigger{trigger} }))

@@ -69,12 +69,12 @@ func TestAFileThatStartsNoJobSaysWhyInFull(t *testing.T) {
 	why := strings.Join(numberedWords("why", 900), " ")
 	person := sit(t, 80, 300, asksAbout(theGate(), &tsunev1.GateTrigger{Step: "later", From: "later.json", Missing: true}, &tsunev1.GateTrigger{Step: "broken", From: "broken.json", Invalid: why}))
 	person.types(t, "enter")
-	for _, want := range []string{"\n  The jobs   not known, step later\n  │ From later.json, but no step wrote this file yet\n", "\n  The jobs   not known, step broken\n  │ From broken.json, but this file is not valid now: why000"} {
+	for _, want := range []string{"\n  The jobs   not known, step later\n", "\n  The jobs   none, step broken\n"} {
 		if !strings.Contains(person.sees(), want) {
 			t.Errorf("the whole question does not have %q:\n%s", want, person.sees())
 		}
 	}
-	for _, want := range []string{"this file is not valid now: " + why} {
+	for _, want := range []string{"gate cannot show the jobs of later.json, because the file is written after it", "starts no job: " + why} {
 		if !person.says(want) {
 			t.Errorf("the whole question does not say %q:\n%s", want, person.sees())
 		}
@@ -84,7 +84,7 @@ func TestAFileThatStartsNoJobSaysWhyInFull(t *testing.T) {
 func TestAFixedTriggerThatStartsNoJobNamesNoFile(t *testing.T) {
 	person := sit(t, 80, 60, asksAbout(theGate(), &tsunev1.GateTrigger{Step: "deploy", Invalid: "missing required vars: target"}))
 	person.types(t, "enter")
-	if rows := strings.Join(person.planned(), " "); !strings.Contains(rows, "missing required vars: target") || strings.Contains(rows, "file") || strings.Contains(rows, "From") {
+	if rows := strings.Join(person.planned(), " "); !strings.Contains(rows, "starts no job: missing required vars: target") || strings.Contains(rows, "file") || strings.Contains(rows, "From") {
 		t.Errorf("the rows are %q, want the reason and no file:\n%s", rows, person.sees())
 	}
 }
@@ -346,7 +346,7 @@ func (p *person) rowsWithNoBar() (rows []string) {
 }
 
 func headingsWith(step string, columns int) (rows []string) {
-	for _, start := range []string{"The jobs   1 job, step ", "The jobs   not known, step ", "The jobs   not known, step "} {
+	for _, start := range []string{"The jobs   1 job, step ", "The jobs   not known, step ", "The jobs   none, step "} {
 		rows = append(rows, strings.TrimRight("  "+cut(start+oneLine(step), columns-2*len(margin)), " "))
 	}
 	return rows

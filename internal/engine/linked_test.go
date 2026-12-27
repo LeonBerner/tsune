@@ -12,6 +12,7 @@ import (
 	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/database"
 	"github.com/LeonBerner/tsune/internal/database/databasetest"
 	"github.com/LeonBerner/tsune/internal/engine"
 	"github.com/LeonBerner/tsune/internal/engine/enginetest"
@@ -63,13 +64,13 @@ steps:
 }
 
 type linkedSetup struct {
+	db      *database.DB
 	store   *jobstore.Store
 	intake  *sources.Intake
 	eng     *engine.Engine
 	clock   *time.Time
 	forge   *forgetest.Forge
 	issue   int
-	atGate  string
 	showed  []engine.GateTrigger
 	restart func()
 	mu      sync.Mutex
@@ -89,7 +90,7 @@ func newLinkedSetup(t *testing.T) *linkedSetup {
 	// runs a little ahead of it to find them due.
 	now := time.Now().Add(time.Minute)
 	store.SetClock(func() time.Time { return now })
-	setup := &linkedSetup{store: store, clock: &now, starts: map[string]int{}, forge: forgetest.New()}
+	setup := &linkedSetup{db: db, store: store, clock: &now, starts: map[string]int{}, forge: forgetest.New()}
 	setup.intake = &sources.Intake{
 		Orchestrator: enginetest.New(t, engine.Options{Store: store}),
 		Store:        store,
@@ -107,6 +108,9 @@ func newLinkedSetup(t *testing.T) *linkedSetup {
 				attempt := setup.starts[req.SourceKey]
 				setup.mu.Unlock()
 				job, created, err := setup.intake.Trigger(ctx, req)
+				if errors.Is(err, sources.ErrInvalidRequest) {
+					err = errors.Join(engine.ErrPermanentTrigger, err)
+				}
 				if err == nil && setup.fail != nil {
 					err = setup.fail(req.SourceKey, attempt)
 				}
@@ -181,9 +185,6 @@ func (s *linkedSetup) plan(t *testing.T, status runs.State, linked ...runnerv1.L
 
 func (s *linkedSetup) shown(t *testing.T, linked []runnerv1.LinkedJob) string {
 	t.Helper()
-	if s.atGate != "" {
-		return s.atGate
-	}
 	if linked == nil {
 		linked = []runnerv1.LinkedJob{}
 	}
@@ -357,34 +358,4 @@ type testLog struct{ t *testing.T }
 func (l testLog) Write(p []byte) (int, error) {
 	l.t.Log(strings.TrimSpace(string(p)))
 	return len(p), nil
-}
-
-func TestJobsThatChangedAfterTheGateShowedThemStartNone(t *testing.T) {
-	for name, atGate := range map[string]string{
-		"another entry": `[{"repo":"acme/storefront","prompt":"Show the currency."}]`,
-		"an empty list": `[]`,
-		"another repo":  `[{"repo":"acme/storefront","prompt":"Show the currency."},{"repo":"acme/home","prompt":"Add currency."}]`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := newLinkedSetup(t)
-			s.atGate = atGate
-			parent, err := s.plan(t, runs.Succeeded,
-				runnerv1.LinkedJob{Repo: "acme/storefront", Prompt: "Show the currency."},
-				runnerv1.LinkedJob{Repo: "acme/payments-api", Prompt: "Add currency."},
-			)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if children := s.children(t, parent.ID); len(children) != 0 {
-				t.Fatalf("children = %+v, want none", children)
-			}
-			got, err := s.store.Job(t.Context(), parent.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if message := s.message(t, parent.ID); got.State != jobs.Failed || !strings.Contains(message, "jobs.json changed after gate approve showed it") {
-				t.Fatalf("parent = %s: %q", got.State, message)
-			}
-		})
-	}
 }
