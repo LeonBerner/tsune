@@ -265,17 +265,48 @@ linked job starts, Tsune asks whether the person that the job acts for can write
 ([Access](access.md#who-has-tsune-write)).
 
 Each linked job gets the repository, prompt, title and pipeline of its entry. It also gets the `vars`
-of the parent that the pipeline declares, with the `vars` of the entry over them. Each job starts
-once, also after a crash.
+of the parent that the pipeline declares, with the `vars` of the entry over them. The other inputs
+get their defaults. Each job starts once, also after a crash.
 
 A gate can come between the step that writes the file and the trigger, because the checkpoint keeps
-the file. The gate shows each job that the trigger steps after it, up to the next gate, would start.
-For each job, it shows the repository, title, pipeline, inputs and whole prompt, and the jobs under
-it. A person approves those jobs, not a summary that an agent wrote.
+the file. The gate then shows each job, and the trigger step [starts exactly those](#the-jobs-after-a-gate).
 
-A step between the gate and the trigger can change the file. If the trigger step then reports other
-jobs than the gate showed, none start, and the job fails at the trigger step. If no step wrote the
-file yet, the gate says that it cannot show the jobs.
+### The jobs after a gate
+
+When a run pauses at a gate, Tsune works out which jobs the trigger steps after it start, up to the next
+gate. It keeps this plan with the run. The gate shows the plan, and the trigger steps start that plan or
+nothing. This is true for a step with `from` and for a step with a fixed pipeline.
+
+For each job, the gate shows the repository, title, pipeline and whole prompt, and the jobs under it. It
+also shows all inputs that the job gets, with those that it takes over from this job and the defaults of its
+pipeline. A person approves those jobs, not a summary that an agent wrote.
+
+A reload of the factory after the pause does not change the plan, but it can stop it, as the table shows. The
+list `pipelines` of the trigger step is the one from the start of the run. A rerun from a later step, a retry
+and the end of a usage limit start the same plan.
+
+Tsune checks the whole plan when the run ends, and starts its jobs after that, normally within seconds. If a
+reload in this time stops one of the jobs, the others still start. The job page shows the reason under
+**Not delivered**.
+
+| What happens | What starts |
+| --- | --- |
+| The gate says that a file is not valid, or names an entry that is refused | Nothing. The job fails at the trigger step, also if a later step corrects the file. Send the job back to get a new plan |
+| A step after the gate changes the file | Nothing. The job fails at the trigger step |
+| A repository, a pipeline or an input of the plan is no longer allowed or is gone, or a pipeline has a new input, also one with a default | Nothing from a step with `from`, and the job fails there. For a step with a fixed pipeline, the job goes on, and its page shows the reason under **Not delivered** |
+| The gate says that a step with a fixed pipeline starts no job | Nothing from that step. The job goes on |
+| A trigger step is new since the pause | Nothing from that step. With `from`, the job fails there. With a fixed pipeline, the job goes on, and its page shows the reason under **Not delivered** |
+| The gate is no longer in the pipeline when the run after it starts, and no other gate comes before the step | The jobs of the step, as if the gate was never there. Only a person who can change the factory can remove a gate |
+| No step wrote the file before the pause, or a step with `from` is in the [merge gate run](merging.md) | The jobs that the file has when the trigger step runs. The gate says that it cannot show them |
+
+Three things are not in the plan:
+
+- **The steps of the new pipeline.** A linked job runs the steps that its pipeline has on the day when the job
+  starts.
+- **The [`on_merge:`](#triggers-and-on_merge) of a pipeline itself.** The gate shows only the jobs of the
+  trigger steps, with the jobs under them.
+- **The access to the repository of a new job.** If the person who approves cannot write to it, that job does
+  not start.
 
 ### Jobs under another job
 
@@ -293,6 +324,9 @@ as its own linked jobs.
   repository of the plan or one of its projects, and its pipeline must still exist. If not, Tsune
   logs it and leaves it out, and the entries beside it start. Tsune also asks again whether the
   person the job acts for can write to its repository.
+- A job that a gate showed gets the inputs of the plan. If its pipeline has a new input or lost one
+  since then, the job does not start. The page of the job above it shows the reason. With no gate, the
+  job gets the defaults of the day when it starts.
 
 The entries under `on_merge` do not start if the job fails before its pull request opens. They also
 do not start if the job is cancelled, or its pull request closes without a merge. The entries under

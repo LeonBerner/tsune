@@ -99,13 +99,13 @@ test("the gate before a trigger step shows the jobs it starts, with each prompt 
   expect(gate.indexOf("data-planned-job") < gate.indexOf(">Approve<"), "the jobs come before the decision").toBeTruthy();
 });
 
-test("a gate says when it cannot show the jobs, or when the trigger will fail", () => {
+test("a gate says when it cannot show the jobs, or when the trigger starts none", () => {
   const view = (trigger: Record<string, unknown>) => staticHtml(React.createElement(JobView, {
     detail: getJob({
       job: job({ id: "j_plan", title: "Plan", repository: "acme/home", state: JobState.WAITING, createdAt: now, updatedAt: now, gate: { step: "approve", triggers: [{ step: "start-work", from: "jobs.json", ...trigger }] } }),
     }),
   }));
-  expect(view({ missing: true })).toMatch(/No step has written <code[^>]*>jobs\.json<\/code> yet, so this gate cannot show the jobs <code[^>]*>start-work<\/code> starts after it\./);
-  expect(view({ invalid: "jobs.json: it is not a JSON array" })).toMatch(/<code[^>]*>start-work<\/code> will fail and start no job\. jobs\.json: it is not a JSON array/);
+  expect(view({ missing: true })).toMatch(/gate cannot show the jobs of <code[^>]*>jobs\.json<\/code>, because the file is written after it/);
+  expect(view({ invalid: "jobs.json: it is not a JSON array" })).toMatch(/<code[^>]*>start-work<\/code> starts no job: jobs\.json: it is not a JSON array/);
   expect(view({})).toMatch(/<code[^>]*>jobs\.json<\/code> lists no jobs, so <code[^>]*>start-work<\/code> starts none/);
 });

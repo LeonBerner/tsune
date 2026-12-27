@@ -14,17 +14,17 @@ func plannedOf(gate *tsunev1.Gate) *textView {
 		lines = append(lines, textLine{kind: kind, depth: depth, text: text, ascii: isPlainASCII(text)})
 	}
 	for _, trigger := range gate.GetTriggers() {
-		jobs, file := counted(len(trigger.GetJobs()), "job", "jobs"), ""
+		jobs, why := counted(len(trigger.GetJobs()), "job", "jobs"), ""
 		switch {
 		case trigger.GetMissing():
-			jobs, file = "not known", "From "+trigger.GetFrom()+", but no step wrote this file yet"
+			jobs, why = "not known", "This "+jobwords.GateCannotShow(trigger)
 		case trigger.GetInvalid() != "":
-			jobs, file = "not known", "From "+trigger.GetFrom()+", but this file is not valid now: "+trigger.GetInvalid()
+			jobs, why = "none", "This step starts no job: "+trigger.GetInvalid()
 		}
 		// The name stands last, so that a cut heading keeps the number of jobs.
 		add(headingInOneRow, 0, "The jobs   "+jobs+", step "+oneLine(trigger.GetStep()))
-		if file != "" {
-			add(quoteLine, 0, subjectInFull(file))
+		if why != "" {
+			add(quoteLine, 0, subjectInFull(why))
 		}
 		for _, line := range jobwords.PlannedInFull(trigger.GetJobs()) {
 			text := line.Text

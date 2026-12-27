@@ -195,6 +195,9 @@ func (e *Engine) sendTrigger(ctx context.Context, row record.Delivery) error {
 	if err := row.Decode(&trigger); err != nil {
 		return fmt.Errorf("%w: %w", ErrPermanentTrigger, err)
 	}
+	if trigger.Refused != "" {
+		return fmt.Errorf("%w: %s", ErrPermanentTrigger, trigger.Refused)
+	}
 	linked, _, err := e.Trigger(ctx, trigger)
 	if access.Permanent(err) {
 		return fmt.Errorf("%w: %w", ErrPermanentTrigger, err)

@@ -172,6 +172,11 @@ func TestAWaitingJobThatSavedNothingTakesNoApproval(t *testing.T) {
 	}
 	answersAre(t, e, job, engine.Answers{ApprovalRefused: strings.ToUpper(jobs.ErrNoGateChange.Error()[:1]) + jobs.ErrNoGateChange.Error()[1:]})
 	approvalRefusedWith(t, e, job, jobs.ErrNoGateChange.Error())
+	actions := personActions(e)
+	actions.Jobs, actions.Judge = storeOf(e), e
+	if _, err := actions.GateTriggers(t.Context(), reloaded(t, e, job)); err != nil {
+		t.Errorf("the page of the job fails: %v", err)
+	}
 }
 
 func TestARenamedGateAfterTheApprovalStopsTheJob(t *testing.T) {

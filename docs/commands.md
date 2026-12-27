@@ -96,11 +96,13 @@ After Enter, a gate shows the jobs that the server names for an approval, with t
   │ harbor/ops
   │   title: Move the reports
   │   pipeline: deploy
+  │   input: dry_run=false
   │   input: target=PRODUCTION
   │   > Move the reports to the new bucket.
   │   > Then delete the old bucket, also the reports of the last year that
   ┆   nobody read.
   │   when its pull request merges: harbor/docs
+  │     pipeline: default
   │     > Describe the new bucket.
 ```
 
@@ -108,22 +110,17 @@ After Enter, a gate shows the jobs that the server names for an approval, with t
 - The jobs that follow stand below the job that they wait for, and say when they start.
 - In the whole question, the title and each other text of the agent stand behind a bar too. A row of a job behind `┆`
   goes on with the line above it.
-- The line `The jobs` is from Tsune, so it has no bar. It names the step that starts the jobs. If the step reads a file
-  that is missing or not valid, the lines below say so.
+- The line `The jobs` is from Tsune, so it has no bar. It names the step that starts the jobs. If the step starts no
+  job, the lines below say why.
+- If a step after the gate writes the file, the gate cannot show its jobs. The line then says `not known`, and an
+  approval starts the jobs that the file names later.
+- An `input:` line stands for each input that the job gets, also for one from this job and for a default.
 - A sign that hides shows as its code, such as `\u200b`. A line break in a title or an input shows as `\n`.
 - While Tsune reads the jobs, or if it cannot read them, it says so in their place, with the reason. A gate with no line
   `The jobs` starts no job that the server names.
 
-Neither the terminal interface nor `tsune job approve` shows these three things:
-
-- **The pipeline, if the entry of a job names none.** The job then runs the first one of `pipelines` in the
-  [`trigger:` step](linked-jobs.md).
-- **The inputs that a new job takes over from this job.** Only the inputs of its own entry show. They
-  replace the ones of this job with the same name.
-- **The job of a `trigger:` step with a fixed pipeline,** which has no `from`.
-
-Read the pipeline before you approve. It names the first and the last of the three. The job page of the web app and
-`tsune job show <job> --json` show the inputs of this job.
+The jobs that start are [exactly these, or none](linked-jobs.md#the-jobs-after-a-gate). That page also names the three
+things that no gate shows.
 
 ### The change at a gate
 
@@ -837,8 +834,6 @@ line to other users of the machine.
 ## Limits
 
 - The commands that decide show the files that changed, but not their lines. A merge and a held push show no files.
-- The terminal interface and `tsune job approve` do not show
-  [three things about the jobs that an approval starts](#the-jobs-that-an-approval-starts).
 - A call of `tsune job start` has at most 1 MiB, with the prompt and the flags.
 - `tsune job log` does not wait for more output of a run that still goes. Run it again to see more.
 - `tsune job log` does not break long lines. A terminal does, so a part of a long line can look like a line of

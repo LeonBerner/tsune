@@ -2,6 +2,7 @@ package jobwords
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -30,11 +31,11 @@ func TestWhatAnApprovalStarts(t *testing.T) {
 		return &tsunev1.GateTrigger{Jobs: make([]*tsunev1.PlannedJob, count)}
 	}
 	for want, triggers := range map[string][]*tsunev1.GateTrigger{
-		"":                                   {jobs(0)},
+		"":                                   {jobs(0), {Invalid: "no title"}},
 		"An approval starts 1 job":           {jobs(1)},
-		"An approval starts 5 jobs":          {jobs(2), jobs(3)},
+		"An approval starts 5 jobs":          {jobs(2), jobs(3), {Invalid: "no title"}},
 		"An approval starts jobs":            {{Missing: true}},
-		"An approval starts at least 2 jobs": {jobs(2), {Invalid: "no title"}},
+		"An approval starts at least 2 jobs": {jobs(2), {Missing: true}},
 	} {
 		if got := StartsOf(&tsunev1.Gate{Triggers: triggers}); got != want {
 			t.Errorf("got %q, want %q", got, want)
@@ -42,6 +43,13 @@ func TestWhatAnApprovalStarts(t *testing.T) {
 	}
 	if got := StartsOf(nil); got != "" {
 		t.Errorf("a job with no gate gives %q", got)
+	}
+}
+
+func TestAFixedTriggerThatStartsNoJobNamesNoFile(t *testing.T) {
+	text := TriggerText(&tsunev1.GateTrigger{Step: "deploy", Invalid: "missing required vars: target"})
+	if !strings.Contains(text, "deploy") || !strings.Contains(text, "missing required vars: target") || strings.Contains(text, "file") || strings.Contains(text, " ,") {
+		t.Errorf("the text is %q, want the step and the reason, and no file", text)
 	}
 }
 

@@ -113,7 +113,7 @@ its own data:
 | --- | --- |
 | The hand-off to merge | Takes it only from a merge gate run, at the head that it gave that run. It reads the merge policy from the factory and asks `ship.Blocker` again. |
 | A review, a diagnosis or held-out tests | Shows them or gives them to the next agent. They never merge anything. It keeps held-out tests only from the merge gate run of an eval. |
-| The file of linked jobs | Checks each entry against the job's projects, the step's pipelines and `max`. One bad entry starts none. |
+| The file of linked jobs | Checks each entry against the job's projects, the step's pipelines and `max`. One bad entry starts none. After a gate, it starts only the plan that it kept when the run paused. |
 | The commit of a home repository, the warm setup, the checks | Reads them at a commit that it picks or on the base branch, never on the job's branch. |
 | A runner's first hello | Takes it as the most that this token can claim. A later hello cannot add a label. |
 | The steps, tools and times of a run | Bounds them, and reports a tool name that is not a name as `other`. |

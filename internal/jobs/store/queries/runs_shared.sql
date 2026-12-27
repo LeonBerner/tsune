@@ -16,6 +16,9 @@ SELECT id, job_id, kind, reviewer, harness, runner, status, tokens, cost, report
   failed_step, resume_from_step, checkpoint_run_id, cancel_requested_at, factory_snapshot, head_sha, queued_at, queue_timeout_at, route, home_repo, home_sha, steps
 FROM runs WHERE job_id = sqlc.arg(job_id) ORDER BY seq, id;
 
+-- name: ListJobGatePlans :many
+SELECT id, gate_plan FROM runs WHERE job_id = sqlc.arg(job_id) AND gate_plan <> '' ORDER BY seq DESC, id DESC;
+
 -- name: ListJobRunStages :many
 SELECT run, name, kind, state, outcome, tokens, cost, CAST(cost_unknown AS BIGINT) AS cost_unknown, duration_millis, error, agents, started_at
 FROM run_stages
@@ -88,7 +91,7 @@ WHERE job_id = sqlc.arg(job_id) AND status = sqlc.arg(status) AND cancel_request
 -- Ends a running run, and ends none that stopped running meanwhile.
 UPDATE runs SET status = sqlc.arg(status), tokens = sqlc.arg(tokens), cost = sqlc.arg(cost), report = sqlc.arg(report), failed_step = sqlc.arg(failed_step), ended_at = sqlc.arg(ended_at),
   base_sha = sqlc.arg(base_sha), files_changed = sqlc.arg(files_changed), additions = sqlc.arg(additions), deletions = sqlc.arg(deletions),
-  route = sqlc.narg(route), holdout = sqlc.narg(holdout), reviews = sqlc.narg(reviews)
+  route = sqlc.narg(route), holdout = sqlc.narg(holdout), reviews = sqlc.narg(reviews), gate_plan = sqlc.arg(gate_plan)
 WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 
 -- name: InsertPatch :exec

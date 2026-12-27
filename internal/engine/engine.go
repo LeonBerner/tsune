@@ -335,6 +335,12 @@ func (e *Engine) Complete(ctx context.Context, runID string, completion runnerv1
 			runStatus = runs.Failed
 		}
 	}
+	var plan *record.GatePlan
+	if runStatus == runs.Waiting {
+		if plan, err = e.gatePlan(ctx, runFac, loadedJob, gateStepName, completion.Checkpoint); err != nil {
+			return err
+		}
+	}
 	reason := completion.Error
 	report := completion.Report
 	if report != nil {
@@ -449,7 +455,7 @@ func (e *Engine) Complete(ctx context.Context, runID string, completion runnerv1
 		}
 	}
 	ending.StepTriggers, ending.MergeTriggers = len(stepTriggers) > 0, len(onMergeTriggers) > 0
-	_, moved, err := e.Store.CompleteRun(ctx, record.Completion{RunID: runID, Status: runStatus, Report: runReport, Tokens: completion.Tokens, Cost: completion.Cost, Stages: completion.Stages, Patch: completion.Patch, FailedStep: failedStep, Checkpoint: completion.Checkpoint, Change: completion.Change, Route: completion.Route, Reviews: completion.Reviews, Holdout: completion.Holdout}, ending, stepTriggers, onMergeTriggers)
+	_, moved, err := e.Store.CompleteRun(ctx, record.Completion{RunID: runID, Status: runStatus, Report: runReport, Tokens: completion.Tokens, Cost: completion.Cost, Stages: completion.Stages, Patch: completion.Patch, FailedStep: failedStep, Checkpoint: completion.Checkpoint, Change: completion.Change, Route: completion.Route, Reviews: completion.Reviews, Holdout: completion.Holdout, GatePlan: plan}, ending, stepTriggers, onMergeTriggers)
 	if moved {
 		e.changed(loadedJob.ID)
 	}
@@ -522,9 +528,6 @@ func (e *Engine) resolveTriggers(ctx context.Context, fac *factory.Factory, pare
 		}
 	}
 
-	var promptLoaded bool
-	prompt := parent.Title
-	parentURL := e.JobURL(parent.ID)
 	seen := make(map[string]struct{}, len(triggers))
 	var pending []record.Trigger
 	for _, trig := range triggers {
@@ -538,7 +541,7 @@ func (e *Engine) resolveTriggers(ctx context.Context, fac *factory.Factory, pare
 			continue
 		}
 		if declared.From != "" {
-			linked, refused, err := e.linkedTriggers(ctx, fac, parent, run, declared, trig)
+			linked, refused, err := e.linkedTriggers(ctx, fac, parent, run, lastGateBefore(pipeline, trig.Step), declared, trig)
 			if refused != nil || err != nil {
 				return nil, refused, err
 			}
@@ -549,27 +552,12 @@ func (e *Engine) resolveTriggers(ctx context.Context, fac *factory.Factory, pare
 			fmt.Fprintf(e.Log, "tsune: ignoring mismatched trigger step %q for job %s run %s (got pipeline %q, want %q)\n", trig.Step, parent.ID, run.ID, trig.Pipeline, declared.Pipeline)
 			continue
 		}
-		targetPipeline, ok := fac.Pipeline(declared.Pipeline)
-		if !ok {
-			fmt.Fprintf(e.Log, "tsune: ignoring trigger step %q for job %s run %s: target pipeline %q not found\n", trig.Step, parent.ID, run.ID, declared.Pipeline)
-			continue
+		trigger, err := e.fixedTrigger(ctx, fac, parent, lastGateBefore(pipeline, trig.Step), trig.Step, declared)
+		if err != nil {
+			return nil, nil, err
 		}
-		if !promptLoaded {
-			prompt = e.Store.Request(ctx, parent)
-			promptLoaded = true
-		}
-		childVars := buildChildVars(parent.Vars, targetPipeline, declared.Vars)
-		pending = append(pending, record.Trigger{
-			SourceKey:   "trigger:" + run.ID + ":" + trig.Step,
-			ParentJobID: parent.ID,
-			Pipeline:    declared.Pipeline,
-			Repo:        parent.Repo,
-			Prompt:      prompt,
-			Vars:        childVars,
-			SourceURL:   parentURL,
-			CreatedBy:   record.OriginTrigger,
-			ActsFor:     parent.ActsFor,
-		})
+		trigger.SourceKey = "trigger:" + run.ID + ":" + trig.Step
+		pending = append(pending, e.childOf(parent, trigger))
 	}
 	return pending, nil, nil
 }

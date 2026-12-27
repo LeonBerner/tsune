@@ -1317,35 +1317,35 @@ message LaterJob {
   string will_not_start = 4;
 }
 
-// GateTrigger is a trigger step after a gate that reads the jobs it starts from
-// a file. It has those jobs as the file stood when the run paused at the gate.
+// GateTrigger is a trigger step after a gate, with the jobs that it starts.
+// Tsune worked them out when the run paused at the gate.
 message GateTrigger {
   // step is the trigger step.
   string step = 1;
-  // from is the file the step reads.
+  // from is the file the step reads. It is empty for a step with a fixed
+  // pipeline.
   string from = 2;
-  // jobs are the file's entries.
+  // jobs are the jobs that the step starts.
   repeated PlannedJob jobs = 3;
-  // missing is true when no step wrote the file before the run paused,
-  // so the gate cannot show what the step starts.
+  // missing is true when the gate cannot show what the step starts. No step
+  // wrote the file before the run paused, or a merge gate run writes it later.
   bool missing = 4;
-  // invalid says why the step would fail on the file. It is empty when the
-  // file is valid.
+  // invalid says why the step starts no job, or it is empty.
   string invalid = 5;
 }
 
-// PlannedJob is one entry of a trigger step's file: a linked job the step asks
-// for. It has the jobs that it starts when its pull request opens or merges.
+// PlannedJob is a linked job that a trigger step starts. It has the jobs that
+// it starts when its pull request opens or merges.
 message PlannedJob {
-  // repo is the repository the job works on, as the file names it.
+  // repo is the repository the job works on.
   string repo = 1;
-  // title is its title, or empty.
+  // title is its title, or empty when it comes from the prompt.
   string title = 2;
   // prompt is what the job is asked to do.
   string prompt = 3;
-  // pipeline is the pipeline it runs, or empty for the step's first.
+  // pipeline is the pipeline it runs.
   string pipeline = 4;
-  // vars are its pipeline's inputs.
+  // vars are all inputs that it gets, with the defaults of its pipeline.
   map<string, string> vars = 5;
   // on_pr start when its pull request opens.
   repeated PlannedJob on_pr = 6;

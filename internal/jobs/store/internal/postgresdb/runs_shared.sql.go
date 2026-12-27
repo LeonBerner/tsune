@@ -168,8 +168,8 @@ func (q *Queries) ExpireRun(ctx context.Context, arg ExpireRunParams) (int64, er
 const finishRun = `-- name: FinishRun :execrows
 UPDATE runs SET status = $1, tokens = $2, cost = $3, report = $4, failed_step = $5, ended_at = $6,
   base_sha = $7, files_changed = $8, additions = $9, deletions = $10,
-  route = $11, holdout = $12, reviews = $13
-WHERE id = $14 AND status = $15
+  route = $11, holdout = $12, reviews = $13, gate_plan = $14
+WHERE id = $15 AND status = $16
 `
 
 type FinishRunParams = sqlitedb.FinishRunParams
@@ -190,6 +190,7 @@ func (q *Queries) FinishRun(ctx context.Context, arg FinishRunParams) (int64, er
 		arg.Route,
 		arg.Holdout,
 		arg.Reviews,
+		arg.GatePlan,
 		arg.ID,
 		arg.FromStatus,
 	)
@@ -700,6 +701,35 @@ func (q *Queries) ListExpiredRuns(ctx context.Context, arg ListExpiredRunsParams
 			&i.HomeSha,
 			&i.Steps,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listJobGatePlans = `-- name: ListJobGatePlans :many
+SELECT id, gate_plan FROM runs WHERE job_id = $1 AND gate_plan <> '' ORDER BY seq DESC, id DESC
+`
+
+type ListJobGatePlansRow = sqlitedb.ListJobGatePlansRow
+
+func (q *Queries) ListJobGatePlans(ctx context.Context, jobID string) ([]ListJobGatePlansRow, error) {
+	rows, err := q.db.QueryContext(ctx, listJobGatePlans, jobID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListJobGatePlansRow
+	for rows.Next() {
+		var i ListJobGatePlansRow
+		if err := rows.Scan(&i.ID, &i.GatePlan); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

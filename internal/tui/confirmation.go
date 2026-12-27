@@ -63,7 +63,7 @@ func jobsStarted(gate *tsunev1.Gate) []string {
 	switch {
 	case starts == "":
 		return []string{"The server names no job that an approval starts"}
-	case slices.ContainsFunc(gate.GetTriggers(), func(trigger *tsunev1.GateTrigger) bool { return trigger.GetMissing() || trigger.GetInvalid() != "" }):
+	case slices.ContainsFunc(gate.GetTriggers(), (*tsunev1.GateTrigger).GetMissing):
 		return []string{starts, "Nobody knows all of these jobs yet"}
 	}
 	return []string{starts}

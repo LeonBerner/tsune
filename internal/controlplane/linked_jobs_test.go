@@ -1,6 +1,7 @@
 package controlplane_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -22,11 +23,6 @@ func planning() *factory.Factory {
 		factory.Pipeline{Name: "default", Steps: []runnerv1.Step{{Name: "work", Run: "true"}}},
 		factory.Pipeline{Name: "plan", Steps: []runnerv1.Step{
 			{Name: "plan", Run: "true"},
-			{Name: "start-work", Trigger: &runnerv1.Trigger{From: "jobs.json", Pipelines: []string{"default"}, Max: 10}},
-		}},
-		factory.Pipeline{Name: "approved", Steps: []runnerv1.Step{
-			{Name: "plan", Run: "true"},
-			{Name: "approve", Gate: &runnerv1.Gate{TimeoutMillis: 1000000, Message: "Start these jobs?"}},
 			{Name: "start-work", Trigger: &runnerv1.Trigger{From: "jobs.json", Pipelines: []string{"default"}, Max: 10}},
 		}},
 	)
@@ -246,29 +242,75 @@ func TestAFailedTriggerNamesNoRepositoryThePersonMayNotRead(t *testing.T) {
 	}
 }
 
-func TestAGateShowsTheJobsItWouldStart(t *testing.T) {
-	p := planetest.Start(t, planetest.Options{Factory: planning()})
+func TestAPersonReadsAtAGateTheJobsThatTheirApprovalStarts(t *testing.T) {
+	loaded, err := factory.FromSources(map[string]string{
+		"pipelines/default.yaml": "description: Work.\ninputs:\n  area: { description: Where, default: all }\n  level: { description: How much, default: low }\nsteps:\n  - { name: work, run: \"true\" }\n",
+		"pipelines/approved.yaml": `description: Plan.
+inputs:
+  area: { description: Where, default: web }
+steps:
+  - { name: checkout, run: "true" }
+  - { name: plan, run: "true" }
+  - { name: approve, gate: "Start these jobs?" }
+  - name: start-work
+    trigger: { from: jobs.json, pipelines: [default] }
+  - name: start-tests
+    trigger: { pipeline: default, vars: { level: high } }
+`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	github := homeOnForge(planetest.Repository)
+	github.SetPermission(planetest.Repository, "2", forge.PermissionWrite)
+	p := planetest.Start(t, planetest.Options{Config: withHome(planetest.Repository, secretRepo), Forges: github.Forges(), Factory: loaded})
+	dev := p.TokenOf(t, p.NewTeam(t).Member, identity.ScopeRun)
 	runner := p.NewRunner(t, "runner-1")
-	waitsWith := func(key string, files map[string]string) []*tsunev1.GateTrigger {
+	atTheGate := func(key, file string) (*tsunev1.Job, []*tsunev1.GateTrigger) {
 		t.Helper()
-		job := p.StartJob(t, planOf("approved", key))
+		request := planOf("approved", key)
+		request.Inputs = map[string]string{"area": "prices"}
+		job := p.StartJob(t, request)
 		runner.Complete(t, runner.Next(t).RunID, runnerv1.Completion{
 			State: string(runs.Waiting), GateStep: "approve",
-			Checkpoint: &runnerv1.Checkpoint{FailedStep: "approve", HeadSHA: "111", Patch: []byte("p"), ControlFiles: files},
+			Checkpoint: &runnerv1.Checkpoint{FailedStep: "approve", HeadSHA: "111", Patch: []byte("p"), ControlFiles: map[string]string{"jobs.json": file}},
 		})
-		return p.WaitForState(t, job.Id, tsunev1.JobState_JOB_STATE_WAITING).Job.GetGate().GetTriggers()
+		p.WaitForState(t, job.Id, tsunev1.JobState_JOB_STATE_WAITING)
+		read := planetest.Must(t, dev.Jobs.GetJob, &tsunev1.GetJobRequest{JobId: job.Id}).Job
+		return read, read.GetGate().GetTriggers()
 	}
-	gate := waitsWith("gate-shown", map[string]string{
-		"jobs.json": `[{"repo":"acme/storefront","title":"Show it","prompt":"Show the currency.","on_merge":[{"repo":"acme/home","prompt":"Document it."}]}]`,
-	})
-	if len(gate) != 1 {
-		t.Fatalf("gate = %v", gate)
+
+	_, refused := atTheGate("a repository that is no project", `[{"repo":"owner/other","prompt":"Show it."}]`)
+	if len(refused) != 2 || !strings.Contains(refused[0].Invalid, "owner/other") || len(refused[0].Jobs) != 0 {
+		t.Errorf("the gate shows %v, want the plan refused for owner/other", refused)
+	} else if strings.Contains(refused[0].Invalid, secretRepo) {
+		t.Errorf("the reason names a repository that the person may not read: %s", refused[0].Invalid)
 	}
-	shown := gate[0]
-	if shown.Step != "start-work" || shown.From != "jobs.json" || shown.Missing || len(shown.Jobs) != 1 || shown.Jobs[0].Repo != "acme/storefront" || shown.Jobs[0].Prompt != "Show the currency." || len(shown.Jobs[0].OnMerge) != 1 || shown.Jobs[0].OnMerge[0].Repo != "acme/home" {
-		t.Fatalf("shown = %v", shown)
+
+	const prompt = "Show the currency."
+	job, shown := atTheGate("a plan", `[{"repo":"`+planetest.Repository+`","title":"Show it","prompt":"`+prompt+`"}]`)
+	planetest.Must(t, dev.Jobs.ApproveGate, &tsunev1.ApproveGateRequest{JobId: job.Id, RunId: job.Gate.RunId})
+	done := planetest.Succeeded("Started.")
+	done.Triggers = []runnerv1.TriggerRequest{
+		{Step: "start-work", Jobs: []runnerv1.LinkedJob{{Repo: planetest.Repository, Title: "Show it", Prompt: prompt}}},
+		{Step: "start-tests", Pipeline: "default", Vars: map[string]string{"level": "high"}},
 	}
-	if missing := waitsWith("gate-missing", nil); len(missing) != 1 || !missing[0].Missing || len(missing[0].Jobs) != 0 {
-		t.Fatalf("a gate before the file was written shows %v", missing)
+	runner.Complete(t, runner.Next(t).RunID, done)
+	line := func(repo, pipeline, request string, inputs map[string]string) string {
+		return fmt.Sprintf("%s runs %s with %v: %q", repo, pipeline, inputs, strings.TrimSpace(request))
+	}
+	var planned, started []string
+	for _, trigger := range shown {
+		for _, next := range trigger.Jobs {
+			planned = append(planned, line(next.Repo, next.Pipeline, next.Prompt, next.Vars))
+		}
+	}
+	for _, child := range p.WaitForChildren(t, job.Id, 2) {
+		page := p.Job(t, child.Id)
+		started = append(started, line(page.Job.Repository, page.Job.Pipeline, page.History[0].Body, page.Job.Inputs))
+	}
+	slices.Sort(planned)
+	slices.Sort(started)
+	if !slices.Equal(planned, started) {
+		t.Errorf("the gate showed %q, but these jobs start: %q", planned, started)
 	}
 }

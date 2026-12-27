@@ -98,6 +98,17 @@ steps that you trust between them.
     away the work of the other parent. If that parent is on `main`, an approval undoes this work.
 - **A commit with no file.** The gate shows the commit, and says that it changes no file.
 
+### Read the jobs that an approval starts
+
+If a [`trigger:` step](linked-jobs.md) comes after the gate and before the next one, the gate shows each job
+that it starts, with all inputs. The step starts [exactly those jobs, or none](linked-jobs.md#the-jobs-after-a-gate).
+
+If the gate says that it cannot show the jobs of a file, a step writes that file after the gate. An approval then
+starts the jobs that the file names at that time.
+
+If the gate says that Tsune has no plan of the jobs, an approval starts none of them. Send the job back, or deny
+it and run it again, to see the jobs.
+
 ### What a gate does not show
 
 | The gate does not show | What to do |
@@ -231,7 +242,8 @@ any number of times. Each time starts its [budget](budgets.md) from zero, as a r
   with no checkpoint, or at a step that is not a gate. Tsune does not retry such a run.
 - If the saved change of a waiting job is gone, cancel the job and run it again.
 - Tsune knows a step only by its name. A new command, message or timeout under the same name keeps an
-  approval. A trigger step with a new name can start its jobs again.
+  approval. A new name of a trigger step after the gate starts no job. Before the gate, a trigger step with a
+  new name can start its jobs again.
 - Tsune does not run a new step that has no gate after it and comes before the step where the run starts.
   If a gate comes after the start, it asks a person about a change without that step.
 - A new gate does not stop a run that a runner already works on, or a pull request that waits to merge.

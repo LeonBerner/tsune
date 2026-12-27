@@ -2569,8 +2569,8 @@ export const LaterJobSchema: GenMessage<LaterJob> = /*@__PURE__*/
   messageDesc(file_tsune_v1_jobs, 45);
 
 /**
- * GateTrigger is a trigger step after a gate that reads the jobs it starts from
- * a file. It has those jobs as the file stood when the run paused at the gate.
+ * GateTrigger is a trigger step after a gate, with the jobs that it starts.
+ * Tsune worked them out when the run paused at the gate.
  *
  * @generated from message tsune.v1.GateTrigger
  */
@@ -2583,30 +2583,30 @@ export type GateTrigger = Message<"tsune.v1.GateTrigger"> & {
   step: string;
 
   /**
-   * from is the file the step reads.
+   * from is the file the step reads. It is empty for a step with a fixed
+   * pipeline.
    *
    * @generated from field: string from = 2;
    */
   from: string;
 
   /**
-   * jobs are the file's entries.
+   * jobs are the jobs that the step starts.
    *
    * @generated from field: repeated tsune.v1.PlannedJob jobs = 3;
    */
   jobs: PlannedJob[];
 
   /**
-   * missing is true when no step wrote the file before the run paused,
-   * so the gate cannot show what the step starts.
+   * missing is true when the gate cannot show what the step starts. No step
+   * wrote the file before the run paused, or a merge gate run writes it later.
    *
    * @generated from field: bool missing = 4;
    */
   missing: boolean;
 
   /**
-   * invalid says why the step would fail on the file. It is empty when the
-   * file is valid.
+   * invalid says why the step starts no job, or it is empty.
    *
    * @generated from field: string invalid = 5;
    */
@@ -2621,21 +2621,21 @@ export const GateTriggerSchema: GenMessage<GateTrigger> = /*@__PURE__*/
   messageDesc(file_tsune_v1_jobs, 46);
 
 /**
- * PlannedJob is one entry of a trigger step's file: a linked job the step asks
- * for. It has the jobs that it starts when its pull request opens or merges.
+ * PlannedJob is a linked job that a trigger step starts. It has the jobs that
+ * it starts when its pull request opens or merges.
  *
  * @generated from message tsune.v1.PlannedJob
  */
 export type PlannedJob = Message<"tsune.v1.PlannedJob"> & {
   /**
-   * repo is the repository the job works on, as the file names it.
+   * repo is the repository the job works on.
    *
    * @generated from field: string repo = 1;
    */
   repo: string;
 
   /**
-   * title is its title, or empty.
+   * title is its title, or empty when it comes from the prompt.
    *
    * @generated from field: string title = 2;
    */
@@ -2649,14 +2649,14 @@ export type PlannedJob = Message<"tsune.v1.PlannedJob"> & {
   prompt: string;
 
   /**
-   * pipeline is the pipeline it runs, or empty for the step's first.
+   * pipeline is the pipeline it runs.
    *
    * @generated from field: string pipeline = 4;
    */
   pipeline: string;
 
   /**
-   * vars are its pipeline's inputs.
+   * vars are all inputs that it gets, with the defaults of its pipeline.
    *
    * @generated from field: map<string, string> vars = 5;
    */

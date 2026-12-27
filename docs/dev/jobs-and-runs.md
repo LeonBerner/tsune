@@ -179,6 +179,12 @@ so that a person with an old page learns that first.
 run, because the findings are not about that change. An interface that offers the allowance names the
 run whose findings it shows, as for a gate.
 
+A gate shows the jobs that the trigger steps after it start, and those steps start that plan or nothing.
+`Engine.Complete` works the plan out when the run pauses, and the store keeps it with that run
+(`runs.gate_plan`). No message of a runner has the plan. An interface shows the kept plan, and works out none by
+itself. A trigger step takes the newest plan of the last gate before it, so a rerun or a retry follows the
+same rule. A run that pauses again always comes after an older plan, and a run that does not wait keeps none.
+
 A gate's approval covers the head that the person saw. `Assign` refuses the next run when the branch
 moved after it.
 

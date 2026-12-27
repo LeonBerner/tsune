@@ -282,7 +282,7 @@ An eval job is a normal job with source `eval` that reaches nothing outside Tsun
 - Tsune never merges its pull request, whatever its project's `auto_merge` says. Every step sees
   `TSUNE_AUTO_MERGE=false`.
 - PR Steward never runs it again.
-- It starts no linked job, sends no `notify.webhook` post and tells no tracker.
+- It starts no linked job, so its gates show none. It sends no `notify.webhook` post and tells no tracker.
 
 It does push its branch, and its pipeline can open a pull request. `tsune pr open` leaves the
 route and the screenshots out of that pull request. A review or merge gate that reads it cannot

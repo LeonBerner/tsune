@@ -40,7 +40,7 @@ func StartsOf(gate *tsunev1.Gate) string {
 	jobs, unclear := 0, false
 	for _, trigger := range gate.GetTriggers() {
 		jobs += len(trigger.GetJobs())
-		unclear = unclear || trigger.GetMissing() || trigger.GetInvalid() != ""
+		unclear = unclear || trigger.GetMissing()
 	}
 	switch {
 	case unclear && jobs == 0:
