@@ -52,6 +52,9 @@ var readCalls = map[string]func(*testing.T, *place) readCall{
 	"tsune.v1.JobService.GetJob": func(t *testing.T, at *place) readCall {
 		return readCall{body: map[string]any{"jobId": at.start(t, "read", "default").Id}, sees: at.repository, one: true}
 	},
+	"tsune.v1.JobService.ListJobEvents": func(t *testing.T, at *place) readCall {
+		return readCall{body: map[string]any{"jobId": at.start(t, "read", "default").Id}, sees: "job.created", one: true}
+	},
 	"tsune.v1.JobService.GetGateChange": func(t *testing.T, at *place) readCall {
 		return readCall{body: map[string]any{"jobId": at.waiting(t).Id}, sees: "runId", one: true}
 	},

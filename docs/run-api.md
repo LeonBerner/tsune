@@ -366,6 +366,42 @@ curl -sS "$TSUNE_URL/api/tsune.v1.RunService/GetRunPatch" \
   -d '{"runId": "r_5d2b1e90"}' | jq -r .patch | base64 -d | git am
 ```
 
+## Read a job's events
+
+`tsune.v1.JobService/ListJobEvents` returns the event log of one job, up to 200 events at a time. The log has
+one event for each change that Tsune recorded for the job, and never changes an old one.
+It is the log that `WatchJob` streams, so use this call when you do not need a stream.
+
+1. Call `ListJobEvents` with the job's ID and `afterSeq` 0.
+2. While `hasMore` is true, call it again with the `nextSeq` of the page as `afterSeq`.
+3. Keep the last `nextSeq`. To read the events that came since, call it with that `afterSeq` later.
+
+`limit` is from 1 to 200, and 200 when you leave it out. The call fails with `invalid_argument` for a higher
+limit, or for an `afterSeq` after the last event of the job.
+
+<!-- tsune.v1.JobService/ListJobEvents request -->
+```json
+{"jobId": "j_cc205867de0efc0e", "afterSeq": "3", "limit": 50}
+```
+
+<!-- tsune.v1.JobService/ListJobEvents response -->
+```json
+{
+  "events": [
+    {
+      "seq": "4",
+      "type": "gate.approved",
+      "version": 1,
+      "actor": "ada",
+      "at": "2026-11-22T15:04:10Z",
+      "body": "{\"from\":\"waiting\",\"to\":\"working\",\"step\":\"review\",\"next_step\":\"publish\"}"
+    }
+  ],
+  "nextSeq": "4",
+  "hasMore": false
+}
+```
+
 ## Watch one job live
 
 `tsune.v1.JobService/WatchJob` streams one job's event log, and names each of its runs that

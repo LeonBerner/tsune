@@ -51,6 +51,11 @@ func (p *readPace) hears(connection jobclient.Connection, readAgain, changed boo
 	}
 }
 
+// isLate is for a proxy that stops each stream. The read comes after a try, because the try finds out if this is another database.
+func (p *readPace) isLate(connection jobclient.Connection) bool {
+	return connection.State == jobclient.Lost && !p.reading && time.Since(p.asked) >= regularRead
+}
+
 func (p *readPace) ends(worked bool) {
 	p.reading = false
 	if !worked {

@@ -33,6 +33,14 @@ func TestJSONIsOneObjectWithTheFieldsOfTheAPI(t *testing.T) {
 				requireLines(t, got.stdout, log.Events...)
 				return
 			}
+			if log, ok := call.answers[tsunev1connect.JobServiceListJobEventsProcedure].(*tsunev1.ListJobEventsResponse); ok {
+				requireLines(t, got.stdout, log.Events...)
+				return
+			}
+			if path == "watch" {
+				requireLines(t, got.stdout, call.answers[tsunev1connect.JobServiceListJobsProcedure])
+				return
+			}
 			requireJSONLayout(t, got.stdout)
 			if call.message != nil {
 				requireMessage(t, got.stdout, call.message)

@@ -113,7 +113,7 @@ func runJobList(ctx context.Context, options *commandOptions, server serverFlags
 		list, err = query.page(ctx, client, query.states, query.limit, query.offset)
 	default:
 		if list, err = query.board(ctx, client); err == nil {
-			slices.SortStableFunc(list.Jobs, func(a, b *tsunev1.Job) int { return jobwords.PlaceOf(a.Group) - jobwords.PlaceOf(b.Group) })
+			sortByGroup(list.Jobs)
 		}
 	}
 	if err != nil {
@@ -237,6 +237,10 @@ func (q jobQuery) note(list *tsunev1.ListJobsResponse) string {
 		return fmt.Sprintf("Jobs %d to %d of %d. Add --offset %d to see the next ones.", q.offset+1, q.offset+shown, total, q.offset+q.limit)
 	}
 	return fmt.Sprintf("Only the newest %d of the %d jobs that failed or ended are here. Add --all to see each job.", list.GetDoneLimit(), list.GetDoneTotal())
+}
+
+func sortByGroup(jobs []*tsunev1.Job) {
+	slices.SortStableFunc(jobs, func(a, b *tsunev1.Job) int { return jobwords.PlaceOf(a.Group) - jobwords.PlaceOf(b.Group) })
 }
 
 const titleColumn = "TITLE"

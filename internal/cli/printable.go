@@ -64,6 +64,15 @@ func printJSON(out io.Writer, value any) error {
 	return writeAnswer(out, text)
 }
 
+// printLine writes one object of a stream of them.
+func printLine(out io.Writer, message proto.Message) error {
+	line, err := encodeJSON(apiMessage{message}, "")
+	if err != nil {
+		return &failure{kind: failed, err: err}
+	}
+	return writeAnswer(out, line)
+}
+
 type apiMessage struct{ proto.Message }
 
 func (m apiMessage) MarshalJSON() ([]byte, error) {

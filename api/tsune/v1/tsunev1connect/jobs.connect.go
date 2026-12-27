@@ -61,6 +61,9 @@ const (
 	JobServiceSendBackGateProcedure = "/tsune.v1.JobService/SendBackGate"
 	// JobServiceDeleteJobProcedure is the fully-qualified name of the JobService's DeleteJob RPC.
 	JobServiceDeleteJobProcedure = "/tsune.v1.JobService/DeleteJob"
+	// JobServiceListJobEventsProcedure is the fully-qualified name of the JobService's ListJobEvents
+	// RPC.
+	JobServiceListJobEventsProcedure = "/tsune.v1.JobService/ListJobEvents"
 	// JobServiceWatchJobsProcedure is the fully-qualified name of the JobService's WatchJobs RPC.
 	JobServiceWatchJobsProcedure = "/tsune.v1.JobService/WatchJobs"
 	// JobServiceWatchJobProcedure is the fully-qualified name of the JobService's WatchJob RPC.
@@ -177,6 +180,15 @@ type JobServiceClient interface {
 	//     a gate, or when PullRequest.waits_for_checks is true. Cancel it first.
 	//   - FAILED_PRECONDITION while the runner still stops a job that ended
 	DeleteJob(context.Context, *connect.Request[v1.DeleteJobRequest]) (*connect.Response[v1.DeleteJobResponse], error)
+	// ListJobEvents returns one page of one job's event log, oldest event first.
+	// The log is the one that WatchJob streams, so a client can read it to its end
+	// with no stream. Call it again with next_seq while has_more is true, or later
+	// to read the events that came since.
+	//
+	// It fails with NOT_FOUND when no job has that ID. It fails with
+	// INVALID_ARGUMENT when after_seq is negative or after the job's last event,
+	// or when limit is not from 0 to 200.
+	ListJobEvents(context.Context, *connect.Request[v1.ListJobEventsRequest]) (*connect.Response[v1.ListJobEventsResponse], error)
 	// WatchJobs streams the ID of each job that changes. A change is a new job, a
 	// new event in its log, a run queued, started or ended, or the job deleted.
 	// A run's output is not a change here. WatchJob streams it.
@@ -293,6 +305,13 @@ func NewJobServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(jobServiceMethods.ByName("DeleteJob")),
 			connect.WithClientOptions(opts...),
 		),
+		listJobEvents: connect.NewClient[v1.ListJobEventsRequest, v1.ListJobEventsResponse](
+			httpClient,
+			baseURL+JobServiceListJobEventsProcedure,
+			connect.WithSchema(jobServiceMethods.ByName("ListJobEvents")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		watchJobs: connect.NewClient[v1.WatchJobsRequest, v1.WatchJobsResponse](
 			httpClient,
 			baseURL+JobServiceWatchJobsProcedure,
@@ -323,6 +342,7 @@ type jobServiceClient struct {
 	getGateChange    *connect.Client[v1.GetGateChangeRequest, v1.GetGateChangeResponse]
 	sendBackGate     *connect.Client[v1.SendBackGateRequest, v1.SendBackGateResponse]
 	deleteJob        *connect.Client[v1.DeleteJobRequest, v1.DeleteJobResponse]
+	listJobEvents    *connect.Client[v1.ListJobEventsRequest, v1.ListJobEventsResponse]
 	watchJobs        *connect.Client[v1.WatchJobsRequest, v1.WatchJobsResponse]
 	watchJob         *connect.Client[v1.WatchJobRequest, v1.WatchJobResponse]
 }
@@ -390,6 +410,11 @@ func (c *jobServiceClient) SendBackGate(ctx context.Context, req *connect.Reques
 // DeleteJob calls tsune.v1.JobService.DeleteJob.
 func (c *jobServiceClient) DeleteJob(ctx context.Context, req *connect.Request[v1.DeleteJobRequest]) (*connect.Response[v1.DeleteJobResponse], error) {
 	return c.deleteJob.CallUnary(ctx, req)
+}
+
+// ListJobEvents calls tsune.v1.JobService.ListJobEvents.
+func (c *jobServiceClient) ListJobEvents(ctx context.Context, req *connect.Request[v1.ListJobEventsRequest]) (*connect.Response[v1.ListJobEventsResponse], error) {
+	return c.listJobEvents.CallUnary(ctx, req)
 }
 
 // WatchJobs calls tsune.v1.JobService.WatchJobs.
@@ -512,6 +537,15 @@ type JobServiceHandler interface {
 	//     a gate, or when PullRequest.waits_for_checks is true. Cancel it first.
 	//   - FAILED_PRECONDITION while the runner still stops a job that ended
 	DeleteJob(context.Context, *connect.Request[v1.DeleteJobRequest]) (*connect.Response[v1.DeleteJobResponse], error)
+	// ListJobEvents returns one page of one job's event log, oldest event first.
+	// The log is the one that WatchJob streams, so a client can read it to its end
+	// with no stream. Call it again with next_seq while has_more is true, or later
+	// to read the events that came since.
+	//
+	// It fails with NOT_FOUND when no job has that ID. It fails with
+	// INVALID_ARGUMENT when after_seq is negative or after the job's last event,
+	// or when limit is not from 0 to 200.
+	ListJobEvents(context.Context, *connect.Request[v1.ListJobEventsRequest]) (*connect.Response[v1.ListJobEventsResponse], error)
 	// WatchJobs streams the ID of each job that changes. A change is a new job, a
 	// new event in its log, a run queued, started or ended, or the job deleted.
 	// A run's output is not a change here. WatchJob streams it.
@@ -624,6 +658,13 @@ func NewJobServiceHandler(svc JobServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(jobServiceMethods.ByName("DeleteJob")),
 		connect.WithHandlerOptions(opts...),
 	)
+	jobServiceListJobEventsHandler := connect.NewUnaryHandler(
+		JobServiceListJobEventsProcedure,
+		svc.ListJobEvents,
+		connect.WithSchema(jobServiceMethods.ByName("ListJobEvents")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	jobServiceWatchJobsHandler := connect.NewServerStreamHandler(
 		JobServiceWatchJobsProcedure,
 		svc.WatchJobs,
@@ -664,6 +705,8 @@ func NewJobServiceHandler(svc JobServiceHandler, opts ...connect.HandlerOption) 
 			jobServiceSendBackGateHandler.ServeHTTP(w, r)
 		case JobServiceDeleteJobProcedure:
 			jobServiceDeleteJobHandler.ServeHTTP(w, r)
+		case JobServiceListJobEventsProcedure:
+			jobServiceListJobEventsHandler.ServeHTTP(w, r)
 		case JobServiceWatchJobsProcedure:
 			jobServiceWatchJobsHandler.ServeHTTP(w, r)
 		case JobServiceWatchJobProcedure:
@@ -727,6 +770,10 @@ func (UnimplementedJobServiceHandler) SendBackGate(context.Context, *connect.Req
 
 func (UnimplementedJobServiceHandler) DeleteJob(context.Context, *connect.Request[v1.DeleteJobRequest]) (*connect.Response[v1.DeleteJobResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tsune.v1.JobService.DeleteJob is not implemented"))
+}
+
+func (UnimplementedJobServiceHandler) ListJobEvents(context.Context, *connect.Request[v1.ListJobEventsRequest]) (*connect.Response[v1.ListJobEventsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tsune.v1.JobService.ListJobEvents is not implemented"))
 }
 
 func (UnimplementedJobServiceHandler) WatchJobs(context.Context, *connect.Request[v1.WatchJobsRequest], *connect.ServerStream[v1.WatchJobsResponse]) error {

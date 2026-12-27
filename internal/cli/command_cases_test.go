@@ -175,7 +175,8 @@ func refuseWith(code connect.Code, message string) http.HandlerFunc {
 	}
 }
 
-var printsNoTextOfTheServer = map[string]bool{"project add": true, "project remove": true}
+// tsune job events always prints JSON, which has each control character as an escape.
+var printsNoTextOfTheServer = map[string]bool{"project add": true, "project remove": true, "job events": true}
 
 var asksFirst = map[string]bool{"job approve": true, "job deny": true, "job send-back": true}
 
@@ -234,6 +235,7 @@ func commandCases(t *testing.T) map[string]commandCase {
 	listed := &tsunev1.ListJobsResponse{Jobs: []*tsunev1.Job{page.Job}, Counts: &tsunev1.JobCounts{NeedsPerson: 1}, Total: 1, Limit: 20, DoneLimit: &one, DoneTotal: new(int32)}
 	events := numbered(stepStarts(hostile), outputs("ok\n"))
 	getJob := tsunev1connect.JobServiceGetJobProcedure
+	happened := &tsunev1.ListJobEventsResponse{Events: []*tsunev1.JobEvent{{Seq: 1, Type: "job.created", Actor: hostile, Body: "{}"}}, NextSeq: 1}
 	begun := &tsunev1.CreateJobResponse{Job: page.Job, Created: true}
 	setup := &tsunev1.Setup{Projects: []*tsunev1.Project{{Repository: "owner/repo", Source: tsunev1.ProjectSource_PROJECT_SOURCE_APP, Problem: hostile}}}
 	shownSetup, added, removed := &tsunev1.GetSetupResponse{Setup: setup}, &tsunev1.AddProjectResponse{Setup: setup}, &tsunev1.RemoveProjectResponse{Setup: setup}
@@ -261,6 +263,8 @@ func commandCases(t *testing.T) map[string]commandCase {
 		"job show":     {[]string{"job", "show", jobID}, apiAnswers{getJob: page}, page},
 		"job wait":     {[]string{"job", "wait", jobID}, apiAnswers{getJob: merged}, merged},
 		"job log":      {[]string{"job", "log", jobID}, apiAnswers{getJob: page, tsunev1connect.RunServiceListRunEventsProcedure: &tsunev1.ListRunEventsResponse{Events: events}}, nil},
+		"job events":   {[]string{"job", "events", jobID}, apiAnswers{tsunev1connect.JobServiceListJobEventsProcedure: happened}, nil},
+		"watch":        {[]string{"watch", "--once"}, apiAnswers{tsunev1connect.JobServiceListJobsProcedure: listed}, nil},
 		"reload":       {[]string{"reload"}, apiAnswers{tsunev1connect.PipelineServiceReloadProcedure: reloaded}, reloaded},
 		"eval start":   {[]string{"eval", "start", "--factory", candidate, "j_1"}, apiAnswers{tsunev1connect.EvalServiceStartEvalProcedure: started}, started},
 		"eval report":  {[]string{"eval", "report", "9c1e"}, apiAnswers{tsunev1connect.EvalServiceGetEvalProcedure: report}, report},

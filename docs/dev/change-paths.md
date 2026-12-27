@@ -204,7 +204,7 @@ The kinds in `failure.go` and the table of [exit codes](../commands.md#exit-code
 ## Change the API
 
 A server and its clients can come from different versions of Tsune. `tsune project`, `tsune job`,
-`tsune reload`, `tsune blame` and `tsune eval` ask the server for its [API revision](../../GLOSSARY.md) before they do their
+`tsune watch`, `tsune reload`, `tsune blame` and `tsune eval` ask the server for its [API revision](../../GLOSSARY.md) before they do their
 work. If one side is too old, the command stops and names the side to update.
 
 1. Change the `.proto` file and generate the code, as [Set up and contribute](setup.md#change-the-api) says.

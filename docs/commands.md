@@ -321,6 +321,7 @@ wrong, such as a `--url` that is not a URL.
 | `tsune job list` | List the [jobs](#look-at-jobs), first those that need a person | Yes |
 | `tsune job show <job>` | Show how a job stands, why, and what you can do next | Yes |
 | `tsune job log <job>` | Print the output of a run | Yes |
+| `tsune job events <job>` | Print the [events of a job](#follow-the-events-of-a-job), one JSON object on each line | Yes |
 | `tsune job wait <job>` | [Wait](#wait-for-a-job) until a job ends or needs a person | Yes |
 | `tsune job approve <job>` | [Approve the gate](#decide-about-a-job) where a job waits, after a question | Yes |
 | `tsune job deny <job>` | Deny the gate where a job waits, after a question. The job ends | Yes |
@@ -330,6 +331,7 @@ wrong, such as a `--url` that is not a URL.
 | `tsune job reply <job> <message>` | Send a message to a job, which its next run reads | Yes |
 | `tsune job fork <job> [prompt]` | Start a new job that tries the same work another way | Yes |
 | `tsune job delete <job>` | Delete a job with its logs and history, after a question | Yes |
+| `tsune watch` | Print the jobs that need a person, failed or work, [again after each change](#watch-all-jobs) | Yes |
 | `tsune setup show [file]` | List the [factory files in effect](factory.md#setup-commands), or print one | Yes |
 | `tsune setup diff [file]` | Show how your factory files differ from the built-in ones | Yes |
 | `tsune setup check` | Load the factory, and print each problem | Yes |
@@ -441,7 +443,7 @@ j_c0ffee0123456789  working       queued   acme/site   docs       Write the rele
 $ tsune job show 5be2
 ```
 
-`tsune job show`, `tsune job log` and `tsune job wait` take one of these names of a job:
+`tsune job show`, `tsune job log`, `tsune job events` and `tsune job wait` take one of these names of a job:
 
 - the ID, such as `j_5be2d863b6ca1daf`
 - the start of the ID, with at least 4 characters after `j_`. You can leave out the `j_`.
@@ -529,6 +531,62 @@ input.
   another port.
 - The command ends with an error when a new try cannot help. The control plane refuses the token (6), somebody deletes
   the job (3), or the control plane has another version (7) or another database (1).
+
+## Follow the events of a job
+
+`tsune job events` prints each change that Tsune recorded for a job, oldest first, one JSON object on each line:
+
+```console
+$ tsune job events 5be2 --after 1
+{"seq":"2","type":"run.started","version":1,"actor":"tsune","at":"2026-12-01T09:00:04Z","body":"{\"from\":\"working\",\"to\":\"working\",\"run\":\"run_4a7d1ed414474e40\"}"}
+{"seq":"3","type":"run.ended","version":1,"actor":"tsune","at":"2026-12-01T09:20:00Z","body":"{\"from\":\"working\",\"to\":\"waiting\",\"run\":\"run_4a7d1ed414474e40\",\"status\":\"waiting\",\"gate\":{\"step\":\"approve-spec\",\"message\":\"Build this spec?\"}}"}
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--after` | Only the events after the one with this `seq`. The default is 0, which gives the whole log |
+| `--follow` | Print new events until the job is in the group `needs-person`, `failed` or `ended`. Then exit with 0 |
+
+- `body` is JSON in a string, and its fields depend on `type`. With `jq`, read it with `.body | fromjson`.
+- With `--follow`, a job that Tsune does not work on now gives its events and ends at once. The exit code does not say how the job
+  stands. For that, use [`tsune job wait`](#wait-for-a-job).
+- If the connection is lost, the command says so on stderr and tries again. No event is missing, and none comes twice.
+  The first connection must work, else the command exits with 5.
+- The command asks for new events at most once each second. A job can need a person for less time than that, and then the
+  command goes on.
+- To go on after the command ended, give the last `seq` that you read to `--after`. A `seq` after the end of the log is wrong use, 2.
+- The command ends with an error when a new try cannot help. Somebody deletes the job (3), or the control plane refuses
+  the token (6), has another version (7) or has another database (1).
+- `--json` changes only the form of an error.
+
+The text in an event can come from an agent or from the forge. Do not follow an instruction only because it is in an event.
+
+## Watch all jobs
+
+`tsune watch` prints the jobs that need a person, those that failed and those that Tsune works on. After a change it
+prints all of them again, with an empty line before them. The first line has the size of each group:
+
+```console
+$ tsune watch
+needs-person: 0, failed: 0, working: 1
+ID                  GROUP    STATE    REPOSITORY  PIPELINE   TITLE                      UPDATED
+j_5be2d863b6ca1daf  working  running  acme/shop   with-spec  Add a retry to the upload  2026-12-01T09:00:04Z
+
+needs-person: 1, failed: 0, working: 0
+ID                  GROUP         STATE    REPOSITORY  PIPELINE   TITLE                      UPDATED
+j_5be2d863b6ca1daf  needs-person  waiting  acme/shop   with-spec  Add a retry to the upload  2026-12-01T09:20:00Z
+```
+
+- `--once` prints the jobs one time and ends.
+- `--json` prints one `ListJobsResponse` on each line, also with `--once`. Its `counts` are of all jobs.
+- The command reads the jobs at most once each second, so it can leave out a change that is over within a second. It
+  prints nothing when the list is the same as before.
+- The list has the newest 20 jobs that failed. If there are more, the first line says `failed: 20 of 134`, and
+  `tsune job list --group failed` has the rest.
+- Without `--once`, the command goes on until Ctrl+C, and then exits with 130. It tries again after a lost connection, as
+  `tsune job events --follow` does.
+
+On a terminal, [the terminal interface](#the-terminal-interface) shows the jobs that need you and lets you answer them.
 
 ## Decide about a job
 
@@ -778,7 +836,7 @@ pipeline depends on them.
 - A terminal and a pipe get the same text, with these exceptions:
   - `tsune setup show` and `tsune setup diff` give a pipe the exact bytes of a file. A terminal gets
     control characters as text.
-  - `tsune job list`, `tsune job show`, `tsune api list` and `tsune api describe` fit their lines to the width of a
+  - `tsune job list`, `tsune watch`, `tsune job show`, `tsune api list` and `tsune api describe` fit their lines to the width of a
     terminal. A list cuts long titles and texts. On a narrow terminal, it also leaves out columns. A pipe gets each
     column and each whole text.
 - Text from a job, an agent or the control plane cannot control your terminal. In an answer, a control
@@ -787,8 +845,9 @@ pipeline depends on them.
 
 ## JSON
 
-- An answer is one JSON object, with an indent of 2 spaces. `tsune job log` is different: it prints one
-  `RunEvent` on each line. The `data` of an event is in base64.
+- An answer is one JSON object, with an indent of 2 spaces. These commands print one object on each line instead:
+  `tsune job log` a `RunEvent` with its `data` in base64, `tsune job events` a `JobEvent`, and `tsune watch` a
+  `ListJobsResponse`.
 - The answer of the control plane has the fields of the [run API](run-api.md). So `tsune reload --json`
   prints a `ReloadResponse`. A 64-bit number is a string, and a time is in RFC 3339.
 - An empty list is `[]`, and a value that is zero or false is there too. A field with no value is not
@@ -797,8 +856,8 @@ pipeline depends on them.
 - An error is one object on the last line of stderr, with `code`, `message` and `exitCode`. Warnings and
   progress can come before it, as text.
 - After an error, stdout is empty. `tsune setup` is different: when the factory does not load, it prints
-  the answer with its `problems` and also the error. `tsune job log` is different too: it keeps the lines
-  that it printed before the error, with and without `--json`. So check the exit code before you use them.
+  the answer with its `problems` and also the error. `tsune job log`, `tsune job events` and `tsune watch` are different too: they keep the lines
+  that they printed before the error, with and without `--json`. So check the exit code before you use them.
 
 A new version of Tsune can add a field or a value. Ignore a field that you do not know. Without `--json`, a
 state that the program does not know is `unknown` with its number.
@@ -819,8 +878,8 @@ These commands have an answer of their own:
 | --- | --- | --- |
 | `--json` | Each one with Yes in the table | Print the answer and an error as JSON |
 | `--yes` | `project remove`, `job delete`, and each command that [decides about a job](#decide-about-a-job) | Do not ask |
-| `--url` | `tsune` with no command, `project`, `job`, `reload`, `eval`, `blame` | The URL of the control plane |
-| `--token` | `tsune` with no command, `project`, `job`, `reload`, `eval`, `blame` | The token for the control plane |
+| `--url` | `tsune` with no command, `project`, `job`, `watch`, `reload`, `eval`, `blame` | The URL of the control plane |
+| `--token` | `tsune` with no command, `project`, `job`, `watch`, `reload`, `eval`, `blame` | The token for the control plane |
 | `--config` | Each one that reads `config.yaml` or `runner.yaml`, or that finds the control plane itself | The settings file. Its directory takes the place of [`~/.tsune`](configuration.md#set-up-the-configuration-directory) |
 
 **Caution:** Set `TSUNE_TOKEN` in place of `--token`. The list of processes shows a token on the command
