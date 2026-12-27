@@ -146,6 +146,9 @@ steps before the gate must also be the same. `jobs.Work.MayStart` is the one hom
 the pipeline of now with the list of the run that saved the change (`runs.steps`), up to the step where that
 run stopped.
 
+The approval stays on the job after the next run starts. So `savedWork` counts it only when the run that saved the
+change paused at a gate. A run that stopped in any other way passed no gate at the step where it stopped.
+
 Only `QueueRun` writes the list. It asks the rule under the lock of the job's row, so it is the
 guard. Two more places ask the same rule:
 

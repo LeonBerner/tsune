@@ -41,11 +41,10 @@ func mayStart(ctx context.Context, tx transaction, job record.Job, steps []jobs.
 		}
 		return work.MayStart(steps, "")
 	case job.ResumeFromStep != "":
-		work, err := savedWork(ctx, tx, job.ResumeCheckpointRun)
+		work, err := savedWork(ctx, tx, job)
 		if err != nil {
 			return err
 		}
-		work.Approved = job.Gate != nil && job.Gate.Decision == jobs.Approved
 		return work.MayStart(steps, job.ResumeFromStep)
 	}
 	return nil
@@ -63,20 +62,22 @@ func workInPullRequest(ctx context.Context, tx transaction, jobID string) (jobs.
 	return jobs.Work{Steps: steps, Finished: true}, err
 }
 
-func savedWork(ctx context.Context, tx transaction, runID string) (jobs.Work, error) {
-	run, err := getRun(ctx, tx, runID)
+func savedWork(ctx context.Context, tx transaction, job record.Job) (jobs.Work, error) {
+	run, err := getRun(ctx, tx, job.ResumeCheckpointRun)
 	if errors.Is(err, record.ErrNotFound) {
 		return jobs.Work{}, nil
 	}
 	if err != nil {
 		return jobs.Work{}, err
 	}
-	checkpoint, err := checkpointOf(ctx, tx, runID)
+	checkpoint, err := checkpointOf(ctx, tx, run.ID)
 	if errors.Is(err, record.ErrNotFound) {
 		return jobs.Work{}, nil
 	}
 	if err != nil {
 		return jobs.Work{}, err
 	}
-	return jobs.Work{Steps: run.Steps, Stopped: checkpoint.FailedStep}, nil
+	// The approval stays on the job after its run, so it counts only for work that paused at a gate.
+	approved := run.Status == runs.Waiting && job.Gate != nil && job.Gate.Decision == jobs.Approved
+	return jobs.Work{Steps: run.Steps, Stopped: checkpoint.FailedStep, Approved: approved}, nil
 }
