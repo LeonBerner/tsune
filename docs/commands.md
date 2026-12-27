@@ -56,7 +56,8 @@ Kit, the white fox, is large when no job needs you, and when there is no server 
 done. In a window of at least 49 columns, a small Kit stands beside the headline, if no job loses its line. On
 a light background, Kit is dark.
 
-Press `w` for [the jobs that work](#the-working-and-the-ended-jobs), and `e` for the ones that ended.
+Press `w` for [the jobs that work](#the-working-and-the-ended-jobs), and `e` for the ones that ended. In a narrow window,
+the last line names both keys as `w e lists`, or not at all. They work there too.
 
 At a gate, you can [approve or deny](#answer-a-gate) there. If a pull request waits, [open it](#open-a-pull-request)
 and merge it on the forge. Answer each other question with [a command](#decide-about-a-job) or in the web app.
@@ -284,6 +285,8 @@ The first screen has only the jobs that need you. Press `w` for the jobs that wo
 
 - The working jobs are those that wait for a runner, run, or have a pull request that waits for its checks. The job that
   started first stands at the top, and the time says how long ago it started.
+- The first screen says how many other jobs work or wait for a runner. It does not count a job whose pull request waits
+  for its checks, but `w` shows it.
 - The ended jobs are those that are done, failed or cancelled, also a failed one that the first screen has. The newest
   stands at the top. The list has at most 20, and a line below them names the command for the rest.
 - Type the number of a job to open it. You see its steps and how it stands or ended. `l` and `o` work as on the first
