@@ -8,11 +8,8 @@ import (
 	"strconv"
 
 	"github.com/LeonBerner/tsune/internal/egress"
-	"github.com/LeonBerner/tsune/internal/runner"
 	"github.com/LeonBerner/tsune/internal/sandbox"
 )
-
-var _ runner.StepSandbox = sandbox.Policy{}
 
 // network also closes the port that a control plane has by default, because one can start on this machine
 // after the runner.

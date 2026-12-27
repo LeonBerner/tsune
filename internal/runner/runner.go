@@ -46,23 +46,12 @@ type Command struct {
 
 type Sandbox interface {
 	Wrap(command []string) []string
+	// WrapStep is Wrap for a step. A step that it returns an error for does not run.
+	WrapStep(ctx context.Context, command []string) ([]string, error)
 	// Watch records what the sandbox denies from now until stop. stop(true)
 	// returns text that names what was denied, for the output of a process
 	// that failed, or "" when there is nothing to say. stop(false) discards it.
 	Watch() (stop func(explain bool) string)
-}
-
-// StepSandbox is a Sandbox that looks at this machine before each step. A step that it returns an error
-// for does not run.
-type StepSandbox interface {
-	WrapStep(command []string) ([]string, error)
-}
-
-func wrapStep(sandbox Sandbox, command []string) ([]string, error) {
-	if each, ok := sandbox.(StepSandbox); ok {
-		return each.WrapStep(command)
-	}
-	return sandbox.Wrap(command), nil
 }
 
 type Options struct {
@@ -198,7 +187,11 @@ func Execute(ctx context.Context, options Options) (result Result, returnErr err
 	}
 	args := append([]string{program}, options.Command.Args[1:]...)
 	if options.Sandbox != nil {
-		if args, err = wrapStep(options.Sandbox, args); err != nil {
+		args, err = options.Sandbox.WrapStep(ctx, args)
+		if ctx.Err() != nil {
+			return completeOutcome(&result, log, runDirectory, StateCancelled, 130, errors.New("run cancelled"))
+		}
+		if err != nil {
 			return completeFailure(&result, log, runDirectory, err)
 		}
 	}

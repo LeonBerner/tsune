@@ -4,6 +4,7 @@
 package sandbox
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -59,10 +60,10 @@ func (p Policy) Wrap(command []string) []string {
 
 // WrapStep is Wrap for a step, which also gets the free ports of this machine. It returns an error if the
 // runner cannot see which ports are free.
-func (p Policy) WrapStep(command []string) ([]string, error) {
+func (p Policy) WrapStep(ctx context.Context, command []string) ([]string, error) {
 	if p.backend.closesNetwork {
 		var err error
-		if p.Network, err = p.Network.besideServices(); err != nil {
+		if p.Network, err = p.Network.besideServices(ctx); err != nil {
 			return nil, err
 		}
 	}

@@ -81,6 +81,23 @@ var ways = map[string]func(address string) error{
 		defer syscall.Close(socket)
 		return syscall.Sendto(socket, []byte{8, 0, 0xf7, 0xff, 0, 0, 0, 0}, 0, &syscall.SockaddrInet4{Addr: netip.MustParseAddr(address).As4()})
 	},
+	"with a socket tied to the interface": func(index string) error {
+		number, err := strconv.Atoi(index)
+		if err != nil {
+			return err
+		}
+		for _, option := range []struct{ family, level, name int }{{syscall.AF_INET, syscall.IPPROTO_IP, 25}, {syscall.AF_INET6, syscall.IPPROTO_IPV6, 125}} {
+			socket, err := syscall.Socket(option.family, syscall.SOCK_STREAM, 0)
+			if err != nil {
+				return err
+			}
+			defer syscall.Close(socket)
+			if err := syscall.SetsockoptInt(socket, option.level, option.name, number); err == nil || !networkDenial.MatchString(err.Error()) {
+				return fmt.Errorf("the step sets the option %d: %v", option.name, err)
+			}
+		}
+		return syscall.EPERM
+	},
 	"to the port of the proxy at": func(host string) error {
 		proxy, err := url.Parse(os.Getenv("HTTPS_PROXY"))
 		if err != nil {
@@ -371,6 +388,7 @@ func TestTheProxyIsTheOnlyWayOutOfASandboxedStep(t *testing.T) {
 				{attempt{"directly to", opened.at("[fe80::1%25" + down + "]")}, denied},
 				{attempt{"to the port of the proxy at", "[fe80::1%25" + down + "]"}, denied},
 				{attempt{"over UDP to", nobody.at("[fe80::1%" + down + "]")}, denied},
+				{attempt{"with a socket tied to the interface", down}, denied},
 				{attempt{"directly to", outside + ":80"}, denied},
 				{attempt{"directly to", outsideIPv6 + ":80"}, denied},
 				{attempt{"over UDP to", outside + ":53"}, denied},

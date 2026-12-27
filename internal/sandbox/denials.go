@@ -168,7 +168,7 @@ func (w *watch) block() string {
 	return block.String()
 }
 
-const networkHint = "A step gets out only through the proxy. sandbox.reach in runner.yaml opens an address that the proxy refuses or a port of this machine, but never the control plane."
+const networkHint = "A step gets out only through the proxy. sandbox.reach in runner.yaml opens an address that the proxy refuses, or a port of this machine to connect to, but never the control plane."
 
 // The path is the socket of the resolver.
 func (d denial) isNetwork() bool {
