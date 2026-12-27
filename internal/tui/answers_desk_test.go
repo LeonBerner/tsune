@@ -42,6 +42,7 @@ type sentAnswer struct {
 
 type gateServer struct {
 	page               *tsunev1.GetJobResponse
+	change             *tsunev1.GetGateChangeResponse
 	none               *NoQuestion
 	answered           Answered
 	askTakes, sendTake time.Duration
@@ -65,16 +66,28 @@ func (s *gateServer) Ask(ctx context.Context, job string, decision jobwords.Deci
 	if none != nil {
 		return nil, *none
 	}
-	return askedQuestion{s, decision, proto.CloneOf(page)}, NoQuestion{}
+	return askedQuestion{s, decision, proto.CloneOf(page), changeOfRun(s.change, page)}, NoQuestion{}
 }
 
 type askedQuestion struct {
 	server   *gateServer
 	decision jobwords.Decision
 	page     *tsunev1.GetJobResponse
+	change   *tsunev1.GetGateChangeResponse
+}
+
+func changeOfRun(change *tsunev1.GetGateChangeResponse, page *tsunev1.GetJobResponse) *tsunev1.GetGateChangeResponse {
+	if change == nil {
+		change = smallChange()
+	}
+	change = proto.CloneOf(change)
+	change.RunId = page.GetJob().GetGate().GetRunId()
+	return change
 }
 
 func (q askedQuestion) Page() *tsunev1.GetJobResponse { return q.page }
+
+func (q askedQuestion) Change() *tsunev1.GetGateChangeResponse { return q.change }
 
 func (q askedQuestion) Send(ctx context.Context) Answered {
 	q.server.sent = append(q.server.sent, sentAnswer{q.page.GetJob().GetId(), q.page.GetJob().GetGate().GetRunId(), q.decision})
@@ -106,7 +119,7 @@ type desk struct {
 func newDesk(t *testing.T, columns, rows int, inbox Inbox) *desk {
 	t.Helper()
 	ctx, stop := context.WithCancelCause(t.Context())
-	server := &gateServer{page: inbox.Page.Read, answered: Answered{Outcome: Taken}}
+	server := &gateServer{page: inbox.Page.Read, change: inbox.Change.Read, answered: Answered{Outcome: Taken}}
 	d := &desk{gateServer: server, program: &program{ctx: ctx, stop: stop, server: server}, inbox: inbox, came: make(chan tea.Msg)}
 	t.Cleanup(func() { stop(nil); d.turn.Unlock(); time.Sleep(time.Hour) })
 	d.turn.Lock()

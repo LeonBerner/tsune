@@ -153,6 +153,8 @@ type askedOnce struct {
 
 func (q *askedOnce) Page() *tsunev1.GetJobResponse { return q.page }
 
+func (q *askedOnce) Change() *tsunev1.GetGateChangeResponse { return changeOfRun(nil, q.page) }
+
 func (q *askedOnce) Send(ctx context.Context) Answered {
 	q.turn.Lock()
 	defer q.turn.Unlock()

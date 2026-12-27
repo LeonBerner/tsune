@@ -75,6 +75,8 @@ func asSentence(text string) string { return strings.ToUpper(text[:1]) + text[1:
 
 func (q questionOfPerson) Page() *tsunev1.GetJobResponse { return q.asked.Page }
 
+func (q questionOfPerson) Change() *tsunev1.GetGateChangeResponse { return q.asked.Change }
+
 func (q questionOfPerson) Send(ctx context.Context) tui.Answered {
 	_, err := q.asked.Send(ctx, q.jobs, decision.Answer{})
 	if err == nil {

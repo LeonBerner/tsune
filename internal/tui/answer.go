@@ -10,6 +10,8 @@ import (
 // Question is what the server asked when the person pressed the key of a decision.
 type Question interface {
 	Page() *tsunev1.GetJobResponse
+	// Change is the change of the run of Page.
+	Change() *tsunev1.GetGateChangeResponse
 	// Send sends the decision one time, for the run of Page.
 	Send(ctx context.Context) Answered
 }
@@ -27,6 +29,8 @@ const (
 	Refused
 	// NotKnown says that no answer came. Nobody knows if the server took the decision.
 	NotKnown
+	// NotClear says that the server answered with an error. Nobody knows if it took the decision.
+	NotClear
 )
 
 // Answered has the page of the job after the call, if the server gave one. Reason is safe to show.
