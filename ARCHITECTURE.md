@@ -168,6 +168,7 @@ contracts that others can import: the public API, the runner protocol with its S
 
 `internal/jobclient` follows the changes of jobs through the public API, for the commands and the terminal interface.
 `internal/jobwords` says in words how a job stands, for the commands and the terminal interface.
+`internal/apidoc` describes the public API with the comments of its `.proto` files, for `tsune api`.
 `internal/platform/termtext` has the filters for the text of others, and fits filtered text to the width of a terminal.
 
 [ADR 0032](docs/adr/0032-modules-around-one-job-core.md) gives the layout and its reasons. The

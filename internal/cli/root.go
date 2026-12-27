@@ -114,6 +114,7 @@ func newRootCommand(options *commandOptions) *cobra.Command {
 	root.AddCommand(newBlameCommand(options))
 	root.AddCommand(newJobCommand(options))
 	root.AddCommand(newProjectCommand(options))
+	root.AddCommand(newAPICommand(options))
 	root.AddCommand(newRunnerCommand(options))
 	root.AddCommand(newTokenCommand(options))
 	root.AddCommand(newForgeCommand(options))

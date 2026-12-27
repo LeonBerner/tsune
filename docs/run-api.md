@@ -4,7 +4,8 @@ The run API lets any system start and follow jobs with a few HTTP calls: a track
 cron job or `curl`. The API is defined once, in [`api/tsune/v1/`](../api/tsune/v1), as protobuf
 services served over [Connect](https://connectrpc.com/docs/protocol/). Connect speaks plain HTTP
 and JSON, so you need no client library. The `.proto` files are the full reference: every field
-says what it means and when it is empty.
+says what it means and when it is empty. [`tsune api list` and `tsune api describe`](commands.md#look-up-the-api) print
+them without the source code.
 
 ## Make a call
 
@@ -732,6 +733,8 @@ The JSON is [protobuf JSON](https://protobuf.dev/programming-guides/json/):
 - Enums are their names, such as `"JOB_STATE_WAITING"`.
 - Times are RFC 3339 text.
 - Durations are seconds, such as `"12.5s"`.
+- An `int64` is a string, and `bytes` are in base64.
+- A `FieldMask` is names of fields with commas, such as `"home,autoMerge"`.
 
 ## Errors
 

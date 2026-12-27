@@ -214,7 +214,7 @@ func TestACommandWithJSONMakesNoFolderAndNoDatabase(t *testing.T) {
 		server := serveAnswers(t, call.answers, http.NotFound)
 		args := call.args
 		if call.answers == nil {
-			args = args[:2]
+			args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return strings.HasPrefix(arg, "--config=") })
 		}
 		got := runCommand(t, commandCase{args: args, answers: call.answers}.at(server.URL, "--json")...)
 		if got.code != 0 || got.stderr != "" {

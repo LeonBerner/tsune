@@ -244,6 +244,8 @@ func commandCases(t *testing.T) map[string]commandCase {
 		"eval report":  {[]string{"eval", "report", "9c1e"}, apiAnswers{tsunev1connect.EvalServiceGetEvalProcedure: report}, report},
 		"eval compare": {[]string{"eval", "compare", "9c1e", "8b2d"}, apiAnswers{tsunev1connect.EvalServiceGetEvalProcedure: report, tsunev1connect.EvalServiceCompareEvalsProcedure: compared}, compared},
 		"blame":        {[]string{"blame", filepath.Join(clone.directory, "upload.go")}, apiAnswers{tsunev1connect.JobServiceFindJobsByCommitProcedure: found}, nil},
+		"api list":     {[]string{"api", "list"}, nil, nil},
+		"api describe": {[]string{"api", "describe", "GetJob"}, nil, nil},
 		"setup show":   {[]string{"setup", "show", config}, nil, nil},
 		"setup diff":   {[]string{"setup", "diff", config}, nil, nil},
 		"setup check":  {[]string{"setup", "check", config}, nil, nil},

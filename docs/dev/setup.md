@@ -54,7 +54,8 @@ messages, the Connect handlers and the TypeScript client come from it.
 
 1. Change the `.proto` file.
 2. Give each new method an `(tsune.v1.access)` option and a `(tsune.v1.forge_permission)` option.
-   [Security in the code](security.md#who-can-read-and-write) says what else a method needs.
+   [Security in the code](security.md#who-can-read-and-write) says what else a method needs. Write a
+   comment above it, because `tsune api list` prints its first sentence.
 3. Run `just generate`, and commit its output.
 4. Fix each place where `npm run build` fails.
 5. Give the change its API revision, as [Change paths](change-paths.md#change-the-api) says.
