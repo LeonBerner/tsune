@@ -35,6 +35,8 @@ type inboxPlane struct {
 	connections int
 	changes     map[chan string]struct{}
 	cut         chan struct{}
+
+	pages pageReads
 }
 
 func newInboxPlane(jobs ...*tsunev1.Job) *inboxPlane {

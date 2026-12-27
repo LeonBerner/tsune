@@ -59,17 +59,19 @@ type inboxReader struct {
 	due       *time.Timer
 	// wait is zero after a read that worked.
 	wait time.Duration
+	page *pageReader
 }
 
 func (s *serverOfPerson) Follow(ctx context.Context, tell func(tui.Inbox)) {
 	ctx, leave := context.WithCancel(ctx)
 	defer leave()
 	r := &inboxReader{
-		server: s, tell: tell, due: time.NewTimer(regularRead),
+		server: s, tell: tell, due: time.NewTimer(regularRead), page: newPageReader(),
 		found: make(chan controlPlane), changes: make(chan inboxChange), answers: make(chan inboxAnswer), broken: make(chan error),
 	}
 	r.due.Stop()
 	defer r.due.Stop()
+	defer r.page.due.Stop()
 	go r.watch(ctx)
 	r.follow(ctx)
 }
@@ -88,6 +90,12 @@ func (r *inboxReader) follow(ctx context.Context) {
 		case <-r.due.C:
 			r.reading, r.outdated, r.asked = true, false, time.Now()
 			go r.read(ctx, r.jobs)
+		case job := <-r.server.jobsToOpen():
+			r.opens(job)
+		case answer := <-r.page.answers:
+			r.getsPage(answer)
+		case <-r.page.due.C:
+			r.startsPage(ctx)
 		case err := <-r.broken:
 			panic(err)
 		}
@@ -172,6 +180,7 @@ func (r *inboxReader) takes(change inboxChange) {
 	}
 	r.connected = change.Connection.State == jobclient.Connected
 	r.outdated = r.outdated || change.ReadAgain || len(change.Changed) > 0
+	r.takesForPage(change)
 	if !r.connected {
 		r.due.Stop()
 		if change.Connection.Why != nil {

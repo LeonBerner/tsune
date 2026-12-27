@@ -100,7 +100,7 @@ func (f *facts) gate(job *tsunev1.Job) {
 		if gate.GetTimeoutAt() != nil {
 			f.plain("Times out", Time(gate.GetTimeoutAt()))
 		}
-		f.triggers(gate.GetTriggers())
+		*f = append(*f, TriggersOf(gate)...)
 	case gate.GetDecision() != tsunev1.GateDecision_GATE_DECISION_UNSPECIFIED:
 		decided := gate.GetStep() + " " + strings.ReplaceAll(Enum(gate.GetDecision(), "GATE_DECISION_"), "_", " ")
 		if gate.GetDecidedBy() != "" {
@@ -110,10 +110,12 @@ func (f *facts) gate(job *tsunev1.Job) {
 	}
 }
 
-func (f *facts) triggers(triggers []*tsunev1.GateTrigger) {
-	for _, trigger := range triggers {
-		*f = append(*f, Fact{Label: "Starts", Text: TriggerText(trigger), Jobs: planned("", trigger.GetJobs())})
+// TriggersOf says which jobs start after an approval.
+func TriggersOf(gate *tsunev1.Gate) (all []Fact) {
+	for _, trigger := range gate.GetTriggers() {
+		all = append(all, Fact{Label: "Starts", Text: TriggerText(trigger), Jobs: planned("", trigger.GetJobs())})
 	}
+	return all
 }
 
 // TriggerText can hold escape sequences of an agent, so pass it through termtext.OneLine, and start no line of the screen with it.
@@ -124,10 +126,8 @@ func TriggerText(trigger *tsunev1.GateTrigger) string {
 		return starts + " starts the jobs of " + trigger.GetFrom() + ", but no step wrote this file yet"
 	case trigger.GetInvalid() != "":
 		return starts + " starts the jobs of " + trigger.GetFrom() + ", but this file is not valid now: " + trigger.GetInvalid()
-	case len(trigger.GetJobs()) == 1:
-		return starts + " starts 1 job"
 	}
-	return fmt.Sprintf("%s starts %d jobs", starts, len(trigger.GetJobs()))
+	return starts + " starts " + countedJobs(len(trigger.GetJobs()))
 }
 
 func planned(when string, jobs []*tsunev1.PlannedJob) (all []PlannedJob) {

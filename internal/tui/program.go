@@ -20,6 +20,8 @@ import (
 type Server interface {
 	// Follow tells the whole inbox again after each change, until ctx is done or the inbox has Ended.
 	Follow(ctx context.Context, tell func(Inbox))
+	// Open names the job of the next Page, also before Follow, and it gets an empty name when no job is open.
+	Open(job string)
 }
 
 // Inbox is what is known now. List holds the text of others, and Address and Reason are safe to show on a terminal.
@@ -33,6 +35,15 @@ type Inbox struct {
 	Reason    string
 	// Ended says that no new try can repair Reason.
 	Ended bool
+	Page  Page
+}
+
+// Page is the last answer about the job that is open, and Read holds the text of others.
+type Page struct {
+	Job  string
+	Read *tsunev1.GetJobResponse
+	// Reason says why the last read failed, and then Read has the answer before it.
+	Reason string
 }
 
 // Panic can hold a secret in its text, so mask it before you print it.
@@ -79,6 +90,7 @@ type program struct {
 	server Server
 	tell   func(Inbox)
 	now    state
+	opened string
 }
 
 func (p *program) Init() tea.Cmd {
@@ -110,6 +122,10 @@ func (p *program) Update(message tea.Msg) (after tea.Model, next tea.Cmd) {
 		return after, p.guarded(p.tick)
 	}
 	p.now, next = update(p.now, message)
+	if open := p.now.open.GetId(); open != p.opened {
+		p.opened = open
+		p.server.Open(open)
+	}
 	return after, p.guarded(next)
 }
 

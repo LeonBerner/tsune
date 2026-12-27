@@ -21,8 +21,11 @@ const (
 
 	// A longer line is hard to read.
 	widestReason = 76
-	// The steps of the open job will stand here, so the question does not move when they come.
+	// The place is there also with no steps, so the question does not move when they come.
 	stepLines = 3
+	// The text of GetJob has this place also before it comes, so nothing moves then.
+	linesOfFailure = 4
+	linesOfHold    = 3
 
 	numberColumns = 5
 	wordColumns   = 13
@@ -217,7 +220,18 @@ func named(title string) string {
 
 func (s state) word() string {
 	kind := jobwords.QuestionOf(s.open).Kind
-	return margin + painted(bold(s.toneOf(kind)), cut(kind.Word(), s.columns()))
+	parts := []part{{bold(s.toneOf(kind)), kind.Word()}}
+	switch kind {
+	case jobwords.Failed:
+		if step, _ := jobwords.FailureOf(s.page); oneLine(step) != "" {
+			parts[0].text += " at " + oneLine(step)
+		}
+	case jobwords.Approve:
+		if starts := jobwords.StartsOf(s.page.GetJob().GetGate()); starts != "" {
+			parts = append(parts, part{nil, "   "}, part{s.palette().second, starts})
+		}
+	}
+	return margin + drawn(cutParts(parts, s.columns()))
 }
 
 func (s state) toneOf(kind jobwords.QuestionKind) ansi.Style {
@@ -245,6 +259,9 @@ func (s state) about(at time.Time) string {
 	default:
 		rest = append(rest, "waits "+passed)
 	}
+	if end := s.open.GetGate().GetTimeoutAt(); end != nil && jobwords.QuestionOf(s.open).Kind == jobwords.Approve {
+		rest = append(rest, timesOut(end.AsTime().Sub(at)))
+	}
 	rest = slices.DeleteFunc(rest, func(text string) bool { return text == "" })
 	repository := cut(oneLine(s.open.GetRepository()), max(s.columns()-termtext.Width(between+strings.Join(rest, between)), leastTitle))
 	if repository != "" {
@@ -253,23 +270,54 @@ func (s state) about(at time.Time) string {
 	return margin + painted(s.palette().second, cut(strings.Join(rest, between), s.columns()))
 }
 
+func timesOut(left time.Duration) string {
+	if left <= 0 {
+		return "times out now"
+	}
+	return "times out in " + inWords(left)
+}
+
 // openJob drops the empty lines and the place of the steps only in a window that has no line for the reason with them.
 func (s state) openJob(at time.Time) []string {
 	above := s.whyEnded()
 	room := s.room() - len(above)
-	head := slices.Concat([]string{"", s.title(), s.about(at), ""}, make([]string, stepLines), []string{"", s.word()})
-	leastReason := min(len(s.asks()), 1)
+	why := jobwords.WhyOf(s.open, s.page)
+	head := slices.Concat([]string{"", s.title(), s.about(at), ""}, s.placeOfSteps(), []string{"", s.word()})
+	leastReason := min(len(asked(why.Known)), 1)
+	if why.HasMore {
+		leastReason = 1
+	}
 	if room < len(head)+leastReason {
 		head = []string{s.title(), s.about(at), s.word()}
 	}
 	if room < len(head)+leastReason {
 		head = []string{s.title(), s.word()}
 	}
-	return slices.Concat(above, head, s.reason(room-len(head)))
+	return slices.Concat(above, head, s.reason(why, room-len(head)))
 }
 
-func (s state) asks() (lines []string) {
-	for _, text := range jobwords.Asks(s.open) {
+func (s state) placeOfSteps() []string {
+	lines := s.steps()
+	return append(lines, make([]string, stepLines-len(lines))...)
+}
+
+func (s state) steps() []string {
+	page := s.inbox.Page
+	failed := page.Job == s.open.GetId() && page.Reason != ""
+	if failed && (s.page == nil || s.inbox.LostSince.IsZero() && s.notice() == noNotice) {
+		lines, _ := linesWithMark("Tsune could not read the steps: "+page.Reason, s.columns(), stepLines-1)
+		lines = s.indented(nil, lines...)
+		if !s.inbox.Ended {
+			lines = append(lines, s.indented(s.palette().second, cut("Tsune tries again", s.columns()))...)
+		}
+		return lines
+	}
+	return s.indented(nil, stepRow(s.page.GetProgress(), s.columns(), s.palette())...)
+}
+
+// asked leaves out the empty texts.
+func asked(texts []string) (lines []string) {
+	for _, text := range texts {
 		if line := oneLine(text); line != "" {
 			lines = append(lines, line)
 		}
@@ -277,13 +325,31 @@ func (s state) asks() (lines []string) {
 	return lines
 }
 
-func (s state) reason(most int) []string {
-	asks := s.asks()
-	if len(asks) == 0 {
-		return nil
+// reason cuts only the text of GetJob to its place, because the other text is there from the start.
+func (s state) reason(why jobwords.Why, room int) []string {
+	width, place := min(s.columns(), widestReason), linesOfHold
+	if jobwords.QuestionOf(s.open).Kind == jobwords.Failed {
+		place = linesOfFailure
 	}
-	lines, _ := linesWithMark(strings.Join(asks, "\n"), min(s.columns(), widestReason), most)
-	return s.indented(nil, lines...)
+	wrap := func(texts []string, most int) []string {
+		if len(texts) == 0 {
+			return nil
+		}
+		lines, _ := linesWithMark(strings.Join(texts, "\n"), width, most)
+		return s.indented(nil, lines...)
+	}
+	more := asked([]string{why.More})
+	known := wrap(asked(why.Known), max(room-len(more), min(room, 1)))
+	lines := append(known, wrap(more, min(place, room-len(known)))...)
+	if !why.HasMore {
+		return lines
+	}
+	const emptyLineAndCount = 2
+	free := room - len(lines)
+	if others := s.line().total; others > 0 {
+		free -= emptyLineAndCount + others
+	}
+	return append(lines, make([]string, between(0, free, place-(len(lines)-len(known))))...)
 }
 
 // rowsShown is the number of rows with a number, and each of these numbers works.
@@ -381,11 +447,15 @@ func (s state) question() (lines []string) {
 	if _, wholeTitle := s.headOfQuestion(time.Time{}); !wholeTitle {
 		quote(oneLine(s.open.GetTitle()))
 	}
-	for _, text := range jobwords.Asks(s.open) {
+	why := jobwords.WhyOf(s.open, s.page)
+	for _, text := range append(slices.Clone(why.Known), why.More) {
 		quote(text)
 	}
 	if jobwords.QuestionOf(s.open).Kind == jobwords.Approve {
 		quote(s.open.GetGate().GetDetails())
+		for _, starts := range jobwords.TriggersOf(s.page.GetJob().GetGate()) {
+			quote(startsInLines(starts))
+		}
 	}
 	if id := oneLine(s.open.GetId()); id != "" {
 		for line := range wrapped("tsune job show "+id+" says more about this job", s.columns()) {
@@ -393,4 +463,19 @@ func (s state) question() (lines []string) {
 		}
 	}
 	return lines
+}
+
+func startsInLines(starts jobwords.Fact) string {
+	const deepest = 8
+	var text strings.Builder
+	text.WriteString(starts.Label + ": " + oneLine(starts.Text))
+	var add func(jobs []jobwords.PlannedJob, depth int)
+	add = func(jobs []jobwords.PlannedJob, depth int) {
+		for _, job := range jobs {
+			text.WriteString("\n" + strings.Repeat("  ", min(depth, deepest)) + oneLine(job.Text))
+			add(job.Then, depth+1)
+		}
+	}
+	add(starts.Jobs, 1)
+	return text.String()
 }

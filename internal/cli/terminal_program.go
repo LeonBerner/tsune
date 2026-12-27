@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"unicode/utf8"
@@ -53,6 +54,10 @@ type serverOfPerson struct {
 	options *commandOptions
 	flags   serverFlags
 	token   atomic.Value
+
+	// opens has the last job that the person opened, and jobsToOpen makes it.
+	opens     chan string
+	onceOpens sync.Once
 }
 
 func (s *serverOfPerson) reason(err error) string {
