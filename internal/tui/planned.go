@@ -17,11 +17,9 @@ func plannedOf(gate *tsunev1.Gate) *textView {
 		jobs, why := counted(len(trigger.GetJobs()), "job", "jobs"), ""
 		switch {
 		case trigger.GetMissing():
-			jobs, why = "not known", "From "+trigger.GetFrom()+", but no step wrote this file yet"
-		case trigger.GetInvalid() != "" && trigger.GetFrom() == "":
-			jobs, why = "none", trigger.GetInvalid()
+			jobs, why = "not known", "This "+jobwords.GateCannotShow(trigger)
 		case trigger.GetInvalid() != "":
-			jobs, why = "not known", "From "+trigger.GetFrom()+", but this file is not valid now: "+trigger.GetInvalid()
+			jobs, why = "none", "This step starts no job: "+trigger.GetInvalid()
 		}
 		// The name stands last, so that a cut heading keeps the number of jobs.
 		add(headingInOneRow, 0, "The jobs   "+jobs+", step "+oneLine(trigger.GetStep()))

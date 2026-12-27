@@ -628,6 +628,18 @@ func TestAJobThatStartsLaterHasTheInputsThatTheGateShowed(t *testing.T) {
 	}
 }
 
+func TestAJobThatStartsWithAnOpenPullRequestHasTheInputsThatTheGateShowed(t *testing.T) {
+	file := strings.Replace(afterAMerge, "on_merge", "on_pr", 1)
+	p := atThePlanGate(t, planSources(), file)
+	shown := shownText(p.shows(t))
+	p.approves(t)
+	p.reports(t, p.next(t), file)
+	p.reload(t, planWith("pipelines/change.yaml", "default: low }", "default: high }"))
+	if started := p.startedText(t); started != shown || !strings.Contains(shown, "on_pr") {
+		t.Errorf("these jobs start:\n%s\nbut the gate showed:\n%s", started, shown)
+	}
+}
+
 func TestANewInputStopsAJobThatStartsLater(t *testing.T) {
 	p := atThePlanGate(t, planSources(), afterAMerge)
 	p.approves(t)

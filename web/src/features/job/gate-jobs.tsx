@@ -48,11 +48,11 @@ export function GateJobs({ triggers }: { triggers: GateTrigger[] }) {
         </h3>
         {trigger.missing && <p className="flex min-w-0 items-start gap-2 text-sm text-pretty text-(--status-attention-fg)">
           <span className="flex h-5 shrink-0 items-center"><StatusIcon state="attention" className="size-(--size-icon-sm)" /></span>
-          <span>No step has written <Code>{trigger.from}</Code> yet, so this gate cannot show the jobs <Code>{trigger.step}</Code> starts after it.</span>
+          <span>This gate cannot show the jobs of <Code>{trigger.from}</Code>, because the file is written after it.</span>
         </p>}
         {trigger.invalid && <p className="flex min-w-0 items-start gap-2 text-sm text-pretty text-(--status-stopped-fg)">
           <span className="flex h-5 shrink-0 items-center"><StatusIcon state="stopped" className="size-(--size-icon-sm)" /></span>
-          <span><Code>{trigger.step}</Code> will {trigger.from && "fail and "}start no job. {trigger.invalid}</span>
+          <span><Code>{trigger.step}</Code> starts no job: {trigger.invalid}</span>
         </p>}
         {!trigger.missing && !trigger.invalid && !count && <p className="text-sm text-text-secondary"><Code>{trigger.from}</Code> lists no jobs, so <Code>{trigger.step}</Code> starts none</p>}
         {count > 0 && <ol className="m-0 flex list-none flex-col gap-4 p-0 [&>li+li]:border-t [&>li+li]:border-border-subtle [&>li+li]:pt-4">

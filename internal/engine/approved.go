@@ -48,10 +48,7 @@ func (e *Engine) gatePlan(ctx context.Context, fac *factory.Factory, job record.
 		body, written := checkpoint.ControlFiles[next.From]
 		switch {
 		case next.From == "":
-			job, reason := e.plannedFixed(ctx, fac, job, step.Trigger)
-			if next.Refused = reason; reason == "" {
-				next.Jobs = []record.Trigger{job}
-			}
+			next.Jobs = []record.Trigger{e.plannedFixed(ctx, fac, job, step.Trigger)}
 		case !written || at >= ownWorkspace:
 			// A merge gate run writes the file again in a workspace of its own.
 			next.Missing = true
@@ -67,6 +64,10 @@ func (e *Engine) gatePlan(ctx context.Context, fac *factory.Factory, job record.
 			}
 			next.Listed = listed
 			next.Jobs, next.Refused = plan.check(listed, next.From+" entry")
+		}
+		var err error
+		if next.Jobs, err = withDefaults(fac, next.Jobs); err != nil {
+			next.Refused = err.Error()
 		}
 		planned.Steps = append(planned.Steps, next)
 	}

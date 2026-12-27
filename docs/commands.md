@@ -111,7 +111,9 @@ After Enter, a gate shows the jobs that the server names for an approval, with t
 - In the whole question, the title and each other text of the agent stand behind a bar too. A row of a job behind `┆`
   goes on with the line above it.
 - The line `The jobs` is from Tsune, so it has no bar. It names the step that starts the jobs. If the step starts no
-  job, or reads a file that is missing or not valid, the lines below say so.
+  job, the lines below say why.
+- If a step after the gate writes the file, the gate cannot show its jobs. The line then says `not known`, and an
+  approval starts the jobs that the file names later.
 - An `input:` line stands for each input that the job gets, also for one from this job and for a default.
 - A sign that hides shows as its code, such as `\u200b`. A line break in a title or an input shows as `\n`.
 - While Tsune reads the jobs, or if it cannot read them, it says so in their place, with the reason. A gate with no line

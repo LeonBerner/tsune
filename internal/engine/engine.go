@@ -552,13 +552,9 @@ func (e *Engine) resolveTriggers(ctx context.Context, fac *factory.Factory, pare
 			fmt.Fprintf(e.Log, "tsune: ignoring mismatched trigger step %q for job %s run %s (got pipeline %q, want %q)\n", trig.Step, parent.ID, run.ID, trig.Pipeline, declared.Pipeline)
 			continue
 		}
-		trigger, refusal, err := e.fixedTrigger(ctx, fac, parent, lastGateBefore(pipeline, trig.Step), trig.Step, declared)
+		trigger, err := e.fixedTrigger(ctx, fac, parent, lastGateBefore(pipeline, trig.Step), trig.Step, declared)
 		if err != nil {
 			return nil, nil, err
-		}
-		if refusal != "" {
-			fmt.Fprintf(e.Log, "tsune: trigger step %q starts no job for job %s run %s: %s\n", trig.Step, parent.ID, run.ID, refusal)
-			continue
 		}
 		trigger.SourceKey = "trigger:" + run.ID + ":" + trig.Step
 		pending = append(pending, e.childOf(parent, trigger))

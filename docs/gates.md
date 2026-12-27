@@ -103,6 +103,9 @@ steps that you trust between them.
 If a [`trigger:` step](linked-jobs.md) comes after the gate and before the next one, the gate shows each job
 that it starts, with all inputs. The step starts [exactly those jobs, or none](linked-jobs.md#the-jobs-after-a-gate).
 
+If the gate says that it cannot show the jobs of a file, a step writes that file after the gate. An approval then
+starts the jobs that the file names at that time.
+
 If the gate says that Tsune has no plan of the jobs, an approval starts none of them. Send the job back, or run
 it again, to see the jobs.
 

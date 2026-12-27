@@ -137,8 +137,8 @@ func (p linkedPlan) check(entries []runnerv1.LinkedJob, place string) ([]record.
 		if _, reserved := entry.Vars[factory.ReservedInputRepo]; reserved {
 			return nil, fmt.Sprintf("%s: var %q is reserved", here, factory.ReservedInputRepo)
 		}
-		vars, err := target.ResolveVars(buildChildVars(p.parent.Vars, target, entry.Vars))
-		if err != nil {
+		vars := buildChildVars(p.parent.Vars, target, entry.Vars)
+		if _, err := target.ResolveVars(vars); err != nil {
 			return nil, fmt.Sprintf("%s: pipeline %q: %v", here, name, err)
 		}
 		onPR, reason := p.check(entry.OnPR, here+" on_pr")
@@ -155,7 +155,6 @@ func (p linkedPlan) check(entries []runnerv1.LinkedJob, place string) ([]record.
 			Title:    strings.TrimSpace(entry.Title),
 			Prompt:   entry.Prompt,
 			Vars:     vars,
-			Complete: true,
 			Home:     p.parent.Repo,
 			Later:    record.Later{OnPR: onPR, OnMerge: onMerge},
 		})
@@ -171,7 +170,7 @@ func (p linkedPlan) checkAgain(planned []record.Trigger, place string) string {
 		if reason != "" {
 			return here + ": " + reason
 		}
-		if _, err := target.ResolveVars(job.Vars); err != nil {
+		if err := target.CheckShown(job.Vars); err != nil {
 			return fmt.Sprintf("%s: pipeline %q: %v", here, job.Pipeline, err)
 		}
 		if reason := p.checkAgain(job.Later.OnPR, here+" on_pr"); reason != "" {
@@ -184,33 +183,49 @@ func (p linkedPlan) checkAgain(planned []record.Trigger, place string) string {
 	return ""
 }
 
-// plannedFixed also gives the job if there is a reason why it cannot start.
-func (e *Engine) plannedFixed(ctx context.Context, fac *factory.Factory, parent record.Job, declared *runnerv1.Trigger) (record.Trigger, string) {
-	planned := record.Trigger{Pipeline: declared.Pipeline, Repo: parent.Repo, Prompt: e.Store.Request(ctx, parent)}
-	target, ok := fac.Pipeline(declared.Pipeline)
-	if !ok {
-		return planned, fmt.Sprintf("pipeline %q does not exist", declared.Pipeline)
+// withDefaults gives the jobs as a gate shows them.
+func withDefaults(fac *factory.Factory, planned []record.Trigger) ([]record.Trigger, error) {
+	full := slices.Clone(planned)
+	for index := range full {
+		job := &full[index]
+		target, ok := fac.Pipeline(job.Pipeline)
+		if !ok {
+			return nil, fmt.Errorf("pipeline %q does not exist", job.Pipeline)
+		}
+		var err error
+		if job.Vars, err = target.ResolveVars(job.Vars); err != nil {
+			return nil, fmt.Errorf("pipeline %q: %w", job.Pipeline, err)
+		}
+		job.Shown = true
+		for _, later := range []*[]record.Trigger{&job.Later.OnPR, &job.Later.OnMerge} {
+			if *later, err = withDefaults(fac, *later); err != nil {
+				return nil, err
+			}
+		}
 	}
-	planned.Vars = buildChildVars(parent.Vars, target, declared.Vars)
-	resolved, err := target.ResolveVars(planned.Vars)
-	if err != nil {
-		return planned, fmt.Sprintf("pipeline %q: %v", declared.Pipeline, err)
-	}
-	planned.Vars, planned.Complete = resolved, true
-	return planned, ""
+	return full, nil
 }
 
-func (e *Engine) fixedTrigger(ctx context.Context, fac *factory.Factory, parent record.Job, gate, step string, declared *runnerv1.Trigger) (record.Trigger, string, error) {
+func (e *Engine) plannedFixed(ctx context.Context, fac *factory.Factory, parent record.Job, declared *runnerv1.Trigger) record.Trigger {
+	target, _ := fac.Pipeline(declared.Pipeline)
+	return record.Trigger{
+		Pipeline: declared.Pipeline, Repo: parent.Repo, Prompt: e.Store.Request(ctx, parent),
+		Vars: buildChildVars(parent.Vars, target, declared.Vars),
+	}
+}
+
+func (e *Engine) fixedTrigger(ctx context.Context, fac *factory.Factory, parent record.Job, gate, step string, declared *runnerv1.Trigger) (record.Trigger, error) {
 	if gate == "" {
-		// The outbox refuses a job that cannot start, and the job page then shows the reason.
-		planned, _ := e.plannedFixed(ctx, fac, parent, declared)
-		return planned, "", nil
+		return e.plannedFixed(ctx, fac, parent, declared), nil
 	}
 	shown, reason, err := e.shownBy(ctx, parent.ID, gate, step, "")
-	if reason != "" || err != nil {
-		return record.Trigger{}, reason, err
+	if err != nil {
+		return record.Trigger{}, err
 	}
-	return shown.Jobs[0], "", nil
+	if reason != "" {
+		return record.Trigger{Pipeline: declared.Pipeline, Repo: parent.Repo, Refused: reason}, nil
+	}
+	return shown.Jobs[0], nil
 }
 
 func (e *Engine) hasOnMerge(job record.Job) bool {

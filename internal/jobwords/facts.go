@@ -128,16 +128,18 @@ func TriggersOf(gate *tsunev1.Gate) (all []Fact) {
 
 // TriggerText can hold escape sequences of an agent, so pass it through termtext.OneLine, and start no line of the screen with it.
 func TriggerText(trigger *tsunev1.GateTrigger) string {
-	starts := "after an approval, step " + trigger.GetStep()
+	step := "step " + trigger.GetStep()
 	switch {
 	case trigger.GetMissing():
-		return starts + " starts the jobs of " + trigger.GetFrom() + ", but no step wrote this file yet"
-	case trigger.GetInvalid() != "" && trigger.GetFrom() == "":
-		return starts + " starts no job: " + trigger.GetInvalid()
+		return step + ": this " + GateCannotShow(trigger)
 	case trigger.GetInvalid() != "":
-		return starts + " starts the jobs of " + trigger.GetFrom() + ", but this file is not valid now: " + trigger.GetInvalid()
+		return "after an approval, " + step + " starts no job: " + trigger.GetInvalid()
 	}
-	return starts + " starts " + countedJobs(len(trigger.GetJobs()))
+	return "after an approval, " + step + " starts " + countedJobs(len(trigger.GetJobs()))
+}
+
+func GateCannotShow(trigger *tsunev1.GateTrigger) string {
+	return "gate cannot show the jobs of " + trigger.GetFrom() + ", because the file is written after it"
 }
 
 func planned(when string, jobs []*tsunev1.PlannedJob) (all []PlannedJob) {

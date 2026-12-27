@@ -89,6 +89,24 @@ type emptyInheritedVar struct {
 	target string
 }
 
+// CheckShown refuses vars that a gate showed if the pipeline does not take exactly these any more.
+func (p Pipeline) CheckShown(vars map[string]string) error {
+	now, err := p.ResolveVars(vars)
+	if err != nil {
+		return err
+	}
+	var added []string
+	for _, name := range slices.Sorted(maps.Keys(now)) {
+		if _, shown := vars[name]; !shown {
+			added = append(added, name)
+		}
+	}
+	if len(added) > 0 {
+		return fmt.Errorf("the gate did not show these vars: %s", strings.Join(added, ", "))
+	}
+	return nil
+}
+
 func (p Pipeline) ResolveVars(provided map[string]string) (map[string]string, error) {
 	var unknown []string
 	for name := range provided {

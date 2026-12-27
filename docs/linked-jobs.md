@@ -281,17 +281,18 @@ For each job, the gate shows the repository, title, pipeline and whole prompt, a
 also shows all inputs that the job gets, with those that it takes over from this job and the defaults of its
 pipeline. A person approves those jobs, not a summary that an agent wrote.
 
-A reload of the factory after the pause changes none of this. A rerun from a later step, a retry and the end
-of a usage limit start the same plan.
+A reload of the factory after the pause does not change the plan, but it can stop it, as the table shows. A
+rerun from a later step, a retry and the end of a usage limit start the same plan.
 
 | What happens | What starts |
 | --- | --- |
 | The gate says that a file is not valid, or names an entry that is refused | Nothing. The job fails at the trigger step, also if a later step corrects the file. Send the job back to get a new plan |
 | A step after the gate changes the file | Nothing. The job fails at the trigger step |
-| A repository, a pipeline or an input of the plan is no longer allowed or is gone, or a pipeline has a new required input | Nothing from a step with `from`, and the job fails there. For a step with a fixed pipeline, the job goes on, and its page shows why the linked job did not start |
+| A repository, a pipeline or an input of the plan is no longer allowed or is gone, or a pipeline has a new input, also one with a default | Nothing from a step with `from`, and the job fails there. For a step with a fixed pipeline, the job goes on, and its page shows the reason under **Not delivered** |
 | The gate says that a step with a fixed pipeline starts no job | Nothing from that step. The job goes on |
-| A trigger step is new since the pause | Nothing from that step. With `from`, the job fails there. With a fixed pipeline, the job goes on |
-| No step wrote the file before the pause, or the step is in the [merge gate run](merging.md) | The jobs that the file has when the trigger step runs. The gate says that it cannot show them |
+| A trigger step is new since the pause | Nothing from that step. With `from`, the job fails there. With a fixed pipeline, the job goes on, and its page shows the reason under **Not delivered** |
+| The gate is no longer in the pipeline when the trigger step ends | The jobs of the step, as if the gate was never there. Only a person who can change the factory can remove a gate |
+| No step wrote the file before the pause, or a step with `from` is in the [merge gate run](merging.md) | The jobs that the file has when the trigger step runs. The gate says that it cannot show them |
 
 Three things are not in the plan:
 
@@ -316,9 +317,11 @@ as its own linked jobs.
   counts them all.
 - A job under another can start days later. When it starts, its repository must still be the
   repository of the plan or one of its projects, and its pipeline must still exist. If not, Tsune
-  logs it and leaves it out, and the entries beside it start. It gets the inputs that Tsune worked out
-  for the plan. Tsune also asks again whether the
+  logs it and leaves it out, and the entries beside it start. Tsune also asks again whether the
   person the job acts for can write to its repository.
+- A job that a gate showed gets the inputs of the plan. If its pipeline has a new input or lost one
+  since then, the job does not start. The page of the job above it shows the reason. With no gate, the
+  job gets the defaults of the day when it starts.
 
 The entries under `on_merge` do not start if the job fails before its pull request opens. They also
 do not start if the job is cancelled, or its pull request closes without a merge. The entries under
