@@ -126,6 +126,7 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 				return err
 			}
 			defer closeGit()
+			_, _ = io.WriteString(options.stderr, git.LeftOut())
 			guard, err := pushGuard(base, options)
 			if err != nil {
 				return err

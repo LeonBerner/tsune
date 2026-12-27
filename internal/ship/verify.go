@@ -150,7 +150,7 @@ func verifyCheck(ctx context.Context, options VerifyOptions, name, base, from, h
 // A check drifted when code it covers is not what it was at the check's
 // sync_commit, and the change did not update the check.
 func driftOf(ctx context.Context, git Git, check FormalCheck, from, head string) (string, error) {
-	updated, err := gitOutput(ctx, git, "diff", "--name-only", from, head, "--", ":(top)"+VerifyDir+"/"+check.Name+"/")
+	updated, err := gitOutput(ctx, git, "diff", "--ignore-submodules=none", "--name-only", from, head, "--", ":(top)"+VerifyDir+"/"+check.Name+"/")
 	if err != nil {
 		return "", fmt.Errorf("look for changes to the check: %w", err)
 	}

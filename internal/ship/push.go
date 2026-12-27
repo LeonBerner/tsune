@@ -158,7 +158,7 @@ func savePatch(ctx context.Context, options PushOptions, log io.Writer) (err err
 			_ = os.Remove(options.Patch)
 		}
 	}()
-	stderr, err := options.Git(ctx, file, "format-patch", "--stdout", commits)
+	stderr, err := options.Git(ctx, file, "format-patch", "--ignore-submodules=none", "--stdout", commits)
 	if err != nil {
 		return errors.New(firstLine(stderr, err))
 	}

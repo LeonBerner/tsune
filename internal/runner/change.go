@@ -32,7 +32,7 @@ func captureChange(workspace Workspace, baseBranch, baseSHA string) *runnerv1.Ch
 	if err != nil || runnerv1.ValidateBaseSHA(fork) != nil {
 		return nil
 	}
-	numstat, err := git.outputLimited(ctx, maxNumstatBytes, "diff", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", fork, "HEAD", "--")
+	numstat, err := git.outputLimited(ctx, maxNumstatBytes, "diff", "--numstat", "--ignore-submodules=none", "--no-renames", "--no-ext-diff", "--no-textconv", fork, "HEAD", "--")
 	if err != nil {
 		return nil
 	}

@@ -67,9 +67,12 @@ with settings of their own: `tsune checkout`, `check`, `verify`, `holdout`, `pus
   `precomposeUnicode`, `symlinks`, `autocrlf`, `eol` and `sparseCheckout`. The branches that
   `remote.origin.fetch` names and the settings of a partial clone count too.
 - **What does not count.** No other setting of the repository counts, and no hook runs.
+- **The log.** `tsune checkout` and `tsune push` name the `http.*`, `url.*` and `filter.*` settings of the
+  repository that they do not use, without the values. The runner does the same after the `checkout` step. The
+  log does not name `remote.origin.*`, such as another address of `origin`.
 - **Your own git.** Git of a `run:` line reads all settings of the repository. As before, no step reads the
-  `~/.gitconfig` of the runner's user or `/etc/gitconfig`. Tsune looks there only to learn if Git LFS is
-  installed.
+  `~/.gitconfig` of the runner's user or `/etc/gitconfig`. Tsune looks in `/etc/gitconfig` only to learn if
+  `git lfs install --system` ran.
 
 | If you have this | Do this |
 | --- | --- |
@@ -77,7 +80,7 @@ with settings of their own: `tsune checkout`, `check`, `verify`, `holdout`, `pus
 | Another address for the forge, such as a mirror, in `url.<address>.insteadOf` | Fetch from the mirror with `git` in the `checkout` step. The commands of Tsune always use the address of the job |
 | A git hook that checks the change | Run the check as a step before `tsune push`, or as a [repository check](checks.md#repository-checks) |
 | Signed commits | Sign them in the step that commits. A commit that `tsune push` makes again has no signature |
-| Git LFS | Run `git lfs install` once on the machine or in the image. `tsune checkout` and `tsune holdout` then fill the files with `git-lfs` |
+| Git LFS | Run `git lfs install --local && git lfs pull` after `tsune checkout` in the `checkout` step. In a warm workspace, `tsune checkout` then fills the files with `git-lfs`, and so does `tsune holdout` |
 | Another git filter, such as git-crypt | Run it in a step of its own after `tsune checkout` |
 | Files that the job added with Git LFS | Run `git lfs push origin HEAD` in a step before `tsune push`, which does not upload them |
 | A submodule | Run `git submodule update --init` in a step of its own |

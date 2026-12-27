@@ -64,6 +64,8 @@ func stepIndex(steps []runnerv1.Step, name string) int {
 // that no later step can move it.
 type gateBase struct {
 	ref string
+	// leftOut names the settings of the repository that Tsune does not use.
+	leftOut string
 	// branch is the name of ref for a person.
 	branch string
 	// commits starts with the tip of ref.
@@ -112,7 +114,7 @@ func noteBase(workspace Workspace, baseBranch, repository string) (*gateBase, er
 		return nil, err
 	}
 	defer closeGit()
-	base := &gateBase{remote: git.remote}
+	base := &gateBase{remote: git.remote, leftOut: git.LeftOut()}
 	if base.ref, err = resolveCheckpointBase(ctx, git, baseBranch); err != nil {
 		return nil, err
 	}

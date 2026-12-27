@@ -80,6 +80,18 @@ func TestAShallowCloneHasItsWholeHistoryOrAnError(t *testing.T) {
 	}
 }
 
+func TestACloneOfAShallowOriginStaysReadable(t *testing.T) {
+	_, origin := gittest.Repository(t)
+	directory := t.TempDir()
+	shell(t, directory, `git clone -q "$ORIGIN" work; cd work; for next in 1 2 3; do git commit -q --allow-empty -m "$next"; done; git push -q origin HEAD; cd ..
+git clone -q --bare --depth=2 "file://$ORIGIN" part; git clone -q --depth=1 "file://$PWD/part" shallow`, "ORIGIN="+origin)
+	shallow := filepath.Join(directory, "shallow")
+	if err := openGit(t, gitWorkspace(t, shallow)).unshallow(t.Context()); err == nil {
+		t.Error("the runner took a part of the history for the whole")
+	}
+	shell(t, shallow, `git log --oneline HEAD; git fsck --connectivity-only`)
+}
+
 func TestTheHistoryOfAShallowCloneRemovesNoFileOutsideTheWorkspace(t *testing.T) {
 	_, origin := gittest.Repository(t)
 	directory := t.TempDir()

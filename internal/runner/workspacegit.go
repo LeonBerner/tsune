@@ -55,7 +55,8 @@ var staticGitOverrides = [][2]string{
 	{"gc.auto", "0"},
 	{"maintenance.auto", "false"},
 	// A submodule is a repository with config of its own, so git must not look
-	// inside one.
+	// inside one. This also hides it in a comparison of commits, which looks
+	// inside none and so gets --ignore-submodules=none.
 	{"submodule.recurse", "false"},
 	{"fetch.recurseSubmodules", "false"},
 	{"push.recurseSubmodules", "no"},
@@ -67,8 +68,8 @@ var staticGitOverrides = [][2]string{
 // allowedTransports are those that start no program from a setting or a URL.
 const allowedTransports = "GIT_ALLOW_PROTOCOL=file:http:https"
 
-// The step's PATH starts with $TSUNE_DIR/scripts, which a step can write, so
-// git gets the PATH of this process without it.
+// The step's PATH has $TSUNE_DIR/scripts, which a step can write, so git gets the
+// PATH of this process without it.
 func workspaceGitEnv(base []string) []string {
 	env := slices.DeleteFunc(slices.Clone(base), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
@@ -93,14 +94,10 @@ func workspaceGitEnv(base []string) []string {
 	return env
 }
 
-// gitProgram looks for git itself in a step, because Go takes the PATH of this
-// process and not that of the command.
+// gitProgram looks for git itself, because Go takes the PATH of this process and
+// not that of the command.
 func gitProgram() string {
-	path, control := os.Getenv("PATH"), os.Getenv(contract.DirectoryEnv)
-	if control == "" {
-		return "git"
-	}
-	for _, folder := range filepath.SplitList(pathOutside(path, control)) {
+	for _, folder := range filepath.SplitList(pathOutside(os.Getenv("PATH"), os.Getenv(contract.DirectoryEnv))) {
 		if program, err := exec.LookPath(filepath.Join(folder, "git")); err == nil {
 			return program
 		}
@@ -108,13 +105,18 @@ func gitProgram() string {
 	return "/usr/bin/git"
 }
 
+// pathOutside also leaves out an entry that is empty or relative, because it names
+// a folder of the workspace. It never gives an empty list, which git reads as the
+// present folder.
 func pathOutside(path, control string) string {
-	if control == "" {
-		return path
-	}
-	return strings.Join(slices.DeleteFunc(filepath.SplitList(path), func(folder string) bool {
-		return folder == control || strings.HasPrefix(folder, control+string(os.PathSeparator))
-	}), string(os.PathListSeparator))
+	outside := slices.DeleteFunc(filepath.SplitList(path), func(folder string) bool {
+		if !filepath.IsAbs(folder) {
+			return true
+		}
+		folder = filepath.Clean(folder)
+		return control != "" && (folder == control || strings.HasPrefix(folder, control+string(os.PathSeparator)))
+	})
+	return cmp.Or(strings.Join(outside, string(os.PathListSeparator)), "/usr/bin:/bin")
 }
 
 func environmentConfig(environment []string) [][2]string {

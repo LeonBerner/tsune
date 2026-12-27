@@ -88,7 +88,7 @@ func CheckTripwire(ctx context.Context, git Git, base string) ([]string, error) 
 	// folder (such as .github/workflows/ci.yml -> ci.yml.disabled) still shows
 	// as a deletion of its protected source path. Use -z, so core.quotePath
 	// never quotes or escapes non-ASCII paths.
-	namesOut, err := gitOutput(ctx, git, "diff", "--no-renames", "--name-only", "-z", diffRange)
+	namesOut, err := gitOutput(ctx, git, "diff", "--ignore-submodules=none", "--no-renames", "--name-only", "-z", diffRange)
 	if err != nil {
 		return nil, fmt.Errorf("tripwire could not inspect changed files: %w", err)
 	}
@@ -108,7 +108,7 @@ func CheckTripwire(ctx context.Context, git Git, base string) ([]string, error) 
 		// skips it held before the move read as added. Renames are found only between
 		// test files, so a file that becomes a test by its move still shows
 		// every line.
-		args := append([]string{"diff", "--find-renames", "--unified=0", "--no-ext-diff", "--no-textconv", "--no-color", diffRange, "--"}, testFiles...)
+		args := append([]string{"diff", "--ignore-submodules=none", "--find-renames", "--unified=0", "--no-ext-diff", "--no-textconv", "--no-color", diffRange, "--"}, testFiles...)
 		patchOut, err := gitOutput(ctx, git, args...)
 		if err != nil {
 			return nil, fmt.Errorf("tripwire could not inspect test diff: %w", err)

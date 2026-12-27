@@ -51,7 +51,10 @@ func stepForge(command string) (forge.Step, forge.RepoRef, error) {
 		if err != nil {
 			return nil, forge.RepoRef{}, err
 		}
-		return forgejo.NewStep(api, token, transport), repo, nil
+		clone := func(ctx context.Context, directory string, args ...string) (string, error) {
+			return runner.FolderGit(directory).Run(ctx, io.Discard, args...)
+		}
+		return forgejo.NewStep(api, token, transport).WithGit(clone), repo, nil
 	default:
 		return nil, forge.RepoRef{}, fmt.Errorf("%s: Tsune cannot reach a forge of kind %q from a step", repo, kind)
 	}
@@ -124,6 +127,7 @@ func newCheckoutCommand(options *commandOptions) *cobra.Command {
 			git, closeGit := cloneOf(command.Context(), directory, repo)
 			defer closeGit()
 			if git != nil {
+				_, _ = io.WriteString(options.stderr, git.LeftOut())
 				if err := fetchAndSwitch(command.Context(), git); err != nil {
 					return fmt.Errorf("update the clone of %s: %w", repo, err)
 				}

@@ -90,21 +90,25 @@ func openWorkspaceGit(ctx context.Context, workspace Workspace) (git workspaceGi
 	return git, discard, nil
 }
 
-// unshallow fetches the history that the clone left out. Git then removes only the
-// link of Tsune to the file that says where the history ends.
+// unshallow fetches the history that the clone left out. Git changes only the link
+// of Tsune to the file that says where the history ends, so this removes the file.
 func (g workspaceGit) unshallow(ctx context.Context) error {
 	if err := g.run(ctx, nil, "fetch", "--no-tags", "--upload-pack=git-upload-pack", "--unshallow", "origin"); err != nil {
 		return err
 	}
-	if _, err := os.Lstat(filepath.Join(g.folder, "shallow")); !errors.Is(err, fs.ErrNotExist) {
-		return err
+	// An empty name tells git that the history ends nowhere, so a commit that is still missing is an error.
+	if err := g.withEnv("GIT_SHALLOW_FILE=").run(ctx, nil, "rev-list", "--quiet", "--all", "HEAD"); err != nil {
+		return fmt.Errorf("origin does not have the whole history: %w", err)
 	}
 	root, err := os.OpenRoot(g.dir)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	return root.Remove(".git/shallow")
+	if err := root.Remove(".git/shallow"); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // repositoryFolders finds the folder of the repository in directory, and the
@@ -226,6 +230,33 @@ func (s repositorySettings) hasFilters() bool {
 	return slices.ContainsFunc(s, func(setting [2]string) bool {
 		return strings.HasPrefix(setting[0], "filter.") || strings.HasPrefix(setting[0], "include")
 	})
+}
+
+// leftOut names the settings that a person can miss. It hides the middle part of a
+// name, because an address there can have a password.
+func (s repositorySettings) leftOut() []string {
+	var names []string
+	for _, setting := range s {
+		section, rest, _ := strings.Cut(setting[0], ".")
+		if !slices.Contains([]string{"http", "url", "filter"}, section) || slices.Contains(lfsFilter, setting) {
+			continue
+		}
+		if dot := strings.LastIndex(rest, "."); dot >= 0 {
+			rest = "*" + rest[dot:]
+		}
+		names = append(names, section+"."+rest)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+// LeftOut is a line for the log, or empty when the repository has no such setting.
+func (g workspaceGit) LeftOut() string {
+	names := g.written.leftOut()
+	if len(names) == 0 {
+		return ""
+	}
+	return "Tsune does not use these git settings of the repository: " + strings.Join(names, ", ") + "\n"
 }
 
 // origin takes the address from the repository only when the job has none.
