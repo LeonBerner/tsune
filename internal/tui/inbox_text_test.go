@@ -91,7 +91,7 @@ func TestATitleThatIsTooLongIsCutWithAMark(t *testing.T) {
 	if rows := person.rows(); len(rows) != 1 || !strings.HasPrefix(rows[0], "Next long title") || !strings.HasSuffix(rows[0], cutMark) {
 		t.Errorf("the line is %q, want the start of the title and the mark %s:\n%s", rows, cutMark, person.sees())
 	}
-	if !strings.HasPrefix(person.lines()[3], "  harbor/web") {
+	if !strings.HasPrefix(person.lines()[person.rowsOfTheHead()+2], "  harbor/web") {
 		t.Errorf("the long title moves the repository:\n%s", person.sees())
 	}
 }
@@ -144,8 +144,8 @@ func TestTheTextOfAJobCannotControlTheScreen(t *testing.T) {
 								t.Fatalf("%d by %d, job %d: the screen has the control character %q:\n%q", size[0], size[1], open, r, raw)
 							}
 						}
-						if first := person.lines()[0]; size[0] >= 80 && !strings.HasPrefix(first, "  Kit needs you.") {
-							t.Fatalf("job %d changes the first line to %q", open, first)
+						if headline := person.headline(); size[0] >= 80 && !strings.HasPrefix(headline, "Kit needs you.") {
+							t.Fatalf("job %d changes the headline to %q:\n%s", open, headline, person.sees())
 						}
 						if strings.Contains(person.sees(), "\n  All done.") {
 							t.Fatalf("job %d makes a line that looks like one of Tsune:\n%s", open, person.sees())

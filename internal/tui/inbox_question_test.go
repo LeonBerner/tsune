@@ -155,7 +155,7 @@ func TestOnlyTheWholeQuestionShowsALongTitleInFull(t *testing.T) {
 	for _, columns := range []int{49, 80, 120} {
 		person := sit(t, columns, 24, inboxOf(job))
 		before := person.sees()
-		if open := person.open(); !strings.HasPrefix(open, "title000 title001") || !strings.HasSuffix(open, cutMark) || person.lines()[3] != "  harbor/api   just now" {
+		if open := person.open(); !strings.HasPrefix(open, "title000 title001") || !strings.HasSuffix(open, cutMark) || person.lines()[person.rowsOfTheHead()+2] != "  harbor/api   just now" {
 			t.Errorf("%d columns: the first screen does not have the title on one line with the mark %s:\n%s", columns, cutMark, before)
 		}
 		person.types(t, "enter")

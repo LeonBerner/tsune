@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"image/color"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
@@ -14,6 +16,11 @@ const (
 	lightGround
 )
 
+func rgbOf(one color.Color) ansi.RGBColor {
+	r, g, b, _ := one.RGBA()
+	return ansi.RGBColor{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8)}
+}
+
 func groundOf(answer tea.BackgroundColorMsg) ground {
 	if answer.IsDark() {
 		return darkGround
@@ -21,7 +28,7 @@ func groundOf(answer tea.BackgroundColorMsg) ground {
 	return lightGround
 }
 
-type palette struct{ needs, stopped, second ansi.Style }
+type palette struct{ needs, stopped, second, kit ansi.Style }
 
 // The own colors need a known ground, because each of them is hard to read on the other one.
 func paletteOf(profile colorprofile.Profile, on ground) palette {
@@ -31,7 +38,15 @@ func paletteOf(profile colorprofile.Profile, on ground) palette {
 	case profile == colorprofile.TrueColor && on == lightGround:
 		return palette{needs: colored(0x8a5200), stopped: colored(0x5b6273), second: colored(0x5d5d66)}
 	}
-	return palette{needs: ansi.NewStyle().ForegroundColor(ansi.Yellow), second: ansi.NewStyle().ForegroundColor(ansi.BrightBlack)}
+	colors := palette{needs: ansi.NewStyle().ForegroundColor(ansi.Yellow), second: ansi.NewStyle().ForegroundColor(ansi.BrightBlack)}
+	switch {
+	case profile < colorprofile.ANSI:
+	case on == darkGround:
+		colors.kit = ansi.NewStyle().ForegroundColor(ansi.BrightWhite)
+	case on == lightGround:
+		colors.kit = ansi.NewStyle().ForegroundColor(ansi.Black)
+	}
+	return colors
 }
 
 func colored(hex uint32) ansi.Style {
