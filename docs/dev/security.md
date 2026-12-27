@@ -148,8 +148,9 @@ An earlier step can write anything in the workspace, in `.git` and in the contro
   decides. Only `tsune holdout` differs: it runs in an eval job, and its base is always `$TSUNE_BASE_SHA`.
 - Give git the whole name of a ref, such as `refs/remotes/origin/main`, because a tag wins over a short name.
   Show a person the short one, through `contract.ShownRef`.
-- In a step, start a program that gets a token only from `runner.StepProgram`, which leaves out the folder of
-  the job and each relative folder of `PATH`. Start each `gh` in an empty folder, because it starts git where it is.
+- In a step, start a program that gets a token, and the scanner of the push guard, only from `runner.StepProgram`.
+  It leaves out the folder of the job, the home of the run and each relative folder of `PATH`. Start each `gh` in
+  an empty folder, because it starts git where it is. The scanner starts in one too.
 - Compare for the push guard only in `ship.GenuineObjects`, which gives each object the ID of its content. The
   workspace says only what to copy there. A list of the workspace never says that the copy is complete.
 - Read the commit of the job's branch once, with `jobHead`. Check and push that commit, and never `HEAD`,

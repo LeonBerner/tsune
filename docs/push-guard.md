@@ -56,7 +56,8 @@ A pipeline changes the push guard's rules in its `push_guard:` block.
    push_guard:
      allow: ["**/package-lock.json", "**/go.sum"]
      max_files: 200
-     scanner: cd / && gitleaks stdin --no-banner --redact --ignore-gitleaks-allow
+     scanner: |
+       { yes '' | head -n 40000; cat; } | gitleaks stdin --no-banner --redact --ignore-gitleaks-allow
    ```
 
 2. If you name a `scanner`, install it on every runner that takes the pipeline's jobs, on the runner's `PATH`.
@@ -184,23 +185,30 @@ repository of the job, whatever `origin` says.
 
 ### The scanner
 
-The scanner runs with `sh -c` in the workspace. It gets the change as a patch on stdin, with the text of
-each file, also of a binary one. It gets the commit of the base branch in `$TSUNE_BASE_REF`, and no forge token.
-Exit status 0 passes the change. Any other status, or a command that is not there, holds the push. The end of
-what the scanner prints goes to the step's log, with the secrets that Tsune knows masked.
+The scanner runs with `sh -c` in a new empty folder, and not in the workspace. It gets the change as a patch on
+stdin, with the text of each file, also of a binary one. It gets no forge token and no `$TSUNE_BASE_REF`. Exit
+status 0 passes the change. Any other status, or a command that is not there, holds the push. The end of what the
+scanner prints goes to the step's log, with the secrets that Tsune knows masked.
 
 The steps must not decide how their work is scanned:
 
-- **Programs.** The shell, the scanner and the programs that it starts come from the `PATH` of the runner. The
-  folders of the run do not count, so a name from the factory's `scripts/` does not work. Install the scanner on
-  the runner, or write it in the pipeline with `scanner: |`.
-- **Home.** `HOME` and `XDG_CONFIG_HOME` are a new empty folder for each scan. It goes away after the scan, so keep
-  no data there.
-- **Input.** Scan stdin, and not the files of the workspace.
-- **Settings.** Take settings only from a path on the runner, and never from the workspace. The example does
-  `cd /` first, because gitleaks looks for its settings in the folder where it starts. With
-  `--ignore-gitleaks-allow`, a comment in the change does not turn the scan off for its line. For rules of your
-  own, add `--config` with a path on the runner.
+- **Programs.** The shell, the scanner and the programs that it starts come from the `PATH` of the runner. Install
+  the scanner there, or write it in the pipeline with `scanner: |`. These entries of `PATH` do not count:
+  - `$TSUNE_DIR` and each folder below it, so a name from the factory's `scripts/` does not work
+  - the `HOME` of the run and each folder below it. With [`login: true` and no sandbox](runners.md#what-a-local-step-gets),
+    this is the home of the runner's user
+  - an empty entry and a relative folder
+- **Home.** `HOME` and `XDG_CONFIG_HOME` are the empty folder too. It goes away after the scan, so keep no programs,
+  login or data there.
+- **Input.** Scan stdin, and do not go to the workspace.
+- **Settings.** Take settings only from a path on the runner, and never from the workspace. For rules of your own,
+  add `--config` with such a path to the example.
+- **Pipes.** A pipe has the exit status of its last command. Put the scanner last, so that a missing one holds the
+  push.
+
+The example puts empty lines before the change, because gitleaks can take the start of its input for a file type
+that it skips. The line numbers in its output are higher for this reason. With `--ignore-gitleaks-allow`, a comment
+in the change does not turn the scan off for its line.
 
 ### Pushes that nobody can allow
 
@@ -279,6 +287,11 @@ stderr.
 - A shallow clone of a large repository can need more than 5 minutes for its history. Then `tsune push` pushes
   nothing. Clone with the whole history in `checkout`, as the shipped `checkout.sh` does.
 - A scanner that is missing from a runner holds every push of that runner's jobs.
+- The scanner sees the change as a whole. It does not see a commit that a later commit takes back, and no commit
+  message. The search for secrets sees both.
+- Tsune gives the scanner no sandbox of its own. On a runner with no sandbox and no
+  [step users](sandbox.md#run-steps-as-another-user), a step can replace programs and settings that the runner's
+  user can write.
 - In a container, a step can replace [files of the run](runner-security.md#the-runner-in-a-container) that later
   steps use. So the guard, with its scanner, is not complete there.
 - A patch over 4 MiB is not kept. The step's log then says that the change was not saved.
