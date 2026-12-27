@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
@@ -43,7 +44,8 @@ func stepList(part factory.Pipeline) []jobs.Step {
 
 // keptWork has no run when a job saved no change.
 type keptWork struct {
-	run string
+	run   string
+	saved *runnerv1.Checkpoint
 	jobs.Work
 }
 
@@ -55,7 +57,7 @@ func (e *Engine) latestWork(ctx context.Context, jobID string) (keptWork, error)
 	if err != nil {
 		return keptWork{}, err
 	}
-	return e.workOf(ctx, run, checkpoint.FailedStep)
+	return e.workOf(ctx, run, checkpoint)
 }
 
 func (e *Engine) workThatStarted(ctx context.Context, run record.Run) (keptWork, error) {
@@ -66,12 +68,12 @@ func (e *Engine) workThatStarted(ctx context.Context, run record.Run) (keptWork,
 	if err != nil {
 		return keptWork{}, err
 	}
-	return e.workOf(ctx, run.CheckpointRunID, checkpoint.FailedStep)
+	return e.workOf(ctx, run.CheckpointRunID, checkpoint)
 }
 
-func (e *Engine) workOf(ctx context.Context, runID, stopped string) (keptWork, error) {
+func (e *Engine) workOf(ctx context.Context, runID string, saved *runnerv1.Checkpoint) (keptWork, error) {
 	run, err := e.Store.Run(ctx, runID)
-	return keptWork{run: runID, Work: jobs.Work{Steps: run.Steps, Stopped: stopped}}, err
+	return keptWork{run: runID, saved: saved, Work: jobs.Work{Steps: run.Steps, Stopped: saved.FailedStep}}, err
 }
 
 func firstAfterCheckout(steps []jobs.Step) int {

@@ -12,7 +12,7 @@ UPDATE jobs SET state = sqlc.arg(state), pr_number = sqlc.arg(pr_number), previo
   steward_retries = sqlc.arg(steward_retries), review_retries = sqlc.arg(review_retries), pr_read_through = sqlc.arg(pr_read_through), runner_lost_retries = sqlc.arg(runner_lost_retries), run_failed_retries = sqlc.arg(run_failed_retries),
   usage_limit_retries = sqlc.arg(usage_limit_retries), retry_at = sqlc.arg(retry_at), usage_limit = sqlc.arg(usage_limit), gate_run = sqlc.arg(gate_run), gate_step = sqlc.arg(gate_step), gate_message = sqlc.arg(gate_message), gate_details = sqlc.arg(gate_details),
   gate_waiting_since = sqlc.arg(gate_waiting_since), gate_timeout_at = sqlc.arg(gate_timeout_at), gate_decided_by = sqlc.arg(gate_decided_by),
-  gate_decided_at = sqlc.arg(gate_decided_at), gate_decision = sqlc.arg(gate_decision), gate_reason = sqlc.arg(gate_reason), gate_head = sqlc.arg(gate_head), gate_outdated = sqlc.arg(gate_outdated),
+  gate_decided_at = sqlc.arg(gate_decided_at), gate_decision = sqlc.arg(gate_decision), gate_reason = sqlc.arg(gate_reason), gate_outdated = sqlc.arg(gate_outdated),
   remaining_timeout_ms = sqlc.arg(remaining_timeout_ms), resume_from_step = sqlc.arg(resume_from_step), resume_checkpoint_run = sqlc.arg(resume_checkpoint_run), merge_gate_head = sqlc.arg(merge_gate_head),
   push_held = sqlc.arg(push_held), push_allowed_by = sqlc.arg(push_allowed_by), push_allowed = sqlc.arg(push_allowed), fixing_check = sqlc.arg(fixing_check), awaits_merge = sqlc.arg(awaits_merge),
   spent_tokens = sqlc.arg(spent_tokens), spent_usd = sqlc.arg(spent_usd), budget = sqlc.arg(budget), over_budget = sqlc.arg(over_budget),

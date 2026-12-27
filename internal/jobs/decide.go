@@ -187,7 +187,6 @@ func transition(job Job, event Event, now time.Time) (Job, []Effect, error) {
 			return illegal(ErrNoGateChange)
 		}
 		next := job.newTurn().decideGate(event.By, now, Approved, event.Reason).resume(event.NextStep, event.CheckpointRun)
-		next.Gate.Head = event.Head
 		next.State = Working
 		next.UpdatedAt = now
 		effects := []Effect{Note{By: event.By, Comment: Comment{Body: approval(job.Gate, event.Reason)}}}

@@ -80,14 +80,11 @@ func (e *Engine) mayShip(ctx context.Context, job record.Job) error {
 	return e.mayAct(ctx, access.Request{ActsFor: job.ActsFor, Repo: job.Repo, Action: "go on with a job", Target: job.ID, Repeats: true})
 }
 
-func (e *Engine) headOnForge(ctx context.Context, jobID string) (string, error) {
+// headOnForge is empty when the branch of the job is not on the forge.
+func (e *Engine) headOnForge(ctx context.Context, job record.Job) (string, error) {
 	forges := e.forges()
 	if forges == nil {
 		return "", nil
-	}
-	job, err := e.Store.Job(ctx, jobID)
-	if err != nil {
-		return "", err
 	}
 	host, repo, err := forges.Resolve(job.Repo)
 	if err != nil {
@@ -113,24 +110,6 @@ func (e *BranchUnreadError) Error() string {
 }
 
 func (e *BranchUnreadError) Unwrap() error { return e.Err }
-
-func (e *Engine) startRefusal(ctx context.Context, job record.Job) jobs.Ending {
-	if err := e.mayShip(ctx, job); err != nil {
-		return jobs.Ending{Refused: jobs.Sentence(err.Error())}
-	}
-	approved, ok := job.ApprovedHead()
-	if !ok {
-		return jobs.Ending{}
-	}
-	head, err := e.headOnForge(ctx, job.ID)
-	if err != nil {
-		return jobs.Ending{Refused: jobs.Sentence("Tsune could not check the approval of the gate: " + err.Error())}
-	}
-	if head != approved {
-		return jobs.Ending{ApprovalOutdated: true, Refused: fmt.Sprintf("Commits were pushed to %s after its gate was approved, so the approval no longer counts. Run the job again to have the new commits approved.", job.Branch())}
-	}
-	return jobs.Ending{}
-}
 
 // In stopIfRefused, no answer from the forge stops nothing: the next heartbeat
 // asks again.

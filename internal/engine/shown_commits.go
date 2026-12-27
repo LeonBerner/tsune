@@ -1,0 +1,73 @@
+package engine
+
+import (
+	"context"
+	"slices"
+
+	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/factory"
+	"github.com/LeonBerner/tsune/internal/jobs"
+	"github.com/LeonBerner/tsune/internal/jobs/record"
+	"github.com/LeonBerner/tsune/internal/step/contract"
+)
+
+const notShown = "The branch has commits that this gate did not show."
+
+// gateShowed says whether an approval of the saved work counts for head, the commit of the branch on the forge.
+func gateShowed(saved *runnerv1.Checkpoint, head string) bool {
+	if head == "" || head == saved.HeadSHA || head == saved.BranchHead {
+		return true
+	}
+	return slices.ContainsFunc(contract.ReadCheckpoint(saved).Commits, func(commit contract.CommitChange) bool { return commit.SHA == head })
+}
+
+// firstGateBefore looks at all steps when it does not know the step before.
+func firstGateBefore(steps []jobs.Step, before string) string {
+	if at := jobs.StepIndex(steps, before); at >= 0 {
+		steps = steps[:at]
+	}
+	if at := slices.IndexFunc(steps, func(step jobs.Step) bool { return step.Gate }); at >= 0 {
+		return steps[at].Name
+	}
+	return ""
+}
+
+// approvalRefusal has no Refused when the run may start.
+func (e *Engine) approvalRefusal(ctx context.Context, claim record.Claim, part factory.Pipeline, saved *runnerv1.Checkpoint) jobs.Ending {
+	if firstGateBefore(stepList(part), claim.Run.ResumeFromStep) == "" {
+		return jobs.Ending{}
+	}
+	unchecked := func(err error) jobs.Ending {
+		return jobs.Ending{Refused: jobs.Sentence("Tsune could not check the approval of the gate: " + err.Error())}
+	}
+	head, err := e.headOnForge(ctx, claim.Job)
+	if err != nil {
+		return unchecked(err)
+	}
+	if gateShowed(saved, head) {
+		return jobs.Ending{}
+	}
+	work, err := e.workThatStarted(ctx, claim.Run)
+	if err != nil {
+		return unchecked(err)
+	}
+	judged := judgedJob{job: claim.Job, work: work, pipeline: part}
+	judged.job.Gate = &jobs.Gate{Outdated: true}
+	// The page of the job reads the pipeline of now, so this text must too.
+	if now, err := e.JobFactory(ctx, claim.Job); err == nil {
+		judged.pipeline, _ = now.Pipeline(claim.Job.Agent)
+	}
+	return jobs.Ending{ApprovalOutdated: true, Refused: notShown + " " + judged.wayToRerun()}
+}
+
+// unshownCommits names Send back only when it leads to a new approval.
+func (j judgedJob) unshownCommits() error {
+	branch, to := j.job.Branch(), j.sendBackTo()
+	if to == "" {
+		return refused(StateForbids, "%s Take them off %s, and then approve the gate.", small(notShown), branch)
+	}
+	if gate := firstGateBefore(stepList(j.part()), to); gate != "" {
+		return refused(StateForbids, "%s Take them off %s, and then approve the gate. Or send the job back. Tsune then stops it, and you can run it again from step %q.", small(notShown), branch, gate)
+	}
+	return refused(StateForbids, "%s Send the job back, and ask the agent to merge origin/%s. Or take them off %s, and then approve the gate.", small(notShown), branch, branch)
+}
