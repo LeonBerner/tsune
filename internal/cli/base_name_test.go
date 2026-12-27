@@ -109,6 +109,7 @@ func TestAMessageNamesTheBaseInShort(t *testing.T) {
 			"check": {[]string{"check"}, func(t *testing.T) {
 				commitFile(t, ".", ".tsune/checks.yaml", "checks: [\n")
 				runGitCLI(t, ".", "push", "--quiet", "origin", "HEAD:refs/heads/main")
+				commitFile(t, ".", "more.txt", "more\n")
 			}},
 			"push": {[]string{"push"}, func(t *testing.T) {
 				runGitCLI(t, ".", "switch", "--quiet", "-c", "other")

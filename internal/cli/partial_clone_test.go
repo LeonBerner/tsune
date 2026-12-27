@@ -66,15 +66,15 @@ func TestACommandReadsWhatAPartialCloneDoesNotHaveYet(t *testing.T) {
 	const newer = `mkdir .tsune; printf 'checks:\n  - name: newer\n    command: echo ran the newer check\n' > .tsune/checks.yaml
 echo newer > README.md; git add .; git commit -qm Checks; git push -q origin main; echo after > held_test.go; git commit -qam Change; git push -q origin HEAD:refs/pull/3/head`
 	for _, test := range []struct {
-		arguments []string
-		want      string
+		arguments  []string
+		work, want string
 	}{
-		{[]string{"check"}, "ran the newer check"},
-		{[]string{"holdout", "--", "cat", "held_test.go"}, "after"},
-		{[]string{"checkout"}, ""},
+		{[]string{"check"}, `git switch -qc tsune/j_1; echo work > work.txt; git add .; git commit -qm Work`, "ran the newer check"},
+		{[]string{"holdout", "--", "cat", "held_test.go"}, `:`, "after"},
+		{[]string{"checkout"}, `:`, ""},
 	} {
 		t.Run(test.arguments[0], func(t *testing.T) {
-			directory, _ := partialStep(t, newer, `:`)
+			directory, _ := partialStep(t, newer, test.work)
 			if test.arguments[0] == "holdout" {
 				t.Setenv(contract.BaseSHAEnv, runGitCLI(t, directory, "rev-parse", "refs/remotes/origin/main"))
 				runGitCLI(t, directory, "reset", "-q", "--hard", "refs/remotes/origin/main")

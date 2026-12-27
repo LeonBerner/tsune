@@ -27,6 +27,9 @@ func TestTheTokenOfAStepGoesOnlyToTheForgeOfTheJob(t *testing.T) {
 		// reached is a git command that works in origin only after the command did its work.
 		reached string
 	}{
+		{[]string{"check"}, ""},
+		{[]string{"verify"}, ""},
+		{[]string{"gate", "--tripwire"}, ""},
 		{[]string{"holdout", "--", "true"}, ""},
 		{[]string{"pr", "open", "--title", "Title", "--body-file", "-"}, "refs/tsune/screenshots/j_1"},
 		{[]string{"push"}, "refs/heads/tsune/j_1"},

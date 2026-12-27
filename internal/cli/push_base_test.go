@@ -131,23 +131,25 @@ func TestACommitGraphDoesNotChangeWhatThePushGuardFinds(t *testing.T) {
 	}
 }
 
+var forgesWithoutTheBase = map[string]func(t *testing.T, remote string){
+	"the forge has no such branch": func(t *testing.T, remote string) { runGitCLI(t, remote, "update-ref", "-d", "refs/heads/main") },
+	"the forge does not show the branch": func(t *testing.T, remote string) {
+		runGitCLI(t, remote, "config", "uploadpack.hideRefs", "refs/heads/main")
+	},
+	"the forge does not answer": func(t *testing.T, remote string) {
+		if err := os.Rename(filepath.Join(remote, "HEAD"), filepath.Join(remote, "away")); err != nil {
+			t.Fatal(err)
+		}
+	},
+}
+
 func TestWithoutTheBaseFromTheForgeNothingIsPushed(t *testing.T) {
-	for name, fail := range map[string]func(t *testing.T, remote string){
-		"the forge has no such branch": func(t *testing.T, remote string) { runGitCLI(t, remote, "update-ref", "-d", "refs/heads/main") },
-		"the forge does not show the branch": func(t *testing.T, remote string) {
-			runGitCLI(t, remote, "config", "uploadpack.hideRefs", "refs/heads/main")
-		},
-		"the forge does not answer": func(t *testing.T, remote string) {
-			if err := os.Rename(filepath.Join(remote, "HEAD"), filepath.Join(remote, "away")); err != nil {
-				t.Fatal(err)
-			}
-		},
-	} {
+	for name, fail := range forgesWithoutTheBase {
 		t.Run(name, func(t *testing.T) {
 			control, remote := pushStep(t)
 			fail(t, remote)
 			code, stdout, stderr := push(t)
-			if code == 0 || !strings.Contains(stderr, "pushed nothing") || !strings.Contains(stderr, "main") {
+			if code == 0 || code == noWorkCode || !strings.Contains(stderr, "pushed nothing") || !strings.Contains(stderr, "main") {
 				t.Errorf("code = %d, stdout = %s, stderr = %s, want that nothing was pushed and the name of the base", code, stdout, stderr)
 			}
 			if _, err := os.Stat(filepath.Join(remote, "refs", "heads", "tsune", "j_1")); err == nil {

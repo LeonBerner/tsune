@@ -606,18 +606,24 @@ func TestMergeRuleOffersPRStewardOnlyAHeadTsuneMayMerge(t *testing.T) {
 
 func requireAPushWithoutForce(t *testing.T) {
 	t.Helper()
-	var args []string
-	git := func(_ context.Context, _ io.Writer, given ...string) (string, error) {
-		args = given
+	pushes := 0
+	git := func(_ context.Context, stdout io.Writer, args ...string) (string, error) {
+		if args[0] == "rev-list" {
+			_, _ = io.WriteString(stdout, "1\n")
+		}
+		if !slices.Contains(args, "push") {
+			return "", nil
+		}
+		pushes++
+		for _, arg := range args {
+			short := strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--")
+			if short && strings.Contains(arg, "f") || strings.HasPrefix(arg, "--force") || strings.HasPrefix(arg, "+") || arg == "--mirror" {
+				t.Fatalf("%s: broken: Push runs git %s, which can replace a commit a person pushed", stewardRule, strings.Join(args, " "))
+			}
+		}
 		return "", nil
 	}
-	if err := Push(t.Context(), PushOptions{Git: git}); err != nil {
-		t.Fatal(err)
-	}
-	for _, arg := range args {
-		short := strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--")
-		if short && strings.Contains(arg, "f") || strings.HasPrefix(arg, "--force") || strings.HasPrefix(arg, "+") || arg == "--mirror" {
-			t.Fatalf("%s: broken: Push runs git %s, which can replace a commit a person pushed", stewardRule, strings.Join(args, " "))
-		}
+	if err := Push(t.Context(), PushOptions{Git: git}); err != nil || pushes == 0 {
+		t.Fatalf("err = %v, and git got %d pushes", err, pushes)
 	}
 }

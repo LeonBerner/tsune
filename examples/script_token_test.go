@@ -24,9 +24,7 @@ func TestAScriptGivesTheTokenOnlyToGitThatNeedsIt(t *testing.T) {
 		environment  func(head string) []string
 		runs         []string
 	}{
-		{"publish.sh", "work", nil, []string{"rev-list"}},
-		{"merge-gate.sh", "work", nil, []string{"rev-list"}},
-		{"check.sh", "a check that fails", func(string) []string { return []string{"CHECK_STATUS=1"} }, []string{"rev-list", "diff"}},
+		{"check.sh", "a check that fails", func(string) []string { return []string{"CHECK_STATUS=1"} }, []string{"diff"}},
 		{"checkout.sh", "the base branch", func(string) []string { return []string{"TSUNE_BASE_BRANCH=main"} }, []string{"fetch", "switch"}},
 		{"checkout.sh", "the head of a pull request", func(head string) []string { return []string{"TSUNE_HEAD_SHA=" + head} }, []string{"cat-file", "switch"}},
 		{"checkout.sh", "the start of a forked job", func(head string) []string { return []string{"TSUNE_START_SHA=" + head} }, []string{"cat-file", "switch"}},
