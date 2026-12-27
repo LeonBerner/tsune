@@ -7,6 +7,17 @@ import (
 	"time"
 )
 
+func TestTheTipIsACommitAlsoWhenTheBaseIsAName(t *testing.T) {
+	git := repoGit(checksRepo(t, ""))
+	want, err := gitOutput(t.Context(), git, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tip, err := FindTip(t.Context(), BaseOptions{Git: git, Base: "HEAD"}); err != nil || tip != want {
+		t.Errorf("tip = %q, err = %v, want %s", tip, err, want)
+	}
+}
+
 func TestEachQuestionForTheBaseHasTheSameLimit(t *testing.T) {
 	limit := forgeTimeout
 	forgeTimeout = 50 * time.Millisecond

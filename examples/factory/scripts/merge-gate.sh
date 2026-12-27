@@ -21,10 +21,20 @@ base=$(tsune base) || status=$?
 [ "$status" != 3 ] || exit 0
 [ "$status" = 0 ] || exit "$status"
 policy=$(tsune base --default-branch)
-# An earlier step can write replacements and grafts for a commit, so git of the
-# judge uses none.
-env -u TSUNE_FORGE_TOKEN -u GH_TOKEN -u GITHUB_TOKEN -u TSUNE_FORGE_AGENT_TOKEN \
-  TSUNE_BASE_REF="$base" TSUNE_POLICY_REF="$policy" \
-  GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none \
+# An earlier step can write the settings and the history of the repository, so these
+# variables decide what git shows to the judge.
+(
+  for name in TSUNE_FORGE_TOKEN GH_TOKEN GITHUB_TOKEN TSUNE_FORGE_AGENT_TOKEN \
+    $(env | sed -n 's/^\(TSUNE_FORGE_READ_TOKEN_[0-9]*\)=.*/\1/p'); do unset "$name"; done
+  count=${GIT_CONFIG_COUNT:-0}
+  for setting in core.commitGraph=false core.quotePath=true diff.relative=false \
+    diff.noprefix=false diff.mnemonicPrefix=false diff.srcPrefix=a/ diff.dstPrefix=b/ \
+    diff.submodule=short diff.statNameWidth=0; do
+    export "GIT_CONFIG_KEY_$count=${setting%%=*}" "GIT_CONFIG_VALUE_$count=${setting#*=}"
+    count=$((count + 1))
+  done
+  export GIT_CONFIG_COUNT="$count" GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none GIT_SHALLOW_FILE=
+  export TSUNE_BASE_REF="$base" TSUNE_POLICY_REF="$policy"
   tsune agent merge-gate
+)
 tsune gate --tripwire

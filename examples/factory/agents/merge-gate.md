@@ -28,10 +28,10 @@ approval policy.
 2. If one of these commands fails, or `$TSUNE_POLICY_REF` is empty, you have no
    policy. Then use `"decision": "human_review"`.
 3. Read the exact diff against the job's target base ref with
-   `git diff --no-ext-diff --no-textconv --ignore-submodules=none --stat "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...HEAD"` and
-   `git diff --no-ext-diff --no-textconv --ignore-submodules=none "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...HEAD"`.
-   If git shows a text file as binary, you cannot see its change. Then use
-   `"decision": "human_review"`.
+   `git diff --no-ext-diff --no-textconv --ignore-submodules=none --stat "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...${TSUNE_HEAD_SHA:-HEAD}"` and
+   `git diff --no-ext-diff --no-textconv --ignore-submodules=none "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...${TSUNE_HEAD_SHA:-HEAD}"`.
+   If git shows a text file as binary, or a command fails or prints nothing,
+   you cannot see the change. Then use `"decision": "human_review"`.
 4. Apply the merge policy that you loaded, strictly:
    - Use `"decision": "approve"` and `"risk": "low"` when the change is normal,
      reversible work that satisfies the policy.

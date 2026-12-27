@@ -8,7 +8,7 @@ skills/core/SKILL.md in the control directory, and follow its review mode. Do
 not change any file in the repository, and do not commit.
 
 The prompt says what the change is meant to do. The change is
-`git diff --no-ext-diff --no-textconv --ignore-submodules=none "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...HEAD"`.
+`git diff --no-ext-diff --no-textconv --no-relative --ignore-submodules=none "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...HEAD"`.
 If git shows a text file as binary, the diff hides its change. Look at the file
 at `HEAD` and at the base before you decide. Never give `accepted` without that.
 

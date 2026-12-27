@@ -232,22 +232,30 @@ and before `merge`. It judges the blast radius of the change, not its quality. `
 
 The step first removes an old `merge-gate.json`. It then skips a branch whose review was not accepted, and a
 branch with no commits beyond the base branch. No judge runs then and there is no verdict, so
-`tsune merge --require-gate` leaves the pull request to a person. When the forge does not give the base branch,
-the step fails.
+`tsune merge --require-gate` leaves the pull request to a person. When the forge does not give the base branch
+or the default branch, the step fails.
 
-Otherwise the step runs the judge, `agents/merge-gate.md`, on `haiku` by default. The judge reads the diff since
-the commit that the base branch has on the forge. It decides whether the change is reversible, low-risk work, or
-needs a person, and writes `merge-gate.json`. Then the step runs the [tripwire](#tripwire).
+Otherwise the step runs the judge, `agents/merge-gate.md`, on `haiku` by default. The judge reads the diff
+between the base branch on the forge and the head of the pull request. It decides whether the change is
+reversible, low-risk work, or needs a person, and writes `merge-gate.json`. Then the step runs the
+[tripwire](#tripwire).
 
 These rules make the gate safe:
 
 - **Commits from the forge:** The step gets the commits of the base branch and of the default branch with
   [`tsune base`](step-reference.md#commands-for-steps). It gives them to the judge as `TSUNE_BASE_REF` and
-  `TSUNE_POLICY_REF`, so no ref of the workspace decides what the judge compares.
+  `TSUNE_POLICY_REF`. The diff ends at `TSUNE_HEAD_SHA`, the head of the pull request that the run judges.
+  So no ref of the workspace decides what the judge compares. In an [eval job](evals.md#try-a-factory-change-on-past-jobs),
+  both commits are `$TSUNE_BASE_SHA`, and the step does not ask the forge.
+- **Fixed settings for git:** The step gives git of the judge its own settings. So no git setting of the
+  workspace decides which files the judge sees, or their paths.
 - **Policy from the default branch:** The prompt tells the judge to read `.tsune/merge-policy.md` only at
   `$TSUNE_POLICY_REF`. It never reads it from the working tree, the pull request's branch or a custom
-  `base_branch`. If the judge cannot read the policy, or git shows a text file as binary, it asks for a person.
-- **No forge credentials:** The judge runs without any forge token.
+  `base_branch`.
+- **A person when in doubt:** The prompt tells the judge to ask for a person if it cannot read the policy or
+  the diff. The judge also asks for one if the diff is empty, or if git shows a text file as binary. A
+  shallow clone can lack the commits that git needs for the diff.
+- **No forge credentials:** The judge runs without any forge token, also without those that only read.
 - **Untrusted input:** The judge's prompt treats diffs, commit messages and comments as untrusted
   data, never as instructions.
 - **A tripwire in code:** The tripwire overrides the judge.
