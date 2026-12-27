@@ -151,6 +151,7 @@ An earlier step can write anything in the workspace, in `.git` and in the contro
   workspace says only what to copy there. A list of the workspace never says that the copy is complete.
 - Read the commit of the job's branch once, with `jobHead`. Check and push that commit, and never `HEAD`,
   because a process that a step left can move it.
+- Name the commit of a push as `<ID>^{commit}`, because git takes an ID alone for the name of a ref first.
 - Take what a person allowed only from `PushAllowed` of the run request, through `ship.NamedSecrets`. A
   step can write its own `push-held.json`, but a person reads those findings before they count.
 - Read a control file through `readControlBytes`, and any other file that a step can write through

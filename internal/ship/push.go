@@ -19,8 +19,7 @@ type Git func(ctx context.Context, stdout io.Writer, args ...string) (stderr str
 type PushOptions struct {
 	Git Git
 	Log io.Writer
-	// Branch is the branch of the job, and Push sends nothing to another one. Without it, Push sends HEAD
-	// to the branch that is checked out, which only a test of the push itself does.
+	// Branch is the branch of the job, and Push sends nothing to another one.
 	Branch string
 	// Patch is where a push that is rejected or held saves the change, so it is
 	// not lost with the workspace. Empty saves nothing.
@@ -60,6 +59,9 @@ func Push(ctx context.Context, options PushOptions) error {
 	log := options.Log
 	if log == nil {
 		log = io.Discard
+	}
+	if options.Branch == "" {
+		return errors.New("pushed nothing, because $" + contract.BranchEnv + " does not name the branch of the job")
 	}
 	options.Base = cmp.Or(options.Base, contract.DefaultBaseRef)
 	base, err := currentBase(ctx, options.Base, options.FetchBase, log)
@@ -109,21 +111,16 @@ func Push(ctx context.Context, options PushOptions) error {
 // because the branch has commits that the job does not have.
 func send(ctx context.Context, options PushOptions, head string, log io.Writer) (rejected *PushRejectedError, moved bool) {
 	fmt.Fprintln(log, "▸ Push the branch")
-	args := []string{"push", "-u", "origin", "HEAD"}
-	if options.Branch != "" {
-		args = []string{"push", "origin", head + ":" + branchRefs + options.Branch}
-	}
-	stderr, err := options.Git(ctx, io.Discard, args...)
+	// Git takes the ID alone for the name of a ref first.
+	stderr, err := options.Git(ctx, io.Discard, "push", "origin", head+"^{commit}:"+branchRefs+options.Branch)
 	if stderr != "" {
 		fmt.Fprint(log, stderr)
 	}
 	if err != nil {
 		return &PushRejectedError{Reason: pushReason(stderr, err)}, branchMoved(stderr)
 	}
-	if options.Branch != "" {
-		if err := follow(ctx, options.Git, options.Branch); err != nil {
-			fmt.Fprintf(log, "tsune: the branch does not follow the one on origin: %v\n", err)
-		}
+	if err := follow(ctx, options.Git, options.Branch); err != nil {
+		fmt.Fprintf(log, "tsune: the branch does not follow the one on origin: %v\n", err)
 	}
 	return nil, false
 }
@@ -140,8 +137,7 @@ func guard(ctx context.Context, options PushOptions, base, head string, log io.W
 	fmt.Fprintln(log, "▸ Check the change before the push")
 	findings, err := options.Guard.Findings(ctx)
 	if err != nil {
-		return refuse(ctx, options, base, head, "Run the job again from the start, or apply the patch in a new clone, look at it and push it",
-			fmt.Errorf("the change could not be checked: %w", err), log)
+		return refuse(ctx, options, base, head, fmt.Errorf("the change could not be checked: %w", err), log)
 	}
 	for _, finding := range findings {
 		fmt.Fprintln(log, "Push guard: "+finding)

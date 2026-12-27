@@ -63,10 +63,6 @@ func creditStarter(ctx context.Context, options PushOptions, head string, log io
 	if len(commits) == 0 {
 		return head, nil
 	}
-	old, err := gitOutput(ctx, git, "rev-parse", "--verify", head)
-	if err != nil {
-		return head, err
-	}
 	stage, err := os.MkdirTemp("", "tsune-credit-")
 	if err != nil {
 		return head, err
@@ -94,21 +90,14 @@ func creditStarter(ctx context.Context, options PushOptions, head string, log io
 			return head, err
 		}
 	}
-	credited := rewritten[old]
+	credited := rewritten[head]
 	if credited == "" {
 		return head, nil
 	}
-	ref := "HEAD"
-	if options.Branch != "" {
-		ref = branchRefs + options.Branch
-	}
-	if _, err := gitOutput(ctx, git, "update-ref", "-m", "tsune push: credit "+options.Starter.Login, ref, credited, old); err != nil {
+	if _, err := gitOutput(ctx, git, "update-ref", "-m", "tsune push: credit "+options.Starter.Login, branchRefs+options.Branch, credited, head); err != nil {
 		return head, err
 	}
 	fmt.Fprintf(log, "Credited %s on %s.\n", options.Starter.Login, plural(len(rewritten), "commit"))
-	if head == "HEAD" {
-		return head, nil
-	}
 	return credited, nil
 }
 

@@ -41,11 +41,8 @@ func rebaseOntoMoved(ctx context.Context, options PushOptions, head string, log 
 	} else if now != head {
 		return "", fmt.Errorf("the branch moved from %s to %s in the workspace after the check", shortSHA(head), shortSHA(now))
 	}
-	ref, err := gitOutput(ctx, git, "symbolic-ref", "--quiet", "HEAD")
-	if err != nil {
-		return "", errors.New("HEAD is on no branch")
-	}
-	branch := strings.TrimPrefix(ref, "refs/heads/")
+	branch := options.Branch
+	ref := branchRefs + branch
 	old, err := gitOutput(ctx, git, "rev-parse", "--verify", "--quiet", originRefs+branch+"^{commit}")
 	if err != nil {
 		return "", fmt.Errorf("the job did not start from origin/%s", branch)

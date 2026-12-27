@@ -129,10 +129,6 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 			}
 			defer closeGit()
 			_, _ = io.WriteString(options.stderr, git.LeftOut())
-			branch := os.Getenv(contract.BranchEnv)
-			if branch == "" {
-				return errors.New("pushed nothing, because $" + contract.BranchEnv + " does not name the branch of the job")
-			}
 			base, fetchBase := pushBase(git)
 			guard, err := pushGuard(base, options)
 			if err != nil {
@@ -142,7 +138,7 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 			err = ship.Push(command.Context(), ship.PushOptions{
 				Git:       git.Run,
 				Log:       options.stdout,
-				Branch:    branch,
+				Branch:    os.Getenv(contract.BranchEnv),
 				Patch:     filepath.Join(control, contract.PatchFile),
 				Base:      base,
 				FetchBase: fetchBase,
