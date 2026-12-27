@@ -133,6 +133,7 @@ func newRootCommand(options *commandOptions) *cobra.Command {
 	root.AddCommand(newPRCommand(options))
 	root.AddCommand(newPushCommand(options))
 	root.AddCommand(newMergeCommand(options))
+	root.AddCommand(newBaseCommand(options))
 	root.AddCommand(newVerdictCommand(options))
 	root.AddCommand(newGateCommand(options))
 	root.AddCommand(newCheckCommand(options))

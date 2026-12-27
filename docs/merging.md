@@ -154,7 +154,7 @@ pull request with its outcome:
 | --- | --- |
 | `merge-gate.json` | The gate's verdict: `decision: "approve"` with `risk: "low"`, or `decision: "human_review"` with `risk: "medium"` or `"high"`, and a reason |
 | `tsune gate` | Validates and prints `merge-gate.json` |
-| `tsune gate --tripwire` | Runs the tripwire on the branch's diff and rewrites `merge-gate.json` when it finds something |
+| `tsune gate --tripwire` | Gets the base branch from the forge, runs the tripwire on what the branch changes beyond it, and rewrites `merge-gate.json` when it finds something |
 | `review.json` | A review step's verdict. [PR Steward](pr-steward.md#review-pipelines) says how review pipelines use it |
 | `tsune verdict` | Prints the verdict in `review.json`, for scripts |
 | `verify.json` | The formal checks' results, with the head commit they are for |
@@ -230,17 +230,23 @@ The `default` pipeline runs a read-only `merge-gate` step, `scripts/merge-gate.s
 and before `merge`. It judges the blast radius of the change, not its quality. `implement`, and any
 `review` step, check the code and its tests, and CI runs before the merge.
 
-The step skips a branch whose review was not accepted. Otherwise it runs
-the judge, `agents/merge-gate.md`, on `haiku` by default. The judge reads the diff against
-`${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}`. It decides whether the change is reversible, low-risk work, or needs
-a person, and writes `merge-gate.json`. Then the step runs the [tripwire](#tripwire).
+The step first removes an old `merge-gate.json`. It then skips a branch whose review was not accepted, and a
+branch with no commits beyond the base branch. No judge runs then and there is no verdict, so
+`tsune merge --require-gate` leaves the pull request to a person. When the forge does not give the base branch,
+the step fails.
+
+Otherwise the step runs the judge, `agents/merge-gate.md`, on `haiku` by default. The judge reads the diff since
+the commit that the base branch has on the forge. It decides whether the change is reversible, low-risk work, or
+needs a person, and writes `merge-gate.json`. Then the step runs the [tripwire](#tripwire).
 
 These rules make the gate safe:
 
-- **Policy from the default branch:** The judge always reads the policy with
-  `git show refs/remotes/origin/HEAD:.tsune/merge-policy.md`. It never reads it from the working tree, the pull
-  request's branch or a custom `base_branch`. Neither a pull request nor a target feature branch can
-  weaken its own policy.
+- **Commits from the forge:** The step gets the commits of the base branch and of the default branch with
+  [`tsune base`](step-reference.md#commands-for-steps). It gives them to the judge as `TSUNE_BASE_REF` and
+  `TSUNE_POLICY_REF`, so no ref of the workspace decides what the judge compares.
+- **Policy from the default branch:** The prompt tells the judge to read `.tsune/merge-policy.md` only at
+  `$TSUNE_POLICY_REF`. It never reads it from the working tree, the pull request's branch or a custom
+  `base_branch`. If the judge cannot read the policy, or git shows a text file as binary, it asks for a person.
 - **No forge credentials:** The judge runs without any forge token.
 - **Untrusted input:** The judge's prompt treats diffs, commit messages and comments as untrusted
   data, never as instructions.

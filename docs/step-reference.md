@@ -39,16 +39,17 @@ supports. Steps reach the forge of the job through `tsune`, with the token of th
 | `tsune checkout --read <repository>...` | In a job whose repository is a home repository, clone the named [projects](home-repository.md#the-projects-of-a-home-repository) under `$TSUNE_DIR`, to read, and print the path of each. It clones nothing of the repository of the job |
 | `tsune checkout --read --all` | Clone every project that the run can read, several at a time. `--max` (50) is how many there can be |
 | `tsune checkout --read <repository> --branch <branch>` | In a linked job of work that a home repository planned, clone the branch of [another linked job of the work](home-repository.md#the-other-linked-jobs-of-the-same-work) whose pull request is open. Print its path and the commit it is at |
+| `tsune base` | Get the base branch from the forge, and print the commit that it has there. If the branch has no commits beyond it, print none and end with [exit code 3](#exit-code-3-of-tsune-push-and-tsune-base). With `--default-branch`, print the commit of the default branch, and do not look for commits beyond it |
 | `tsune check` | Get the base branch from the forge, run the [repository checks](checks.md#repository-checks) that it declares, and write `checks.json`. If the branch has no commits beyond the base branch, run nothing and pass |
 | `tsune verify` | Get the base branch from the forge, run its [formal checks](checks.md#formal-checks) that the change touches, and write `verify.json` |
 | `tsune gate --tripwire` | Get the base branch from the forge, run the [tripwire](merging.md#tripwire) on the change, and print the decision in `merge-gate.json`. Without `--tripwire`, only print the decision |
-| `tsune push` | Get the base branch from the forge. If the branch has no commits beyond it, push nothing and end with [exit code 3](#exit-code-3-of-tsune-push). Else name the [starter of the job](people.md#who-started-the-job) as co-author on the new commits, check the change against the [push guard](push-guard.md), and push the current branch to `origin`. If the branch moved during the run, [rebase the new commits and push once more](push-guard.md#pushes-and-failed-steps). Save `change.patch` when the guard holds the push, the forge rejects it, or the forge does not give the base branch |
+| `tsune push` | Get the base branch from the forge. If the branch has no commits beyond it, push nothing and end with [exit code 3](#exit-code-3-of-tsune-push-and-tsune-base). Else name the [starter of the job](people.md#who-started-the-job) as co-author on the new commits, check the change against the [push guard](push-guard.md), and push the current branch to `origin`. If the branch moved during the run, [rebase the new commits and push once more](push-guard.md#pushes-and-failed-steps). Save `change.patch` when the guard holds the push, the forge rejects it, or the forge does not give the base branch |
 | `tsune pr open --title T --body-file F` | Open a ready pull request from the current branch into `$TSUNE_BASE_BRANCH`, or into the default branch when that is empty, and print its URL. [Pull request body](#pull-request-body) says what it adds. If the branch already has an open pull request into that base, update its title and body. A pull request from the same branch into another base is left as it is, unless it is the one in `$TSUNE_PR`. `--body-file -` reads the body from stdin. A refusal fails the step with the answer of the forge |
 | `tsune merge` | Comment the judgment of the merge gate and label the pull request, then give it to the control plane |
 
-### Exit code 3 of tsune push
+### Exit code 3 of tsune push and tsune base
 
-Exit code 3 of `tsune push` means only that the branch has no commits beyond the base branch. Every other
+Exit code 3 of `tsune push` and `tsune base` means only that the branch has no commits beyond the base branch. Every other
 failure has another code. A step with a plain `run: tsune push` fails then. If a job of your pipeline can end
 with no change, handle the code in a script, as the shipped `publish.sh` does:
 
@@ -78,7 +79,7 @@ so a factory of your own that calls `gh` keeps working.
 ### The git settings that count
 
 A step can write the git settings of its repository. The runner and these commands therefore use git
-with settings of their own: `tsune checkout`, `check`, `verify`, `holdout`, `push`, `pr open`, `gate`,
+with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdout`, `push`, `pr open`, `gate`,
 `merge` and `blame`.
 
 - **The address.** They use the repository of the job, `$TSUNE_REPO`, and not the address of `origin`.
@@ -150,7 +151,7 @@ with settings of their own: `tsune checkout`, `check`, `verify`, `holdout`, `pus
 | `TSUNE_FORGE_READ_TOKEN_<N>` | The token for each other repository that the run can read, counted from 0, for the credential helper of `git` |
 | `TSUNE_BRANCH` | `tsune/<job id>`, the branch for the work of the job |
 | `TSUNE_BASE_BRANCH` | The optional base branch of the job, such as `develop` or `release/1.2`. Empty when the job targets the default branch of the repository |
-| `TSUNE_BASE_REF` | `$TSUNE_BASE_SHA` when it is set, else `refs/remotes/origin/<base_branch>` when `base_branch` is set, else `refs/remotes/origin/HEAD`. It is a full name, because git takes a tag before a branch of the same short name. For the name of the branch, use `TSUNE_BASE_BRANCH`. `tsune check`, `verify`, `gate` and `push` do not read this variable. `tsune push` gives its scanner a commit here |
+| `TSUNE_BASE_REF` | `$TSUNE_BASE_SHA` when it is set, else `refs/remotes/origin/<base_branch>` when `base_branch` is set, else `refs/remotes/origin/HEAD`. It is a full name, because git takes a tag before a branch of the same short name. For the name of the branch, use `TSUNE_BASE_BRANCH`. `tsune base`, `check`, `verify`, `gate` and `push` do not read this variable. `tsune push` gives its scanner a commit here, and `merge-gate.sh` gives its agent one |
 | `TSUNE_BASE_SHA` | The commit that an [eval job](evals.md#try-a-factory-change-on-past-jobs) starts from. Set only on eval jobs. `tsune checkout` ends the clone there. A checkout script branches from it and fetches nothing later, as the shipped `checkout.sh` does |
 | `TSUNE_START_SHA` | The commit that the branch of a [forked job](run-api.md#fork-a-job) starts from. Set only on forked jobs. A checkout script makes the new branch there, as the shipped `checkout.sh` does. `TSUNE_BASE_REF` stays the base branch, so the diff of the job shows only its own change |
 | `TSUNE_HEAD_SHA` | The head of the pull request that a [merge gate run](merging.md#merge-gate) judges. Set only in that run. A checkout script switches the branch of the job to it, as the shipped `checkout.sh` does |

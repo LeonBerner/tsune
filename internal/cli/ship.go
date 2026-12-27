@@ -144,25 +144,68 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 				Starter:   jobStarter(),
 				Committer: os.Getenv("GIT_COMMITTER_EMAIL"),
 			})
-			if _, none := errors.AsType[*ship.NoWorkError](err); none {
-				return &runner.OutcomeError{ExitCode: noWorkExitCode, Cause: err}
-			}
-			return err
+			return noWorkOutcome(err)
 		},
 	}
 }
 
-// noWorkExitCode of tsune push means only that there is no work to push. A pipeline
-// depends on it, so no other failure may have it.
+// noWorkExitCode of tsune push and tsune base means only that there is no work. A
+// pipeline depends on it, so no other failure may have it.
 const noWorkExitCode = 3
+
+func noWorkOutcome(err error) error {
+	if _, none := errors.AsType[*ship.NoWorkError](err); none {
+		return &runner.OutcomeError{ExitCode: noWorkExitCode, Cause: err}
+	}
+	return err
+}
+
+func newBaseCommand(options *commandOptions) *cobra.Command {
+	var defaultBranch bool
+	command := &cobra.Command{
+		Use:   "base",
+		Short: "Print the commit of the job's base branch on the forge, inside a step",
+		Long: "Get the job's base branch from the forge, and print the commit that it has there. An eval job has a fixed base, so " +
+			"the command gets nothing and prints that one. No branch, tag or other ref of the workspace changes or counts.\n\n" +
+			"If the branch has no commits beyond the base branch, the command prints no commit and ends with exit code 3. No " +
+			"other result has this code. The step fails when the forge does not give the base branch.\n\n" +
+			"With --default-branch, the command prints the commit of the repository's default branch, also when the job has " +
+			"another base branch, and does not look for commits beyond it.",
+		Args: cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			git, closeGit, err := openStepGit(command.Context(), "base")
+			if err != nil {
+				return err
+			}
+			defer closeGit()
+			find, branch := ship.FindBase, os.Getenv(contract.BaseBranchEnv)
+			if defaultBranch {
+				find, branch = ship.FindTip, ""
+			}
+			base, fetchBase := baseOf(git, branch)
+			commit, err := find(command.Context(), ship.BaseOptions{Git: git.Run, Base: base, FetchBase: fetchBase, Log: options.stderr})
+			if err != nil {
+				return noWorkOutcome(err)
+			}
+			fmt.Fprintln(options.stdout, commit)
+			return nil
+		},
+	}
+	command.Flags().BoolVar(&defaultBranch, "default-branch", false, "print the commit of the default branch")
+	return command
+}
 
 // stepBase gives the base of the job and how to get its commit from the forge.
 func stepBase(git runner.StepGit) (string, ship.FetchBase) {
+	return baseOf(git, os.Getenv(contract.BaseBranchEnv))
+}
+
+// baseOf is stepBase for a branch, or for the default branch when branch is empty.
+func baseOf(git runner.StepGit, branch string) (string, ship.FetchBase) {
 	// Only an eval job has a commit for its base, and it must get nothing newer.
 	if commit := os.Getenv(contract.BaseSHAEnv); commit != "" {
 		return commit, nil
 	}
-	branch := os.Getenv(contract.BaseBranchEnv)
 	return contract.BaseRef(branch), func(ctx context.Context) (string, error) { return git.FetchBranch(ctx, branch) }
 }
 

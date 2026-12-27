@@ -125,7 +125,7 @@ A secret is a token of GitHub, Anthropic, OpenAI, AWS or Tsune, or a private key
 step's forge token, or of a variable in the runner's `env` list, is a secret too.
 
 When the branch has no commits beyond the base branch, `tsune push` pushes nothing, runs no scanner and changes
-no commit. It then ends with [exit code 3](step-reference.md#exit-code-3-of-tsune-push).
+no commit. It then ends with [exit code 3](step-reference.md#exit-code-3-of-tsune-push-and-tsune-base).
 
 The base branch is `$TSUNE_BASE_BRANCH`, or the default branch of the forge when that is empty. No ref of
 the workspace decides the base. Only an [eval job](evals.md#try-a-factory-change-on-past-jobs)

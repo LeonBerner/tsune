@@ -111,8 +111,8 @@ even after one fails. It runs them without the step's forge token, because a che
 code. It writes [`checks.json`](step-reference.md#control-files) and fails when a check failed. Its last
 line names the checks that failed, so the job's result does too.
 
-A check must leave `HEAD` at the commit that it checks. If a check moves `HEAD` to another commit, the step
-fails at once and leaves no `checks.json`.
+`HEAD` names the commit that gets checked and pushed, so a check must not move it. If a check moves
+`HEAD` to another commit, the step fails at once and leaves no `checks.json`.
 
 The default pipeline's `check` step runs `scripts/check.sh`. When a check fails, the `fix-checks`
 agent gets its output and one round to fix it and commit. Then the checks run again, and the second

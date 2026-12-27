@@ -68,6 +68,22 @@ type BaseOptions struct {
 
 // FindBase gives the commit that the work of the branch starts from. Without work
 // beyond it, it returns a NoWorkError.
-func FindBase(context.Context, BaseOptions) (string, error) {
-	return "", errors.New("the base is not looked up yet")
+func FindBase(ctx context.Context, options BaseOptions) (string, error) {
+	base, err := FindTip(ctx, options)
+	if err != nil {
+		return "", err
+	}
+	return base, requireWork(ctx, options.Git, base, cmp.Or(options.Base, contract.DefaultBaseRef))
+}
+
+// FindTip gives the commit of the base, and does not look for work.
+func FindTip(ctx context.Context, options BaseOptions) (string, error) {
+	if options.Log == nil {
+		options.Log = io.Discard
+	}
+	base, err := currentBase(ctx, options.Base, options.FetchBase, options.Log)
+	if err != nil {
+		return "", err
+	}
+	return commitOf(ctx, options.Git, base)
 }
