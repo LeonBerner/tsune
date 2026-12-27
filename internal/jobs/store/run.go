@@ -349,6 +349,9 @@ func (s *Store) CompleteRun(ctx context.Context, completion record.Completion, e
 
 		finished := completion
 		finished.Status, finished.FailedStep, finished.Checkpoint = status, failedStep, checkpoint
+		if status != runs.Waiting {
+			finished.GatePlan = nil
+		}
 		if err = finishRun(ctx, tx, finished, now); err != nil {
 			return err
 		}

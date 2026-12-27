@@ -78,6 +78,27 @@ type Completion struct {
 	Route      *runnerv1.Route
 	Reviews    []runnerv1.Review
 	Holdout    *runnerv1.Holdout
+	// GatePlan is kept only if the run waits at a gate.
+	GatePlan *GatePlan
+}
+
+// GatePlan is the jobs that a gate shows and that the trigger steps after it start.
+type GatePlan struct {
+	Run   string        `json:"-"`
+	Gate  string        `json:"gate"`
+	Steps []PlannedStep `json:"steps,omitempty"`
+}
+
+// PlannedStep has no Jobs if Missing is true or Refused has a reason.
+type PlannedStep struct {
+	Step string `json:"step"`
+	// From is empty for a step with a fixed pipeline.
+	From    string `json:"from,omitempty"`
+	Missing bool   `json:"missing,omitempty"`
+	Refused string `json:"refused,omitempty"`
+	// Listed is what the file From had.
+	Listed []runnerv1.LinkedJob `json:"listed,omitempty"`
+	Jobs   []Trigger            `json:"jobs,omitempty"`
 }
 
 type Progress struct {

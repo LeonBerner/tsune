@@ -87,6 +87,13 @@ func finishRun(ctx context.Context, tx transaction, c record.Completion, now tim
 		}
 		params.Holdout = sql.NullString{String: string(body), Valid: true}
 	}
+	if c.GatePlan != nil {
+		body, err := json.Marshal(c.GatePlan)
+		if err != nil {
+			return err
+		}
+		params.GatePlan = string(body)
+	}
 	finished, err := tx.FinishRun(ctx, params)
 	if err != nil {
 		return err

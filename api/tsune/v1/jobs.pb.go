@@ -5145,21 +5145,21 @@ func (x *LaterJob) GetWillNotStart() string {
 	return ""
 }
 
-// GateTrigger is a trigger step after a gate that reads the jobs it starts from
-// a file. It has those jobs as the file stood when the run paused at the gate.
+// GateTrigger is a trigger step after a gate, with the jobs that it starts.
+// Tsune worked them out when the run paused at the gate.
 type GateTrigger struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// step is the trigger step.
 	Step string `protobuf:"bytes,1,opt,name=step,proto3" json:"step,omitempty"`
-	// from is the file the step reads.
+	// from is the file the step reads. It is empty for a step with a fixed
+	// pipeline.
 	From string `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
-	// jobs are the file's entries.
+	// jobs are the jobs that the step starts.
 	Jobs []*PlannedJob `protobuf:"bytes,3,rep,name=jobs,proto3" json:"jobs,omitempty"`
-	// missing is true when no step wrote the file before the run paused,
-	// so the gate cannot show what the step starts.
+	// missing is true when the gate cannot show what the step starts. No step
+	// wrote the file before the run paused, or a merge gate run writes it later.
 	Missing bool `protobuf:"varint,4,opt,name=missing,proto3" json:"missing,omitempty"`
-	// invalid says why the step would fail on the file. It is empty when the
-	// file is valid.
+	// invalid says why the step starts no job, or it is empty.
 	Invalid       string `protobuf:"bytes,5,opt,name=invalid,proto3" json:"invalid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -5230,19 +5230,19 @@ func (x *GateTrigger) GetInvalid() string {
 	return ""
 }
 
-// PlannedJob is one entry of a trigger step's file: a linked job the step asks
-// for. It has the jobs that it starts when its pull request opens or merges.
+// PlannedJob is a linked job that a trigger step starts. It has the jobs that
+// it starts when its pull request opens or merges.
 type PlannedJob struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// repo is the repository the job works on, as the file names it.
+	// repo is the repository the job works on.
 	Repo string `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
-	// title is its title, or empty.
+	// title is its title, or empty when it comes from the prompt.
 	Title string `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
 	// prompt is what the job is asked to do.
 	Prompt string `protobuf:"bytes,3,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	// pipeline is the pipeline it runs, or empty for the step's first.
+	// pipeline is the pipeline it runs.
 	Pipeline string `protobuf:"bytes,4,opt,name=pipeline,proto3" json:"pipeline,omitempty"`
-	// vars are its pipeline's inputs.
+	// vars are all inputs that it gets, with the defaults of its pipeline.
 	Vars map[string]string `protobuf:"bytes,5,rep,name=vars,proto3" json:"vars,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// on_pr start when its pull request opens.
 	OnPr []*PlannedJob `protobuf:"bytes,6,rep,name=on_pr,json=onPr,proto3" json:"on_pr,omitempty"`

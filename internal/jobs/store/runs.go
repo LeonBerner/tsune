@@ -106,6 +106,22 @@ func (s *Store) RunsOf(ctx context.Context, jobID string) ([]record.Run, error) 
 	return found, nil
 }
 
+// GatePlans has the newest plan first.
+func (s *Store) GatePlans(ctx context.Context, jobID string) ([]record.GatePlan, error) {
+	rows, err := s.pool.ListJobGatePlans(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+	plans := make([]record.GatePlan, len(rows))
+	for i, row := range rows {
+		if err := json.Unmarshal([]byte(row.GatePlan), &plans[i]); err != nil {
+			return nil, fmt.Errorf("decode the stored gate plan of run %s: %w", row.ID, err)
+		}
+		plans[i].Run = row.ID
+	}
+	return plans, nil
+}
+
 func (s *Store) RunReviews(ctx context.Context, jobID string) ([][]runnerv1.Review, error) {
 	rows, err := s.pool.ListJobReviews(ctx, jobID)
 	if err != nil {

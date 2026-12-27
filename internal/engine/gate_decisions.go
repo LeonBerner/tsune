@@ -88,29 +88,20 @@ func (p PersonActions) GateChange(ctx context.Context, job record.Job) (GateChan
 	return GateChange{Run: run, Change: contract.ReadCheckpoint(checkpoint), Start: checkpoint.Start, NoRepository: checkpoint.HeadSHA == ""}, nil
 }
 
+// GateTriggers is the plan that Tsune kept when the run paused, because the trigger steps start that plan.
 func (p PersonActions) GateTriggers(ctx context.Context, job record.Job) ([]GateTrigger, error) {
-	if job.State != jobs.Waiting {
+	if job.State != jobs.Waiting || job.Gate == nil || job.Eval {
 		return nil, nil
 	}
-	loaded, err := p.Judge.JobFactory(ctx, job)
-	if errors.As(err, new(*RefusedError)) {
-		return nil, nil
-	}
+	plans, err := p.Jobs.GatePlans(ctx, job.ID)
 	if err != nil {
 		return nil, err
 	}
-	pipeline, ok := loaded.Pipeline(job.Agent)
-	if !ok {
-		return nil, nil
+	at := slices.IndexFunc(plans, func(plan record.GatePlan) bool { return plan.Run == job.Gate.Run })
+	if at < 0 {
+		return []GateTrigger{{Step: job.Gate.Step, Invalid: noGatePlan(job.Gate.Step) + " Send the job back, or run it again, to see the jobs."}}, nil
 	}
-	_, checkpoint, err := p.Jobs.LatestCheckpoint(ctx, job.ID)
-	if errors.Is(err, jobs.ErrNoCheckpoint) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return GateTriggers(pipeline.WithAgentOptions(job.AgentOptions), checkpoint), nil
+	return shownAtGate(plans[at]), nil
 }
 
 type SendBack struct {

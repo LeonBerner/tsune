@@ -129,6 +129,7 @@ type Querier interface {
 	ListJobEventsAfter(ctx context.Context, arg ListJobEventsAfterParams) ([]JobEvent, error)
 	// The IDs are a JSON array. The repos count unless every_repo is 1.
 	ListJobFactsByID(ctx context.Context, arg ListJobFactsByIDParams) ([]ListJobFactsByIDRow, error)
+	ListJobGatePlans(ctx context.Context, jobID string) ([]ListJobGatePlansRow, error)
 	// The job IDs are a JSON array.
 	ListJobMoves(ctx context.Context, jobIds string) ([]ListJobMovesRow, error)
 	ListJobOrigins(ctx context.Context, arg ListJobOriginsParams) ([]string, error)

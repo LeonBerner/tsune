@@ -16,6 +16,7 @@ type PersonActions struct {
 	Access WritableJobs
 	Jobs   interface {
 		LatestCheckpoint(ctx context.Context, jobID string) (string, *runnerv1.Checkpoint, error)
+		GatePlans(ctx context.Context, jobID string) ([]record.GatePlan, error)
 	}
 	Judge   JobJudge
 	Signals JobSignals

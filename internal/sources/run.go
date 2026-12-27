@@ -94,6 +94,7 @@ func (i *Intake) Trigger(ctx context.Context, trigger record.Trigger) (record.Jo
 		title:       strings.TrimSpace(trigger.Title),
 		prompt:      trigger.Prompt,
 		vars:        trigger.Vars,
+		complete:    trigger.Complete,
 		parentJobID: trigger.ParentJobID,
 		mergeSHA:    trigger.MergeSHA,
 		by:          by,
@@ -112,6 +113,8 @@ type start struct {
 	later                                                                    record.Later
 	forkOf, baseSHA                                                          string
 	budget                                                                   *jobs.Budget
+	// complete means that vars get no defaults.
+	complete bool
 	// preResolved means the caller, such as Poller, already validated the
 	// pipeline and resolved its vars.
 	preResolved  bool
@@ -161,6 +164,9 @@ func (i *Intake) start(ctx context.Context, job start) (record.Job, bool, error)
 		resolvedVars, err = pipeline.ResolveVars(inputVars)
 		if err != nil {
 			return record.Job{}, false, invalid("%v", err)
+		}
+		if job.complete {
+			resolvedVars = inputVars
 		}
 	}
 	prompt := strings.TrimSpace(job.prompt)

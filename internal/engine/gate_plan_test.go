@@ -566,3 +566,36 @@ func TestAGateShowsWhatItCanOfAMergeGateRun(t *testing.T) {
 		t.Errorf("these jobs start:\n%s\nwant:\n%s", started, want)
 	}
 }
+
+func TestAPauseThatFailsLeavesNoPlanThatStartsLater(t *testing.T) {
+	files := planWith("pipelines/plan.yaml", "gate: Is it done?", "gate: { message: Done, timeout: 72h }")
+	noTimeout := maps.Clone(files)
+	files["pipelines/plan.yaml"] = strings.Replace(files["pipelines/plan.yaml"], "send_back_to: plan", "send_back_to: plan, timeout: 72h", 1)
+	noTimeout["pipelines/plan.yaml"] = strings.Replace(noTimeout["pipelines/plan.yaml"], "target: staging", "target: production", 1)
+	p := gatePlan{linkedSetup: newLinkedSetup(t)}
+	p.reload(t, files)
+	var err error
+	if p.parent, _, err = p.eng.Start(t.Context(), record.NewJob{
+		Source: "schedule:nightly", SourceKey: "schedule:nightly:1", Origin: record.OriginSchedule, Repo: "acme/home", Agent: "plan",
+		Title: "Add a currency", Body: "Add a currency", Vars: map[string]string{"area": "eu", "reference": "PAY-7"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p.waits(t, p.next(t), planOfOne)
+	shown := shownText(p.shows(t))
+	p.approves(t)
+	for range 2 {
+		complete(t, p.eng, p.next(t).RunID, failedAtBuildWith(planOfOne))
+	}
+	p.reload(t, noTimeout)
+	signal(t, p.eng, p.parent, orchestrator.Rerun{By: "alice", FromStep: "plan"})
+	p.waits(t, p.next(t), planOfOne)
+	if failed := reloaded(t, p.eng, p.parent); failed.State != jobs.Failed {
+		t.Fatalf("the job is %s, want it failed at a gate with no timeout", failed.State)
+	}
+	signal(t, p.eng, p.parent, orchestrator.Rerun{By: "alice", FromStep: "build"})
+	p.reports(t, p.next(t), planOfOne)
+	if started := p.startedText(t); started != shown {
+		t.Errorf("these jobs start:\n%s\nbut the gate showed:\n%s", started, shown)
+	}
+}

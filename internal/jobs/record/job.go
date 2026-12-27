@@ -159,6 +159,8 @@ type Trigger struct {
 	// trigger is sent, which may be days after the plan.
 	Home  string `json:"home,omitempty"`
 	Later Later  `json:"later,omitzero"`
+	// Complete means that Vars already has the defaults of the pipeline.
+	Complete bool `json:"complete,omitempty"`
 }
 
 // Each Trigger in Later has no source key, parent or merge commit yet, since

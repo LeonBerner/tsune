@@ -132,6 +132,8 @@ func TriggerText(trigger *tsunev1.GateTrigger) string {
 	switch {
 	case trigger.GetMissing():
 		return starts + " starts the jobs of " + trigger.GetFrom() + ", but no step wrote this file yet"
+	case trigger.GetInvalid() != "" && trigger.GetFrom() == "":
+		return starts + " starts no job: " + trigger.GetInvalid()
 	case trigger.GetInvalid() != "":
 		return starts + " starts the jobs of " + trigger.GetFrom() + ", but this file is not valid now: " + trigger.GetInvalid()
 	}

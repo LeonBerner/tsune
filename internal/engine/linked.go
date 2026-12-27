@@ -25,38 +25,68 @@ type refusedTrigger struct {
 // A step wrote the file that linkedTriggers reads, so nothing in it is trusted.
 // An entry's place in the file is in its source key, so a second delivery of
 // the completion starts each one once.
-func (e *Engine) linkedTriggers(ctx context.Context, fac *factory.Factory, parent record.Job, run record.Run, declared *runnerv1.Trigger, reported runnerv1.TriggerRequest) ([]record.Trigger, *refusedTrigger, error) {
+func (e *Engine) linkedTriggers(ctx context.Context, fac *factory.Factory, parent record.Job, run record.Run, gate string, declared *runnerv1.Trigger, reported runnerv1.TriggerRequest) ([]record.Trigger, *refusedTrigger, error) {
+	refuse := func(reason string) ([]record.Trigger, *refusedTrigger, error) {
+		return nil, &refusedTrigger{step: reported.Step, reason: reason}, nil
+	}
 	if reported.Pipeline != "" || len(reported.Vars) > 0 {
-		return nil, &refusedTrigger{step: reported.Step, reason: fmt.Sprintf("step %s reads its jobs from %s, and reported pipeline %q instead", reported.Step, declared.From, reported.Pipeline)}, nil
+		return refuse(fmt.Sprintf("step %s reads its jobs from %s, and reported pipeline %q instead", reported.Step, declared.From, reported.Pipeline))
 	}
 	if count := contract.CountLinkedJobs(reported.Jobs); count > declared.Max {
-		return nil, &refusedTrigger{step: reported.Step, reason: fmt.Sprintf("%s asks for %d linked jobs, and step %s allows at most %d", declared.From, count, reported.Step, declared.Max)}, nil
+		return refuse(fmt.Sprintf("%s asks for %d linked jobs, and step %s allows at most %d", declared.From, count, reported.Step, declared.Max))
 	}
-	if refused, err := e.changedSinceGate(ctx, fac, parent, run, reported); refused != nil || err != nil {
-		return nil, refused, err
+	var approved *record.PlannedStep
+	if gate != "" {
+		shown, reason, err := e.shownBy(ctx, parent.ID, gate, reported.Step, declared.From)
+		if err != nil {
+			return nil, nil, err
+		}
+		if reason != "" {
+			return refuse(reason)
+		}
+		if !shown.Missing {
+			approved = &shown
+		}
+	}
+	if approved != nil {
+		same, err := sameList(approved.Listed, reported.Jobs)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !same {
+			return refuse(fmt.Sprintf("%s changed after gate %s showed it, so the jobs it lists now were not approved", declared.From, gate))
+		}
 	}
 	if len(reported.Jobs) == 0 {
 		return nil, nil, nil
 	}
-	projects, err := e.homeProjectsOf(ctx, parent.Repo)
+	plan, err := e.linkedPlan(ctx, fac, parent, reported.Step, declared)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read the projects of %s: %w", parent.Repo, err)
+		return nil, nil, err
 	}
-	plan := linkedPlan{fac: fac, parent: parent, step: reported.Step, declared: declared, projects: projects}
-	pending, reason := plan.check(reported.Jobs, declared.From+" entry")
+	var pending []record.Trigger
+	var reason string
+	if approved == nil {
+		pending, reason = plan.check(reported.Jobs, declared.From+" entry")
+	} else {
+		pending, reason = approved.Jobs, plan.checkAgain(approved.Jobs, declared.From+" entry")
+	}
 	if reason != "" {
-		return nil, &refusedTrigger{step: reported.Step, reason: reason}, nil
+		return refuse(reason)
 	}
-	parentURL := e.JobURL(parent.ID)
 	for index := range pending {
-		trigger := &pending[index]
-		trigger.SourceKey = fmt.Sprintf("trigger:%s:%s:%d", run.ID, reported.Step, index)
-		trigger.ParentJobID, trigger.SourceURL = parent.ID, parentURL
-		trigger.CreatedBy, trigger.ActsFor = record.OriginTrigger, parent.ActsFor
-		// Only the jobs that start later are checked again against the home.
-		trigger.Home = ""
+		pending[index].SourceKey = fmt.Sprintf("trigger:%s:%s:%d", run.ID, reported.Step, index)
+		pending[index] = e.childOf(parent, pending[index])
 	}
 	return pending, nil, nil
+}
+
+func (e *Engine) childOf(parent record.Job, trigger record.Trigger) record.Trigger {
+	trigger.ParentJobID, trigger.SourceURL = parent.ID, e.JobURL(parent.ID)
+	trigger.CreatedBy, trigger.ActsFor = record.OriginTrigger, parent.ActsFor
+	// Only the jobs that start later are checked again against the home.
+	trigger.Home = ""
+	return trigger
 }
 
 type linkedPlan struct {
@@ -67,6 +97,28 @@ type linkedPlan struct {
 	projects []string
 }
 
+func (e *Engine) linkedPlan(ctx context.Context, fac *factory.Factory, parent record.Job, step string, declared *runnerv1.Trigger) (linkedPlan, error) {
+	projects, err := e.homeProjectsOf(ctx, parent.Repo)
+	if err != nil {
+		return linkedPlan{}, fmt.Errorf("read the projects of %s: %w", parent.Repo, err)
+	}
+	return linkedPlan{fac: fac, parent: parent, step: step, declared: declared, projects: projects}, nil
+}
+
+func (p linkedPlan) target(named, pipeline string) (repo string, target factory.Pipeline, reason string) {
+	repo, ok := linkedRepo(p.parent.Repo, p.projects, named)
+	if !ok {
+		return "", target, fmt.Sprintf("%s is neither %s nor a project whose home repository it is", named, p.parent.Repo)
+	}
+	if !slices.Contains(p.declared.Pipelines, pipeline) {
+		return "", target, fmt.Sprintf("pipeline %q is not one step %s allows (%s)", pipeline, p.step, strings.Join(p.declared.Pipelines, ", "))
+	}
+	if target, ok = p.fac.Pipeline(pipeline); !ok {
+		return "", target, fmt.Sprintf("pipeline %q does not exist", pipeline)
+	}
+	return repo, target, ""
+}
+
 func (p linkedPlan) check(entries []runnerv1.LinkedJob, place string) ([]record.Trigger, string) {
 	checked := make([]record.Trigger, 0, len(entries))
 	for index, entry := range entries {
@@ -74,26 +126,19 @@ func (p linkedPlan) check(entries []runnerv1.LinkedJob, place string) ([]record.
 		if err := entry.Validate(); err != nil {
 			return nil, fmt.Sprintf("%s: %v", here, err)
 		}
-		repo, ok := linkedRepo(p.parent.Repo, p.projects, entry.Repo)
-		if !ok {
-			return nil, fmt.Sprintf("%s: %s is neither %s nor a project whose home repository it is", here, entry.Repo, p.parent.Repo)
-		}
 		name := entry.Pipeline
 		if name == "" {
 			name = p.declared.Pipelines[0]
 		}
-		if !slices.Contains(p.declared.Pipelines, name) {
-			return nil, fmt.Sprintf("%s: pipeline %q is not one step %s allows (%s)", here, name, p.step, strings.Join(p.declared.Pipelines, ", "))
-		}
-		target, ok := p.fac.Pipeline(name)
-		if !ok {
-			return nil, fmt.Sprintf("%s: pipeline %q does not exist", here, name)
+		repo, target, reason := p.target(entry.Repo, name)
+		if reason != "" {
+			return nil, here + ": " + reason
 		}
 		if _, reserved := entry.Vars[factory.ReservedInputRepo]; reserved {
 			return nil, fmt.Sprintf("%s: var %q is reserved", here, factory.ReservedInputRepo)
 		}
-		vars := buildChildVars(p.parent.Vars, target, entry.Vars)
-		if _, err := target.ResolveVars(vars); err != nil {
+		vars, err := target.ResolveVars(buildChildVars(p.parent.Vars, target, entry.Vars))
+		if err != nil {
 			return nil, fmt.Sprintf("%s: pipeline %q: %v", here, name, err)
 		}
 		onPR, reason := p.check(entry.OnPR, here+" on_pr")
@@ -109,12 +154,63 @@ func (p linkedPlan) check(entries []runnerv1.LinkedJob, place string) ([]record.
 			Repo:     repo,
 			Title:    strings.TrimSpace(entry.Title),
 			Prompt:   entry.Prompt,
-			Vars:     maps.Clone(vars),
+			Vars:     vars,
+			Complete: true,
 			Home:     p.parent.Repo,
 			Later:    record.Later{OnPR: onPR, OnMerge: onMerge},
 		})
 	}
 	return checked, ""
+}
+
+// checkAgain says why a job of a plan that a gate showed cannot start now, or it is empty.
+func (p linkedPlan) checkAgain(planned []record.Trigger, place string) string {
+	for index, job := range planned {
+		here := fmt.Sprintf("%s %d", place, index+1)
+		_, target, reason := p.target(job.Repo, job.Pipeline)
+		if reason != "" {
+			return here + ": " + reason
+		}
+		if _, err := target.ResolveVars(job.Vars); err != nil {
+			return fmt.Sprintf("%s: pipeline %q: %v", here, job.Pipeline, err)
+		}
+		if reason := p.checkAgain(job.Later.OnPR, here+" on_pr"); reason != "" {
+			return reason
+		}
+		if reason := p.checkAgain(job.Later.OnMerge, here+" on_merge"); reason != "" {
+			return reason
+		}
+	}
+	return ""
+}
+
+// plannedFixed also gives the job if there is a reason why it cannot start.
+func (e *Engine) plannedFixed(ctx context.Context, fac *factory.Factory, parent record.Job, declared *runnerv1.Trigger) (record.Trigger, string) {
+	planned := record.Trigger{Pipeline: declared.Pipeline, Repo: parent.Repo, Prompt: e.Store.Request(ctx, parent)}
+	target, ok := fac.Pipeline(declared.Pipeline)
+	if !ok {
+		return planned, fmt.Sprintf("pipeline %q does not exist", declared.Pipeline)
+	}
+	planned.Vars = buildChildVars(parent.Vars, target, declared.Vars)
+	resolved, err := target.ResolveVars(planned.Vars)
+	if err != nil {
+		return planned, fmt.Sprintf("pipeline %q: %v", declared.Pipeline, err)
+	}
+	planned.Vars, planned.Complete = resolved, true
+	return planned, ""
+}
+
+func (e *Engine) fixedTrigger(ctx context.Context, fac *factory.Factory, parent record.Job, gate, step string, declared *runnerv1.Trigger) (record.Trigger, string, error) {
+	if gate == "" {
+		// The outbox refuses a job that cannot start, and the job page then shows the reason.
+		planned, _ := e.plannedFixed(ctx, fac, parent, declared)
+		return planned, "", nil
+	}
+	shown, reason, err := e.shownBy(ctx, parent.ID, gate, step, "")
+	if reason != "" || err != nil {
+		return record.Trigger{}, reason, err
+	}
+	return shown.Jobs[0], "", nil
 }
 
 func (e *Engine) hasOnMerge(job record.Job) bool {

@@ -48,6 +48,7 @@ type Store interface {
 	RunningRuns(ctx context.Context) ([]record.RunningRun, error)
 	RunStages(ctx context.Context, runID string) ([]runnerv1.StageResult, error)
 	RunReviews(ctx context.Context, jobID string) ([][]runnerv1.Review, error)
+	GatePlans(ctx context.Context, jobID string) ([]record.GatePlan, error)
 	RunCheckpoint(ctx context.Context, runID string) (*runnerv1.Checkpoint, error)
 	LatestCheckpoint(ctx context.Context, jobID string) (string, *runnerv1.Checkpoint, error)
 	SetRunHome(ctx context.Context, runID string, home record.Home) error
