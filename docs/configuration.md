@@ -589,6 +589,9 @@ use the new configuration and factory. A job that is `working` but has no run ye
 lands counts as queued after it, so it takes the new factory. Forges are the exception: they are
 credentials, so every run uses the live ones.
 
+If the reload changes a step [up to the last gate](gates.md#when-the-pipeline-changes) of a pipeline, its
+queued runs do not start. Their jobs say what to do.
+
 ### How a command finds the control plane
 
 The [terminal interface](commands.md#the-terminal-interface) and each command with `--url` read no setting

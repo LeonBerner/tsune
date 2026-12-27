@@ -408,3 +408,37 @@ func TestAnEvalJobUsesTheGatesOfItsCandidate(t *testing.T) {
 		approve(t, e, job)
 	})
 }
+
+func TestAClaimOfARunWithNoStepsSaysWhatToDo(t *testing.T) {
+	db := databasetest.OpenSQLite(t)
+	e := gatesOn(t, db, gated(bothGates))
+	job := newJob(t, e, record.NewJob{})
+	queueRuns(t, e)
+	if _, err := databasetest.SQL(db).ExecContext(t.Context(), `UPDATE runs SET steps=''`); err != nil {
+		t.Fatal(err)
+	}
+	refusedAtTheClaim(t, e, job, `Nobody approved gate "g1" for this change. Run the job again.`)
+	signal(t, e, job, orchestrator.Rerun{By: "alice"})
+	startsAt(t, e, "")
+}
+
+type onWrite func()
+
+func (f onWrite) Write(line []byte) (int, error) {
+	f()
+	return len(line), nil
+}
+
+func TestAReloadDuringAClaimDoesNotHideTheStepsThatTheRunnerGets(t *testing.T) {
+	db := databasetest.OpenSQLite(t)
+	e := gatesOn(t, db, gated(bothGates))
+	job := newJob(t, e, record.NewJob{})
+	queueRuns(t, e)
+	if _, err := databasetest.SQL(db).ExecContext(t.Context(), `DELETE FROM factory_snapshots`); err != nil {
+		t.Fatal(err)
+	}
+	other := restartedOn(t, e, gated(newGate).load(t), time.Hour, "bot-one")
+	other.NotifyWebhook = e.NotifyWebhook
+	other.Log = onWrite(func() { changePipeline(t, other, gated(bothGates)) })
+	refusedAtTheClaim(t, other, job, inTheQueue("new")+" Run the job again.")
+}

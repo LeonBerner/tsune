@@ -36,7 +36,7 @@ func (e *Engine) Signal(ctx context.Context, jobID string, signal orchestrator.S
 		if err != nil {
 			return record.Job{}, err
 		}
-		return e.Store.ApproveGate(ctx, jobID, jobs.GateApproved{By: s.By, Reason: s.Reason, NextStep: next, CheckpointRun: judged.run, ReadRun: s.ReadRun, Head: head})
+		return e.Store.ApproveGate(ctx, jobID, jobs.GateApproved{By: s.By, Reason: s.Reason, NextStep: next, CheckpointRun: judged.work.run, ReadRun: s.ReadRun, Head: head})
 	case orchestrator.DenyGate:
 		if err := may(s.ActsFor, "deny a gate"); err != nil {
 			return record.Job{}, err
@@ -54,7 +54,7 @@ func (e *Engine) Signal(ctx context.Context, jobID string, signal orchestrator.S
 		if err != nil {
 			return record.Job{}, err
 		}
-		return e.Store.SendBackGate(ctx, jobID, jobs.GateSentBack{By: s.By, Message: s.Message, Comments: s.Comments, ToStep: to, CheckpointRun: cmp.Or(s.CheckpointRun, judged.run)})
+		return e.Store.SendBackGate(ctx, jobID, jobs.GateSentBack{By: s.By, Message: s.Message, Comments: s.Comments, ToStep: to, CheckpointRun: cmp.Or(s.CheckpointRun, judged.work.run)})
 	case orchestrator.Rerun:
 		if err := may(s.ActsFor, "run a job again"); err != nil {
 			return record.Job{}, err
@@ -73,7 +73,7 @@ func (e *Engine) Signal(ctx context.Context, jobID string, signal orchestrator.S
 			if err := judged.mayResume(s.FromStep); err != nil {
 				return record.Job{}, err
 			}
-			again.CheckpointRun = judged.run
+			again.CheckpointRun = judged.work.run
 		}
 		return e.Store.RunAgain(ctx, jobID, s.By, s.ActsFor, again)
 	case orchestrator.Reply:

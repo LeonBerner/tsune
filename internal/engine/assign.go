@@ -108,6 +108,13 @@ func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed res
 		message := fmt.Sprintf("Pipeline %q no longer has a merge gate run, so nothing judges the pull request.", claim.Job.Agent)
 		return nil, e.refuse(ctx, claim.Run.ID, message)
 	}
+	changed, err := e.changedInQueue(ctx, claim, claimed)
+	if err != nil {
+		return nil, e.refuse(ctx, claim.Run.ID, "Tsune could not load the saved checkpoint for this run.")
+	}
+	if changed != "" {
+		return nil, e.refuse(ctx, claim.Run.ID, changed)
+	}
 	budget := jobBudget(claim.Job, pipeline)
 	if refused, err := e.refusedForBudget(ctx, claim.Run.ID, claim.Job, budget); refused {
 		return nil, err

@@ -76,3 +76,11 @@ test("a failed job whose last run saved nothing carries on in the workspace that
   expect(savedRun([atGate, { ...early, resumeFromStep: "" }])?.hasCheckpoint, "a run from the first step started from none").toBe(false);
   expect(savedRun([atGate, { ...early, state: RunState.WAITING }])?.hasCheckpoint, "a gate never offers an older change as its own").toBe(false);
 });
+
+test("a failed job offers the step that keeps its change, also when no run shows that step", () => {
+  const failed = run({ id: "run_1", state: RunState.FAILED, failedStep: "build", hasCheckpoint: true, steps: [step({ name: "checkout" }), step({ name: "spec" }), step({ name: "build", state: StepState.FAILED })] });
+  expect(rerunStep([failed], ["spec", "new"], "run_1", "build"), "the new step is in no list of the page").toBe("new");
+  expect(rerunStep([failed], ["spec", "new"], "run_1", "spec")).toBe("spec");
+  expect(rerunStep([failed], ["spec"], "run_1", "build"), "a person can pick this one").toBe("");
+  expect(rerunStep([failed], [], "run_1", "build")).toBe("");
+});

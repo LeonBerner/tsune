@@ -16,6 +16,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	"github.com/LeonBerner/tsune/internal/orchestrator"
+	"github.com/LeonBerner/tsune/internal/runs"
 )
 
 const putBack = " Put the pipeline back to keep the change, or cancel the job and run it again without it."
@@ -315,4 +316,36 @@ func TestTheEngineThatQueuesTheRunJudgesIt(t *testing.T) {
 	loseRunner(t, e, assign(t, e))
 	later(other, time.Hour)
 	stopsWith(t, other, job, newGateLeftOut)
+}
+
+func TestAJobWithNoStepsSaysWhichTriggerStepCanStartItsJobsAgain(t *testing.T) {
+	const again = ` Trigger step "start" then starts its jobs again.`
+	db := databasetest.OpenSQLite(t)
+	e, job := waitingOn(t, db, gated("checkout spec start! g1? build tell! deploy"), "g1")
+	if _, err := databasetest.SQL(db).ExecContext(t.Context(), `UPDATE runs SET steps=''`); err != nil {
+		t.Fatal(err)
+	}
+	answersAre(t, e, job, engine.Answers{ApprovalRefused: `Nobody approved gate "g1" for this change.` + sendBackKeeps("spec") + again, SendBackTo: "spec"})
+	if err := sendBack(t, e, job); err != nil {
+		t.Fatal(err)
+	}
+	startsAt(t, e, "spec")
+}
+
+func TestAnApprovalNeedsACheckpointOfItsGate(t *testing.T) {
+	for _, step := range []string{"spec", "build", "g2", ""} {
+		e, job := jobWithGates(t, gated(bothGates))
+		run := startsAt(t, e, "")
+		complete(t, e, run.RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: "g1", Checkpoint: &runnerv1.Checkpoint{FailedStep: step, HeadSHA: "sha1"}})
+		_, err := e.Signal(t.Context(), job.ID, orchestrator.ApproveGate{By: "alice"})
+		if err == nil || !strings.HasPrefix(err.Error(), `nobody approved gate "g1" for this change.`) {
+			t.Errorf("an approval of a change that stopped at %q = %v, want it refused", step, err)
+		}
+	}
+}
+
+func TestASendBackStartsNoJobsOfATriggerStepAgain(t *testing.T) {
+	e, job := waitingAt(t, gated("checkout spec start! g1? build"), "g1")
+	changePipeline(t, e, gateShape{steps: "checkout spec g1? start! build", sendBack: map[string]string{"g1": "spec"}})
+	answersAre(t, e, job, engine.Answers{ApprovalRefused: changedAt("g1", "g1") + putBack})
 }

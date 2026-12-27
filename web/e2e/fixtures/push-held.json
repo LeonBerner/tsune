@@ -193,6 +193,11 @@
           {
             "name": "merge"
           }
+        ],
+        "rerunSteps": [
+          "implement",
+          "check",
+          "publish"
         ]
       }
     },

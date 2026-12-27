@@ -80,7 +80,7 @@ func (p PersonActions) GateChange(ctx context.Context, job record.Job) (GateChan
 	}
 	run, checkpoint, err := p.Jobs.LatestCheckpoint(ctx, job.ID)
 	if errors.Is(err, jobs.ErrNoCheckpoint) {
-		return GateChange{}, &RefusedError{Because: StateForbids, err: jobs.ErrNoGateChange}
+		return GateChange{}, errNoGateChange
 	}
 	if err != nil {
 		return GateChange{}, err
@@ -93,6 +93,9 @@ func (p PersonActions) GateTriggers(ctx context.Context, job record.Job) ([]Gate
 		return nil, nil
 	}
 	loaded, err := p.Judge.JobFactory(ctx, job)
+	if errors.As(err, new(*RefusedError)) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +148,11 @@ func (p PersonActions) SendBack(ctx context.Context, id, by string, actsFor jobs
 		return record.Job{}, err
 	}
 	toStep := answers.SendBackTo
-	if toStep == "" {
+	switch {
+	case toStep != "":
+	case answers.ApprovalRefused != "":
+		return record.Job{}, refused(StateForbids, "%s", small(answers.ApprovalRefused))
+	default:
 		return record.Job{}, errNoSendBack(job)
 	}
 	if back.Run != "" && back.Run != change.Run {
@@ -170,6 +177,8 @@ func (p PersonActions) SendBack(ctx context.Context, id, by string, actsFor jobs
 }
 
 var (
+	errNoGateChange error = &RefusedError{Because: StateForbids, err: jobs.ErrNoGateChange}
+
 	errChangeRead = refused(StateForbids, "the job ran again since you read its change; read the change again")
 	errGateRead   = refused(StateForbids, "the job ran again since you read this gate; read the gate again")
 	errPushRead   = refused(StateForbids, "the job ran again since you read what the push guard found; read the findings again")

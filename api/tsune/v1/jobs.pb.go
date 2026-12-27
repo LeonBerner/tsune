@@ -3619,9 +3619,10 @@ type Gate struct {
 	// read the jobs they start from a file. Each comes with the jobs it would
 	// start. It is empty when the job does not wait at the gate.
 	Triggers []*GateTrigger `protobuf:"bytes,10,rep,name=triggers,proto3" json:"triggers,omitempty"`
-	// send_back_to is the step where SendBackGate resumes the job. Only GetJob
-	// sets it. It is empty when the job does not wait at the gate, or when the
-	// gate cannot send it back.
+	// send_back_to is the step where SendBackGate resumes the job. When
+	// approval_refused is set, it can be another step than the pipeline names.
+	// Only GetJob sets it. It is empty when the job does not wait at the gate, or
+	// when the gate cannot send it back.
 	SendBackTo string `protobuf:"bytes,11,opt,name=send_back_to,json=sendBackTo,proto3" json:"send_back_to,omitempty"`
 	// run_id is the run that paused at the gate. Give it to ApproveGate or
 	// DenyGate, so that the decision counts only for the gate that you read. It is
@@ -5485,8 +5486,7 @@ type RerunJobRequest struct {
 	// from_step is the step to carry on from, in a workspace saved at that step.
 	// It is empty to run the whole pipeline again. The latest run must have a
 	// checkpoint. If it has none, the run that it started from must still have
-	// one. The step must come after checkout, and not after the step where the
-	// run with the checkpoint stopped.
+	// one. The step must be in the rerun_steps of the job.
 	FromStep string `protobuf:"bytes,2,opt,name=from_step,json=fromStep,proto3" json:"from_step,omitempty"`
 	// allow_held_push lets the run push what the push guard held, and the job
 	// records that the caller allowed it. from_step must be the step in the job's

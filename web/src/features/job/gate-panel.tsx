@@ -35,6 +35,7 @@ export function GatePanel({ job, canRun }: { job: Job; canRun: boolean }) {
   const { retry, retrying } = useRetry(refetch);
   const comments = written(drafts);
   const off = paused || Boolean(busy);
+  const approvable = Boolean(change) && !gate.approvalRefused;
   const commentable = canRun && !busy && Boolean(gate.sendBackTo);
 
   const countdown = gate.timeoutAt ? formatCountdown(gate.timeoutAt, now) : "";
@@ -57,6 +58,7 @@ export function GatePanel({ job, canRun }: { job: Job; canRun: boolean }) {
       {change
         ? <GateChange key={key} change={change} drafts={drafts} onDraft={commentable ? (place, body) => setCommented({ gate: key, drafts: withDraft(drafts, place, body) }) : undefined} />
         : failed ? <ErrorBanner message={canRun && !refused ? `${failed.replace(/[.\s]*$/, ".")} You can approve only a change that is on this page. Press Retry.` : failed} onRetry={retry} retrying={retrying} /> : <LogSkeleton label="Loading the change" />}
+      {gate.approvalRefused && <p data-approval-refused id="approval-refused" className="max-w-(--size-prose) text-base text-pretty text-text-primary">{gate.approvalRefused}</p>}
       {canRun && gate.sendBackTo && <p data-send-back-hint id="send-back-hint" className="text-sm text-pretty text-text-secondary">
         {comments.length > 0
           ? <>Send back takes your {comments.length === 1 ? "comment" : `${comments.length} comments`} to <Code>{gate.sendBackTo}</Code>. Approve and Deny leave {comments.length === 1 ? "it" : "them"} out.</>
@@ -65,7 +67,7 @@ export function GatePanel({ job, canRun }: { job: Job; canRun: boolean }) {
       {canRun && <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end">
         <Textarea rows={1} value={reason} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setReason(event.target.value)} placeholder="Optional reason" aria-label="Reason" disabled={Boolean(busy)} className="max-h-64 min-h-(--size-element-md) resize-none py-1 field-sizing-content sm:flex-1" />
         <div data-decides className="flex flex-wrap gap-2">
-          <Button variant={comments.length > 0 ? "secondary" : "primary"} onClick={() => { if (change) decide("approve"); }} aria-disabled={off || !change || undefined} aria-busy={busy === "approve" || undefined}>
+          <Button variant={comments.length > 0 ? "secondary" : "primary"} onClick={() => { if (approvable) decide("approve"); }} aria-disabled={off || !approvable || undefined} aria-busy={busy === "approve" || undefined} aria-describedby={gate.approvalRefused ? "approval-refused" : undefined}>
             {busy === "approve" ? spinner : <Check aria-hidden="true" />}
             {busy === "approve" ? "Approving" : "Approve"}
           </Button>

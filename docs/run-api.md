@@ -468,8 +468,12 @@ curl -sS -X POST "$TSUNE_URL/api/tsune.v1.JobService/ApproveGate" \
 ```
 
 Both fail with `failed_precondition` when the job is not `JOB_STATE_WAITING`, or when it waits at the
-gate of another run than `runId`. A decision that fails changes nothing. `ApproveGate` also fails with
-`failed_precondition` when the gate's step is no longer in the pipeline.
+gate of another run than `runId`. A decision that fails changes nothing.
+
+`ApproveGate` also fails with `failed_precondition` when
+[the pipeline changed](gates.md#when-the-pipeline-changes) and the approval would not cover each gate before
+the next step. In `GetJob`, the `approvalRefused` of the gate then says why, and what the person can do. It is
+empty when Tsune takes an approval. Only `GetJob` gives it, and not `ListJobs`.
 
 ### Send a job back
 
@@ -508,7 +512,8 @@ a hunk starts with its mark in the diff: a space, `+` or `-`.
 ```
 
 `SendBackGate` takes a `message`, `comments` on lines, or both. The job runs again from the step
-that `sendBackTo` of its gate names in `GetJob`. The next prompt quotes the code of each line.
+that `sendBackTo` of its gate names in `GetJob`. If `approvalRefused` is set, this can be another step than
+the `send_back_to` of the pipeline. The next prompt quotes the code of each line.
 
 - `runId` is the `runId` of the change that you read. Comments need it.
 - `commit` is the `sha` of the commit that shows the line. Leave it out for a file not committed.
@@ -606,8 +611,13 @@ forge too. The cancel leaves it there, so the forge can still merge it.
   the latest run started from. The change that a person approved at a gate therefore stays when the
   next run fails early or loses its runner.
 
-  The step must come after `checkout`, and not after the step where the run with `hasCheckpoint`
-  stopped. If that last step is no longer in the pipeline, use a full rerun.
+  `rerunSteps` in `GetJob` lists the steps that a failed job takes, in order. Each one comes after
+  `checkout`, and not after the step where the run with `hasCheckpoint` stopped. If that step is no longer in
+  the pipeline, the list ends at the last step that keeps the change. If the list is empty, use a full rerun.
+
+  A step after a gate that nobody approved for this change is not in the list. The call then fails with
+  `failed_precondition`, and names the step that keeps the change. See
+  [When the pipeline changes](gates.md#when-the-pipeline-changes).
   A run saves no checkpoint when its change is over 4 MiB, adds what looks like a secret or
   [cannot be restored](gates.md#when-a-job-fails-at-a-gate).
 - **With a held push.** A job whose push the [push guard](push-guard.md) held has a

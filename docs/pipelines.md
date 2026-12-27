@@ -374,7 +374,8 @@ Other calls in between do not count, so a loop of several calls shows too. Tsune
 ### How retries work
 
 - A retry runs the failed run again. A run that resumed after an approved gate resumes there again,
-  with the same time left, so nobody approves twice.
+  with the same time left, so nobody approves twice. If
+  [the pipeline changed](gates.md#when-the-pipeline-changes) up to that gate, the job fails and keeps its work.
 - The job stays `working` while it waits for a retry. It posts why and when the retry starts, such as
   `Lint failed. Retry 1 of 2 starts in 1m.` Nobody is notified until the last retry fails.
 - A reply, rerun or gate approval from a person, and a PR Steward run, count lost runners and failed
@@ -390,6 +391,7 @@ These runs never retry:
   it again with a higher budget.
 - A run that the control plane refused: its pipeline is gone, its checkpoint cannot be read, or it has
   no token.
+- A run after a gate that nobody [approved for its change](gates.md#when-the-pipeline-changes).
 - A run whose agent reported `failed`.
 - An automated job that reached a gate with no timeout.
 

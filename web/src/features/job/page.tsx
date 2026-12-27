@@ -23,7 +23,7 @@ import { FailurePanel, Prompt, ResultPanel } from "./outcome";
 import { OverBudgetPanel } from "./over-budget";
 import { ReplyBox } from "./reply";
 import { NextRun, PlannedSteps, RunList } from "./run-list";
-import { firstChoice, pickStep, pickTab, repliesByRun, rerunStep, resumableSteps, runLabel, runsColumn, savedRun, selectionOf } from "./runs";
+import { firstChoice, pickStep, pickTab, repliesByRun, rerunStep, runLabel, runsColumn, selectionOf } from "./runs";
 import { JobSkeleton } from "./skeleton";
 import { StepPanel } from "./step-panel";
 import { useJob } from "@/api/use-job";
@@ -45,7 +45,7 @@ type JobViewProps = {
 };
 
 export function JobView({ detail, role = UserRole.ADMIN, error = "", onRetry, retrying = false }: JobViewProps) {
-  const { job, history, runs, figures, steps: planned, wait, children, deliveries, compared, startCommit } = detail;
+  const { job, history, runs, figures, steps: planned, wait, children, deliveries, compared, startCommit, rerunSteps } = detail;
   const [choice, setChoice] = useState(firstChoice);
   const stepColumn = useRef<HTMLDivElement>(null);
   const latest = runs.at(-1);
@@ -67,7 +67,6 @@ export function JobView({ detail, role = UserRole.ADMIN, error = "", onRetry, re
   const prompt = history.find(entry => entry.kind === HistoryKind.REQUEST)?.body || "";
   const result = [...runs].reverse().map(run => run.report?.summary ?? "").find(Boolean) ?? "";
   const failure = state === "failed" ? failureReason(history) : "";
-  const resumable = resumableSteps(state, savedRun(runs), planned);
   const heldPush = state === "failed" ? job.heldPush : undefined;
   const overBudget = state === "failed" ? job.overBudget : undefined;
   const others = leftOpen(compared);
@@ -93,8 +92,8 @@ export function JobView({ detail, role = UserRole.ADMIN, error = "", onRetry, re
   const decisions = [
     state === "waiting" && <GatePanel key={`gate:${job.id}`} job={job} canRun={canRun} />,
     state === "needs_you" && <HeldMerge key="held" job={job} canRun={canRun} />,
-    heldPush && <HeldPushPanel key="push" job={job} push={heldPush} canRun={canRun} canRerunFromStep={resumable.includes(heldPush.step)} hasChange={Boolean(latest?.hasCheckpoint)} />,
-    overBudget && <OverBudgetPanel key="budget" job={job} over={overBudget} canRun={canRun} fromStep={resumable.includes(overBudget.step) ? overBudget.step : ""} />,
+    heldPush && <HeldPushPanel key="push" job={job} push={heldPush} canRun={canRun} canRerunFromStep={rerunSteps.includes(heldPush.step)} hasChange={Boolean(latest?.hasCheckpoint)} />,
+    overBudget && <OverBudgetPanel key="budget" job={job} over={overBudget} canRun={canRun} fromStep={rerunSteps.includes(overBudget.step) ? overBudget.step : rerunSteps.at(-1) ?? ""} />,
     failure && !heldPush && !overBudget && <FailurePanel key="failure" reason={failure} />,
     state === "queued" && <WhyItWaits key="wait" wait={wait} />,
     others && <OtherPullRequests key="others" {...others} />,
@@ -107,7 +106,7 @@ export function JobView({ detail, role = UserRole.ADMIN, error = "", onRetry, re
       <JobHeader job={job} state={state}>
         {canRun && startCommit && <Fork job={job} prompt={prompt} />}
         {canRun && finished && <StartLikeThis jobId={job.id} />}
-        {canRun && finished && <RunAgain jobId={job.id} primary={!resumable.length} />}
+        {canRun && finished && <RunAgain jobId={job.id} primary={!rerunSteps.length} />}
         {canRun && canCancel && <CancelJob jobId={job.id} />}
         {isAdmin && finished && <DeleteJob jobId={job.id} />}
       </JobHeader>
@@ -136,7 +135,7 @@ export function JobView({ detail, role = UserRole.ADMIN, error = "", onRetry, re
           error={eventsError}
           onRetry={retryEvents}
           jobId={job.id}
-          rerunFrom={canRun ? rerunStep(runs, resumable, selected.run.id, step?.name ?? "") : ""}
+          rerunFrom={canRun ? rerunStep(runs, rerunSteps, selected.run.id, step?.name ?? "") : ""}
           rerunFirst={!heldPush && !overBudget}
           pullRequest={job.pullRequest}
         />}

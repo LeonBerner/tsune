@@ -256,12 +256,13 @@ func (a jobAPI) GetJob(ctx context.Context, request *connect.Request[tsunev1.Get
 		StartCommit: startCommit,
 		Progress:    stepProgress(steps),
 	}
+	answers, err := a.actions.Judge.Answers(ctx, record)
+	if err != nil {
+		return nil, apicall.Error(err)
+	}
+	response.RerunSteps = answers.RerunSteps
 	if gate := response.Job.Gate; gate != nil {
-		answers, err := a.actions.Judge.Answers(ctx, record)
-		if err != nil {
-			return nil, apicall.Error(err)
-		}
-		gate.SendBackTo = answers.SendBackTo
+		gate.ApprovalRefused, gate.SendBackTo = answers.ApprovalRefused, answers.SendBackTo
 		shown, err := a.actions.GateTriggers(ctx, record)
 		if err != nil {
 			return nil, apicall.Error(err)

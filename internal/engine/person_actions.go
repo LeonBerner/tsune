@@ -5,6 +5,7 @@ import (
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/factory"
+	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 )
 
@@ -29,15 +30,28 @@ type JobJudge interface {
 type Answers struct {
 	// ApprovalRefused says why Tsune refuses an approval, with the way that is left.
 	ApprovalRefused string
-	SendBackTo      string
+	// SendBackTo is empty when the gate cannot send the job back.
+	SendBackTo string
 	// RerunSteps are the steps from which a failed job can run again, in order.
 	RerunSteps []string
 }
 
+// JobFactory gives a *RefusedError when nobody can read the candidate factory of an eval job.
 func (e *Engine) JobFactory(ctx context.Context, job record.Job) (*factory.Factory, error) {
-	return e.currentFactory(), nil
+	cfg, err := e.configForJob(ctx, job)
+	if err != nil {
+		return nil, refused(StateForbids, "%s", small(candidateRefusal(err)))
+	}
+	return cfg.factory, nil
 }
 
 func (e *Engine) Answers(ctx context.Context, job record.Job) (Answers, error) {
-	return Answers{SendBackTo: sendBackStep(e.currentFactory(), job)}, nil
+	if job.State != jobs.Waiting && job.State != jobs.Failed {
+		return Answers{}, nil
+	}
+	judged, err := e.judge(ctx, job.ID)
+	if err != nil {
+		return Answers{}, err
+	}
+	return judged.answers(), nil
 }

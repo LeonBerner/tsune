@@ -142,6 +142,21 @@ only the runs that Tsune queues after it. These stay live, because an old value 
 - the project's auto-merge, its cap and its daily budget
 - PR Steward's retries.
 
+A run starts after a gate only if a person approved that gate for the change that the run starts from. The
+steps before the gate must also be the same. `jobs.Work.MayStart` is the one home of this rule. It compares
+the pipeline of now with the list of the run that saved the change (`runs.steps`), up to the step where that
+run stopped.
+
+Only `QueueRun` writes the list. It asks the rule under the lock of the job's row, so it is the
+guard. Two more places ask the same rule:
+
+- The engine asks before it takes the answer of a person, so that the person learns the reason and the way out
+  (`Engine.Answers`). An interface shows these answers, and works out none by itself.
+- A claim compares the whole list of the run with the pipeline of now. The pipeline can change while the run
+  is in the queue.
+
+`Engine.configForJob` says which factory is the one of now. For an eval job, it is the candidate.
+
 The engine finds the step that a gate goes on to, or back to, and checks the step of a rerun. A caller
 of `Signal` names no step for a gate, so it cannot jump over one. The store refuses when the job moved
 on to another run meanwhile.

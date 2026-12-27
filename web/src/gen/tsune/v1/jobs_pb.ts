@@ -1668,9 +1668,10 @@ export type Gate = Message<"tsune.v1.Gate"> & {
   triggers: GateTrigger[];
 
   /**
-   * send_back_to is the step where SendBackGate resumes the job. Only GetJob
-   * sets it. It is empty when the job does not wait at the gate, or when the
-   * gate cannot send it back.
+   * send_back_to is the step where SendBackGate resumes the job. When
+   * approval_refused is set, it can be another step than the pipeline names.
+   * Only GetJob sets it. It is empty when the job does not wait at the gate, or
+   * when the gate cannot send it back.
    *
    * @generated from field: string send_back_to = 11;
    */
@@ -2763,8 +2764,7 @@ export type RerunJobRequest = Message<"tsune.v1.RerunJobRequest"> & {
    * from_step is the step to carry on from, in a workspace saved at that step.
    * It is empty to run the whole pipeline again. The latest run must have a
    * checkpoint. If it has none, the run that it started from must still have
-   * one. The step must come after checkout, and not after the step where the
-   * run with the checkpoint stopped.
+   * one. The step must be in the rerun_steps of the job.
    *
    * @generated from field: string from_step = 2;
    */
@@ -4447,11 +4447,13 @@ export const JobService: GenService<{
    * that failed. allow_held_push lets a push through that the push guard held.
    *
    * It fails with NOT_FOUND when no job has that ID. It fails with
-   * FAILED_PRECONDITION while the job is still `running` or `waiting`. An
-   * allowance also fails with FAILED_PRECONDITION when no push is held at
-   * from_step, or when the push of another run is held. It fails with the same
-   * code when the run saved no checkpoint. The call fails with INVALID_ARGUMENT
-   * when from_step cannot be resumed from.
+   * FAILED_PRECONDITION while the job is still `running` or `waiting`, and when
+   * nobody approved a gate before from_step for the saved change. An allowance
+   * also fails with FAILED_PRECONDITION when no push is held at from_step, or
+   * when the push of another run is held. It fails with the same code when the
+   * run saved no checkpoint, or when the job cannot resume from from_step now.
+   * Any other call fails with INVALID_ARGUMENT when from_step cannot be resumed
+   * from.
    *
    * @generated from rpc tsune.v1.JobService.RerunJob
    */
@@ -4506,8 +4508,8 @@ export const JobService: GenService<{
   /**
    * ApproveGate lets a job that waits at an approval gate carry on with the
    * step after it. It fails with NOT_FOUND when no job has that ID. It fails
-   * with FAILED_PRECONDITION when the job does not wait at a gate, or when the
-   * gate's step is no longer in its pipeline. It also fails with
+   * with FAILED_PRECONDITION when the job does not wait at a gate, or when
+   * approval_refused of its gate is set. It also fails with
    * FAILED_PRECONDITION when the job waits at the gate of another run than
    * run_id.
    *
@@ -4547,15 +4549,15 @@ export const JobService: GenService<{
   /**
    * SendBackGate sends a job that waits at an approval gate back to work, with
    * comments on its change. The job keeps its work and resumes at the gate's
-   * send_back_to step. The next run reads the message and each comment with the
-   * line that it is about. The job then stops at the gate again.
+   * send_back_to in GetJob. The next run reads the message and each comment with
+   * the line that it is about. The job then stops at the gate again.
    *
    * It fails with these codes:
    *   - NOT_FOUND when no job has that ID
    *   - INVALID_ARGUMENT when there is no message and no comment, when a comment
    *     names a line that the change does not show, or when the text is too long
-   *   - FAILED_PRECONDITION when the job does not wait at a gate, when the gate
-   *     has no send_back_to step, or when run_id is not the run that paused last
+   *   - FAILED_PRECONDITION when the job does not wait at a gate, when its
+   *     send_back_to is empty, or when run_id is not the run that paused last
    *
    * @generated from rpc tsune.v1.JobService.SendBackGate
    */

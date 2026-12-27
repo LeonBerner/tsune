@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -134,6 +135,17 @@ var (
 	errUnreadableSnapshot = errors.New("its factory snapshot is unreadable")
 )
 
+// configForJob is what the next run of the job takes. An eval job runs every time with the candidate factory
+// it was made for, so only that job can have an error.
+func (e *Engine) configForJob(ctx context.Context, job record.Job) (*runConfig, error) {
+	if !job.Eval {
+		return e.currentConfig(), nil
+	}
+	return e.configByHash(ctx, job.FactorySnapshot)
+}
+
+func candidateRefusal(err error) string { return cmp.Or(candidateLost(err), candidateNotRead) }
+
 // candidateLost is "" for an error that a later read may not meet. Then the
 // job waits for that read.
 func candidateLost(err error) string {
@@ -207,13 +219,15 @@ func (e *Engine) FactoryForRun(ctx context.Context, run record.Run) *factory.Fac
 	return cfg.factory
 }
 
+// FactoryForJob gives nil when nobody can read the candidate factory of an eval job.
 func (e *Engine) FactoryForJob(ctx context.Context, job record.Job, history []record.Run) *factory.Factory {
 	if job.State == jobs.Working && len(history) > 0 {
 		if last := history[len(history)-1]; last.Status == runs.Queued || last.Status == runs.Running {
 			return e.FactoryForRun(ctx, last)
 		}
 	}
-	return e.Live.Settings().Factory
+	loaded, _ := e.JobFactory(ctx, job)
+	return loaded
 }
 
 func (e *Engine) PruneSnapshots(ctx context.Context) (int64, error) {
