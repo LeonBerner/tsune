@@ -541,46 +541,6 @@ A comment on a line that the change does not show fails with `invalid_argument`.
 `failed_precondition` when the job is not `JOB_STATE_WAITING`, or its gate has no step to go back to.
 It also fails so when the job ran again after you read the change.
 
-## Merge a held pull request
-
-`tsune.v1.JobService/MergePullRequest` merges a job's pull request that waits for a person. Such
-a job is `JOB_STATE_PR_READY` without `pullRequest.waitsForChecks`, and a merge gate judged its
-pull request. The `hold` of `GetJob` says why the pull request waits.
-
-`headSha` names the commit that you read, as the full ID of the commit. It is the `headSha` of the
-last run in `GetJob` that has one. If the merge gate judged another commit since, the call merges
-nothing. Then read the job again. `headSha` is optional. Without it, the call merges the commit that
-the merge gate judged last, also when you never saw that commit.
-
-[`tsune job merge`](commands.md#decide-about-a-job) always sends it.
-
-<!-- tsune.v1.JobService/MergePullRequest request -->
-```json
-{"jobId": "j_cc205867de0efc0e", "headSha": "1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d"}
-```
-
-<!-- tsune.v1.JobService/MergePullRequest response -->
-```json
-{"job": {"id": "j_cc205867de0efc0e", "title": "Drop the legacy region column.", "state": "JOB_STATE_PR_READY", "group": "JOB_GROUP_NEEDS_PERSON", "repository": "owner/name", "pipeline": "default", "serverId": "4f9c2b7e81d3a5069c1e8f24b6a07d5e", "pullRequest": {"number": 42, "state": "PULL_REQUEST_STATE_OPEN", "url": "https://github.com/owner/name/pull/42"}}}
-```
-
-Tsune merges with its own token, at the head commit that the merge gate judged. The forge's
-rules apply to this merge as to any merge that Tsune makes. The job's history, a comment on the
-pull request and `pullRequest.mergedBy` say who merged it.
-
-The answer is the job, still in review. The job ends `JOB_STATE_DONE` once Tsune sees the merge,
-as after a merge on the forge. The call fails with `failed_precondition` in these cases, and with
-`unavailable` when Tsune cannot reach the forge:
-
-- The pull request does not wait for a person.
-- No merge gate judged it.
-- The merge gate judged another commit than `headSha`.
-- Someone pushed commits after the merge gate judged it.
-- The forge refuses the merge. Its reason follows the code.
-
-`headSha` names a commit and not a verdict. If the merge gate judges the same commit again with
-another result, the merge still counts.
-
 ## Cancel a job
 
 `tsune.v1.JobService/CancelJob` stops an active job, or a job that holds a pull
@@ -929,11 +889,8 @@ merges or closes.
 
 ### Who merged a pull request
 
-`pullRequest.mergedBy` is `tsune` when Tsune merged by itself. When a team member merged the
-pull request from Tsune, it is their GitHub login, or their email when they have no login. Tsune
-keeps the member's ID and reads their login when asked, so a renamed account shows its new login.
-A merge on the forge leaves it empty. A merge from Tsune with a token that acts for no team
-member leaves it empty too.
+`pullRequest.mergedBy` is `tsune` when Tsune merged the pull request. When a person merged it on the
+forge, it is empty.
 
 ### Streams
 

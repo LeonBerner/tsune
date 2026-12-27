@@ -18,11 +18,10 @@ import { timestampISO } from "@/shared/timestamp";
 import { canDecideGates } from "@/shared/inbox";
 import { formatCountdown } from "@/shared/relative-time";
 import { AllowPush, Findings, NobodyCanAllow } from "@/components/job/allow-push";
-import { MergeButton } from "@/components/job/merge-button";
 import { RaiseBudgetButton } from "@/components/job/raise-budget";
 import { overBudgetLine } from "@/shared/budget";
 import { useGateDecision } from "@/api/use-gate-decision";
-import { mergeGateRisk, mergesFromTsune } from "@/shared/jobs";
+import { mergeGateRisk } from "@/shared/jobs";
 import { checkLink } from "./check-link";
 import type { NeedsYouRow } from "./home";
 import { HomeSection, JobTitle, Meta, Rows, RowsSkeleton, StateWord } from "./section";
@@ -83,7 +82,6 @@ function HoldRisk({ job }: { job: Job }) {
 function HoldRow({ job, since, now }: JobRowProps) {
   const pullRequest = job.pullRequest;
   const reason = job.mergeGate?.reason.trim();
-  const merges = mergesFromTsune(job);
   return <div role="listitem" data-inbox-hold={job.id} className="flex gap-3 px-4 py-3">
     <StatusIcon state="attention" className="mt-0.5" />
     <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -94,15 +92,14 @@ function HoldRow({ job, since, now }: JobRowProps) {
       <p className="max-w-(--size-prose) text-sm text-pretty text-text-primary">
         {reason || `Pull request #${pullRequest?.number} waits for a person to merge it.`}
       </p>
-      {(pullRequest?.url || merges) && <div className="flex flex-wrap items-center gap-2">
-        {pullRequest?.url && <Button asChild size="sm">
+      {pullRequest?.url && <div className="flex flex-wrap items-center gap-2">
+        <Button asChild size="sm">
           <a href={pullRequest.url} target="_blank" rel="noreferrer">
             <GitPullRequest aria-hidden="true" />
             Review pull request #{pullRequest.number}
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
-        </Button>}
-        {merges && <MergeButton job={job} />}
+        </Button>
       </div>}
     </div>
   </div>;

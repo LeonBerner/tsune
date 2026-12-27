@@ -217,8 +217,7 @@ type (
 	}
 
 	branch struct {
-		Protected         bool `json:"protected"`
-		RequiredApprovals int  `json:"required_approvals"`
+		Protected bool `json:"protected"`
 		// StatusCheckContexts are globs, and count only while
 		// EnableStatusCheck is set.
 		EnableStatusCheck   bool     `json:"enable_status_check"`
@@ -265,14 +264,10 @@ type (
 	}
 
 	review struct {
-		ID        int64  `json:"id"`
-		User      user   `json:"user"`
-		State     string `json:"state"`
-		Dismissed bool   `json:"dismissed"`
-		// Official means the review counts towards the base branch's rules, and
-		// Stale that commits were pushed after it.
-		Official      bool   `json:"official"`
-		Stale         bool   `json:"stale"`
+		ID            int64  `json:"id"`
+		User          user   `json:"user"`
+		State         string `json:"state"`
+		Dismissed     bool   `json:"dismissed"`
 		Body          string `json:"body"`
 		URL           string `json:"html_url"`
 		CommentsCount int    `json:"comments_count"`

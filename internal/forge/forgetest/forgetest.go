@@ -18,8 +18,6 @@ type Pull struct {
 	PR       forge.PullRequest
 	Checks   []forge.Check
 	Required []forge.RequiredCheck
-	Unmet    []string
-	Starter  forge.Account
 	MergeSHA string
 	MergeErr error
 	// Queue makes Merge put the pull request in the merge queue.
@@ -270,18 +268,6 @@ func (f *Forge) RequiredChecks(_ context.Context, repo forge.RepoRef, number int
 		return nil, err
 	}
 	return append([]forge.RequiredCheck(nil), pull.Required...), nil
-}
-
-// UnmetRules gives Unmet as it is, and adds no required check with no run.
-func (f *Forge) UnmetRules(_ context.Context, repo forge.RepoRef, number int, starter forge.Account) ([]string, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	pull, err := f.pull(repo, number)
-	if err != nil {
-		return nil, err
-	}
-	pull.Starter = starter
-	return append([]string(nil), pull.Unmet...), nil
 }
 
 func (f *Forge) Merge(_ context.Context, repo forge.RepoRef, number int, head string) (forge.MergeResult, error) {

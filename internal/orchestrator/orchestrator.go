@@ -68,30 +68,8 @@ type Reply struct {
 	Comments []jobs.Comment
 }
 
-// Merged tells a job that a person merged its pull request from Tsune. Signal
-// checks neither Merged nor MergeSent: the caller does that before it merges.
-// MergeSent goes before a person's merge from Tsune goes to the forge, so the
-// merge counts as theirs even when the forge loses its answer.
-type MergeSent struct {
-	By     string
-	User   string
-	Login  string
-	Number int
-	Head   string
-}
-
-type Merged struct {
-	By     string
-	User   string
-	Login  string
-	Number int
-	Head   string
-}
-
 func (ApproveGate) signal()  {}
 func (DenyGate) signal()     {}
 func (SendBackGate) signal() {}
 func (Rerun) signal()        {}
 func (Reply) signal()        {}
-func (Merged) signal()       {}
-func (MergeSent) signal()    {}

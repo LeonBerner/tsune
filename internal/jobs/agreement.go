@@ -60,8 +60,6 @@ func answerTo(job, next Job, event Event) answer {
 		return changedOrClosed
 	}
 	switch e := event.(type) {
-	case Merged:
-		return mergedAsJudged
 	case PRSeen:
 		switch {
 		case e.State == PRClosed:

@@ -107,8 +107,7 @@ func (f *Forge) PullRequest(ctx context.Context, repo forge.RepoRef, number int)
 	}
 	// GitHub reads a pull request whose base branch has a merge queue as
 	// blocked, because only the queue merges into that branch. Merge puts
-	// the pull request in the queue, and UnmetRules still names the reviews
-	// and checks that the rules want.
+	// the pull request in the queue.
 	if found.MergeQueue.Enabled && pr.MergeState == forge.MergeBlocked {
 		pr.MergeState = forge.MergeReady
 	}
@@ -151,57 +150,6 @@ func (f *Forge) RequiredChecks(ctx context.Context, repo forge.RepoRef, number i
 		required[i] = forge.RequiredCheck{Name: name}
 	}
 	return required, nil
-}
-
-// GitHub does not say whether mergeStateStatus, which PullRequest reads,
-// counts a rule that the account asking may bypass.
-func (f *Forge) UnmetRules(ctx context.Context, repo forge.RepoRef, number int, starter forge.Account) ([]string, error) {
-	var unmet []string
-	decision, err := f.client.ReviewDecision(ctx, repo.Path(), number)
-	if err != nil {
-		return nil, classify(err)
-	}
-	switch decision {
-	case "":
-		// No review is required.
-	case "APPROVED":
-		if starter.ID == "" {
-			break
-		}
-		approvals, err := f.client.Approvals(ctx, repo.Path(), number)
-		if err != nil {
-			return nil, classify(err)
-		}
-		if forge.NeedsOtherApproval(approvals.By, approvals.Required, starter) {
-			unmet = append(unmet, forge.OwnApproval)
-		}
-	case "CHANGES_REQUESTED":
-		unmet = append(unmet, "a reviewer requested changes")
-	default:
-		unmet = append(unmet, "it lacks a required review")
-	}
-	checks, err := f.client.RequiredChecks(ctx, repo.Path(), number)
-	if err != nil {
-		return nil, classify(err)
-	}
-	for _, check := range checks {
-		if state := checkState(check.Bucket); state != forge.CheckPass && state != forge.CheckSkipped {
-			unmet = append(unmet, fmt.Sprintf("the required check %q has not passed", check.Name))
-		}
-	}
-	// gh lists only the required checks that ran, so the rules name the rest.
-	required, err := f.RequiredChecks(ctx, repo, number)
-	if err != nil {
-		return nil, err
-	}
-	ran, err := f.Checks(ctx, repo, number)
-	if err != nil {
-		return nil, err
-	}
-	for _, name := range forge.NotRun(required, ran) {
-		unmet = append(unmet, forge.NotRunRule(name))
-	}
-	return unmet, nil
 }
 
 func (f *Forge) Merge(ctx context.Context, repo forge.RepoRef, number int, head string) (forge.MergeResult, error) {

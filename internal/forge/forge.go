@@ -34,13 +34,6 @@ type Forge interface {
 	// branch want. A branch with no rules has none. A forge whose rules cannot be
 	// read answers an error, never an empty list.
 	RequiredChecks(ctx context.Context, repo RepoRef, number int) ([]RequiredCheck, error)
-	// UnmetRules says, in words, which reviews and checks the base branch's rules
-	// still want of a pull request. It is asked apart from the merge state, which
-	// may leave out what Tsune's own account could bypass. Every forge names
-	// each required check with no run (NotRunRule). Where the rules want
-	// approvals, one by starter, who had the change made, does not count,
-	// though the forge counts it. An empty starter is nobody.
-	UnmetRules(ctx context.Context, repo RepoRef, number int, starter Account) ([]string, error)
 	// Merge merges a pull request only if its head is still head, and deletes
 	// its branch. It returns the commit that landed on the base branch when
 	// the host reports it. Where the base branch has a merge queue, Merge puts
@@ -330,21 +323,4 @@ type Access struct {
 type Identity struct {
 	Name  string
 	Email string
-}
-
-const OwnApproval = "it needs an approval by someone other than the person who started the job"
-
-// At least one approval is wanted whatever required says, since a forge may
-// not tell.
-func NeedsOtherApproval(by []string, required int, starter Account) bool {
-	others := map[string]bool{}
-	own := false
-	for _, id := range by {
-		if id == starter.ID {
-			own = true
-		} else if id != "" {
-			others[id] = true
-		}
-	}
-	return own && len(others) < max(required, 1)
 }

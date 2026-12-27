@@ -207,26 +207,6 @@ func PRCommentKey(host, id string) string { return prCommentPrefix + host + ":" 
 
 const prCommentPrefix = "pr-comment:"
 
-// The forge already merged the pull request in Merged, so the job takes it in
-// any state. The job moves only when Tsune sees the merge (PRSeen).
-type Merged struct {
-	By     string
-	User   string
-	Login  string
-	Number int
-	Head   string
-}
-
-// MergeSent goes before a person's merge from Tsune goes to the forge. The
-// job then keeps the merge (Job.SentMerge) until a Merged event.
-type MergeSent struct {
-	By     string
-	User   string
-	Login  string
-	Number int
-	Head   string
-}
-
 type StewardRequeue struct {
 	Listed Generation
 	Retry  RetryPolicy
@@ -249,6 +229,4 @@ func (RunAgain) String() string       { return "run again" }
 func (PRSeen) String() string         { return "pull request seen" }
 func (ChecksSeen) String() string     { return "checks seen" }
 func (PRComments) String() string     { return "pull request comments" }
-func (Merged) String() string         { return "merged by a person" }
 func (StewardRequeue) String() string { return "steward requeue" }
-func (MergeSent) String() string      { return "merge sent" }

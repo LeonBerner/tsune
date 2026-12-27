@@ -16,7 +16,7 @@ import (
 
 const checksReadTimeout = 3 * time.Second
 
-func (v jobViews) pullRequestMessage(record record.Job, members map[string]string) *tsunev1.PullRequest {
+func (v jobViews) pullRequestMessage(record record.Job) *tsunev1.PullRequest {
 	if record.PRNumber <= 0 {
 		return nil
 	}
@@ -26,7 +26,7 @@ func (v jobViews) pullRequestMessage(record record.Job, members map[string]strin
 		StateChangedAt: timestampPointer(record.PRStateAt),
 		Url:            v.current.Settings().Forges.PRURL(record.Repo, record.PRNumber),
 		WaitsForChecks: engine.WaitsForChecks(record),
-		MergedBy:       mergedBy(record.Job, members),
+		MergedBy:       mergedBy(record.Job),
 	}
 }
 

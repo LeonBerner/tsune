@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -17,7 +16,6 @@ import (
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/internal/apicall"
 	"github.com/LeonBerner/tsune/internal/engine"
-	"github.com/LeonBerner/tsune/internal/identity"
 	"github.com/LeonBerner/tsune/internal/insights"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
@@ -30,7 +28,6 @@ import (
 type jobAPI struct {
 	jobViews
 	actions      engine.PersonActions
-	merge        engine.PersonMerge
 	intake       *sources.Intake
 	orchestrator orchestrator.Orchestrator
 	feed         *feed
@@ -186,12 +183,8 @@ func (a jobAPI) ListJobs(ctx context.Context, request *connect.Request[tsunev1.L
 	if page.DoneLimit != nil {
 		response.DoneLimit = new(int32(*page.DoneLimit))
 	}
-	members, err := a.mergers(ctx, page.Jobs...)
-	if err != nil {
-		return nil, apicall.Error(err)
-	}
 	for _, record := range page.Jobs {
-		response.Jobs = append(response.Jobs, a.jobMessage(record, jobStateOf(record.State, running[record.ID]), effectiveRunsOnFrom(loaded, record), members))
+		response.Jobs = append(response.Jobs, a.jobMessage(record, jobStateOf(record.State, running[record.ID]), effectiveRunsOnFrom(loaded, record)))
 	}
 	return connect.NewResponse(response), nil
 }
@@ -225,10 +218,6 @@ func (a jobAPI) GetJob(ctx context.Context, request *connect.Request[tsunev1.Get
 	if deliveries, err = engine.HideTriggerErrors(ctx, deliveries, a.callers.Readable); err != nil {
 		return nil, apicall.Error(err)
 	}
-	members, err := a.mergers(ctx, record)
-	if err != nil {
-		return nil, apicall.Error(err)
-	}
 	compared, err := a.comparedJobs(ctx, record)
 	if err != nil {
 		return nil, apicall.Error(err)
@@ -247,7 +236,7 @@ func (a jobAPI) GetJob(ctx context.Context, request *connect.Request[tsunev1.Get
 		return nil, apicall.Error(err)
 	}
 	response := &tsunev1.GetJobResponse{
-		Job:         a.jobMessage(record, jobStateOf(record.State, anyRunning(history)), effectiveRunsOnFrom(loaded, record), members),
+		Job:         a.jobMessage(record, jobStateOf(record.State, anyRunning(history)), effectiveRunsOnFrom(loaded, record)),
 		Figures:     figuresMessage(figures),
 		Steps:       pipelineSteps(pipelineStepsFrom(loaded, record.Agent, record.AgentOptions)),
 		Children:    children,
@@ -423,11 +412,7 @@ func (v jobViews) jobFor(ctx context.Context, record record.Job) (*tsunev1.Job, 
 	if err != nil {
 		return nil, err
 	}
-	members, err := v.mergers(ctx, record)
-	if err != nil {
-		return nil, err
-	}
-	return v.jobMessage(record, jobStateOf(record.State, anyRunning(history)), effectiveRunsOnFrom(v.engine.FactoryForJob(ctx, record, history), record), members), nil
+	return v.jobMessage(record, jobStateOf(record.State, anyRunning(history)), effectiveRunsOnFrom(v.engine.FactoryForJob(ctx, record, history), record)), nil
 }
 
 func anyRunning(history []record.Run) bool {
@@ -439,7 +424,7 @@ func anyRunning(history []record.Run) bool {
 	return false
 }
 
-func (v jobViews) jobMessage(record record.Job, state tsunev1.JobState, runsOn []string, members map[string]string) *tsunev1.Job {
+func (v jobViews) jobMessage(record record.Job, state tsunev1.JobState, runsOn []string) *tsunev1.Job {
 	waitsForChecks := engine.WaitsForChecks(record)
 	job := &tsunev1.Job{
 		Id:         record.ID,
@@ -476,7 +461,7 @@ func (v jobViews) jobMessage(record record.Job, state tsunev1.JobState, runsOn [
 			Reason:       gate.Reason,
 		}
 	}
-	job.PullRequest = v.pullRequestMessage(record, members)
+	job.PullRequest = v.pullRequestMessage(record)
 	if record.MergeGateDecision != "" || record.MergeGateRisk != "" || record.MergeGateReason != "" {
 		job.MergeGate = &tsunev1.MergeGate{
 			Decision: mergeDecisions.value(strings.ToLower(strings.TrimSpace(record.MergeGateDecision)), tsunev1.MergeDecision_MERGE_DECISION_UNSPECIFIED),
@@ -494,37 +479,11 @@ func (v jobViews) jobMessage(record record.Job, state tsunev1.JobState, runsOn [
 	return job
 }
 
-func mergedBy(job jobs.Job, members map[string]string) string {
-	switch job.MergedBy {
-	case jobs.MergedByTsune:
-		return "tsune"
-	case jobs.MergedByPerson:
-		return members[job.MergedByUser]
+func mergedBy(job jobs.Job) string {
+	if job.MergedBy == jobs.MergedByTsune {
+		return string(jobs.MergedByTsune)
 	}
 	return ""
-}
-
-func (v jobViews) mergers(ctx context.Context, records ...record.Job) (map[string]string, error) {
-	if !slices.ContainsFunc(records, func(record record.Job) bool { return record.MergedByUser != "" }) {
-		return nil, nil
-	}
-	users, err := v.identity.ListUsers(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return memberNames(users), nil
-}
-
-func memberNames(users []identity.User) map[string]string {
-	names := make(map[string]string, len(users))
-	for _, user := range users {
-		name := user.GitHubLogin()
-		if name == "" {
-			name = user.Email
-		}
-		names[user.ID] = name
-	}
-	return names
 }
 
 func runMessage(run record.Run) *tsunev1.Run {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
@@ -78,20 +77,6 @@ func (s *Store) SetShipping(ctx context.Context, listed record.Job, shipped reco
 		Message: shipped.Message, Reviews: shipped.Reviews, MergeTriggers: len(shipped.Triggers) > 0, Awaits: shipped.Awaits,
 	}
 	return s.watch(ctx, listed.ID, event, linked{onMerge: shipped.Triggers}, false)
-}
-
-// RecordMerge moves nothing: the job moves when Tsune sees the merge, as after
-// a merge on the forge.
-func (s *Store) RecordMerge(ctx context.Context, jobID, by, user, login string, number int, head string) (record.Job, error) {
-	event := jobs.Merged{By: strings.TrimSpace(by), User: user, Login: login, Number: number, Head: head}
-	return s.applyLocked(ctx, jobID, s.now(), func(transaction, record.Job) (jobs.Event, error) { return event, nil })
-}
-
-// RecordMergeSent keeps a person's merge on the job before it goes to the
-// forge.
-func (s *Store) RecordMergeSent(ctx context.Context, jobID, by, user, login string, number int, head string) (record.Job, error) {
-	event := jobs.MergeSent{By: strings.TrimSpace(by), User: user, Login: login, Number: number, Head: head}
-	return s.applyLocked(ctx, jobID, s.now(), func(transaction, record.Job) (jobs.Event, error) { return event, nil })
 }
 
 // StewardRequeue records no human touch.

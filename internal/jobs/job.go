@@ -33,10 +33,7 @@ func (s State) InTurn() bool { return s == Working || s == Waiting }
 
 type MergedBy string
 
-const (
-	MergedByTsune  MergedBy = "tsune"
-	MergedByPerson MergedBy = "person"
-)
+const MergedByTsune MergedBy = "tsune"
 
 type PRState string
 
@@ -145,10 +142,7 @@ type Job struct {
 	// MergedBy is empty for a merge on the forge, and while the pull request
 	// is not merged.
 	MergedBy MergedBy `json:"-"`
-	// MergedByUser is an ID, not a name, so it still names the person after
-	// they change their login, name or email.
-	MergedByUser string   `json:"-"`
-	Reviews      *Reviews `json:"-"`
+	Reviews  *Reviews `json:"-"`
 
 	Shipping          string     `json:"shipping,omitempty"`
 	MergeGateDecision string     `json:"merge_gate_decision,omitempty"`
@@ -193,10 +187,6 @@ type Job struct {
 	// checks passed and that job did not merge yet. Only a job in review that
 	// waits to merge has it, so the wait holds no runner.
 	AwaitsMerge string `json:"-"`
-	// SentMerge is a merge that a person sent from Tsune, until Tsune knows
-	// it landed. The forge can merge and lose its answer, so the merge still
-	// counts as theirs. Only a job in review or done keeps it.
-	SentMerge *SentMerge `json:"-"`
 	// A job that HoldsPlace keeps its place until it stops working or waiting
 	// at a gate. Its later runs never wait for a place.
 	HoldsPlace bool `json:"-"`
@@ -254,15 +244,6 @@ func (j Job) ApprovedHead() (string, bool) {
 }
 
 // A job no longer in the same Generation changed after the caller listed it.
-type SentMerge struct {
-	By    string `json:"by"`
-	User  string `json:"user,omitempty"`
-	Login string `json:"login,omitempty"`
-	// Head is the commit that the merge named. Only a merge at Head counts as
-	// the merge that was sent.
-	Head string `json:"head"`
-}
-
 type Generation struct {
 	State     State
 	PRStateAt *time.Time
@@ -290,8 +271,6 @@ var (
 	ErrHeldPushNoRun = errors.New("the push was held before an update of Tsune, so nobody can allow it; run the job again from the step that held it")
 	ErrStale         = errors.New("the job changed since it was listed")
 	ErrNoChange      = errors.New("nothing changes")
-	ErrNotItsPR      = errors.New("the pull request is not the job's")
-	ErrNotInReview   = errors.New("the job is not in review")
 )
 
 type IllegalError struct {

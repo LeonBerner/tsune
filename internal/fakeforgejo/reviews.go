@@ -17,8 +17,6 @@ type Review struct {
 	// when it was submitted. They are one time unless UpdatedAt is set.
 	SubmittedAt, UpdatedAt time.Time
 	Dismissed              bool
-	Unofficial             bool
-	Stale                  bool
 }
 
 // Login is the review's author unless set: Forgejo keeps replies in the review
@@ -63,8 +61,6 @@ func (s *Server) listReviews(w http.ResponseWriter, r *http.Request, repo *Repo,
 			"submitted_at":   review.SubmittedAt,
 			"updated_at":     updated,
 			"dismissed":      review.Dismissed,
-			"official":       !review.Unofficial,
-			"stale":          review.Stale,
 		})
 	}
 	writePage(w, r, s.pageSize(), reviews)

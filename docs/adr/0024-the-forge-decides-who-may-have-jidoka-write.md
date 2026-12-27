@@ -29,7 +29,7 @@ someone lost access on the forge.
 - **One check, `access.Checker` in `internal/jobs/access`, answers for every path.** It fails
   closed: an unknown person, no linked account and no answer are refusals. The engine asks it in
   `Start` and `Signal`, which every job source and the API go through, so a new source cannot skip
-  it. Merging from the web app and saving an automation ask it in the control plane.
+  it. Saving an automation asks it in the control plane.
 - **Jidoka asks it again before it writes**:
   - as a run starts
   - before each step of a runner that asks for a token
@@ -44,9 +44,8 @@ someone lost access on the forge.
 - **A label covers what its sender read.** An issue starts nothing if its text possibly changed
   after the label went on, unless its author can write too.
 - **Jidoka keeps the starter apart from who a job acts for.** The job's first event records the
-  starter, for two uses. The job's commits and pull request name them. A merge from the web app
-  leaves out their own approval where the forge requires reviews. Someone who replies later must not
-  become the one whose approval does not count.
+  starter, because the job's commits and pull request name them. Someone who replies later must not
+  take their place.
 - **The check does not ask about admins and the operator.** They can change the config and the
   factory, which reach every repository anyway.
 

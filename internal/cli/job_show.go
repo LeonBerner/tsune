@@ -203,8 +203,8 @@ func printNext(sheet jobSheet, found foundJob) {
 		sheet.row("Next", "Read the output. Then run the job again")
 	case jobwords.ReviewPullRequest:
 		sheet.row("Next", "Review the pull request, and merge it")
-		if job.GetMergeGate() != nil {
-			command("Merge", "merge", "")
+		if url := job.GetPullRequest().GetUrl(); url != "" {
+			sheet.exact("Merge", termtext.OneLine(url))
 		}
 	}
 	if job.GetState() == tsunev1.JobState_JOB_STATE_FAILED {

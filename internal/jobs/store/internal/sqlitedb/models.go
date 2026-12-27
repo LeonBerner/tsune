@@ -64,7 +64,6 @@ type Job struct {
 	HoldsPlace          int64
 	Replied             int64
 	MergedBy            string
-	MergedByUser        string
 	Trial               int64
 	PushHeld            string
 	PushAllowedBy       string
@@ -85,7 +84,6 @@ type Job struct {
 	LaterJobs           string
 	FixingCheck         string
 	AwaitsMerge         string
-	SentMerge           string
 	ForkOf              string
 	AgentOptions        string
 	GateRun             string

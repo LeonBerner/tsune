@@ -7,6 +7,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
+	"github.com/LeonBerner/tsune/internal/orchestrator"
 )
 
 const maxMessageBytes = 4 << 10
@@ -20,6 +21,14 @@ type PersonActions struct {
 	}
 	Judge   JobJudge
 	Signals JobSignals
+}
+
+type WritableJobs interface {
+	Writable(ctx context.Context, id string, actsFor jobs.ActsFor, action string) (record.Job, error)
+}
+
+type JobSignals interface {
+	Signal(ctx context.Context, jobID string, signal orchestrator.Signal) (record.Job, error)
 }
 
 type JobJudge interface {

@@ -59,9 +59,6 @@ const (
 	JobServiceGetGateChangeProcedure = "/tsune.v1.JobService/GetGateChange"
 	// JobServiceSendBackGateProcedure is the fully-qualified name of the JobService's SendBackGate RPC.
 	JobServiceSendBackGateProcedure = "/tsune.v1.JobService/SendBackGate"
-	// JobServiceMergePullRequestProcedure is the fully-qualified name of the JobService's
-	// MergePullRequest RPC.
-	JobServiceMergePullRequestProcedure = "/tsune.v1.JobService/MergePullRequest"
 	// JobServiceDeleteJobProcedure is the fully-qualified name of the JobService's DeleteJob RPC.
 	JobServiceDeleteJobProcedure = "/tsune.v1.JobService/DeleteJob"
 	// JobServiceWatchJobsProcedure is the fully-qualified name of the JobService's WatchJobs RPC.
@@ -171,19 +168,6 @@ type JobServiceClient interface {
 	//   - FAILED_PRECONDITION when the job does not wait at a gate, when its
 	//     send_back_to is empty, or when run_id is not the run that paused last
 	SendBackGate(context.Context, *connect.Request[v1.SendBackGateRequest]) (*connect.Response[v1.SendBackGateResponse], error)
-	// MergePullRequest merges a job's pull request that waits for a person, at
-	// the head commit the merge gate judged, with Tsune's own token. The job's
-	// log and a comment on the pull request say who merged it. The job ends
-	// once Tsune sees the merge, as after a merge on the forge.
-	//
-	// It fails with these codes:
-	//   - NOT_FOUND when no job has that ID
-	//   - FAILED_PRECONDITION when the job's pull request does not wait for a
-	//     person, the merge gate did not judge it, it judged another commit than
-	//     head_sha, commits were pushed after it did, or the forge refuses the
-	//     merge, with the forge's reason
-	//   - UNAVAILABLE when the forge cannot be reached
-	MergePullRequest(context.Context, *connect.Request[v1.MergePullRequestRequest]) (*connect.Response[v1.MergePullRequestResponse], error)
 	// DeleteJob removes a job with its runs, logs and history, for good. It does
 	// not change the job's pull request, and Tsune no longer follows it.
 	//
@@ -303,12 +287,6 @@ func NewJobServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(jobServiceMethods.ByName("SendBackGate")),
 			connect.WithClientOptions(opts...),
 		),
-		mergePullRequest: connect.NewClient[v1.MergePullRequestRequest, v1.MergePullRequestResponse](
-			httpClient,
-			baseURL+JobServiceMergePullRequestProcedure,
-			connect.WithSchema(jobServiceMethods.ByName("MergePullRequest")),
-			connect.WithClientOptions(opts...),
-		),
 		deleteJob: connect.NewClient[v1.DeleteJobRequest, v1.DeleteJobResponse](
 			httpClient,
 			baseURL+JobServiceDeleteJobProcedure,
@@ -344,7 +322,6 @@ type jobServiceClient struct {
 	denyGate         *connect.Client[v1.DenyGateRequest, v1.DenyGateResponse]
 	getGateChange    *connect.Client[v1.GetGateChangeRequest, v1.GetGateChangeResponse]
 	sendBackGate     *connect.Client[v1.SendBackGateRequest, v1.SendBackGateResponse]
-	mergePullRequest *connect.Client[v1.MergePullRequestRequest, v1.MergePullRequestResponse]
 	deleteJob        *connect.Client[v1.DeleteJobRequest, v1.DeleteJobResponse]
 	watchJobs        *connect.Client[v1.WatchJobsRequest, v1.WatchJobsResponse]
 	watchJob         *connect.Client[v1.WatchJobRequest, v1.WatchJobResponse]
@@ -408,11 +385,6 @@ func (c *jobServiceClient) GetGateChange(ctx context.Context, req *connect.Reque
 // SendBackGate calls tsune.v1.JobService.SendBackGate.
 func (c *jobServiceClient) SendBackGate(ctx context.Context, req *connect.Request[v1.SendBackGateRequest]) (*connect.Response[v1.SendBackGateResponse], error) {
 	return c.sendBackGate.CallUnary(ctx, req)
-}
-
-// MergePullRequest calls tsune.v1.JobService.MergePullRequest.
-func (c *jobServiceClient) MergePullRequest(ctx context.Context, req *connect.Request[v1.MergePullRequestRequest]) (*connect.Response[v1.MergePullRequestResponse], error) {
-	return c.mergePullRequest.CallUnary(ctx, req)
 }
 
 // DeleteJob calls tsune.v1.JobService.DeleteJob.
@@ -531,19 +503,6 @@ type JobServiceHandler interface {
 	//   - FAILED_PRECONDITION when the job does not wait at a gate, when its
 	//     send_back_to is empty, or when run_id is not the run that paused last
 	SendBackGate(context.Context, *connect.Request[v1.SendBackGateRequest]) (*connect.Response[v1.SendBackGateResponse], error)
-	// MergePullRequest merges a job's pull request that waits for a person, at
-	// the head commit the merge gate judged, with Tsune's own token. The job's
-	// log and a comment on the pull request say who merged it. The job ends
-	// once Tsune sees the merge, as after a merge on the forge.
-	//
-	// It fails with these codes:
-	//   - NOT_FOUND when no job has that ID
-	//   - FAILED_PRECONDITION when the job's pull request does not wait for a
-	//     person, the merge gate did not judge it, it judged another commit than
-	//     head_sha, commits were pushed after it did, or the forge refuses the
-	//     merge, with the forge's reason
-	//   - UNAVAILABLE when the forge cannot be reached
-	MergePullRequest(context.Context, *connect.Request[v1.MergePullRequestRequest]) (*connect.Response[v1.MergePullRequestResponse], error)
 	// DeleteJob removes a job with its runs, logs and history, for good. It does
 	// not change the job's pull request, and Tsune no longer follows it.
 	//
@@ -659,12 +618,6 @@ func NewJobServiceHandler(svc JobServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(jobServiceMethods.ByName("SendBackGate")),
 		connect.WithHandlerOptions(opts...),
 	)
-	jobServiceMergePullRequestHandler := connect.NewUnaryHandler(
-		JobServiceMergePullRequestProcedure,
-		svc.MergePullRequest,
-		connect.WithSchema(jobServiceMethods.ByName("MergePullRequest")),
-		connect.WithHandlerOptions(opts...),
-	)
 	jobServiceDeleteJobHandler := connect.NewUnaryHandler(
 		JobServiceDeleteJobProcedure,
 		svc.DeleteJob,
@@ -709,8 +662,6 @@ func NewJobServiceHandler(svc JobServiceHandler, opts ...connect.HandlerOption) 
 			jobServiceGetGateChangeHandler.ServeHTTP(w, r)
 		case JobServiceSendBackGateProcedure:
 			jobServiceSendBackGateHandler.ServeHTTP(w, r)
-		case JobServiceMergePullRequestProcedure:
-			jobServiceMergePullRequestHandler.ServeHTTP(w, r)
 		case JobServiceDeleteJobProcedure:
 			jobServiceDeleteJobHandler.ServeHTTP(w, r)
 		case JobServiceWatchJobsProcedure:
@@ -772,10 +723,6 @@ func (UnimplementedJobServiceHandler) GetGateChange(context.Context, *connect.Re
 
 func (UnimplementedJobServiceHandler) SendBackGate(context.Context, *connect.Request[v1.SendBackGateRequest]) (*connect.Response[v1.SendBackGateResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tsune.v1.JobService.SendBackGate is not implemented"))
-}
-
-func (UnimplementedJobServiceHandler) MergePullRequest(context.Context, *connect.Request[v1.MergePullRequestRequest]) (*connect.Response[v1.MergePullRequestResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tsune.v1.JobService.MergePullRequest is not implemented"))
 }
 
 func (UnimplementedJobServiceHandler) DeleteJob(context.Context, *connect.Request[v1.DeleteJobRequest]) (*connect.Response[v1.DeleteJobResponse], error) {

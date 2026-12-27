@@ -78,8 +78,6 @@ case "$1 $2" in
   if [ -z "$head" ]; then head=fakehead; fi
   fork=false; if [ -f "$dir/pr-fork-$number" ]; then fork=true; fi
   case "$*" in
-  *"--json reviewDecision"*)
-    printf '{"reviewDecision":"%s"}\n' "$(cat "$dir/review-decision" 2>/dev/null)";;
   *--json*)
     # GitHub reads a pull request into a branch with a merge queue as blocked.
     status=CLEAN; if [ -f "$dir/merge-queue" ]; then status=BLOCKED; fi
@@ -137,11 +135,6 @@ case "$1 $2" in
   done
   exit 0;;
 "pr checks")
-  case "$*" in *--required*)
-    if [ ! -f "$dir/required-checks" ]; then echo "no required checks reported on the 'tsune/j_1' branch" >&2; exit 1; fi
-    cat "$dir/required-checks"
-    exit 0;;
-  esac
   if [ "$(cat "$dir/checks" 2>/dev/null)" = none ]; then echo "no checks reported on the 'tsune/j_1' branch" >&2; exit 1; fi
   show "$dir/checks" '[{"name":"test","bucket":"pass","link":"https://ci.example.test/1"}]'
   # gh exits 8 while checks are pending.
@@ -261,10 +254,6 @@ case "$method $endpoint" in
     enabled=false; if [ -f "$dir/merge-queue" ]; then enabled=true; fi
     queued=false; if [ -f "$dir/queued-$number" ]; then queued=true; fi
     printf '{"data":{"repository":{"pullRequest":{"isMergeQueueEnabled":%s,"isInMergeQueue":%s}}}}\n' "$enabled" "$queued"
-    exit 0;;
-  esac
-  case "$fields" in *latestOpinionatedReviews*)
-    show "$dir/approvals" '{"data":{"repository":{"pullRequest":{"baseRefName":"main","baseRef":null,"latestOpinionatedReviews":{"nodes":[]}}}}}'
     exit 0;;
   esac
   case "$fields" in *lastEditedAt*)

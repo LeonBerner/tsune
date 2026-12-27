@@ -122,12 +122,8 @@ func (v jobViews) foundJob(ctx context.Context, record record.Job) (*tsunev1.Fou
 	if err != nil {
 		return nil, err
 	}
-	members, err := v.mergers(ctx, record)
-	if err != nil {
-		return nil, err
-	}
 	found := &tsunev1.FoundJob{
-		Job:     v.jobMessage(record, jobStateOf(record.State, anyRunning(history)), effectiveRunsOnFrom(v.current.Settings().Factory, record), members),
+		Job:     v.jobMessage(record, jobStateOf(record.State, anyRunning(history)), effectiveRunsOnFrom(v.current.Settings().Factory, record)),
 		Request: truncateUTF8(v.store.Request(ctx, record), maxFoundRequestSize),
 		Agents:  agentRefs(agentsOf(history)),
 		CostUsd: figures.Cost,

@@ -430,13 +430,7 @@ A job reads as runs, then steps, then what the picked step did.
 - **A gate that takes the place of another one.** Its buttons are off for about a second, on this page and
   on Home. They have `aria-disabled` and not `disabled`, so that the browser keeps the focus. The focus
   then moves from a button to the panel or the row, and never to the button of a new gate.
-- **A held pull request.** **Merge** opens a dialog that says why the pull request waits and which commit
-  merges. Its button stays off until both are there. If the dialog finds no judged commit, it offers
-  **Retry**. When another commit takes the place of the one in the dialog, the button and the focus follow
-  the rule for a gate above.
-- **A refused merge.** The dialog shows the reason and reads the job again. It closes when its panel or its
-  row goes away, because the job no longer waits for a person. The panel of the job page goes after that
-  read. The row on Home goes with the next live update.
+- **A held pull request.** A link opens it on the forge, where a person merges it.
 - **A queued job.** It has one row for each thing that holds it back. A row has the attention lamp
   when a person must fix it, and the queued lamp when it clears by itself.
 

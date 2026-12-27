@@ -261,46 +261,6 @@ func (f *Forge) base(ctx context.Context, repo forge.RepoRef, number int) (branc
 	return base, err
 }
 
-// UnmetRules names the required checks with no run, and looks only at
-// starter's own approval. Forgejo refuses a merge its branch protection holds
-// back, even an admin's, unless the request asks to force it, which Merge never
-// does. An approval older than the newest commit does not count as another
-// person's: Forgejo may or may not count it, and does not say.
-func (f *Forge) UnmetRules(ctx context.Context, repo forge.RepoRef, number int, starter forge.Account) ([]string, error) {
-	base, err := f.base(ctx, repo, number)
-	if err != nil {
-		return nil, err
-	}
-	var unmet []string
-	if required := base.requiredChecks(); len(required) > 0 {
-		checks, err := f.Checks(ctx, repo, number)
-		if err != nil {
-			return nil, err
-		}
-		for _, name := range forge.NotRun(required, checks) {
-			unmet = append(unmet, forge.NotRunRule(name))
-		}
-	}
-	if starter.ID == "" || base.RequiredApprovals == 0 {
-		return unmet, nil
-	}
-	reviews, err := list[review](ctx, f.client, fmt.Sprintf("%s/pulls/%d/reviews", repoPath(repo), number), nil, maxListPages, nil)
-	if err != nil {
-		return nil, err
-	}
-	var by []string
-	for _, review := range reviews {
-		id := strconv.FormatInt(review.User.ID, 10)
-		if review.Official && review.reviewState() == forge.ReviewApproved && (!review.Stale || id == starter.ID) {
-			by = append(by, id)
-		}
-	}
-	if forge.NeedsOtherApproval(by, base.RequiredApprovals, starter) {
-		unmet = append(unmet, forge.OwnApproval)
-	}
-	return unmet, nil
-}
-
 // UpdateBranch merges the base into the branch, whatever update style the
 // repository defaults to. So the new head's parents are the old head and the
 // base's head. Forgejo allows a merge wherever it allows a rebase.

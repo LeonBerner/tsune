@@ -5,7 +5,7 @@ VALUES(sqlc.arg(id), sqlc.arg(source), sqlc.arg(origin), sqlc.arg(source_url), s
 -- name: SaveJob :exec
 -- Writes the lifecycle of a job, which is every column jobs.Decide decides.
 UPDATE jobs SET state = sqlc.arg(state), pr_number = sqlc.arg(pr_number), previous_pr_number = sqlc.arg(previous_pr_number),
-  pr_state = sqlc.arg(pr_state), pr_state_at = sqlc.arg(pr_state_at), pr_opened_at = sqlc.arg(pr_opened_at), merged_at = sqlc.arg(merged_at), merged_by = sqlc.arg(merged_by), merged_by_user = sqlc.arg(merged_by_user),
+  pr_state = sqlc.arg(pr_state), pr_state_at = sqlc.arg(pr_state_at), pr_opened_at = sqlc.arg(pr_opened_at), merged_at = sqlc.arg(merged_at), merged_by = sqlc.arg(merged_by),
   human_reviews = sqlc.arg(human_reviews), first_review_at = sqlc.arg(first_review_at), shipping = sqlc.arg(shipping),
   merge_gate_decision = sqlc.arg(merge_gate_decision), merge_gate_risk = sqlc.arg(merge_gate_risk), merge_gate_reason = sqlc.arg(merge_gate_reason),
   merge_gate_at = sqlc.arg(merge_gate_at), gate_agreed = sqlc.arg(gate_agreed), gate_too_loose = sqlc.arg(gate_too_loose), gate_too_strict = sqlc.arg(gate_too_strict),
@@ -14,7 +14,7 @@ UPDATE jobs SET state = sqlc.arg(state), pr_number = sqlc.arg(pr_number), previo
   gate_waiting_since = sqlc.arg(gate_waiting_since), gate_timeout_at = sqlc.arg(gate_timeout_at), gate_decided_by = sqlc.arg(gate_decided_by),
   gate_decided_at = sqlc.arg(gate_decided_at), gate_decision = sqlc.arg(gate_decision), gate_reason = sqlc.arg(gate_reason), gate_head = sqlc.arg(gate_head), gate_outdated = sqlc.arg(gate_outdated),
   remaining_timeout_ms = sqlc.arg(remaining_timeout_ms), resume_from_step = sqlc.arg(resume_from_step), resume_checkpoint_run = sqlc.arg(resume_checkpoint_run), merge_gate_head = sqlc.arg(merge_gate_head),
-  push_held = sqlc.arg(push_held), push_allowed_by = sqlc.arg(push_allowed_by), push_allowed = sqlc.arg(push_allowed), fixing_check = sqlc.arg(fixing_check), awaits_merge = sqlc.arg(awaits_merge), sent_merge = sqlc.arg(sent_merge),
+  push_held = sqlc.arg(push_held), push_allowed_by = sqlc.arg(push_allowed_by), push_allowed = sqlc.arg(push_allowed), fixing_check = sqlc.arg(fixing_check), awaits_merge = sqlc.arg(awaits_merge),
   spent_tokens = sqlc.arg(spent_tokens), spent_usd = sqlc.arg(spent_usd), budget = sqlc.arg(budget), over_budget = sqlc.arg(over_budget),
   holds_place = sqlc.arg(holds_place), replied = sqlc.arg(replied), acts_for = sqlc.arg(acts_for), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id);

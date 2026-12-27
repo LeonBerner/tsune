@@ -348,7 +348,7 @@ job above it adds, such as a new field of an API. So it must not reach its defau
 - **The order comes from the tree.** Nothing that a run reads can change the order.
 
 Only the merge that the control plane makes waits. A person can still merge the pull request on the
-forge or from the web app. A pull request left open for a person, such as one whose merge gate holds
+forge. A pull request left open for a person, such as one whose merge gate holds
 it, does not wait either.
 
 ### Work across repositories as one piece of work
