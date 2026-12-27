@@ -37,7 +37,7 @@ func pushWorkspace(t *testing.T, path, body string) (control, remote string) {
 	t.Chdir(work)
 	control = t.TempDir()
 	for name, value := range map[string]string{
-		"TSUNE_DIR": control, contract.BaseBranchEnv: "main", contract.BaseRefEnv: contract.BaseRef("main"), contract.BaseSHAEnv: "", "GH_TOKEN": "forge-token-0123456789", "MY_API_KEY": "not-a-known-shape-0123456789",
+		"TSUNE_DIR": control, contract.BranchEnv: "tsune/j_1", contract.BaseBranchEnv: "main", contract.BaseRefEnv: contract.BaseRef("main"), contract.BaseSHAEnv: "", "GH_TOKEN": "forge-token-0123456789", "MY_API_KEY": "not-a-known-shape-0123456789",
 		contract.SecretNamesEnv: "MY_API_KEY", contract.PushGuardEnv: "", contract.PushAllowedByEnv: "",
 	} {
 		t.Setenv(name, value)

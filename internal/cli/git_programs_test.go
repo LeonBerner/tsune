@@ -41,7 +41,7 @@ func stepRepository(t *testing.T, template string) (directory, origin string) {
 		"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "url." + origin + ".insteadOf", "GIT_CONFIG_VALUE_0": stepOrigin,
 		"TSUNE_DIR": control, "TSUNE_JOB_ID": "j_1", "TSUNE_REPO": gittest.ForgeRepository, "TSUNE_BASE_BRANCH": "main",
 		"TSUNE_FORGE_KIND": "forgejo", "TSUNE_FORGE_TOKEN": gittest.ForgeToken, "TSUNE_FORGE_API_URL": "http://127.0.0.1:1", "TSUNE_REPLAY_PR": "3",
-		contract.BaseRefEnv: contract.BaseRef("main"), contract.PushGuardEnv: "", contract.PushAllowedByEnv: "", contract.BaseSHAEnv: "",
+		contract.BaseRefEnv: contract.BaseRef("main"), contract.BranchEnv: "tsune/j_1", contract.PushGuardEnv: "", contract.PushAllowedByEnv: "", contract.BaseSHAEnv: "",
 	} {
 		t.Setenv(name, value)
 	}
