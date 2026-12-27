@@ -196,6 +196,7 @@ the other.
 | The proxy of a sandboxed runner opens no private address that `sandbox.reach` does not name, and never the address in `control_plane` | `TestTheProxyOfASandboxedRunnerOpensOnlyReach` in `internal/agentrunner`, `TestReachNeverOpensTheControlPlane` in `internal/egress` |
 | The proxy is the only way out of a sandboxed step. A step itself finds no name outside of `/etc/hosts`, on macOS except that of its own machine. No step connects to the control plane or takes its port | `TestTheProxyIsTheOnlyWayOutOfASandboxedStep`, `TestTheProxyIsTheOnlyWayOutOfAStepUsersStep` and `TestTheNetworkOfAStepClosesThePortsOfAControlPlane`. For macOS also `TestASandboxedStepLooksUpNoNameWithoutTheProxy`, and only on GitHub `TestAppleNetworkReachesNoOtherMachineFromAStep` and `TestAppleNetworkListensOnNoClosedPortFromAStep`, in `internal/agentrunner`, `TestNoOpenPortOpensAClosedPort` in `internal/sandbox` |
 | On Linux, a step starts only after the runner has its ports, and a runner that cannot give a step a network of its own does not start | `TestAStepRunsOnlyAfterTheRunnerHasItsListener` and `TestTheRunnerDoesNotStartWhereAStepGetsNoNetworkOfItsOwn` in `internal/agentrunner` |
+| A checkpoint is an error when one of its Git commands does not start | `TestACheckpointIsAnErrorWhenOneOfItsGitCommandsDoesNotStart` in `internal/runner` |
 | On macOS, a step does not start when the runner cannot see which ports are in use | `TestAStepStartsOnlyWhenTheRunnerSeesThePortsInUse` in `internal/sandbox` |
 | A sandboxed step reads and writes no protected path, and a runner that would let a step move one does not start | `TestSandboxReadOpensNoProtectedPath` and `TestARunnerDoesNotStartWhenAStepCouldMoveAProtectedPath` in `internal/agentrunner`, `TestAStepReadsNeitherTheSettingsNorTheStateBesideThem` in `internal/cli` |
 | Each new setting of a local runner is protected or holds no secret file | `TestEachSettingOfALocalRunnerIsProtectedOrHoldsNoSecretFile` in `internal/agentrunner` |
@@ -237,6 +238,9 @@ when you change `internal/sandbox`, `internal/egress` or a connector:
   Then it becomes the command. The runner carries each connection to the same port of this machine.
 - So each program that starts a sandboxed step calls `sandbox.BecomeStep` first in `main`. A test program does it
   in `TestMain`. Without that call, the sandbox refuses to start on Linux.
+- A Git command that did not start is no answer of Git. Ask a yes or no question with `workspaceGit.answer`, because
+  bwrap and Git can end with the same exit code. Otherwise a checkpoint could lack a change, and a gate would not show
+  it.
 - The program that opens the ports runs with the rights and the environment of the step. The runner trusts it only
   because it runs before the command. So the command must never get the socket.
 - The rules for ports come last in the Seatbelt profile. Their order is: the ports in use, `sandbox.reach`, the

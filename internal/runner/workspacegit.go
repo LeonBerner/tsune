@@ -268,6 +268,16 @@ func (g workspaceGit) withPaths(ctx context.Context, paths []string, args ...str
 	return g.run(ctx, joinPaths(paths), args...)
 }
 
+// answer gives what git says to a question that it answers no with exit code 1.
+func (g workspaceGit) answer(ctx context.Context, args ...string) (yes bool, said string, err error) {
+	code, said, err := g.exitCode(ctx, args...)
+	if code == 0 || code == 1 {
+		return code == 0, said, nil
+	}
+	return false, "", err
+}
+
+// exitCode gives -1 for a git that did not start. bwrap ends with 1 too, but only git does that without a word.
 func (g workspaceGit) exitCode(ctx context.Context, args ...string) (int, string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd, cleanup := g.command(ctx, args...)
@@ -279,6 +289,8 @@ func (g workspaceGit) exitCode(ctx context.Context, args ...string) (int, string
 	switch {
 	case err == nil:
 		return 0, strings.TrimSpace(stdout.String()), nil
+	case cmd.ProcessState == nil || cmd.ProcessState.ExitCode() == 1 && stderr.Len() > 0:
+		return -1, "", gitError(&stderr, err)
 	case errors.As(err, &exitErr) && exitErr.ExitCode() > 0:
 		return exitErr.ExitCode(), strings.TrimSpace(stdout.String()), gitError(&stderr, err)
 	default:
