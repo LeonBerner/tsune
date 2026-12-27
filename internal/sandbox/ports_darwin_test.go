@@ -87,8 +87,7 @@ func TestNoOpenPortOpensAClosedPort(t *testing.T) {
 		return listener, uint16(listener.Addr().(*net.TCPAddr).Port)
 	}
 	_, proxy := listen()
-	service, port := listen()
-	sandbox, err := New(Options{Home: t.TempDir(), Network: Network{Proxy: proxy, Open: []uint16{port}}})
+	sandbox, err := New(Options{Home: t.TempDir(), Network: Network{Proxy: proxy}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,11 +95,12 @@ func TestNoOpenPortOpensAClosedPort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, test := range map[string]struct {
-		closed []uint16
-		want   bool
-	}{"open": {nil, true}, "open and closed": {[]uint16{port}, false}} {
-		policy.Network.Closed = test.closed
+	for name, want := range map[string]bool{"open": true, "open and closed": false} {
+		service, port := listen()
+		policy.Network.Open, policy.Network.Closed = []uint16{port}, nil
+		if !want {
+			policy.Network.Closed = []uint16{port}
+		}
 		args, err := policy.WrapStep(t.Context(), []string{"/usr/bin/nc", "-w", "1", "127.0.0.1", service.Addr().String()[len("127.0.0.1:"):]})
 		if err != nil {
 			t.Fatal(err)
@@ -110,8 +110,8 @@ func TestNoOpenPortOpensAClosedPort(t *testing.T) {
 		reached := make(chan bool, 1)
 		go func() { reached <- accepted(service) }()
 		_ = command.Run()
-		if got := <-reached; got != test.want {
-			t.Errorf("a step reaches a port that is %s: %v, want %v", name, got, test.want)
+		if got := <-reached; got != want {
+			t.Errorf("a step reaches a port that is %s: %v, want %v", name, got, want)
 		}
 	}
 }
