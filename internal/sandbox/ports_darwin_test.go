@@ -47,7 +47,7 @@ func TestAStepStartsOnlyWhenTheRunnerSeesThePortsInUse(t *testing.T) {
 			listSockets = func(ctx context.Context) *exec.Cmd {
 				return exec.CommandContext(ctx, "/bin/sh", "-c", test.script, looks)
 			}
-			args, err := policy.WrapStep(t.Context(), []string{"/usr/bin/true"})
+			args, _, _, err := policy.WrapStep(t.Context(), []string{"/usr/bin/true"}, nil)
 			if started := err == nil && len(args) > 0; started != (test.refusal == "") {
 				t.Fatalf("the step starts: %v, %v, want the refusal %q", started, err, test.refusal)
 			}
@@ -133,7 +133,7 @@ func TestNoOpenPortOpensAClosedPort(t *testing.T) {
 		if !want {
 			policy.Network.Closed = []uint16{port}
 		}
-		args, err := policy.WrapStep(t.Context(), []string{"/usr/bin/nc", "-w", "1", "127.0.0.1", service.Addr().String()[len("127.0.0.1:"):]})
+		args, _, _, err := policy.WrapStep(t.Context(), []string{"/usr/bin/nc", "-w", "1", "127.0.0.1", service.Addr().String()[len("127.0.0.1:"):]}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -170,7 +170,7 @@ func TestTheRunnerSeesEachPortInUse(t *testing.T) {
 		inUse[each.network] = netip.MustParseAddrPort(address.String()).Port()
 	}
 	policy := Policy{Network: Network{Proxy: inUse["tcp4"]}, backend: &seatbelt, launcher: SandboxExec}
-	args, err := policy.WrapStep(t.Context(), []string{"/usr/bin/true"})
+	args, _, _, err := policy.WrapStep(t.Context(), []string{"/usr/bin/true"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

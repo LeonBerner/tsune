@@ -59,7 +59,7 @@ func TestStepsCannotReadTheRunnersToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := policy.Wrap([]string{"/bin/cat", token})
+	args, _, _ := policy.Wrap([]string{"/bin/cat", token}, nil)
 	command := exec.Command(args[0], args[1:]...)
 	command.Env = environment
 	if output, err := command.Output(); len(output) != 0 {
@@ -92,7 +92,7 @@ func TestStepsReachNoUnixSocketOutsideTheirRun(t *testing.T) {
 			host, port, _ := net.SplitHostPort(listener.Addr().String())
 			flags = []string{host, port}
 		}
-		args := policy.Wrap(append([]string{"/usr/bin/nc", "-w", "1"}, flags...))
+		args, _, _ := policy.Wrap(append([]string{"/usr/bin/nc", "-w", "1"}, flags...), nil)
 		command := exec.Command(args[0], args[1:]...)
 		command.Env = environment
 		command.Stdin = nil

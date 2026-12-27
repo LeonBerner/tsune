@@ -28,7 +28,7 @@ func TestStepsCannotChangeReadOnlyPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	step := func(script string) error {
-		args := policy.Wrap([]string{"/bin/sh", "-c", script})
+		args, _, _ := policy.Wrap([]string{"/bin/sh", "-c", script}, nil)
 		command := exec.Command(args[0], args[1:]...)
 		command.Env, command.Dir = environment, root
 		return command.Run()

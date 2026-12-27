@@ -59,9 +59,11 @@ func (o GenuineObjects) take(ctx context.Context, wanted string, reading ...stri
 	}
 	var readSaid, storeSaid bytes.Buffer
 	// An empty name tells git that the history ends nowhere, whatever the workspace says.
-	read := o.workspace.withEnv("GIT_SHALLOW_FILE=").command(ctx, append([]string{"pack-objects", "--stdout", "--quiet", "--window=0"}, reading...)...)
+	read, cleanupRead := o.workspace.withEnv("GIT_SHALLOW_FILE=").command(ctx, append([]string{"pack-objects", "--stdout", "--quiet", "--window=0"}, reading...)...)
+	defer cleanupRead()
 	read.Stdin, read.Stdout, read.Stderr = strings.NewReader(wanted), to, &readSaid
-	store := o.command(ctx, "index-pack", "--stdin")
+	store, cleanupStore := o.command(ctx, "index-pack", "--stdin")
+	defer cleanupStore()
 	store.Stdin, store.Stderr = from, &storeSaid
 	err = store.Start()
 	// With this copy open, git would not see that the other side ended.
@@ -100,7 +102,8 @@ func (o GenuineObjects) checkFolders(ctx context.Context, ids []string) error {
 	if len(folders) == 0 {
 		return nil
 	}
-	read := o.command(ctx, "cat-file", "--batch")
+	read, cleanup := o.command(ctx, "cat-file", "--batch")
+	defer cleanup()
 	read.Stdin = strings.NewReader(strings.Join(folders, "\n"))
 	stdout, err := read.StdoutPipe()
 	if err != nil {

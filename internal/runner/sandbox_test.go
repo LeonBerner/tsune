@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -16,13 +17,14 @@ type prefixSandbox struct {
 	watches, stops, explains int
 }
 
-func (s *prefixSandbox) Wrap(command []string) []string {
+func (s *prefixSandbox) Wrap(command []string, files []*os.File) ([]string, []*os.File, func()) {
 	s.got = slices.Clone(command)
-	return append([]string{"/usr/bin/env", "SANDBOXED=yes"}, command...)
+	return append([]string{"/usr/bin/env", "SANDBOXED=yes"}, command...), files, func() {}
 }
 
-func (s *prefixSandbox) WrapStep(_ context.Context, command []string) ([]string, error) {
-	return s.Wrap(command), nil
+func (s *prefixSandbox) WrapStep(_ context.Context, command []string, files []*os.File) ([]string, []*os.File, func(), error) {
+	wrapped, inherited, cleanup := s.Wrap(command, files)
+	return wrapped, inherited, cleanup, nil
 }
 
 func (s *prefixSandbox) Watch() func(explain bool) string {
