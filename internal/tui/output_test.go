@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -34,6 +35,9 @@ func withSteps(job *tsunev1.Job, steps string) Inbox {
 	for _, step := range page.Progress {
 		if step.State != tsunev1.StepState_STEP_STATE_PENDING && step.State != tsunev1.StepState_STEP_STATE_SKIPPED {
 			step.RunId = "r_1"
+			if step.Name != "gate" {
+				step.StartedAt = since(time.Minute)
+			}
 		}
 	}
 	return withPage(inboxOf(job), page)
@@ -91,10 +95,12 @@ func TestTheScreenOfTheOutputOfAFailedStep(t *testing.T) {
 
 func TestLOpensTheStepThatMattersMost(t *testing.T) {
 	for steps, want := range map[string]string{
-		"a=failed b=works":       "a",
-		"a=works b=5s":           "a",
-		"a=4s b=waits c=to-come": "a",
-		"a=4s b=timed-out":       "a",
+		"a=failed b=works":          "a",
+		"a=works b=5s":              "a",
+		"a=timed-out b=5s":          "a",
+		"a=4s gate=waits c=to-come": "a",
+		"a=4s gate=timed-out":       "a",
+		"a=4s gate=failed":          "a",
 	} {
 		person := sit(t, 80, 24, withSteps(fiveJobs()[3], steps))
 		if person.types(t, "l"); person.now.output.step != want {
@@ -130,7 +136,7 @@ func TestTheOutputFollowsOnlyAtTheEnd(t *testing.T) {
 	person.types(t, "G")
 	person.wantSays(t, "│ line 200000")
 	person.types(t, "g")
-	person.wantSays(t, "The start of this output is not here", "For more of it, use tsune job log j_91aa --run r_1")
+	person.wantSays(t, "The start of this output is not here", "For more of it, use this command: tsune job log j_91aa --run r_1")
 }
 
 func TestAnOutputNamesItsStepAndSaysOnlyWhatIsTrue(t *testing.T) {
@@ -159,7 +165,7 @@ func TestNoKeyInAnOutputAnswersAGate(t *testing.T) {
 		d := newDesk(t, 80, 24, inbox)
 		d.types(t, "enter", "l", "p")
 		before := d.sees()
-		if d.types(t, "a", "y", "d", "y", "enter", "o", "s", "1"); d.sees() != before || len(d.asks)+len(d.sent) != 0 {
+		if d.types(t, "a", "y", "d", "y", "enter", "o", "s", "1", "n"); d.sees() != before || len(d.asks)+len(d.sent) != 0 {
 			t.Errorf("the keys ask %v, send %v and show\n%s", d.asks, d.sent, d.sees())
 		}
 		d.gets(t, inboxOf(fiveJobs()[3]))

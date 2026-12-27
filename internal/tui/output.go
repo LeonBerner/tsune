@@ -39,20 +39,23 @@ func (s state) progress() []*tsunev1.StepProgress {
 	return s.page.GetProgress()
 }
 
-func hasOutput(step *tsunev1.StepProgress) bool { return step.GetRunId() != "" && step.GetName() != "" }
+// hasOutput leaves out a gate, because it prints nothing.
+func hasOutput(step *tsunev1.StepProgress) bool {
+	return step.GetRunId() != "" && step.GetName() != "" && !isGate(step)
+}
 
-// isGate goes by the start for the two states that a step can also have, because a decided gate has none.
+// isGate goes by the start for the three states that a step can also have, because a gate has none.
 func isGate(step *tsunev1.StepProgress) bool {
 	switch step.GetState() {
 	case tsunev1.StepState_STEP_STATE_WAITING, tsunev1.StepState_STEP_STATE_APPROVED, tsunev1.StepState_STEP_STATE_DENIED:
 		return true
-	case tsunev1.StepState_STEP_STATE_TIMED_OUT, tsunev1.StepState_STEP_STATE_CANCELLED:
+	case tsunev1.StepState_STEP_STATE_FAILED, tsunev1.StepState_STEP_STATE_TIMED_OUT, tsunev1.StepState_STEP_STATE_CANCELLED:
 		return step.GetStartedAt() == nil
 	}
 	return false
 }
 
-// stepToRead is the last step that failed, else the one that works, else the last one that ran. A gate prints nothing.
+// stepToRead is the last step that failed, else the one that works, else the last one that ran.
 func stepToRead(steps []*tsunev1.StepProgress) (step *tsunev1.StepProgress) {
 	most := 0
 	for _, one := range steps {
@@ -63,7 +66,7 @@ func stepToRead(steps []*tsunev1.StepProgress) (step *tsunev1.StepProgress) {
 		case tsunev1.StepState_STEP_STATE_RUNNING:
 			matters = 2
 		}
-		if hasOutput(one) && !isGate(one) && matters >= most {
+		if hasOutput(one) && matters >= most {
 			step, most = one, matters
 		}
 	}
@@ -174,10 +177,9 @@ func (s state) stepInWords() string {
 func (s state) outputView() outputView {
 	view := outputView{printed: s.output.shown, columns: s.columns(), rows: max(s.room()-len(s.headOfOutput()), 1)}
 	if s.output.shown.first > 0 {
-		more := "For more of it, use tsune job log " + oneLine(s.open.GetId()) + " --run " + oneLine(s.output.run)
-		view.above = slices.Concat(
-			s.sentence("The start of this output is not here, because the terminal keeps at most the last 1 MiB of a step.", false, linesAfterOutput),
-			s.sentence(more, false, linesAfterOutput), []string{""})
+		const start = "The start of this output is not here, because the terminal keeps at most the last 1 MiB of a step. For more of it, use this command:"
+		command := "tsune job log " + oneLine(s.open.GetId()) + " --run " + oneLine(s.output.run)
+		view.above = slices.Concat(s.sentence(start, false, len(start)), s.sentence(command, false, linesAfterOutput), []string{""})
 	}
 	text, again := s.afterOutput()
 	view.below = s.sentence(text, again, linesAfterOutput)
