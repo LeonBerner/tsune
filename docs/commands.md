@@ -189,10 +189,14 @@ screen shows the counts until you open another job. The place in the text stays 
   y approve   esc back   q quit
 ```
 
-- The answer counts only for the question that you read. If the job asks something else now, the screen shows the
-  new question, and nothing goes out. After the confirmation shows, the server compares only the run of the gate.
+- The answer counts only if the question stayed the same since you pressed Enter: its text, the jobs that start and
+  the change. If a part was different at any time, `a` and `d` show `This job asks something new`, and nothing goes out.
+  This is true also if the old question is back. Read the question from its start, then answer.
+- After the confirmation shows, the server compares only the run of the gate.
 - A `y` counts only if it stands alone. Wait 0.3 seconds after the confirmation shows, and press no other key directly
-  before or after it. A pasted text never sends an answer.
+  before or after it. After Ctrl+Z and `fg`, wait again.
+- A pasted text sends no answer if your terminal marks it as pasted. Most terminals do. If yours does not, Tsune cannot
+  tell the text from keys, so paste nothing at a gate.
 - `a` and `d` work only after Tsune read the job, the jobs that it starts and its change, and only with a connection.
   If they do not work, the screen says why.
 - If the confirmation does not fit in the window, `a` and `d` do nothing, and the screen says that the window is too
@@ -202,8 +206,8 @@ screen shows the counts until you open another job. The place in the text stays 
 - Some gates need the web app, for example if nobody can know the change here. The screen then shows the address of
   the job there.
 - If Tsune refuses the answer, the screen says why, and how the job stands now.
-- If no answer comes back, the screen says so, and the terminal never sends yours again. Tsune may still act on it, so
-  look at the state of the job before you answer once more.
+- If no answer comes back, or no clear one, the screen says so, and the terminal never sends yours again. Tsune may
+  still act on it, so look at the state of the job before you answer once more.
 
 ### The keys
 
