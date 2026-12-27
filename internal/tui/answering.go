@@ -295,7 +295,7 @@ func (s state) whyNoAnswer(choice noChoice) string {
 	const keys = "a and d "
 	switch choice {
 	case needsWebApp:
-		return s.firstThatFits("Answer this question in the web app", "Answer in the web app")
+		return s.firstThatFits("Answer this question in the web app", "Answer in the web app", "Use the web app")
 	case notConnected:
 		known := "There is no connection. "
 		switch {
@@ -312,13 +312,13 @@ func (s state) whyNoAnswer(choice noChoice) string {
 	case notRead:
 		switch {
 		case s.change != nil:
-			return s.firstThatFits("The change is read. "+keys+"wait for the jobs", keys+"wait for the jobs")
+			return s.firstThatFits("The change is read. "+keys+"wait for the jobs", keys+"wait for the jobs", "Jobs not read")
 		case s.page != nil:
-			return s.firstThatFits(keys + "wait for the change")
+			return s.firstThatFits(keys+"wait for the change", "Change not read")
 		}
-		return s.firstThatFits(keys+"wait for the jobs and the change", keys+"wait for the jobs")
+		return s.firstThatFits(keys+"wait for the jobs and the change", keys+"wait for the jobs", "Jobs not read")
 	case noRoom:
-		return s.firstThatFits("The window is too small for an answer", "Too small for an answer")
+		return s.firstThatFits("The window is too small for an answer", "Too small for an answer", "Too small")
 	}
 	if s.page.GetJob().GetGate().GetApprovalRefused() != "" {
 		return s.firstThatFits("Nobody can approve this gate now")
