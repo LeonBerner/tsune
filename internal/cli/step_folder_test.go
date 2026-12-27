@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/LeonBerner/tsune/internal/runner/gittest"
 )
 
 var madeFolders string
@@ -19,7 +21,7 @@ func madeOnce(t *testing.T, name string, fill func(folder string)) string {
 	}
 	made := t.TempDir()
 	fill(made)
-	if err := os.CopyFS(kept, os.DirFS(made)); err != nil {
+	if err := os.CopyFS(kept, gittest.FilesOf(t, made)); err != nil {
 		t.Fatal(err)
 	}
 	return kept

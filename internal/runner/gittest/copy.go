@@ -27,7 +27,7 @@ func CopyOf(t *testing.T, name string, fill func(folder string)) (folder string)
 	if kept.files == nil {
 		made := t.TempDir()
 		fill(made)
-		kept.files = filesOf(t, made)
+		kept.files = FilesOf(t, made)
 	}
 	folder = t.TempDir()
 	if err := os.CopyFS(folder, kept.files); err != nil {
@@ -36,12 +36,16 @@ func CopyOf(t *testing.T, name string, fill func(folder string)) (folder string)
 	return folder
 }
 
-func filesOf(t *testing.T, folder string) fstest.MapFS {
+// FilesOf reads the files of a folder. It leaves out the lock that a git in the background can remove at any moment.
+func FilesOf(t *testing.T, folder string) fstest.MapFS {
 	t.Helper()
 	files := fstest.MapFS{}
 	err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if entry.Name() == "maintenance.lock" {
+			return nil
 		}
 		info, err := entry.Info()
 		if err != nil {
