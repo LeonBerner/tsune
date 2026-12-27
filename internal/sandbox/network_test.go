@@ -6,7 +6,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 )
@@ -94,8 +93,8 @@ func TestStepsReachNoUnixSocketOutsideTheirRun(t *testing.T) {
 		_ = command.Run()
 		return <-done
 	}
-	if runtime.GOOS == "linux" && !connect(t, "tcp", "127.0.0.1:0") {
-		t.Error("a step could not reach a host over IP")
+	if connect(t, "tcp", "127.0.0.1:0") {
+		t.Error("a step reached a service of this machine over IP")
 	}
 	if !connect(t, "unix", filepath.Join(root, "own.sock")) {
 		t.Error("a step could not reach a socket in its own run")

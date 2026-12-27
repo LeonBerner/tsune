@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package agentrunner
 
 import (
@@ -27,9 +29,7 @@ func TestTheNetworkOfAStepClosesThePortsOfAControlPlane(t *testing.T) {
 }
 
 func TestReachOpensNoPortOfAControlPlaneOnThisMachine(t *testing.T) {
-	if goos != "darwin" {
-		t.Skip("on Linux, the sandbox closes no port yet")
-	}
+	requireSandbox(t)
 	for _, entry := range []string{"localhost:7331", "127.0.0.1:4711"} {
 		settings := reachSettings("http://192.0.2.5:4711", entry)
 		settings.DataDirectory = t.TempDir()

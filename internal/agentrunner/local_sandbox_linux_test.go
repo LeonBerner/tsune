@@ -2,26 +2,20 @@ package agentrunner
 
 import (
 	"io"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/LeonBerner/tsune/internal/sandbox"
 )
 
 var sandboxDenial = regexp.MustCompile(`No such file or directory|Directory nonexistent|Read-only file system`)
 
 var networkDenial = regexp.MustCompile(`network is unreachable`)
 
-func requireProxyOnly(t *testing.T) {
-	t.Helper()
-	t.Skip("on Linux, a sandboxed step can still connect without the proxy")
-}
-
 func requireSandbox(t *testing.T) {
 	t.Helper()
-	if _, err := sandbox.New(sandbox.Options{Home: t.TempDir()}); err != nil {
-		t.Skipf("bubblewrap cannot sandbox steps here: %v", err)
+	if output, err := exec.Command("bwrap", "--unshare-all", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "true").CombinedOutput(); err != nil {
+		t.Skipf("bubblewrap cannot sandbox steps here: %v: %s", err, output)
 	}
 }
 
