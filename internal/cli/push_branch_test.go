@@ -56,7 +56,8 @@ func inWorkspace(t *testing.T, script string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return "cd '" + directory + "' || exit; " + script
+	return "cd '" + directory + "' || exit; export GIT_AUTHOR_NAME=tester GIT_AUTHOR_EMAIL=tester@example.test" +
+		" GIT_COMMITTER_NAME=tester GIT_COMMITTER_EMAIL=tester@example.test; " + script
 }
 
 func TestAPushGoesOnlyToTheBranchOfTheJob(t *testing.T) {
