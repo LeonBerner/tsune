@@ -23,7 +23,7 @@ const maxHistoryBytes = 256 << 20
 
 var errOtherChange = errors.New("the saved change does not give the commits and files that the gate saved")
 
-// cleanGit borrows only the objects of the workspace, so no setting, attribute,
+// cleanGit has at most the objects of the workspace, so no setting, attribute,
 // ref or replacement that a step left can change what git answers.
 type cleanGit struct {
 	workspaceGit
@@ -39,8 +39,18 @@ var cleanGitSettings = [][2]string{
 	{"core.precomposeUnicode", "false"},
 }
 
-// openCleanGit writes new objects into the workspace only with keep.
-func openCleanGit(ctx context.Context, git workspaceGit, remote gateOrigin, keep bool) (clean cleanGit, remove func(), err error) {
+// objectUse says what a cleanGit does with the objects of the workspace.
+type objectUse int
+
+const (
+	readObjects objectUse = iota
+	// writeObjects also writes new objects into the workspace.
+	writeObjects
+	// copyObjects starts with no object, and with a history that ends nowhere.
+	copyObjects
+)
+
+func openCleanGit(ctx context.Context, git workspaceGit, remote gateOrigin, use objectUse) (clean cleanGit, remove func(), err error) {
 	answer, err := git.output(ctx, "rev-parse", "--path-format=absolute", "--show-object-format", "--git-path", "objects", "--git-path", "shallow")
 	if err != nil {
 		return cleanGit{}, nil, err
@@ -81,15 +91,17 @@ func openCleanGit(ctx context.Context, git workspaceGit, remote gateOrigin, keep
 	clean.workspaceGit = clean.withEnv(
 		"GIT_DIR="+clean.directory,
 		"GIT_INDEX_FILE="+filepath.Join(clean.directory, "index"),
-		"GIT_SHALLOW_FILE="+shallow,
 		"GIT_ATTR_NOSYSTEM=1",
 		"HOME="+clean.directory,
 		"XDG_CONFIG_HOME="+clean.directory,
 	)
-	if keep {
-		clean.workspaceGit = clean.withEnv("GIT_OBJECT_DIRECTORY=" + objects)
-	} else {
-		clean.workspaceGit = clean.withEnv("GIT_ALTERNATE_OBJECT_DIRECTORIES=" + strconv.Quote(objects))
+	switch use {
+	case copyObjects:
+		clean.workspaceGit = clean.withEnv("GIT_SHALLOW_FILE=")
+	case writeObjects:
+		clean.workspaceGit = clean.withEnv("GIT_SHALLOW_FILE="+shallow, "GIT_OBJECT_DIRECTORY="+objects)
+	default:
+		clean.workspaceGit = clean.withEnv("GIT_SHALLOW_FILE="+shallow, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+strconv.Quote(objects))
 	}
 	return clean, discard, nil
 }
