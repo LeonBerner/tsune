@@ -540,8 +540,8 @@ empty `NO_PROXY`, and the variables that tools read certificates from: `SSL_CERT
 proxy or extra certificates, set those variables for the runner. Its own proxy then uses them.
 
 With the [sandbox](sandbox.md) on, more tools go through the proxy, and it
-[refuses private addresses](sandbox.md#what-the-proxy-opens). On macOS, it is the only way out of a step. On
-Linux, a step can still connect without the proxy. The runner then also sets these variables:
+[refuses private addresses](sandbox.md#what-the-proxy-opens). It is also the only way out of a step. The runner
+then also sets these variables:
 
 - `HTTP_PROXY`, for plain HTTP
 - `NODE_USE_ENV_PROXY=1`, for the `fetch`, `http` and `https` of a Node version that knows it. Some

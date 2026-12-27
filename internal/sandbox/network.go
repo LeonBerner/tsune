@@ -12,14 +12,14 @@ import (
 	"time"
 )
 
-// Network says what a step reaches over IP on macOS. Its zero value opens nothing, and bubblewrap does
-// not use it.
+// Network says what a step reaches over IP. Its zero value opens nothing.
 type Network struct {
 	// Proxy is the port of the egress proxy on this machine.
 	Proxy uint16
 	// Open are ports of this machine that a step reaches although another program listens there.
 	Open []uint16
-	// Closed are ports of this machine where a step can neither connect nor listen.
+	// Closed are ports of this machine that Open cannot name. On macOS, a step can neither connect nor listen
+	// there. On Linux, a step has ports of its own.
 	Closed []uint16
 
 	// localhost opens each port of this machine that is not in busy or Closed.
@@ -27,16 +27,31 @@ type Network struct {
 	busy      portsInUse
 }
 
-func (n Network) check() error {
+// lowestOpenPort is the first port that a program without capabilities opens in a new network on Linux.
+const lowestOpenPort = 1024
+
+func (n Network) check(ownNetwork bool) error {
 	for _, port := range n.Open {
 		if slices.Contains(n.Closed, port) {
 			return fmt.Errorf("sandbox.reach: port %d of this machine is closed to every step, because a control plane can use it. Give the service another port", port)
+		}
+		if ownNetwork && port < lowestOpenPort {
+			return fmt.Errorf("sandbox.reach: a step on Linux cannot reach port %d of this machine, because that port is below %d. Let the service listen on a port from %d", port, lowestOpenPort, lowestOpenPort)
 		}
 	}
 	if slices.Contains(n.Closed, n.Proxy) {
 		return fmt.Errorf("the egress proxy got the port %d of the control plane. Start the runner again", n.Proxy)
 	}
 	return nil
+}
+
+// ports are those that a step in a network of its own needs.
+func (n Network) ports() []uint16 {
+	ports := slices.Clone(n.Open)
+	if n.Proxy != 0 {
+		ports = append(ports, n.Proxy)
+	}
+	return union(ports, nil)
 }
 
 const (

@@ -162,8 +162,6 @@ func (l *Local) serveCredentials(log io.Writer, listener net.Listener) (err erro
 	return err
 }
 
-// On Linux, a sandboxed step still has a direct way out, so there these options limit only the tools that
-// use the proxy.
 func (l *Local) proxyOptions(log io.Writer) egress.Options {
 	if !l.config.Sandbox.Enabled {
 		return egress.Options{Log: log}

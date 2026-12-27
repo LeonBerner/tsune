@@ -57,6 +57,13 @@ func TestStepsCannotReadTheRunnersToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	beside := filepath.Join(readable, "beside")
+	if err := os.WriteFile(beside, []byte("beside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if output, err := commandIn(t, policy, environment, "/bin/cat", beside).Output(); string(output) != "beside" {
+		t.Fatalf("a step read %q of the file beside the token, so this test proves nothing: %v", output, err)
+	}
 	if output, err := commandIn(t, policy, environment, "/bin/cat", token).Output(); len(output) != 0 {
 		t.Fatalf("a step read the token: %q, %v", output, err)
 	}

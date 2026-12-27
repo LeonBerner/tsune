@@ -50,8 +50,7 @@ network that is not internal can go around it ([Network](runners.md#network)).
 For a local runner with the sandbox on, it refuses each address that is not public, unless
 [`sandbox.reach`](sandbox.md#let-steps-reach-a-private-address) names the host and port. That setting
 never opens the address in `control_plane`, but the proxy does not check the hosts in `credentials`.
-On macOS, it is the only way out of a step. On Linux, it limits only the tools that use it, because a step
-can still connect without it. If the runner itself uses a proxy, that proxy looks up the names, and the runner
+It is the only way out of a step. If the runner itself uses a proxy, that proxy looks up the names, and the runner
 [checks less](sandbox.md#limits). Without the sandbox, the proxy refuses no address.
 
 ## Local runners
@@ -93,16 +92,14 @@ With the sandbox on, a step cannot do these things:
 - reach container engines
 - write `factory/` beside the settings file, or the `tsune` program
 - on macOS, reach another Unix socket outside its run and its `sandbox.write` paths
-- on macOS, open a connection of its own to another machine without the runner's proxy
-- on macOS, connect to the port of the control plane on this machine, or listen on it
+- open a connection of its own to another machine without the runner's proxy
+- connect to the port of the control plane on this machine, or take that port
+- on Linux, reach a service on this machine that `sandbox.reach` does not name, or an abstract Unix socket
 
 The sandbox has these gaps:
 
 - **Data that leaves.** A step can send whatever it can read to any public host. The proxy refuses only
   private addresses.
-- **Network on Linux.** The network is open. A step can reach any host over IP, and services that listen on
-  the host's `localhost`, such as the control plane. The runner's proxy refuses private addresses, but a step
-  can go around the proxy.
 - **Network on macOS.** A step reaches a service that starts on this machine after the step, except on 7331
   and the port in `control_plane`. It can also reach a service that the list of macOS leaves out. The services
   of macOS that check certificates run outside of the sandbox and can load a certificate from another machine.
@@ -119,8 +116,7 @@ The sandbox has these gaps:
   file with `file:` in `credentials` instead of exporting the key. Run the control plane as another
   user.
 - **Sockets on Linux.** A step can reach a Unix socket at any path that it can see, the paths in
-  `sandbox.read` included. It shares the host's network, so it can also reach an abstract Unix
-  socket, which has no path, such as an X server's.
+  `sandbox.read` included. A program behind such a socket can connect to other machines for the step.
 - **Sockets in `sandbox.write`.** A step can use each socket below a path in `sandbox.write`, apart from the SSH
   agent and the container engines. Do not name `/tmp` there.
 - **Denied paths on Linux.** The sandbox hides a denied path only if it exists when the step

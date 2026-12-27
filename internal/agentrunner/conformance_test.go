@@ -26,10 +26,12 @@ import (
 	"github.com/LeonBerner/tsune/internal/kuberunner"
 	"github.com/LeonBerner/tsune/internal/porttest"
 	"github.com/LeonBerner/tsune/internal/runner"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 	"github.com/LeonBerner/tsune/internal/splittest"
 )
 
 func TestMain(m *testing.M) {
+	sandbox.BecomeStep(os.Args)
 	porttest.Refuse()
 	switch os.Getenv("TSUNE_TEST_ROLE") {
 	case "kubectl":

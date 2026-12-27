@@ -52,15 +52,21 @@ type Policy struct {
 	backend  *backend
 	launcher string
 	scratch  string
+	program  string
 	user     *syscall.Credential
 }
 
 func (p Policy) Wrap(command []string, files []*os.File) (wrapped []string, inherited []*os.File, cleanup func(), err error) {
-	return p.backend.wrap(p.launcher, p, command), files, func() {}, nil
+	cleanup = func() {}
+	if ports := p.Network.ports(); p.backend.ownNetwork && len(ports) > 0 {
+		if command, files, cleanup, err = openPorts(p.program, ports, command, files); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	return p.backend.wrap(p.launcher, p, command), files, cleanup, nil
 }
 
-// WrapStep is Wrap for a step, which also gets the free ports of this machine and variables of its own. It
-// returns an error if the runner cannot see which ports are free.
+// WrapStep is Wrap for a step, which on macOS also gets variables of its own and the free ports of this machine.
 func (p Policy) WrapStep(ctx context.Context, command []string, files []*os.File) (wrapped []string, inherited []*os.File, cleanup func(), err error) {
 	if p.backend.closesNetwork {
 		if p.Network, err = p.Network.besideServices(ctx); err != nil {
@@ -90,7 +96,7 @@ func (p Policy) Watch() (stop func(explain bool) string) {
 }
 
 type backend struct {
-	launcher    func(user *syscall.Credential) (string, error)
+	launcher    func() (string, error)
 	systemPaths func() []string
 	hostEngines []string
 	shims       map[string][]byte
@@ -99,8 +105,12 @@ type backend struct {
 	stepPrefix func(temporary string) []string
 	wrap       func(launcher string, policy Policy, command []string) []string
 	watch      func(policy Policy) (stop func(explain bool) string)
-	// closesNetwork says that wrap follows the Network of the policy.
+	// try reports why this machine cannot run a command in the sandbox.
+	try func(sandbox *Sandbox) error
+	// closesNetwork says that a step shares the network of this machine, so wrap closes the ports in use.
 	closesNetwork bool
+	// ownNetwork says that a step has an empty network of its own, so Wrap opens the ports of the Network there.
+	ownNetwork bool
 }
 
 var backends = map[string]backend{"darwin": seatbelt, "linux": bubblewrap}
@@ -125,6 +135,7 @@ type Options struct {
 type Sandbox struct {
 	backend  *backend
 	launcher string
+	program  string
 	home     string
 	read     []string
 	write    []string
@@ -140,11 +151,20 @@ func New(options Options) (*Sandbox, error) {
 	if !ok {
 		return nil, fmt.Errorf("sandbox: the sandbox needs macOS or Linux, and this host runs %s", runtime.GOOS)
 	}
-	launcher, err := host.launcher(options.User)
+	launcher, err := host.launcher()
 	if err != nil {
 		return nil, err
 	}
-	return newOn(host, launcher, options)
+	sandbox, err := newOn(host, launcher, options)
+	if err != nil {
+		return nil, err
+	}
+	if host.try != nil {
+		if err := host.try(sandbox); err != nil {
+			return nil, err
+		}
+	}
+	return sandbox, nil
 }
 
 func newOn(host backend, launcher string, options Options) (*Sandbox, error) {
@@ -155,10 +175,8 @@ func newOn(host backend, launcher string, options Options) (*Sandbox, error) {
 	if err := options.checkWrite(); err != nil {
 		return nil, err
 	}
-	if host.closesNetwork {
-		if err := options.Network.check(); err != nil {
-			return nil, fmt.Errorf("sandbox: %w", err)
-		}
+	if err := options.Network.check(host.ownNetwork); err != nil {
+		return nil, fmt.Errorf("sandbox: %w", err)
 	}
 	sandbox := &Sandbox{backend: &host, launcher: launcher, home: home, write: follow(options.Write), protect: named(options.Protect), agent: options.Agent, network: options.Network, user: options.User}
 	closed := options.ClosedReads()
@@ -172,6 +190,7 @@ func newOn(host backend, launcher string, options Options) (*Sandbox, error) {
 	// The runner puts its own directory on PATH so steps can run tsune.
 	// Only the binary is readable, never what sits beside it.
 	if executable, err := os.Executable(); err == nil {
+		sandbox.program = executable
 		sandbox.read = append(sandbox.read, follow([]string{executable})...)
 	}
 	for _, engine := range containerEngines {
@@ -247,6 +266,7 @@ func (s *Sandbox) Prepare(root string, readOnly, environment []string) (Policy, 
 		backend:  s.backend,
 		launcher: s.launcher,
 		scratch:  temporary,
+		program:  s.program,
 		user:     s.user,
 	}
 	return policy, environment, nil

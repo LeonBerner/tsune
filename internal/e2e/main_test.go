@@ -15,12 +15,14 @@ import (
 	"github.com/LeonBerner/tsune/internal/fakegh"
 	"github.com/LeonBerner/tsune/internal/porttest"
 	"github.com/LeonBerner/tsune/internal/runner/gittest"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 	"github.com/LeonBerner/tsune/internal/splittest"
 )
 
 var tsuneBin string
 
 func TestMain(m *testing.M) {
+	sandbox.BecomeStep(os.Args)
 	if os.Getenv("TSUNE_TEST_ROLE") == "linger" {
 		time.Sleep(10 * time.Minute)
 		os.Exit(0)

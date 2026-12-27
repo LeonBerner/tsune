@@ -15,6 +15,7 @@ import (
 
 var bubblewrap = backend{
 	launcher: bubblewrapLauncher,
+	try:      tryBubblewrap,
 	systemPaths: func() []string {
 		return []string{"/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/opt"}
 	},
@@ -26,13 +27,14 @@ var bubblewrap = backend{
 	},
 	wrap: bubblewrapCommand,
 	// A denied path is absent, so the step's own error names it.
-	watch: func(Policy) func(bool) string { return func(bool) string { return "" } },
+	watch:      func(Policy) func(bool) string { return func(bool) string { return "" } },
+	ownNetwork: true,
 }
 
 // A runner that runs as root would keep every capability inside, so they are dropped. The flags
 // leave out --die-with-parent. bwrap dies on the SIGTERM that stops a step that timed out, and the
 // flag would then kill the step before it could clean up.
-var bubblewrapNamespaces = []string{"--unshare-all", "--share-net", "--cap-drop", "ALL"}
+var bubblewrapNamespaces = []string{"--unshare-all", "--cap-drop", "ALL"}
 
 // Every path is an argument of its own, so no path can change another flag. Each mount covers those
 // before it, so the denials come last.
@@ -131,8 +133,7 @@ func (p Policy) hide(paths, mounted []string) []string {
 	return args
 }
 
-// Root can make namespaces where another user cannot, so the probe runs as the user steps run as.
-func bubblewrapLauncher(user *syscall.Credential) (string, error) {
+func bubblewrapLauncher() (string, error) {
 	launcher, err := exec.LookPath("bwrap")
 	if errors.Is(err, exec.ErrDot) || (err == nil && !filepath.IsAbs(launcher)) {
 		return "", fmt.Errorf("sandbox: PATH finds bwrap at %s, relative to the working directory. Name its directory on PATH by an absolute path, or set sandbox.enabled: false in runner.yaml", launcher)
@@ -140,16 +141,51 @@ func bubblewrapLauncher(user *syscall.Credential) (string, error) {
 	if err != nil {
 		return "", errors.New("sandbox: bwrap is not on PATH. Install the bubblewrap package, or set sandbox.enabled: false in runner.yaml")
 	}
-	probe := append(slices.Clone(bubblewrapNamespaces), "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "--", launcher, "--version")
-	command := exec.Command(launcher, probe...)
-	command.SysProcAttr = &syscall.SysProcAttr{Credential: user}
+	return launcher, nil
+}
+
+// tryBubblewrap also opens the ports that each step gets. Root can make namespaces where another user cannot,
+// so it runs as the user of the steps.
+func tryBubblewrap(s *Sandbox) error {
+	args, files, cleanup := []string{s.launcher, "--version"}, []*os.File(nil), func() {}
+	if ports := s.network.ports(); len(ports) > 0 {
+		for _, closed := range slices.Concat(s.protected(), follow(s.deny)) {
+			if within(s.program, closed) {
+				return fmt.Errorf("sandbox: no step can read %s, because it is in %s. Each step starts through this program, so install it in another folder", s.program, closed)
+			}
+		}
+		var err error
+		if args, files, cleanup, err = openPorts(s.program, ports, args, nil); err != nil {
+			return err
+		}
+	}
+	defer cleanup()
+	options := append(slices.Clone(bubblewrapNamespaces), "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "--")
+	command := exec.Command(s.launcher, append(options, args...)...)
+	command.ExtraFiles = files
+	command.SysProcAttr = &syscall.SysProcAttr{Credential: s.user}
 	output, err := command.CombinedOutput()
 	if err == nil {
-		return launcher, nil
+		return nil
 	}
-	reason := strings.TrimSpace(string(output))
-	if reason == "" {
-		reason = err.Error()
+	reason := cmp.Or(strings.TrimSpace(string(output)), err.Error())
+	return fmt.Errorf("sandbox: %s cannot sandbox steps (%s). %s Fix the cause, or set sandbox.enabled: false in runner.yaml", s.launcher, reason, bubblewrapCause(reason))
+}
+
+func bubblewrapCause(reason string) string {
+	for _, cause := range []struct {
+		words   []string
+		meaning string
+	}{
+		{[]string{"RTM_NEWADDR", "uid map"}, "On Ubuntu, AppArmor stops it: kernel.apparmor_restrict_unprivileged_userns=1 allows user namespaces only to a program with an AppArmor profile that permits them. Add such a profile for bwrap."},
+		{[]string{"ENOSPC", "_namespaces exceeded"}, "This machine allows no more namespaces: user.max_net_namespaces or another limit in user.max_*_namespaces is too low."},
+		{[]string{"No permissions to creat", "Failed to make / slave"}, "The kernel allows no user namespaces: kernel.unprivileged_userns_clone=0 turns them off, and so do the default options of a container. A container needs the security options seccomp=unconfined, apparmor=unconfined and systempaths=unconfined."},
+		{[]string{"mount proc"}, "bwrap must mount /proc. The settings ProtectKernelTunables and ProtectKernelLogs of systemd prevent that, and so does a container without the security option systempaths=unconfined."},
+		{[]string{"execvp"}, "The user of the steps cannot start this program. Install it in a folder that each user can open, such as /usr/local/bin."},
+	} {
+		if slices.ContainsFunc(cause.words, func(words string) bool { return strings.Contains(reason, words) }) {
+			return cause.meaning
+		}
 	}
-	return "", fmt.Errorf("sandbox: %s cannot sandbox steps (%s). bwrap needs unprivileged user namespaces: kernel.unprivileged_userns_clone=0 turns them off, and kernel.apparmor_restrict_unprivileged_userns=1 allows them only to a program with an AppArmor profile that permits them. It also needs to mount /proc, which systemd's ProtectKernelTunables and ProtectKernelLogs prevent. Fix the cause, or set sandbox.enabled: false in runner.yaml", launcher, reason)
+	return "bwrap needs user namespaces, a network namespace for each step and a new /proc."
 }
