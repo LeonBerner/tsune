@@ -31,8 +31,19 @@ var (
 	unavailable = failureKind{"unavailable", 5}
 	notAllowed  = failureKind{"not_allowed", 6}
 	oldRevision = failureKind{"revision", 7}
+	timeIsOver  = failureKind{"timeout", 124}
 	interrupted = failureKind{"interrupted", 130}
 )
+
+// answerCode ends a command that printed its answer with an exit code that is part of this answer.
+type answerCode int
+
+const (
+	needsPerson answerCode = 8
+	endedBadly  answerCode = 9
+)
+
+func (c answerCode) Error() string { return fmt.Sprintf("the answer has the exit code %d", int(c)) }
 
 func kindOfAnswer(code connect.Code) failureKind {
 	switch code {

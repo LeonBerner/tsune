@@ -67,7 +67,7 @@ func TestAJobThatAPersonCannotReadIsLikeOneThatDoesNotExist(t *testing.T) {
 		t.Errorf("the list is %+v, want only the job that the person can read", list)
 	}
 	const missing = "j_0000000000000000"
-	for _, command := range namesAJob {
+	for _, command := range takesAName {
 		for name, cut := range map[string]func(id string) string{
 			"the ID": func(id string) string { return id }, "the start of it": func(id string) string { return id[:12] }, "the branch": func(id string) string { return "tsune/" + id },
 		} {

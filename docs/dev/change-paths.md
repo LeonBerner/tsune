@@ -200,7 +200,8 @@ marks the start of the command. If a hint names a command, add `configFlag`, so 
 same configuration.
 
 The kinds in `failure.go` and the table of [exit codes](../commands.md#exit-codes) must say the same. Only
-`kindOfAnswer` gives a code of the API its meaning. The rest of Tsune knows no exit code of a command.
+`kindOfAnswer` gives a code of the API its meaning. An exit code that belongs to an answer and to no error is an
+`answerCode`. The rest of Tsune knows no exit code of a command.
 
 ## Change the API
 

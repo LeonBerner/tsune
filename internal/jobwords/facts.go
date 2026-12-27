@@ -57,11 +57,7 @@ func FactsOf(jobID string, page *tsunev1.GetJobResponse) []Fact {
 	var all facts
 	all.plain("Title", job.GetTitle())
 	all = append(all, Fact{Label: "Job", Kind: Exact, Text: jobID})
-	state, group := State(job.GetState()), Group(job.GetGroup())
-	if state != group {
-		state += " (" + group + ")"
-	}
-	all.plain("State", state)
+	all.plain("State", stateAndGroup(job))
 	all.gate(job)
 	if job.GetState() == tsunev1.JobState_JOB_STATE_FAILED {
 		all.failure(page)
@@ -89,6 +85,14 @@ func FactsOf(jobID string, page *tsunev1.GetJobResponse) []Fact {
 	return all
 }
 
+func stateAndGroup(job *tsunev1.Job) string {
+	state, group := State(job.GetState()), Group(job.GetGroup())
+	if state == group {
+		return state
+	}
+	return state + " (" + group + ")"
+}
+
 func (f *facts) gate(job *tsunev1.Job) {
 	gate := job.GetGate()
 	switch {
@@ -102,12 +106,16 @@ func (f *facts) gate(job *tsunev1.Job) {
 		}
 		*f = append(*f, TriggersOf(gate)...)
 	case gate.GetDecision() != tsunev1.GateDecision_GATE_DECISION_UNSPECIFIED:
-		decided := gate.GetStep() + " " + strings.ReplaceAll(Enum(gate.GetDecision(), "GATE_DECISION_"), "_", " ")
-		if gate.GetDecidedBy() != "" {
-			decided += " by " + gate.GetDecidedBy()
-		}
-		f.said("Gate", decided, gate.GetReason())
+		f.said("Gate", decisionText(gate), gate.GetReason())
 	}
+}
+
+func decisionText(gate *tsunev1.Gate) string {
+	decided := gate.GetStep() + " " + strings.ReplaceAll(Enum(gate.GetDecision(), "GATE_DECISION_"), "_", " ")
+	if gate.GetDecidedBy() != "" {
+		decided += " by " + gate.GetDecidedBy()
+	}
+	return decided
 }
 
 // TriggersOf says which jobs start after an approval.
@@ -168,10 +176,13 @@ func spentOf(over *tsunev1.OverBudget) string {
 }
 
 func (f *facts) pullRequest(page *tsunev1.GetJobResponse) {
-	pull := page.GetJob().GetPullRequest()
-	if pull == nil {
-		return
+	if pull := page.GetJob().GetPullRequest(); pull != nil {
+		*f = append(*f, Fact{Label: "Pull request", Kind: Exact, Text: pullRequestText(pull)})
+		f.said("On hold", "", page.GetHold())
 	}
+}
+
+func pullRequestText(pull *tsunev1.PullRequest) string {
 	var stands []string
 	if pull.GetMergedBy() != "" {
 		stands = append(stands, "merged by "+pull.GetMergedBy())
@@ -185,6 +196,5 @@ func (f *facts) pullRequest(page *tsunev1.GetJobResponse) {
 	if len(stands) > 0 {
 		shown += " (" + strings.Join(stands, ", ") + ")"
 	}
-	*f = append(*f, Fact{Label: "Pull request", Kind: Exact, Text: shown})
-	f.said("On hold", "", page.GetHold())
+	return shown
 }

@@ -103,8 +103,13 @@ func (f *answerFiller) answers(call commandCase) apiAnswers {
 		// The lines of the output are those of the agent, so only the line of the step is a line of the command.
 		log.Events[0].Type, log.Events[0].Data = "step.started", nil
 	}
-	if page, ok := filled[tsunev1connect.JobServiceGetJobProcedure].(*tsunev1.GetJobResponse); ok && asksFirst[strings.Join(call.args[:2], " ")] {
-		waitForADecision(page, filled)
+	if page, ok := filled[tsunev1connect.JobServiceGetJobProcedure].(*tsunev1.GetJobResponse); ok {
+		switch command := strings.Join(call.args[:2], " "); {
+		case asksFirst[command]:
+			waitForADecision(page, filled)
+		case page.Job != nil && command == "job wait":
+			page.Job.Group, page.Job.State = inEnded, stateDone
+		}
 	}
 	return filled
 }
