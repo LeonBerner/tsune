@@ -193,6 +193,12 @@ func TestALaterSizeGoesBackToTheLastPlaceOfAKey(t *testing.T) {
 	inbox := withChange(inboxOf(job), job, manyFiles(3, 40))
 	page := &tsunev1.GetJobResponse{Job: proto.CloneOf(job)}
 	page.Job.Gate.Triggers = []*tsunev1.GateTrigger{{Step: "apply", Jobs: []*tsunev1.PlannedJob{{Repo: "harbor/api", Title: "One"}}}}
+	tall := sit(t, 40, 20, inbox)
+	tall.types(t, "enter", "space", "space")
+	tall.resizes(t, [2]int{200, 400})
+	tall.types(t, "esc", "enter")
+	tall.resizes(t, [2]int{40, 20})
+	tall.requireNumbers(t, 1)
 	for name, between := range map[string][]tea.Msg{
 		"only sizes":              {},
 		"news":                    {inbox},
@@ -225,7 +231,14 @@ func TestALineThatNeedsFewerRowsKeepsItsLastRowAtTheTop(t *testing.T) {
 }
 
 func TestARowThatStartsWithASpaceKeepsItsWordAtTheTop(t *testing.T) {
-	line := strings.Join(numberedWords("word", 60), " ")
+	for _, space := range []string{" ", "\u3000", "\u2800"} {
+		requireTheWordAtTheTop(t, space)
+	}
+}
+
+func requireTheWordAtTheTop(t *testing.T, space string) {
+	t.Helper()
+	line := strings.Join(numberedWords("word", 60), space)
 	found := 0
 	for columns := 30; columns < 60; columns++ {
 		person := readsChange(t, columns, 12, notCommitted(file(changed, "a", hunk(1, 1, "+"+line, "+"+line, "+"+line))))
@@ -234,11 +247,11 @@ func TestARowThatStartsWithASpaceKeepsItsWordAtTheTop(t *testing.T) {
 		for range 25 {
 			person.types(t, "down")
 			_, text, _ := strings.Cut(rows()[0], "┆ ")
-			if !strings.HasPrefix(text, " word") {
+			if !strings.HasPrefix(text, space+"word") {
 				continue
 			}
 			found++
-			word, before := text[1:8], person.now
+			word, before := text[len(space):len(space)+7], person.now
 			for other := columns - 10; other < columns+20; other++ {
 				person.resizes(t, [2]int{other, 12})
 				_, top, _ := strings.Cut(strings.ReplaceAll(rows()[0], "│", "┆"), "┆ ")
@@ -251,7 +264,7 @@ func TestARowThatStartsWithASpaceKeepsItsWordAtTheTop(t *testing.T) {
 		}
 	}
 	if found < 10 {
-		t.Errorf("only %d rows start with a space", found)
+		t.Errorf("only %d rows start with the space %+q", found, space)
 	}
 }
 

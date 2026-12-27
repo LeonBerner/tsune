@@ -123,9 +123,10 @@ func (v *changeView) lineAt(row int) (line, at int) {
 	if breaks := v.breaks[line]; breaks != nil {
 		at = breaks[row-1]
 	}
-	// In another width, a space at the start can stand at the end of the row before.
-	if text := v.textOf(line, row, room); strings.TrimSpace(text) != "" {
-		at += len(text) - len(strings.TrimLeft(text, " "))
+	// In another width, a blank at the start can stand at the end of the row before.
+	text := v.textOf(line, row, room)
+	if words := strings.TrimLeftFunc(text, isBlank); words != "" {
+		at += len(text) - len(words)
 	}
 	return line, at
 }

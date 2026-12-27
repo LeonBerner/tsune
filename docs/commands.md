@@ -109,8 +109,9 @@ At a [gate](gates.md), Enter also shows the change that the question is about, b
 - In a name, a tab shows as `\t`, and another odd blank as its code, such as `\u00a0`. A space at the start or the end of
   a name shows as `\x20`. At the end of a removed or an added line, blanks show in the same way. Elsewhere in a line, a
   tab shows as spaces.
-- A removed and an added line can look the same. An example is a tab, a line end or a wide space such as `U+3000` that
-  differs. A sentence above the lines then says so. An empty line or a lone bracket beside another change does not count.
+- A removed and an added line can look the same, for example if only a tab or a line end differs. The wide space
+  `U+3000` looks like two spaces. A sentence above the lines then says so. An empty line or a lone bracket beside another
+  change counts only if the server gives two different texts for it.
   Letters that look alike have no such sentence, for example an accent that is written in two ways.
 - The number beside a removed line is from the old file. Each other number is from the new file. A narrow window
   shows no numbers.

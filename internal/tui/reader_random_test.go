@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -30,6 +31,8 @@ type reader struct {
 
 	anchor  string
 	atStart bool
+	// letters counts those between the title and the row at the top. It is -1 in the title and after a change of the text.
+	letters int
 	checks  map[string]int
 }
 
@@ -180,6 +183,15 @@ func allRows(now state) (rows []string) {
 	return rows
 }
 
+func lettersAbove(now state, row int) (letters int) {
+	first := 0
+	if start := now.sections()[0]; start.kind == titleSection {
+		first = len(start.rows)
+	}
+	rows := allRows(now)
+	return utf8.RuneCountInString(strings.Join(rows[first:max(min(row, len(rows)), first)], ""))
+}
+
 func isOneOfAKind(text string) bool {
 	return strings.ContainsFunc(text, unicode.IsDigit) || strings.HasPrefix(text, "Thechange")
 }
@@ -197,6 +209,13 @@ func (r *reader) problemOfSize() string {
 		return ""
 	}
 	all := allRows(now)
+	if r.letters >= 0 {
+		r.checks["letters"]++
+		above, after := lettersAbove(now, now.readAbove), lettersAbove(now, now.readAbove+1)
+		if above > r.letters || after < r.letters && !isLast(now) {
+			return fmt.Sprintf("the row at the top had %d letters above it, and now it has %d", r.letters, above)
+		}
+	}
 	if !isOneOfAKind(r.anchor) || !strings.Contains(strings.Join(all, ""), r.anchor) {
 		return ""
 	}
@@ -210,6 +229,10 @@ func (r *reader) problemOfSize() string {
 
 func (r *reader) problemOfNews(before state) string {
 	now := r.person.now
+	isTheSame := before.reads && now.reads && slices.Equal(allRows(before), allRows(now))
+	if !isTheSame {
+		r.letters = -1
+	}
 	old, rows := rowsRead(before), rowsRead(now)
 	if len(old) == 0 || len(rows) == 0 {
 		return ""
@@ -220,14 +243,14 @@ func (r *reader) problemOfNews(before state) string {
 		}
 		return ""
 	}
-	r.checks["news"]++
-	if now.readAbove != before.readAbove && len(old) == len(rows) && slices.Equal(allRows(before), allRows(now)) {
+	if now.readAbove != before.readAbove && len(old) == len(rows) && isTheSame {
 		return fmt.Sprintf("no row changed, and the person goes from row %d to %d", before.readAbove, now.readAbove)
 	}
 	isThere := func(row string) bool { return strings.HasPrefix(row, old[0]) }
 	if !isOneOfAKind(old[0]) || !slices.ContainsFunc(allRows(now), isThere) {
 		return ""
 	}
+	r.checks["news"]++
 	if isThere(rows[0]) || isLast(now) && slices.Contains(rows, old[0]) {
 		return ""
 	}
@@ -249,7 +272,10 @@ func (r *reader) presses(t *testing.T, key string, goesOn bool) {
 		r.person.types(t, key)
 	}
 	if now := r.person.now; now.reads && (!before.reads || now.readAbove != before.readAbove) {
-		r.atStart, r.anchor = now.readAbove == 0, ""
+		r.atStart, r.anchor, r.letters = now.readAbove == 0, "", -1
+		if now.here().section != titleSection {
+			r.letters = lettersAbove(now, now.readAbove)
+		}
 		if rows := rowsRead(now); len(rows) > 0 {
 			letters := []rune(rows[0])
 			r.anchor = string(letters[:min(len(letters), 12)])
@@ -315,7 +341,7 @@ func (r *reader) getsAnotherSize(t *testing.T) (problem string) {
 
 func readsForAWhile(t *testing.T, seed uint64, steps int, checks map[string]int) {
 	t.Helper()
-	r := &reader{random: rand.New(rand.NewPCG(seed, 919)), person: &person{at: noon}, inbox: Inbox{Address: address, ReadAt: noon}, changes: map[string]*tsunev1.GetGateChangeResponse{}, triggers: map[string][]*tsunev1.GateTrigger{}, checks: checks}
+	r := &reader{random: rand.New(rand.NewPCG(seed, 919)), person: &person{at: noon}, inbox: Inbox{Address: address, ReadAt: noon}, letters: -1, changes: map[string]*tsunev1.GetGateChangeResponse{}, triggers: map[string][]*tsunev1.GateTrigger{}, checks: checks}
 	defer func() {
 		if crash := recover(); crash != nil {
 			t.Errorf("the program crashes: %v\n%s", crash, debug.Stack())
@@ -340,7 +366,7 @@ func TestNothingCrashesOrMovesTheRowThatAPersonReads(t *testing.T) {
 	for seed := range uint64(readers) {
 		readsForAWhile(t, seed, steps, checks)
 	}
-	for _, kind := range []string{"start", "size", "news"} {
+	for _, kind := range []string{"start", "size", "letters", "news"} {
 		if checks[kind] < readers {
 			t.Errorf("only %d checks of %s, so the steps do not reach the reader", checks[kind], kind)
 		}

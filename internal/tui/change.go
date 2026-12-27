@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
+	"github.com/LeonBerner/tsune/internal/platform/termtext"
 )
 
 type lineKind int
@@ -30,6 +31,8 @@ type changeLine struct {
 	// sign, number and digits belong to a fileLine, and a line with the number 0 has none.
 	sign           rune
 	number, digits int
+	// raw is the text of an added or a removed line as the server gives it.
+	raw string
 	// ascii says that each byte of the text takes one column.
 	ascii bool
 }
@@ -322,7 +325,7 @@ func linesOfFile(hunks []*tsunev1.DiffHunk) (lines []changeLine) {
 				line.sign = '?'
 			}
 			if line.sign == '+' || line.sign == '−' {
-				line.text = changedInFull(line.text)
+				line.raw, line.text = line.text, changedInFull(line.text)
 			} else {
 				line.text = inFull(line.text)
 			}
@@ -338,16 +341,14 @@ func linesOfFile(hunks []*tsunev1.DiffHunk) (lines []changeLine) {
 	return lines
 }
 
+type sideLine struct{ shown, raw string }
+
 // lookTheSame compares the removed and the added lines of each block as a person sees them.
 func lookTheSame(lines []changeLine) bool {
-	var removed, added []string
+	var removed, added []sideLine
 	endsBlock := func() (found bool) {
 		if len(removed) > 0 && len(added) > 0 {
-			gone := make(map[string]bool, len(removed))
-			for _, text := range removed {
-				gone[text] = true
-			}
-			found = slices.Equal(removed, added) || slices.ContainsFunc(added, func(text string) bool { return gone[text] && hasWord(text) })
+			found = slices.EqualFunc(removed, added, func(one, other sideLine) bool { return one.shown == other.shown }) || shareALine(removed, added)
 		}
 		removed, added = removed[:0], added[:0]
 		return found
@@ -355,17 +356,17 @@ func lookTheSame(lines []changeLine) bool {
 	for _, line := range lines {
 		switch {
 		case line.sign == '+':
-			added = append(added, withPlainSpaces(line))
+			added = append(added, sideLine{withPlainSpaces(line), line.raw})
 		case line.sign == '−':
 			if len(added) > 0 && endsBlock() {
 				return true
 			}
-			removed = append(removed, withPlainSpaces(line))
+			removed = append(removed, sideLine{withPlainSpaces(line), line.raw})
 		case line.sign == '\\' && len(added) > 0:
 			// A line with no end looks like another one with no end only, because this row stands below it.
-			added[len(added)-1] += "\n"
+			added[len(added)-1].shown += "\n"
 		case line.sign == '\\' && len(removed) > 0:
-			removed[len(removed)-1] += "\n"
+			removed[len(removed)-1].shown += "\n"
 		case endsBlock():
 			return true
 		}
@@ -373,21 +374,39 @@ func lookTheSame(lines []changeLine) bool {
 	return endsBlock()
 }
 
-var blankCodes = strings.NewReplacer(`\x20`, "", `\t`, "")
+// shareALine leaves out an empty line or a lone bracket with the same text on both sides. Git often gives one beside another change.
+func shareALine(removed, added []sideLine) bool {
+	type gone struct {
+		raw     string
+		differs bool
+	}
+	all := make(map[string]gone, len(removed))
+	for _, line := range removed {
+		before, found := all[line.shown]
+		all[line.shown] = gone{line.raw, before.differs || found && before.raw != line.raw}
+	}
+	return slices.ContainsFunc(added, func(line sideLine) bool {
+		before, found := all[line.shown]
+		return found && (before.differs || before.raw != line.raw || canDiffer(line.raw))
+	})
+}
 
-// hasWord is false for the empty lines and the lone brackets, which Git often gives as removed and added beside another change.
-func hasWord(text string) bool {
-	return strings.ContainsFunc(blankCodes.Replace(text), func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) })
+// canDiffer is true for a line with a word or with a byte that the server replaced.
+func canDiffer(raw string) bool {
+	return strings.ContainsFunc(raw, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) || r == unicode.ReplacementChar })
 }
 
 func withPlainSpaces(line changeLine) string {
 	if line.ascii {
 		return line.text
 	}
-	return strings.Map(func(r rune) rune {
+	var text strings.Builder
+	for _, r := range line.text {
 		if isBlank(r) {
-			return ' '
+			text.WriteString(strings.Repeat(" ", termtext.Width(string(r))))
+		} else {
+			text.WriteRune(r)
 		}
-		return r
-	}, line.text)
+	}
+	return text.String()
 }
