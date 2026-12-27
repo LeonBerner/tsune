@@ -105,19 +105,20 @@ func TestKitIsLargeWithNoJobSmallWithOneAndAwayInALowWindow(t *testing.T) {
 		"nothing is known": {}, "no answer yet": {Address: address}, "no server": {Reason: reason}, "refused": {Reason: "invalid token", Ended: true}, "all done": inboxOf(),
 	}
 	few := map[string]Inbox{"a job waits": inboxOf(jobs[0]), "a job failed": inboxOf(jobs[3]), "three jobs": inboxOf(jobs[:3]...)}
-	five := map[string]Inbox{"five jobs": inboxOf(jobs...), "five other jobs": inboxOf(letters("ABCDE")...)}
+	five, fiveWithAPlaceForTheHold := map[string]Inbox{"five jobs": inboxOf(jobs...)}, map[string]Inbox{"five other jobs": inboxOf(letters("ABCDE")...)}
 	for _, test := range []struct {
-		size             [2]int
-		large, few, five int
+		size                      [2]int
+		large, few, five, andHold int
 	}{
-		{[2]int{49, 30}, largeRows, smallRows, smallRows}, {[2]int{120, 36}, largeRows, smallRows, smallRows}, {[2]int{80, 25}, largeRows, smallRows, smallRows},
-		{[2]int{80, 24}, largeRows, smallRows, 0}, {[2]int{120, 23}, 0, smallRows, 0}, {[2]int{80, 17}, 0, 0, 0},
-		{[2]int{48, 40}, largeRows, 0, 0}, {[2]int{32, 40}, largeRows, 0, 0}, {[2]int{31, 40}, 0, 0, 0},
+		{[2]int{49, 30}, largeRows, smallRows, smallRows, smallRows}, {[2]int{120, 36}, largeRows, smallRows, smallRows, smallRows},
+		{[2]int{80, 27}, largeRows, smallRows, smallRows, smallRows}, {[2]int{80, 26}, largeRows, smallRows, smallRows, 0}, {[2]int{80, 25}, largeRows, smallRows, smallRows, 0},
+		{[2]int{80, 24}, largeRows, smallRows, 0, 0}, {[2]int{120, 23}, 0, smallRows, 0, 0}, {[2]int{80, 17}, 0, 0, 0, 0},
+		{[2]int{48, 40}, largeRows, 0, 0, 0}, {[2]int{32, 40}, largeRows, 0, 0, 0}, {[2]int{31, 40}, 0, 0, 0, 0},
 	} {
 		for _, group := range []struct {
 			inboxes map[string]Inbox
 			want    int
-		}{{noJobs, test.large}, {few, test.few}, {five, test.five}} {
+		}{{noJobs, test.large}, {few, test.few}, {five, test.five}, {fiveWithAPlaceForTheHold, test.andHold}} {
 			for name, inbox := range group.inboxes {
 				person := sit(t, test.size[0], test.size[1], inbox)
 				if got := person.rowsOfKit(); got != group.want {
@@ -155,6 +156,7 @@ func TestKitTakesOnlyEmptyLines(t *testing.T) {
 	for name, inbox := range map[string]Inbox{
 		"five jobs": inboxOf(fiveJobs()...), "a long question": inboxOf(long...), "one job": inboxOf(fiveJobs()[0]), "many jobs": inboxOf(manyJobs(30)...),
 		"an old list": ended, "eleven jobs": inboxOf(manyJobs(11)...),
+		"five pull requests": inboxOf(letters("ABCDE")...), "a failure and more": inboxOf(firstOf(fiveJobs(), 3)...),
 	} {
 		seen := map[bool]int{}
 		for _, columns := range []int{49, 80, 120} {

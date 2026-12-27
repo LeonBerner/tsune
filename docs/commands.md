@@ -26,15 +26,20 @@ A command with `--url` follows no redirect. So `TSUNE_URL` must be the final add
 ## The terminal interface
 
 `tsune` with no command, on a terminal, starts the terminal interface. It shows the jobs that need a person, one
-at a time. The open job is at the top, with its question. The other jobs stand below it, one line each:
+at a time. The open job is at the top, with its steps and its question. The other jobs stand below it, one line
+each:
 
 ```text
   Kit needs you.  2 jobs wait for your answer             http://127.0.0.1:7331
 
   Backfill the region column
-  harbor/api   waits 14m
+  harbor/api   waits 14m   times out in 46m
 
-  Approve?
+  ━━━━━━━━━━━━━  ━━━━━━━━━━━━━  ━━━━━━━━━━━━━  ═════════════  ┄┄┄┄┄┄┄┄┄┄┄┄┄
+  checkout       plan           check          approve        apply
+  4s             6m 02s         1m 12s         waits          to come
+
+  Approve?   An approval starts 2 jobs
   Changes the orders table. Read the migration before it runs.
 
   Then 2
@@ -50,6 +55,27 @@ done. In a window of at least 49 columns, a small Kit stands beside the headline
 a light background, Kit is dark.
 
 It cannot answer a question yet. Answer with [a command](#decide-about-a-job) or in the web app.
+
+The mark of a step shows its state, also without colors:
+
+| Mark | State of the step |
+| --- | --- |
+| `━` | It passed, or a person approved it |
+| `╍` | It works |
+| `═` | It waits, or it is held |
+| `╳` | It failed, a person denied it, or it timed out |
+| `╌` | It was cancelled, or its state is unknown |
+| `┄` | It is still to come, or it was skipped |
+| `·` | Some steps with different states, in a window that is too narrow for them |
+
+If the steps do not fit in one row, neighbours with the same state join, such as `4 passed`. An approved step
+counts as passed there. The last step that waits, works or failed never joins. In a window with fewer than 35 columns,
+some of the other steps can be missing. In a window with fewer than 14 lines, and in the whole question after Enter,
+there are no steps. If Tsune cannot read the steps, it says so in their place and tries again.
+
+Below the question stands its reason. For a failed job, it is the error of the step that failed. For a pull
+request, it is the judgment of the merge gate and why Tsune left the pull request open. The screen shows at most
+four lines of an error. Press Enter to read all of it. There you also find the jobs that an approval starts.
 
 | Key | What it does |
 | --- | --- |

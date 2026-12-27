@@ -21,7 +21,9 @@ type state struct {
 	behind        ansi.RGBColor
 
 	// open is the job as the person saw it, also after it left the inbox or asked something new.
-	open    *tsunev1.Job
+	open *tsunev1.Job
+	// page is what GetJob said about the question of open, and it is nil before the first answer.
+	page    *tsunev1.GetJobResponse
 	skipped []skip
 	// above is how many rows of the line are above the window.
 	above int
@@ -99,6 +101,15 @@ func (s state) gets(inbox Inbox) state {
 	}
 	if s.notice() == noNotice {
 		s.open = s.current(s.open.GetId())
+	}
+	return s.takesPage()
+}
+
+// takesPage leaves out a late answer for another job, and one that belongs to a question that the person does not see.
+func (s state) takesPage() state {
+	page := s.inbox.Page
+	if s.open != nil && page.Job == s.open.GetId() && page.Read != nil && jobwords.QuestionOf(page.Read.GetJob()) == jobwords.QuestionOf(s.open) {
+		s.page = page.Read
 	}
 	return s
 }
@@ -208,8 +219,8 @@ func (s state) opensNext() state {
 }
 
 func (s state) opens(job *tsunev1.Job) state {
-	s.open, s.above, s.reads, s.readAbove, s.kitLeft = job, 0, false, 0, false
-	return s
+	s.open, s.page, s.above, s.reads, s.readAbove, s.kitLeft = job, nil, 0, false, 0, false
+	return s.takesPage()
 }
 
 func (s state) current(id string) *tsunev1.Job {

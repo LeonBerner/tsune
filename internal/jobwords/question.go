@@ -1,7 +1,9 @@
 package jobwords
 
 import (
+	"cmp"
 	"fmt"
+	"strings"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -86,6 +88,38 @@ func Asks(job *tsunev1.Job) []string {
 		return []string{"There is nothing to answer here."}
 	}
 	return nil
+}
+
+// Why is the reason of a question, and its texts can hold escape sequences of an agent, as those of Asks.
+type Why struct {
+	// Known comes from the list of jobs.
+	Known []string
+	// More comes from GetJob, and before that it can have a text that GetJob replaces.
+	More string
+	// HasMore says that More can have a text, so a client can keep a place for it.
+	HasMore bool
+}
+
+// WhyOf takes a nil page for a job that GetJob did not give yet.
+func WhyOf(job *tsunev1.Job, page *tsunev1.GetJobResponse) Why {
+	asks := Asks(job)
+	switch QuestionOf(job).Kind {
+	case Failed:
+		_, why := FailureOf(page)
+		return Why{More: why, HasMore: true}
+	case Merge:
+		judged, hold := job.GetMergeGate(), page.GetHold()
+		if judged == nil {
+			return Why{More: cmp.Or(hold, strings.Join(asks, "\n")), HasMore: true}
+		}
+		// This is the form in which gateBlocker of internal/ship quotes the merge gate.
+		quote := strings.TrimRight(judged.GetReason(), ". ")
+		if quote != "" && strings.Contains(hold, "): "+quote) {
+			hold = ""
+		}
+		return Why{Known: asks, More: hold, HasMore: hold != "" || judged.GetDecision() != tsunev1.MergeDecision_MERGE_DECISION_HUMAN_REVIEW}
+	}
+	return Why{Known: asks}
 }
 
 // Risk is empty when the merge gate named none.
