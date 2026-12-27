@@ -781,7 +781,8 @@ stdin. The job goes on only if it exits with 0.
 
 ```bash
 #!/bin/bash
-started=$(tsune job start --repo acme/shop --pipeline with-spec --json "$1") || exit
+: "${TSUNE_URL:?}" "${TSUNE_TOKEN:?}"
+started=$(tsune job start --repo acme/shop --pipeline with-spec --json -- "$1") || exit
 job=$(jq -r .job.id <<< "$started")
 
 while true; do
@@ -807,28 +808,17 @@ The script prints and exits like this:
 - **0.** The job is done. The script printed the pull request, or `JOB_STATE_DONE` if there is none.
 - **8.** The pull request is open and waits for a person. The script printed its address.
 - **9.** The job failed or is cancelled. The script printed the reason in one line, and then the output of the last run.
-- **Another one.** A command or `./may-go-on` stopped the script. The [table](#exit-codes) has the codes of `tsune`.
+- **Another one.** A command or `./may-go-on` stopped the script. stderr says which one, if it is `tsune` or `curl`. The
+  [table](#exit-codes) has the codes of `tsune`. `curl` and `./may-go-on` have their own, which can be the same numbers.
 
 Exit code 8 has two meanings, a gate and an open pull request, and `.job.state` tells them apart.
 
-This second script prints the events of all jobs, each with the ID of its job. The order is right within one job. It keeps its place in the folder `seen`, so you
-can stop it and start it again:
+When the script stops early, the job goes on, or it still waits at its gate. Answer it with `tsune job approve` or
+`tsune job deny`, or stop it with `tsune job cancel`. A new start of the script makes a second job.
 
-```bash
-#!/bin/bash
-mkdir -p seen && touch seen/before
-tsune watch --json | while IFS= read -r list; do
-  jq -r '.jobs[] | "\(.id) \(.updatedAt)"' <<< "$list" | sort > seen/now
-  comm -3 seen/before seen/now | tr -d '\t' | cut -d ' ' -f 1 | sort -u | while read -r job; do
-    tsune job events "$job" --after "$(cat "seen/$job" 2> /dev/null || echo 0)" > seen/new
-    jq -c --arg job "$job" '{job: $job} + .' seen/new
-    [ -s seen/new ] && tail -n 1 seen/new | jq -r .seq > "seen/$job"
-  done
-  mv seen/now seen/before
-done
-```
-
-It misses a job that starts and ends between two lists, and what happens to a job after it ended.
+To follow all jobs, read `tsune watch --json`. For the events of a job that changed, call `tsune job events` with
+`--after` and the last `seq` that you read. A job that ended is no longer in this list, so read its events one more
+time.
 
 ## Look up the API
 
