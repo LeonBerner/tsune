@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/LeonBerner/tsune/internal/runner"
@@ -94,116 +93,45 @@ func TestSandboxedStepThatFailsRecordsWhatTheSandboxDenied(t *testing.T) {
 	}
 }
 
-const findNames = `import ctypes, json, os, socket, sys, threading, time
-ways = {
-    "getaddrinfo": lambda name: [found[4][0] for found in socket.getaddrinfo(name, None)],
-    "gethostbyname": lambda name: socket.gethostbyname_ex(name)[2],
-}
-answers = [{"Name": name, "Way": way, "Said": "no answer in 25 seconds"} for name in sys.argv[1:] for way in ways]
-def ask(answer):
-    start = time.time()
-    try:
-        answer["Addresses"], answer["Said"] = sorted(set(ways[answer["Way"]](answer["Name"]))), "found"
-    except OSError as error:
-        answer["Said"] = str(error)
-    answer["Seconds"] = round(time.time() - start, 2)
-asked = [threading.Thread(target=ask, args=(answer,), daemon=True) for answer in answers]
-for each in asked:
-    each.start()
-limit = time.time() + 25
-for each in asked:
-    each.join(max(0, limit - time.time()))
+const findNames = `import ctypes, socket, sys
+for name in sys.argv[1:]:
+    for find in (lambda: [found[4][0] for found in socket.getaddrinfo(name, None)], lambda: socket.gethostbyname_ex(name)[2]):
+        try:
+            for address in find():
+                print(name, address)
+        except OSError:
+            pass
 library, port = ctypes.CDLL(None), ctypes.c_uint()
 bootstrap = ctypes.c_uint.in_dll(library, "bootstrap_port")
-service = library.bootstrap_look_up(bootstrap, b"com.apple.dnssd.service", ctypes.byref(port)) == 0
-print(json.dumps({"Service": service, "Answers": answers}), flush=True)
-os._exit(0)
+if library.bootstrap_look_up(bootstrap, b"com.apple.dnssd.service", ctypes.byref(port)) == 0:
+    print("com.apple.dnssd.service open")
 `
-
-type lookups struct {
-	Service bool
-	Answers []struct {
-		Name, Way, Said string
-		Addresses       []string
-		Seconds         float64
-	}
-}
-
-func readLookups(t *testing.T, who string, output []byte) lookups {
-	t.Helper()
-	var found lookups
-	if err := json.Unmarshal(output, &found); err != nil {
-		t.Fatalf("%s: %v: %q", who, err, output)
-	}
-	for _, answer := range found.Answers {
-		t.Logf("%s: %s of %s: %s %v in %.2fs", who, answer.Way, answer.Name, answer.Said, answer.Addresses, answer.Seconds)
-	}
-	return found
-}
-
-func (l lookups) finds(name string) bool {
-	for _, answer := range l.Answers {
-		if answer.Name == name && len(answer.Addresses) > 0 {
-			return true
-		}
-	}
-	return false
-}
 
 func TestASandboxedStepLooksUpNoNameWithoutTheProxy(t *testing.T) {
 	name, err := exec.Command("/usr/sbin/scutil", "--get", "LocalHostName").Output()
 	if err != nil {
 		t.Skipf("this machine has no name in its own network: %v", err)
 	}
-	const internet = "example.com"
 	own := strings.TrimSpace(string(name)) + ".local"
-	names := []string{own}
+	names, usual := []string{"localhost", own}, []string{"localhost ", "com.apple.dnssd.service "}
 	if os.Getenv("GITHUB_ACTIONS") == "true" {
-		names = append(names, internet, "tsune-test.invalid", "tsune-test-nobody.local")
+		names, usual = append(names, "example.com"), append(usual, "example.com ")
 	}
-	output, err := exec.Command("/usr/bin/python3", append([]string{"-c", findNames}, names...)...).Output()
-	if err != nil {
-		t.Fatal(err)
+	outside, err := exec.Command("/usr/bin/python3", append([]string{"-c", findNames}, names...)...).Output()
+	for _, want := range usual {
+		if err != nil || !strings.Contains(string(outside), want) {
+			t.Fatalf("without the sandbox, a program finds %q, %v, want %q in it", outside, err, want)
+		}
 	}
-	usual := readLookups(t, "without the sandbox", output)
-	if !usual.Service || slices.Contains(names, internet) && !usual.finds(internet) {
-		t.Fatal("without the sandbox, a program finds no names, so this test proves nothing")
-	}
-
 	s := newSandboxedRunner(t, Sandbox{}, "")
-	path := filepath.Join(s.output, "names")
-	command := "/usr/bin/python3 -c " + quote(findNames)
-	for _, name := range names {
-		command += " " + quote(name)
+	found := s.mustSucceed(t, "/usr/bin/python3 -c "+quote(findNames)+" "+strings.Join(names, " ")+" 2> /dev/null")
+	if !strings.Contains(found, "localhost ") {
+		t.Fatalf("a step finds %q without localhost, so its lookups do not work and this test proves nothing", found)
 	}
-	request := sandboxedRequest(command + " > " + quote(path) + "; exit 1")
-	result := s.local.Execute(t.Context(), request)
-	if output, err = os.ReadFile(path); err != nil {
-		t.Fatalf("%v: %+v", err, result)
-	}
-	step := readLookups(t, "a step", output)
-	t.Logf("a step was denied:\n%s", s.recordedStderr(t, request.RunID))
-	if step.Service {
-		t.Error("a step reaches the service that looks up names")
-	}
-	for _, answer := range step.Answers {
-		for _, address := range answer.Addresses {
-			if answer.Name != own || !belongsToThisMachine(t, address) {
-				t.Errorf("a step finds %s at %s with %s", answer.Name, address, answer.Way)
-			}
+	for line := range strings.Lines(found) {
+		if name, address, _ := strings.Cut(strings.TrimSpace(line), " "); name != own && name != "localhost" || !belongsToThisMachine(t, address) {
+			t.Errorf("a step finds %s at %q", name, address)
 		}
-	}
-	if step.finds(own) && !t.Failed() {
-		t.Log("a step finds only the name of this machine, and only at addresses of this machine")
-	}
-	var found []string
-	for _, name := range names {
-		if step.finds(name) {
-			found = append(found, name)
-		}
-	}
-	if len(found) > 0 {
-		logWhichServiceFinds(t, found)
 	}
 }
 
@@ -218,49 +146,6 @@ func belongsToThisMachine(t *testing.T, address string) bool {
 		network, ok := each.(*net.IPNet)
 		return ok && network.IP.Equal(net.ParseIP(host))
 	})
-}
-
-func logWhichServiceFinds(t *testing.T, names []string) {
-	t.Helper()
-	box, err := sandbox.New(sandbox.Options{Home: t.TempDir()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	folder := canonical(t, t.TempDir())
-	policy, environment, err := box.Prepare(folder, nil, os.Environ())
-	if err != nil {
-		t.Fatal(err)
-	}
-	args := policy.Wrap(append([]string{"/usr/bin/python3", "-c", findNames}, names...))
-	profile := slices.Index(args, "-p") + 1
-	services := regexp.MustCompile(`\(global-name "[^"]+"\)`).FindAllString(args[profile], -1)
-	allClosed := "\n(deny mach-lookup " + strings.Join(services, " ") + ")"
-	changes := map[string]string{
-		"no change":           "",
-		"each service closed": allClosed,
-		"the resolver closed": `(deny network-outbound (literal "/private/var/run/mDNSResponder"))`,
-	}
-	for _, service := range services {
-		changes["closed: "+service] = "\n(deny mach-lookup " + service + ")"
-		changes["the only service open: "+service] = allClosed + "\n(allow mach-lookup " + service + ")"
-	}
-	var looks sync.WaitGroup
-	for change, rule := range changes {
-		looks.Go(func() {
-			changed := slices.Clone(args)
-			changed[profile] += rule
-			command := exec.Command(changed[0], changed[1:]...)
-			command.Dir, command.Env = folder, environment
-			output, err := command.CombinedOutput()
-			var found lookups
-			if json.Unmarshal(output, &found) != nil {
-				t.Logf("%s: %v: %s", change, err, output)
-				return
-			}
-			t.Logf("%s: a step finds %q", change, slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !found.finds(name) }))
-		})
-	}
-	looks.Wait()
 }
 
 func requireGitHub(t *testing.T) {
