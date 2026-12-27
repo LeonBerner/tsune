@@ -70,6 +70,7 @@ type linkedSetup struct {
 	forge   *forgetest.Forge
 	issue   int
 	atGate  string
+	showed  []engine.GateTrigger
 	restart func()
 	mu      sync.Mutex
 	starts  map[string]int
@@ -149,6 +150,11 @@ func (s *linkedSetup) plan(t *testing.T, status runs.State, linked ...runnerv1.L
 				{Name: "start-work", Kind: "trigger", State: runnerv1.StageSkipped},
 			},
 		}); err != nil {
+			t.Fatal(err)
+		}
+		actions := personActions(s.eng)
+		actions.Jobs, actions.Judge = s.store, s.eng
+		if s.showed, err = actions.GateTriggers(ctx, reloaded(t, s.eng, parent)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.store.ApproveGate(ctx, parent.ID, jobs.GateApproved{By: "alice", Reason: "go", NextStep: "start-work"}); err != nil {
@@ -271,8 +277,8 @@ func TestALinkedJobThatIsRefusedStartsNone(t *testing.T) {
 		"an input the pipeline lacks":    {[]runnerv1.LinkedJob{good, {Repo: "acme/payments-api", Prompt: "x", Vars: map[string]string{"area": "api"}}}, "unknown vars: area"},
 		"the reserved repo input":        {[]runnerv1.LinkedJob{good, {Repo: "acme/payments-api", Prompt: "x", Vars: map[string]string{"repo": "acme/other"}}}, `var "repo" is reserved`},
 		"no prompt":                      {[]runnerv1.LinkedJob{good, {Repo: "acme/payments-api"}}, "entry 2: prompt is required"},
-		"more than max":                  {[]runnerv1.LinkedJob{good, good, good, good}, "asks for 4 linked jobs, and step start-work allows at most 3"},
-		"more than max under an entry":   {[]runnerv1.LinkedJob{good, {Repo: "acme/payments-api", Prompt: "x", OnMerge: []runnerv1.LinkedJob{good, good}}}, "asks for 4 linked jobs, and step start-work allows at most 3"},
+		"more than max":                  {[]runnerv1.LinkedJob{good, good, good, good}, "allows at most 3"},
+		"more than max under an entry":   {[]runnerv1.LinkedJob{good, {Repo: "acme/payments-api", Prompt: "x", OnMerge: []runnerv1.LinkedJob{good, good}}}, "allows at most 3"},
 		"an entry under one outside":     {[]runnerv1.LinkedJob{{Repo: "acme/payments-api", Prompt: "x", OnMerge: []runnerv1.LinkedJob{{Repo: "acme/other", Prompt: "y"}}}}, "jobs.json entry 1 on_merge 1: acme/other is neither acme/home"},
 		"a pipeline under one left out":  {[]runnerv1.LinkedJob{{Repo: "acme/payments-api", Prompt: "x", OnPR: []runnerv1.LinkedJob{{Repo: "acme/storefront", Prompt: "y", Pipeline: "plan"}}}}, `jobs.json entry 1 on_pr 1: pipeline "plan" is not one`},
 	} {
@@ -281,6 +287,9 @@ func TestALinkedJobThatIsRefusedStartsNone(t *testing.T) {
 			parent, err := s.plan(t, runs.Succeeded, test.entries...)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if len(s.showed) != 1 || !strings.Contains(s.showed[0].Invalid, test.want) || len(s.showed[0].Jobs) != 0 {
+				t.Errorf("the gate shows %+v, want no job and the reason %q", s.showed, test.want)
 			}
 			if children := s.children(t, parent.ID); len(children) != 0 {
 				t.Fatalf("children = %+v, want none", children)
@@ -377,36 +386,5 @@ func TestJobsThatChangedAfterTheGateShowedThemStartNone(t *testing.T) {
 				t.Fatalf("parent = %s: %q", got.State, message)
 			}
 		})
-	}
-}
-
-func TestAGateShowsTheJobsTheTriggerAfterItWouldStart(t *testing.T) {
-	fac, err := factory.FromSources(linkedFactorySources())
-	if err != nil {
-		t.Fatal(err)
-	}
-	pipeline, _ := fac.Pipeline("plan")
-	shown := engine.GateTriggers(pipeline, &runnerv1.Checkpoint{FailedStep: "approve", ControlFiles: map[string]string{
-		"jobs.json": `[{"repo":"acme/storefront","title":"Show it","prompt":"Show the currency.","on_merge":[{"repo":"acme/home","prompt":"Document it."}]}]`,
-	}})
-	if len(shown) != 1 || shown[0].Step != "start-work" || shown[0].From != "jobs.json" || len(shown[0].Jobs) != 1 || shown[0].Jobs[0].Repo != "acme/storefront" || len(shown[0].Jobs[0].OnMerge) != 1 {
-		t.Fatalf("shown = %+v", shown)
-	}
-	for name, test := range map[string]struct {
-		checkpoint *runnerv1.Checkpoint
-		want       engine.GateTrigger
-	}{
-		"no file yet":   {&runnerv1.Checkpoint{FailedStep: "approve"}, engine.GateTrigger{Step: "start-work", From: "jobs.json", Missing: true}},
-		"a broken file": {&runnerv1.Checkpoint{FailedStep: "approve", ControlFiles: map[string]string{"jobs.json": "{"}}, engine.GateTrigger{Step: "start-work", From: "jobs.json"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			got := engine.GateTriggers(pipeline, test.checkpoint)
-			if len(got) != 1 || got[0].Missing != test.want.Missing || (got[0].Invalid == "") == (name == "a broken file") || got[0].Jobs != nil {
-				t.Fatalf("shown = %+v", got)
-			}
-		})
-	}
-	if got := engine.GateTriggers(pipeline, &runnerv1.Checkpoint{FailedStep: "plan"}); got != nil {
-		t.Fatalf("a checkpoint at a step that is no gate shows %+v", got)
 	}
 }

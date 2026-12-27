@@ -81,6 +81,14 @@ func TestAFileThatStartsNoJobSaysWhyInFull(t *testing.T) {
 	}
 }
 
+func TestAFixedTriggerThatStartsNoJobNamesNoFile(t *testing.T) {
+	person := sit(t, 80, 60, asksAbout(theGate(), &tsunev1.GateTrigger{Step: "deploy", Invalid: "missing required vars: target"}))
+	person.types(t, "enter")
+	if rows := strings.Join(person.planned(), " "); !strings.Contains(rows, "missing required vars: target") || strings.Contains(rows, "file") || strings.Contains(rows, "From") {
+		t.Errorf("the rows are %q, want the reason and no file:\n%s", rows, person.sees())
+	}
+}
+
 func (p *person) planned() (rows []string) {
 	lines := p.rawLines()
 	first := slices.IndexFunc(lines, func(line string) bool { return strings.HasPrefix(line, "  The jobs   ") })

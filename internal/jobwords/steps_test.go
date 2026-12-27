@@ -2,6 +2,7 @@ package jobwords
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -42,6 +43,13 @@ func TestWhatAnApprovalStarts(t *testing.T) {
 	}
 	if got := StartsOf(nil); got != "" {
 		t.Errorf("a job with no gate gives %q", got)
+	}
+}
+
+func TestAFixedTriggerThatStartsNoJobNamesNoFile(t *testing.T) {
+	text := TriggerText(&tsunev1.GateTrigger{Step: "deploy", Invalid: "missing required vars: target"})
+	if !strings.Contains(text, "deploy") || !strings.Contains(text, "missing required vars: target") || strings.Contains(text, "file") || strings.Contains(text, " ,") {
+		t.Errorf("the text is %q, want the step and the reason, and no file", text)
 	}
 }
 
