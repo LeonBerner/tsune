@@ -190,12 +190,12 @@ func TestANarrowLastLineOfTheInboxStillNamesTheLists(t *testing.T) {
 
 func TestAnEndedJobSaysHowItEnded(t *testing.T) {
 	jobs := jobsOfToday()
-	jobs[5].Gate = &tsunev1.Gate{Step: "approve", Decision: tsunev1.GateDecision_GATE_DECISION_DENIED, DecidedBy: "ana", Reason: "Not now"}
+	jobs[5].Gate = &tsunev1.Gate{Decision: tsunev1.GateDecision_GATE_DECISION_DENIED, DecidedBy: "ana", Reason: "Not now"}
 	const moves = "\x1b[5A"
 	for key, texts := range map[string][]string{
 		"1": {"Add a dark mode", "20m ago", "Done", "Pull request #230: merged", "o open #230"},
 		"2": {"Speed up search", "31m ago", "Failed at check", "the third hit is wrong"},
-		"3": {"Rename the bucket", "2h ago", "Cancelled", "step approve denied by ana: Not now"},
+		"3": {"Rename the bucket", "2h ago", "Cancelled", "gate denied by ana: Not now"},
 	} {
 		person := browses(t, 80, 24, "e", jobs...)
 		person.types(t, key)
