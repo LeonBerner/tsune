@@ -77,7 +77,7 @@ const gitWaitDelay = 2 * time.Second
 const allowedTransports = "GIT_ALLOW_PROTOCOL=file:http:https"
 
 // The step's PATH has $TSUNE_DIR/scripts, which a step can write, so git gets the
-// PATH of this process without it.
+// PATH of this process without the folders of the run.
 func workspaceGitEnv(base []string) []string {
 	env := slices.DeleteFunc(slices.Clone(base), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
@@ -91,7 +91,7 @@ func workspaceGitEnv(base []string) []string {
 		return isRepositoryGitEnvironment(name)
 	})
 	env = append(env,
-		"PATH="+pathOutside(os.Getenv("PATH"), os.Getenv(contract.DirectoryEnv)),
+		"PATH="+pathOfRunner(),
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_TERMINAL_PROMPT=0",
@@ -113,7 +113,7 @@ func gitProgram() string {
 // for the programs that this one starts. It looks for the program itself, because
 // Go takes the PATH of this process and not that of the command.
 func StepProgram(name string) (program, path string) {
-	path = pathOutside(os.Getenv("PATH"), os.Getenv(contract.DirectoryEnv))
+	path = pathOfRunner()
 	for _, folder := range filepath.SplitList(path) {
 		if program, err := exec.LookPath(filepath.Join(folder, name)); err == nil {
 			return program, path
@@ -122,16 +122,30 @@ func StepProgram(name string) (program, path string) {
 	return filepath.Join("/usr/bin", name), path
 }
 
+// pathOfRunner leaves out the home only in a step, because it is that of a person
+// everywhere else.
+func pathOfRunner() string {
+	path, control := os.Getenv("PATH"), os.Getenv(contract.DirectoryEnv)
+	if control == "" {
+		return pathOutside(path)
+	}
+	return pathOutside(path, control, os.Getenv("HOME"))
+}
+
 // pathOutside also leaves out an entry that is empty or relative, because it names
 // a folder of the workspace. It never gives an empty list, which git reads as the
 // present folder.
-func pathOutside(path, control string) string {
-	outside := slices.DeleteFunc(filepath.SplitList(path), func(folder string) bool {
-		if !filepath.IsAbs(folder) {
+func pathOutside(path string, folders ...string) string {
+	outside := slices.DeleteFunc(filepath.SplitList(path), func(entry string) bool {
+		if !filepath.IsAbs(entry) {
 			return true
 		}
-		folder = filepath.Clean(folder)
-		return control != "" && (folder == control || strings.HasPrefix(folder, control+string(os.PathSeparator)))
+		entry = filepath.Clean(entry)
+		return slices.ContainsFunc(folders, func(folder string) bool {
+			folder = filepath.Clean(folder)
+			// A user without a home has "/", which holds each program.
+			return folder != "/" && (entry == folder || strings.HasPrefix(entry, folder+string(os.PathSeparator)))
+		})
 	})
 	return cmp.Or(strings.Join(outside, string(os.PathListSeparator)), "/usr/bin:/bin")
 }

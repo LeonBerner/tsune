@@ -368,7 +368,7 @@ func (g Guard) scanner(ctx context.Context) ([]string, error) {
 		finding := fmt.Sprintf("does not pass the scanner (%v), whose output is in the step log", err)
 		var ended interface{ ExitCode() int }
 		if errors.As(err, &ended) && ended.ExitCode() == notFoundExitCode {
-			finding += ". The scanner must be on the PATH of the runner"
+			finding += ". The shell or the scanner did not find a program. Install it on the PATH of the runner"
 		}
 		return []string{finding}, nil
 	}

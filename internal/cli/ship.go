@@ -253,7 +253,6 @@ func pushGuard(base string, options *commandOptions) (*ship.Guard, error) {
 		defer os.RemoveAll(home)
 		var output bytes.Buffer
 		shell := scannerShell(ctx, command, home)
-		shell.Env = append(shell.Env, contract.BaseRefEnv+"="+guard.Base)
 		shell.Stdin, shell.Stdout, shell.Stderr = patch, &output, &output
 		err = shell.Run()
 		// Masked whole before it is cut, so no secret is cut into an unknown one.
@@ -488,12 +487,16 @@ func tokenlessShell(ctx context.Context, command string) *exec.Cmd {
 	return shell
 }
 
-// scannerShell takes no program and no settings from a folder that a step can write, because the scanner
-// decides about the work of the steps.
+// scannerShell starts in home, and names no commit, because a file of the workspace must not decide what the
+// scanner says about it.
 func scannerShell(ctx context.Context, command, home string) *exec.Cmd {
 	program, path := runner.StepProgram("sh")
 	shell := exec.CommandContext(ctx, program, "-c", command)
-	shell.Env = append(withoutForgeToken(os.Environ()), "PATH="+path, "HOME="+home, "XDG_CONFIG_HOME="+home)
+	shell.Dir = home
+	environment := slices.DeleteFunc(withoutForgeToken(os.Environ()), func(entry string) bool {
+		return strings.HasPrefix(entry, contract.BaseRefEnv+"=")
+	})
+	shell.Env = append(environment, "PATH="+path, "HOME="+home, "XDG_CONFIG_HOME="+home)
 	return shell
 }
 
