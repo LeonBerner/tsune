@@ -49,12 +49,14 @@ each:
   2  Failed       Speed up search                                          31m
   ────────────────────────────────────────────────────────────────────────────
   2 other jobs work or wait for a runner
-  1-2 open   s skip   enter the whole question   ? keys   q quit
+  1-2 open  s skip  enter read  l output  w works  e ended  ? keys  q quit
 ```
 
 Kit, the white fox, is large when no job needs you, and when there is no server yet. Kit sleeps when all is
 done. In a window of at least 49 columns, a small Kit stands beside the headline, if no job loses its line. On
 a light background, Kit is dark.
+
+Press `w` for [the jobs that work](#the-working-and-the-ended-jobs), and `e` for the ones that ended.
 
 At a gate, you can [approve or deny](#answer-a-gate) there. If a pull request waits, [open it](#open-a-pull-request)
 and merge it on the forge. Answer each other question with [a command](#decide-about-a-job) or in the web app.
@@ -263,6 +265,33 @@ Press `o` to open it in your browser. If the window is wide enough, the line nam
 - Tsune opens only a plain `https` address of a page. It opens no address with a user, a password, a query or an unusual
   sign. The screen then shows the address behind a bar, and the first screen names no host.
 
+### The working and the ended jobs
+
+The first screen has only the jobs that need you. Press `w` for the jobs that work, and `e` for the jobs that ended:
+
+```text
+  Ended 20 of 134
+  1  Done         Add a dark mode                                          20m
+  2  Failed       Speed up search                                          31m
+  3  Cancelled    Rename the bucket                                         2h
+  and 17 more
+
+  The newest 20 of 134 are here. For the rest: tsune job list --all
+  ────────────────────────────────────────────────────────────────────────────
+
+  1-3 open   ↑↓ move   w working   esc back   ? keys   q quit
+```
+
+- The working jobs are those that wait for a runner, run, or have a pull request that waits for its checks. The job that
+  started first stands at the top, and the time says how long ago it started.
+- The ended jobs are those that are done, failed or cancelled, also a failed one that the first screen has. The newest
+  stands at the top. The list has at most 20, and a line below them names the command for the rest.
+- Type the number of a job to open it. You see its steps and how it stands or ended. `l` and `o` work as on the first
+  screen. No key here answers a question or starts a job again.
+- Esc goes back to the list, and then to the job that you left on the first screen.
+- Both lists follow the server while you look at them. If an open job ends, it stays on the screen with its new state.
+- The lists show only the jobs that you may read, as `tsune job list` does.
+
 ### The keys
 
 | Key | What it does |
@@ -277,6 +306,7 @@ Press `o` to open it in your browser. If the window is wide enough, the line nam
 | `g` and Home, `G` and End | In the output, go to the start or to the end |
 | `n` and `p` | In the whole question at a gate, go to the next or the previous file of the change. In the output, go to the next or the previous step |
 | `o` | [Open the pull request](#open-a-pull-request) of the job in the browser |
+| `w` and `e` | Show [the working jobs or the ended ones](#the-working-and-the-ended-jobs). Esc goes back |
 | `a` and `d` | In the whole question at a gate, ask to approve or to deny it |
 | `y` | In the confirmation, send the answer |
 | `n` and Esc | In the confirmation, go back. Nothing goes out |

@@ -69,6 +69,7 @@ type serverOfPerson struct {
 	opens   newest[string]
 	gates   newest[gate]
 	outputs newest[stepOfRun]
+	looks   newest[bool]
 }
 
 // newest gives the last value that nobody took yet, and it drops the older ones.

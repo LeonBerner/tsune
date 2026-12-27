@@ -206,7 +206,7 @@ func TestTheScreenOfAJobAtAGate(t *testing.T) {
 
   ────────────────────────────────────────────────────────────────────────────
   2 other jobs work or wait for a runner
-  1-4 open   s skip   enter the whole question   ? keys   q quit`)
+  1-4 open  s skip  enter read  w works  e ended  ? keys  q quit`)
 }
 
 func TestTheScreenWhenAllIsDone(t *testing.T) {
@@ -224,7 +224,7 @@ KIT
 
   ────────────────────────────────────────────────────────────────────────────
 
-  ? keys   q quit`, "KIT", person.largeKit(), 1))
+  w working   e ended   ? keys   q quit`, "KIT", person.largeKit(), 1))
 }
 
 func TestTheHeadSaysWhatAPersonMustKnow(t *testing.T) {

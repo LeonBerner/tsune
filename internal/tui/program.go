@@ -27,6 +27,8 @@ type Server interface {
 	ReadChange(job, run string)
 	// ReadOutput names the run and the step of the next Output, and it gets empty names when nobody reads one.
 	ReadOutput(run, step string)
+	// ReadJobs says whether somebody looks at the working or the ended jobs, and Inbox has Jobs only then.
+	ReadJobs(looks bool)
 	// Ask reads the question of a gate again, and it ends when ctx ends. With no Question, NoQuestion says why.
 	Ask(ctx context.Context, job string, decision jobwords.Decision) (Question, NoQuestion)
 }
@@ -47,6 +49,16 @@ type Inbox struct {
 	Change Change
 	// Output is empty until the person reads a step.
 	Output Output
+	Jobs   Jobs
+}
+
+// Jobs is the last answer about the jobs that work and the newest ones that ended, and List holds the text of others.
+type Jobs struct {
+	// List is nil before the first answer.
+	List   *tsunev1.ListJobsResponse
+	ReadAt time.Time
+	// Reason says why the last read failed, and it is safe to show on a terminal.
+	Reason string
 }
 
 // Page is the last answer about the job that is open, and Read holds the text of others.
@@ -55,6 +67,8 @@ type Page struct {
 	Read *tsunev1.GetJobResponse
 	// Reason says why the last read failed, and then Read has the answer before it.
 	Reason string
+	// Gone says that the server has no such job for this person any more.
+	Gone bool
 	// WebApp is the address of the job in the web app, and it is safe to show on a terminal.
 	WebApp string
 }
@@ -142,6 +156,8 @@ type program struct {
 	opened  string
 	asked   [2]string
 	reads   [2]string
+	// looks is the last thing that ReadJobs said.
+	looks bool
 	// called is the last step of an answer that had a call, and leave ends the call of Ask.
 	called [2]int
 	leave  context.CancelFunc
@@ -193,6 +209,10 @@ func (p *program) Update(message tea.Msg) (after tea.Model, next tea.Cmd) {
 	if read := [2]string{p.now.output.run, p.now.output.step}; read != p.reads {
 		p.reads = read
 		p.server.ReadOutput(read[0], read[1])
+	}
+	if looks := p.now.browses(); looks != p.looks {
+		p.looks = looks
+		p.server.ReadJobs(looks)
 	}
 	return after, tea.Batch(p.guarded(next), p.guarded(p.calls()), p.guarded(p.opensPull()))
 }

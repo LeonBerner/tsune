@@ -186,8 +186,7 @@ func (f *facts) pullRequest(page *tsunev1.GetJobResponse) {
 	}
 }
 
-func pullRequestText(pull *tsunev1.PullRequest) string {
-	var stands []string
+func standsOf(pull *tsunev1.PullRequest) (stands []string) {
 	if pull.GetMergedBy() != "" {
 		stands = append(stands, "merged by "+pull.GetMergedBy())
 	} else if pull.GetState() != tsunev1.PullRequestState_PULL_REQUEST_STATE_UNSPECIFIED {
@@ -196,6 +195,11 @@ func pullRequestText(pull *tsunev1.PullRequest) string {
 	if pull.GetWaitsForChecks() {
 		stands = append(stands, "waits for its checks")
 	}
+	return stands
+}
+
+func pullRequestText(pull *tsunev1.PullRequest) string {
+	stands := standsOf(pull)
 	shown := cmp.Or(pull.GetUrl(), fmt.Sprintf("#%d", pull.GetNumber()))
 	if len(stands) > 0 {
 		shown += " (" + strings.Join(stands, ", ") + ")"

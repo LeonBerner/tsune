@@ -20,17 +20,11 @@ type state struct {
 	ground        ground
 	behind        ansi.RGBColor
 
-	// open is the job as the person saw it, also after it left the inbox or asked something new.
-	open *tsunev1.Job
-	// page is what GetJob said about the question of open, and it is nil before the first answer.
-	page *tsunev1.GetJobResponse
-	// planned has the jobs of page that an approval starts, and it is nil if there are none.
-	planned *textView
-	skipped []questionOfJob
+	jobOnScreen
+	browsing browsing
+	skipped  []questionOfJob
 	// settled has the questions that got their answer, so that an old list cannot bring them back.
 	settled []questionOfJob
-	// above is how many rows of the line are above the window.
-	above int
 
 	typed string
 	// still is the line that the person sees while they type a number.
@@ -42,15 +36,9 @@ type state struct {
 	reads     bool
 	readAbove int
 	// chosen is the last place that a key showed, and a new size of the window goes back to it.
-	chosen place
-	// wantsChange lasts until another question opens, so that a person who goes back keeps the change.
-	wantsChange bool
-	// change is nil until the server gave the change of the question of open.
-	change *textView
-	// changeRead is what change shows.
-	changeRead *tsunev1.GetGateChangeResponse
-	reading    reading
-	help       bool
+	chosen  place
+	reading reading
+	help    bool
 
 	answer answer
 	// attempts counts each answer that a person started.
@@ -58,6 +46,24 @@ type state struct {
 	quiet    quiet
 	pull     pull
 	output   output
+}
+
+// jobOnScreen has all that comes back when a person returns from the other lists.
+type jobOnScreen struct {
+	// open is the job as the person saw it, also after it left the inbox or asked something new.
+	open *tsunev1.Job
+	// page is what GetJob said about the question of open, and it is nil before the first answer.
+	page *tsunev1.GetJobResponse
+	// planned has the jobs of page that an approval starts, and it is nil if there are none.
+	planned *textView
+	// above is how many rows of the line are above the window.
+	above int
+	// wantsChange lasts until another question opens, so that a person who goes back keeps the change.
+	wantsChange bool
+	// change is nil until the server gave the change of the question of open.
+	change *textView
+	// changeRead is what change shows.
+	changeRead *tsunev1.GetGateChangeResponse
 }
 
 // questionOfJob names one question of a job. A skipped one lasts until the job asks something new.
@@ -78,6 +84,7 @@ const (
 	noNotice    notice = ""
 	leftInbox   notice = "Somebody answered this job"
 	newQuestion notice = "This job asks something new"
+	goneJob     notice = "The server does not show this job now"
 )
 
 func update(before state, message tea.Msg) (state, tea.Cmd) {
@@ -145,6 +152,10 @@ func (s state) gets(inbox Inbox) (state, tea.Cmd) {
 		job := s.current(skipped.job)
 		return job != nil && jobwords.QuestionOf(job) != skipped.question
 	})
+	if s.browses() {
+		return s.takesJob(), nil
+	}
+	s.inbox.Jobs = Jobs{}
 	if s.open == nil {
 		return s.opensNext(), nil
 	}
@@ -234,7 +245,7 @@ func (s state) presses(key string) state {
 		return s.scrolls(map[string]int{"up": -1, "down": 1}[key])
 	case now.screen == atNotice && key != "?":
 		return s.goesOn()
-	case now.screen == atJob && notNumber == nil:
+	case (now.screen == atJob || now.screen == inJobs) && notNumber == nil:
 		s.still = s.line()
 		return s.types(key)
 	}
@@ -294,6 +305,9 @@ func (s state) opensNumber(typed string) state {
 	}
 	named := s.line().jobs[s.above+number-1]
 	s.typed = ""
+	if s.browses() {
+		return s.opensFromJobs(named)
+	}
 	if job := s.current(named.GetId()); job != nil {
 		named = job
 	}
@@ -330,8 +344,7 @@ func (s state) opensNext() state {
 }
 
 func (s state) opens(job *tsunev1.Job) state {
-	s.open, s.page, s.above, s.reads, s.readAbove, s.kitLeft = job, nil, 0, false, 0, false
-	s.planned, s.wantsChange, s.change, s.changeRead, s.output = nil, false, nil, nil, output{}
+	s.jobOnScreen, s.reads, s.readAbove, s.kitLeft, s.output = jobOnScreen{open: job}, false, 0, false, output{}
 	return s.takesPage()
 }
 
@@ -353,6 +366,12 @@ func (s state) listed(id string) *tsunev1.Job {
 }
 
 func (s state) notice() notice {
+	if s.browses() {
+		if page := s.inbox.Page; s.open != nil && page.Job == s.open.GetId() && page.Gone {
+			return goneJob
+		}
+		return noNotice
+	}
 	if s.open == nil || s.answer.step != noAnswer {
 		return s.answer.ending.notice
 	}
@@ -371,6 +390,10 @@ func (s state) notice() notice {
 func (s state) line() line {
 	if s.typed != "" {
 		return s.still
+	}
+	if s.browses() {
+		jobs := s.jobsOfList()
+		return line{jobs, len(jobs)}
 	}
 	places := make(map[string]int, len(s.skipped))
 	for i, skipped := range s.skipped {

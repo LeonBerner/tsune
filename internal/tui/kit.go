@@ -83,11 +83,13 @@ func (s state) belowKit(lines []string) []string {
 	return slices.Concat([]string{""}, s.indented(nil, s.kit(largeKit)...), lines)
 }
 
-func (s state) hasSmallKit() bool { return !s.reads && !s.readsOutput() && !s.help && !s.kitLeft }
+func (s state) hasSmallKit() bool {
+	return !s.reads && !s.readsOutput() && !s.help && !s.kitLeft && !s.browses()
+}
 
 // hasRoomForSmallKit is true if Kit takes only empty lines, and also while the screen shows no Kit.
 func (s state) hasRoomForSmallKit() bool {
-	if s.open == nil || s.width < leastWidthForSmallKit {
+	if s.open == nil || s.browses() || s.width < leastWidthForSmallKit {
 		return false
 	}
 	s.above = 0

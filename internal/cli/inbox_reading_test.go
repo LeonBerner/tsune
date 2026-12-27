@@ -19,11 +19,12 @@ import (
 )
 
 type follows struct {
-	leave context.CancelFunc
-	ended chan struct{}
-	opens func(job string)
-	reads func(job, run string)
-	looks func(run, step string)
+	leave   context.CancelFunc
+	ended   chan struct{}
+	opens   func(job string)
+	reads   func(job, run string)
+	looks   func(run, step string)
+	browses func(looks bool)
 
 	mu   sync.Mutex
 	told []tui.Inbox
@@ -66,7 +67,7 @@ func onAFakeClock(t *testing.T, plane *inboxPlane, token string, test func(t *te
 		ctx, leave := context.WithCancel(t.Context())
 		inbox := &follows{leave: leave, ended: make(chan struct{})}
 		var server tui.Server = &serverOfPerson{options: &commandOptions{}, flags: serverFlags{url: planeURL, token: token}}
-		inbox.opens, inbox.reads, inbox.looks = server.Open, server.ReadChange, server.ReadOutput
+		inbox.opens, inbox.reads, inbox.looks, inbox.browses = server.Open, server.ReadChange, server.ReadOutput, server.ReadJobs
 		go func() {
 			defer close(inbox.ended)
 			server.Follow(ctx, func(now tui.Inbox) {

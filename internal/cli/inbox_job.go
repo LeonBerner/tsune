@@ -131,15 +131,15 @@ func (r *inboxReader) getsPage(answer pageAnswer) {
 			p.wait = min(max(2*p.wait, leastBetweenPages), longestReadWait)
 			p.due.Reset(p.wait + rand.N(p.wait/2))
 		}
-		// A deleted job also leaves the inbox, and the screen says that.
-		if !kindIs(answer.err, notFound) {
+		// A deleted job also leaves the inbox, so its page needs no reason.
+		if r.inbox.Page.Gone = kindIs(answer.err, notFound); !r.inbox.Page.Gone {
 			r.inbox.Page.Reason = r.server.reason(answer.err)
-			r.tell(r.inbox)
 		}
+		r.tell(r.inbox)
 		return
 	}
 	p.wait = 0
-	r.inbox.Page.Read, r.inbox.Page.Reason = answer.page, ""
+	r.inbox.Page.Read, r.inbox.Page.Reason, r.inbox.Page.Gone = answer.page, "", false
 	if r.pace.connected {
 		p.readAfter(regularRead)
 		p.readSoon()

@@ -18,11 +18,14 @@ func (tellsOnce) Open(string) {}
 
 func (tellsOnce) ReadOutput(string, string) {}
 
+func (tellsOnce) ReadJobs(bool) {}
+
 type notesOpenJobs struct {
 	inboxes chan Inbox
 	opened  []string
 	changes []string
 	outputs []string
+	looks   []bool
 }
 
 func (s *notesOpenJobs) Follow(ctx context.Context, tell func(Inbox)) {
@@ -37,6 +40,8 @@ func (s *notesOpenJobs) Follow(ctx context.Context, tell func(Inbox)) {
 }
 
 func (s *notesOpenJobs) Open(job string) { s.opened = append(s.opened, job) }
+
+func (s *notesOpenJobs) ReadJobs(looks bool) { s.looks = append(s.looks, looks) }
 
 func (s *notesOpenJobs) ReadOutput(run, step string) { s.outputs = append(s.outputs, run+"/"+step) }
 
@@ -64,12 +69,19 @@ func TestTheServerLearnsWhichJobIsOpen(t *testing.T) {
 		want("j_A")
 		server.inboxes <- inboxOf(jobs...)
 		want("j_A")
+		presses("w")
+		want("j_A", "")
+		presses("\x1b")
+		want("j_A", "", "j_A")
+		if !slices.Equal(server.looks, []bool{true, false}) {
+			t.Errorf("the server learns %v about the other lists, want that the person looks and then leaves", server.looks)
+		}
 		presses("s")
-		want("j_A", "j_B")
+		want("j_A", "", "j_A", "j_B")
 		server.inboxes <- inboxOf()
-		want("j_A", "j_B")
+		want("j_A", "", "j_A", "j_B")
 		presses("x")
-		want("j_A", "j_B", "")
+		want("j_A", "", "j_A", "j_B", "")
 		presses("q")
 		if err := <-ended; err != nil {
 			t.Error(err)

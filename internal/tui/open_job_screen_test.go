@@ -131,7 +131,7 @@ func TestTheScreenOfAGateWithStepsAnEndAndJobsThatStart(t *testing.T) {
 
   ────────────────────────────────────────────────────────────────────────────
 
-  1-4 open   s skip   enter the whole question   ? keys   q quit`)
+  1-4 open  s skip  enter read  w works  e ended  ? keys  q quit`)
 	person.types(t, "enter")
 	if want := `
   The jobs   2 jobs, step apply

@@ -55,6 +55,7 @@ type gateServer struct {
 
 func (*gateServer) Follow(ctx context.Context, _ func(Inbox)) { <-ctx.Done() }
 func (*gateServer) Open(string)                               {}
+func (*gateServer) ReadJobs(bool)                             {}
 func (*gateServer) ReadOutput(string, string)                 {}
 func (s *gateServer) ReadChange(job, run string)              { s.changes = append(s.changes, job+"/"+run) }
 
