@@ -132,6 +132,9 @@ with the gate's judgment on it as a comment.
 Where the base branch requires reviews, the starter's own approval does not count when a person
 merges from the web app. Someone else must approve too.
 
+The web app merges only the commit that its dialog shows. If the merge gate judged another commit since,
+Tsune refuses the merge, and the dialog then shows the new commit with its verdict.
+
 ## Outcome labels
 
 `tsune merge` posts the gate's judgment as a comment through the job's forge. It also labels the

@@ -9,7 +9,7 @@ import { StatusIcon } from "@/components/ui/status-icon";
 import { cn, focusRing } from "@/components/class-names";
 import { create } from "@bufbuild/protobuf";
 import { GateSchema, type Job } from "@/gen/tsune/v1/jobs_pb";
-import { gateKey, useFocusAtNextGate, usePauseAfterReplacement } from "@/shared/next-gate";
+import { gateKey, useFocusAfterReplacement, usePauseAfterReplacement } from "@/shared/replacement";
 import { timestampISO } from "@/shared/timestamp";
 import { formatCountdown, relativeTime, useNow } from "@/shared/relative-time";
 import { useRetry } from "@/api/query";
@@ -26,7 +26,7 @@ export function GatePanel({ job, canRun }: { job: Job; canRun: boolean }) {
   const gate = job.gate ?? create(GateSchema);
   const key = gateKey(gate);
   const paused = usePauseAfterReplacement([key]);
-  const panel = useFocusAtNextGate<HTMLElement>(key);
+  const panel = useFocusAfterReplacement<HTMLElement>(key);
   const now = useNow(Boolean(gate.waitingSince || gate.timeoutAt));
   const [commented, setCommented] = useState<{ gate: string; drafts: Drafts }>({ gate: key, drafts: new Map() });
   const drafts: Drafts = commented.gate === key ? commented.drafts : new Map();

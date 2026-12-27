@@ -7,7 +7,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Textarea } from "@/components/ui/input";
 import { DiffSide, FileChangeKind, type CommitChange, type DiffHunk, type FileChange, type GetGateChangeResponse, type LineCommentSchema, type WorkStart } from "@/gen/tsune/v1/jobs_pb";
 import { cn, focusRing } from "@/components/class-names";
-import { shortSha } from "./run-words";
+import { shortSha } from "@/shared/short-sha";
 
 // A merge has one list of files for each parent, and each list has line numbers of its own.
 type List = { commit: string; parent: string };

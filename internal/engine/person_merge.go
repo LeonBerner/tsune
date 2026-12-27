@@ -45,18 +45,24 @@ type PersonMerge struct {
 // not count, since they had the change made.
 // The job's workflow sees the merge and ends the job. It keeps nothing between
 // calls, so any api replica answers it (ADR 0018).
-func (m PersonMerge) Merge(ctx context.Context, id, by string, actsFor jobs.ActsFor) (record.Job, error) {
+func (m PersonMerge) Merge(ctx context.Context, id, by string, actsFor jobs.ActsFor, readHead string) (record.Job, error) {
 	job, err := m.Access.Writable(ctx, id, actsFor, "merge a pull request")
 	if err != nil {
 		return record.Job{}, err
 	}
 	if job.SentMerge != nil {
+		if err := checkReadHead(job, readHead, job.SentMerge.Head); err != nil {
+			return record.Job{}, err
+		}
 		if merged, landed, err := m.sentMergeLanded(ctx, job); err != nil || landed {
 			return merged, err
 		}
 	}
 	head, err := m.judgedHead(ctx, job)
 	if err != nil {
+		return record.Job{}, err
+	}
+	if err := checkReadHead(job, readHead, head); err != nil {
 		return record.Job{}, err
 	}
 	host, repo, err := m.Forges().Resolve(job.Repo)
@@ -182,6 +188,13 @@ func (m PersonMerge) judgedHead(ctx context.Context, job record.Job) (string, er
 		}
 	}
 	return refuse("the merge gate did not judge pull request #%d, so merge it on the forge", job.PRNumber)
+}
+
+func checkReadHead(job record.Job, readHead, judgedHead string) error {
+	if readHead == "" || readHead == judgedHead {
+		return nil
+	}
+	return refused(StateForbids, "the merge gate judged another commit since you read pull request #%d, so read it again", job.PRNumber)
 }
 
 func forgeRefusal(pull forge.Pull, asked string, err error) error {

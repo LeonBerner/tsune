@@ -49,3 +49,22 @@ export async function settled(page) {
     return document.fonts.ready;
   });
 }
+
+// Moves the clock of the page until the check holds, so that no test depends on the speed of the machine.
+export async function until(page, check) {
+  await expect(async () => {
+    await page.clock.runFor(20);
+    await check();
+  }).toPass({ intervals: [20] });
+}
+
+export async function hold(page) {
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+}
+
+export const middle = async button => {
+  await button.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await button.boundingBox();
+  return [x + width / 2, y + height / 2];
+};

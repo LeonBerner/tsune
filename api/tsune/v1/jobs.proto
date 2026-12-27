@@ -168,8 +168,9 @@ service JobService {
   // It fails with these codes:
   //   - NOT_FOUND when no job has that ID
   //   - FAILED_PRECONDITION when the job's pull request does not wait for a
-  //     person, the merge gate did not judge it, commits were pushed after it
-  //     did, or the forge refuses the merge, with the forge's reason
+  //     person, the merge gate did not judge it, it judged another commit than
+  //     head_sha, commits were pushed after it did, or the forge refuses the
+  //     merge, with the forge's reason
   //   - UNAVAILABLE when the forge cannot be reached
   rpc MergePullRequest(MergePullRequestRequest) returns (MergePullRequestResponse) {
     option (tsune.v1.access) = ACCESS_RUN;
@@ -1544,6 +1545,11 @@ message SendBackGateResponse {
 // MergePullRequestRequest names the job whose pull request to merge.
 message MergePullRequestRequest {
   string job_id = 1;
+  // head_sha is the head_sha of the last merge gate run that you read, as the
+  // full ID of the commit. It is optional. If the merge gate judged another
+  // commit since, the call fails and merges nothing. Without it, the call
+  // merges the commit that the merge gate judged last.
+  string head_sha = 2;
 }
 
 // MergePullRequestResponse is the job once its pull request merged. It ends

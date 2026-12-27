@@ -174,8 +174,9 @@ type JobServiceClient interface {
 	// It fails with these codes:
 	//   - NOT_FOUND when no job has that ID
 	//   - FAILED_PRECONDITION when the job's pull request does not wait for a
-	//     person, the merge gate did not judge it, commits were pushed after it
-	//     did, or the forge refuses the merge, with the forge's reason
+	//     person, the merge gate did not judge it, it judged another commit than
+	//     head_sha, commits were pushed after it did, or the forge refuses the
+	//     merge, with the forge's reason
 	//   - UNAVAILABLE when the forge cannot be reached
 	MergePullRequest(context.Context, *connect.Request[v1.MergePullRequestRequest]) (*connect.Response[v1.MergePullRequestResponse], error)
 	// DeleteJob removes a job with its runs, logs and history, for good. It does
@@ -528,8 +529,9 @@ type JobServiceHandler interface {
 	// It fails with these codes:
 	//   - NOT_FOUND when no job has that ID
 	//   - FAILED_PRECONDITION when the job's pull request does not wait for a
-	//     person, the merge gate did not judge it, commits were pushed after it
-	//     did, or the forge refuses the merge, with the forge's reason
+	//     person, the merge gate did not judge it, it judged another commit than
+	//     head_sha, commits were pushed after it did, or the forge refuses the
+	//     merge, with the forge's reason
 	//   - UNAVAILABLE when the forge cannot be reached
 	MergePullRequest(context.Context, *connect.Request[v1.MergePullRequestRequest]) (*connect.Response[v1.MergePullRequestResponse], error)
 	// DeleteJob removes a job with its runs, logs and history, for good. It does

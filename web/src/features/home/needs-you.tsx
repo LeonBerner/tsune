@@ -13,7 +13,7 @@ import { TextLink } from "@/components/ui/text-link";
 import type { UserRole } from "@/gen/tsune/v1/identity_pb";
 import type { Job } from "@/gen/tsune/v1/jobs_pb";
 import type { SetupCheck } from "@/gen/tsune/v1/setup_pb";
-import { gateKey, useFocusAtNextGate, usePauseAfterReplacement } from "@/shared/next-gate";
+import { gateKey, useFocusAfterReplacement, usePauseAfterReplacement } from "@/shared/replacement";
 import { timestampISO } from "@/shared/timestamp";
 import { canDecideGates } from "@/shared/inbox";
 import { formatCountdown } from "@/shared/relative-time";
@@ -34,7 +34,7 @@ function GateRow({ job, since, now, paused }: JobRowProps & { paused: boolean })
   const runId = gate?.runId ?? "";
   const { reason, setReason, decide, busy, error } = useGateDecision(job.id, runId, paused);
   const off = paused || Boolean(busy);
-  const row = useFocusAtNextGate<HTMLDivElement>(gateKey(gate));
+  const row = useFocusAfterReplacement<HTMLDivElement>(gateKey(gate));
   const countdown = formatCountdown(gate?.timeoutAt, now);
   const timeoutAt = timestampISO(gate?.timeoutAt);
   const titleId = `inbox-gate-${job.id}`;
