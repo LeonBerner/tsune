@@ -4,6 +4,7 @@ package agentrunner
 
 import (
 	"cmp"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,6 +34,7 @@ const (
 	meetingLimit     = 30 * time.Second
 	outside          = "192.0.2.1"
 	outsideIPv6      = "[2001:db8::1]"
+	loopbackIndex    = 1
 )
 
 type attempt struct{ Way, Address string }
@@ -98,6 +101,22 @@ var ways = map[string]func(address string) error{
 		}
 		return syscall.EPERM
 	},
+	"into a multicast group with the option": func(option string) error {
+		join := groupJoins[option]
+		socket, err := syscall.Socket(join.family, syscall.SOCK_DGRAM, 0)
+		if err != nil {
+			return err
+		}
+		defer syscall.Close(socket)
+		return syscall.SetsockoptString(socket, join.level, join.name, join.value)
+	},
+	"to listen at": func(address string) error {
+		listener, err := net.Listen("tcp", address)
+		if err != nil {
+			return err
+		}
+		return listener.Close()
+	},
 	"to the port of the proxy at": func(host string) error {
 		proxy, err := url.Parse(os.Getenv("HTTPS_PROXY"))
 		if err != nil {
@@ -134,6 +153,39 @@ var ways = map[string]func(address string) error{
 		_, port, _ := net.SplitHostPort(listener.Addr().String())
 		return ask(http.ProxyFromEnvironment, net.JoinHostPort(host, port))
 	},
+}
+
+var (
+	group4, source4 = netip.MustParseAddr("232.0.0.1"), netip.MustParseAddr("127.0.0.1")
+	group6, source6 = netip.MustParseAddr("ff31::8000:1"), netip.MustParseAddr("::1")
+)
+
+var groupJoins = map[string]struct {
+	family, level, name int
+	value               string
+}{
+	"IPv4 12": {syscall.AF_INET, syscall.IPPROTO_IP, 12, string(slices.Concat(group4.AsSlice(), source4.AsSlice()))},
+	"IPv4 70": {syscall.AF_INET, syscall.IPPROTO_IP, 70, string(slices.Concat(group4.AsSlice(), source4.AsSlice(), source4.AsSlice()))},
+	"IPv4 80": {syscall.AF_INET, syscall.IPPROTO_IP, 80, groupRequest(group4)},
+	"IPv4 82": {syscall.AF_INET, syscall.IPPROTO_IP, 82, groupRequest(group4, source4)},
+	"IPv6 12": {syscall.AF_INET6, syscall.IPPROTO_IPV6, 12, string(binary.NativeEndian.AppendUint32(group6.AsSlice(), loopbackIndex))},
+	"IPv6 80": {syscall.AF_INET6, syscall.IPPROTO_IPV6, 80, groupRequest(group6)},
+	"IPv6 82": {syscall.AF_INET6, syscall.IPPROTO_IPV6, 82, groupRequest(group6, source6)},
+}
+
+func groupRequest(addresses ...netip.Addr) string {
+	const storage = 128
+	request := binary.NativeEndian.AppendUint32(nil, loopbackIndex)
+	for _, address := range addresses {
+		head := []byte{16, syscall.AF_INET, 0, 0}
+		if address.Is6() {
+			head = []byte{28, syscall.AF_INET6, 0, 0, 0, 0, 0, 0}
+		}
+		stored := make([]byte, storage)
+		copy(stored, append(head, address.AsSlice()...))
+		request = append(request, stored...)
+	}
+	return string(request)
 }
 
 func answer(body string, asked *atomic.Int64) http.Handler {
@@ -380,6 +432,7 @@ func TestTheProxyIsTheOnlyWayOutOfASandboxedStep(t *testing.T) {
 				{attempt{"to a test server of its own at", "localhost:0"}, open},
 				{attempt{"to a test server of its own at", "127.0.0.1:0"}, open},
 				{attempt{"to a test server of its own at", "[::1]:0"}, denied},
+				{attempt{"to listen at", "[::1]:0"}, open},
 				{attempt{"to a test server of its own at", udp.at("127.0.0.1")}, open},
 				{attempt{"to a UDP test server of its own at", busy.at("127.0.0.1")}, open},
 				{attempt{"to a UDP test server of its own at", plane.at("127.0.0.1")}, denied},
@@ -404,8 +457,15 @@ func TestTheProxyIsTheOnlyWayOutOfASandboxedStep(t *testing.T) {
 				before = append(before, expectation{attempt{"directly to", busy.at(host)}, denied})
 				withPlane = append(withPlane, expectation{attempt{"directly to", plane.at(host)}, denied})
 			}
+			if first, err := net.InterfaceByIndex(loopbackIndex); err != nil || first.Flags&net.FlagLoopback == 0 {
+				t.Fatalf("the interface %d is not loopback: %+v, %v", loopbackIndex, first, err)
+			}
+			joins := denied
 			if !sandboxed {
-				before, withPlane = withoutTheSandbox(before), withoutTheSandbox(withPlane)
+				before, withPlane, joins = withoutTheSandbox(before), withoutTheSandbox(withPlane), open
+			}
+			for option := range groupJoins {
+				before = append(before, expectation{attempt{"into a multicast group with the option", option}, joins})
 			}
 			listen := []string{plane.at("127.0.0.1"), plane.at("[::1]")}
 

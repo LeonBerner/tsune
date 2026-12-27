@@ -21,6 +21,10 @@ func (s *prefixSandbox) Wrap(command []string) []string {
 	return append([]string{"/usr/bin/env", "SANDBOXED=yes"}, command...)
 }
 
+func (s *prefixSandbox) WrapStep(_ context.Context, command []string) ([]string, error) {
+	return s.Wrap(command), nil
+}
+
 func (s *prefixSandbox) Watch() func(explain bool) string {
 	s.watches++
 	return func(explain bool) string {

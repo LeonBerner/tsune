@@ -70,6 +70,10 @@ func (e *effects) Wrap(command []string) []string {
 	return command
 }
 
+func (e *effects) WrapStep(_ context.Context, command []string) ([]string, error) {
+	return e.Wrap(command), nil
+}
+
 func (e *effects) Watch() func(bool) string { return func(bool) string { return "" } }
 
 type effectsTest struct {

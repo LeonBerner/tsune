@@ -24,13 +24,14 @@ func TestAStepStartsOnlyWhenTheRunnerSeesThePortsInUse(t *testing.T) {
 		script       string
 		closed, free []string
 		refusal      string
+		cause        string
 	}{
 		"the list has the proxy":           {script: "printf '" + proxy + "udp6 *.*<->*.*,\n'"},
 		"each look shows another port":     {script: "printf '" + proxy + "'; if " + first + "; then echo 'tcp4 *:5001<->*:*,Listen,'; else echo 'udp4 *:5002<->*:*,,'; fi", closed: []string{"5001", "5002"}},
 		"the first look fails":             {script: "if " + first + "; then exit 1; fi; printf '" + proxy + "'"},
 		"names that look like sockets":     {script: "printf '" + proxy + "udp4 a:b<->c.611,,\nudp6 *.5003<->*.612,,\nudp4 a<->,,\nc.613,,\n'", free: []string{"5003"}},
 		"a name that looks like the proxy": {script: "printf 'tcp4 127.0.0.1:4000<->*:*,Listen,.614,,\n'", refusal: unclear},
-		"a list near its limit":            {script: "printf '" + proxy + "'; for port in $(/usr/bin/seq 10001 12950); do echo \"udp4 *:$port<->*:*,,\"; done", refusal: "too many"},
+		"a list near its limit":            {script: "printf '" + proxy + "'; for port in $(/usr/bin/seq 10001 12950); do echo \"udp4 *:$port<->*:*,,\"; done", refusal: "too many", cause: "earlier step"},
 		"no program":                       {script: "exec /nowhere/list", refusal: unclear},
 		"a failure after a whole list":     {script: "printf '" + proxy + "'; exit 1", refusal: unclear},
 		"an empty list":                    {refusal: unclear},
@@ -50,7 +51,7 @@ func TestAStepStartsOnlyWhenTheRunnerSeesThePortsInUse(t *testing.T) {
 				t.Fatalf("the step starts: %v, %v, want the refusal %q", started, err, test.refusal)
 			}
 			if err != nil {
-				for _, want := range []string{"which ports of this machine are in use", test.refusal} {
+				for _, want := range []string{"which ports of this machine are in use", test.refusal, test.cause} {
 					if !strings.Contains(err.Error(), want) {
 						t.Errorf("message %q lacks %q", err, want)
 					}
