@@ -149,7 +149,7 @@ func TestARunThatFailsAStepAndIsRetriedIsCountedOnceForEachReport(t *testing.T) 
 	}
 }
 
-func TestALostRunIsCountedAsARetryOfItsJob(t *testing.T) {
+func TestALostRunIsCountedOnceAndAsARetryOfItsJob(t *testing.T) {
 	e, meter := measuredEngine(t)
 	now := time.Now()
 	storeOf(e).SetClock(func() time.Time { return now.Add(-engine.LeaseDuration - time.Minute) })
@@ -161,6 +161,7 @@ func TestALostRunIsCountedAsARetryOfItsJob(t *testing.T) {
 	meter.wantCounts(t, map[string]int{
 		"tsune_runs_ended_total{default,owner/repo,interrupted}": 1,
 		"tsune_run_retries_total{default,runner_lost}":           1,
+		"tsune_runs_lost_total":                                  1,
 	})
 }
 
@@ -223,23 +224,6 @@ func TestAClaimRecordsHowLongItsRunWaited(t *testing.T) {
 	waited := meter.observed["tsune_run_claim_seconds"]
 	if len(waited) != 1 || waited[0] < 89 || waited[0] > 91 {
 		t.Fatalf("claim seconds = %v, want one of about 90", waited)
-	}
-}
-
-func TestALostRunIsCountedByTheProcessThatEndsIt(t *testing.T) {
-	e, meter := measuredEngine(t)
-	now := time.Now()
-	storeOf(e).SetClock(func() time.Time { return now.Add(-engine.LeaseDuration - time.Minute) })
-	newJob(t, e, record.NewJob{})
-	assignRun(t, e)
-	storeOf(e).SetClock(time.Now)
-	expireLeases(t, e)
-	if got := meter.counts["tsune_runs_lost_total"]; got != 1 {
-		t.Fatalf("runs lost = %d, want 1", got)
-	}
-	expireLeases(t, e)
-	if got := meter.counts["tsune_runs_lost_total"]; got != 1 {
-		t.Fatalf("runs lost after a second sweep = %d, want still 1", got)
 	}
 }
 

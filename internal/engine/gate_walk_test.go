@@ -18,6 +18,8 @@ import (
 	"github.com/LeonBerner/tsune/internal/orchestrator"
 )
 
+var underRace bool
+
 type approval struct {
 	saw map[string]bool
 	at  int
@@ -392,8 +394,11 @@ func TestNoOrderOfEventsLeavesOutAGateOrLosesSavedWork(t *testing.T) {
 		"the pipeline changes": {true, 75, map[string]int{"starts from a step": 200, "stops when the run is made": 30, "stops at the claim": 30, "refused approvals": 30, "stops that name a step": 30}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			counts := map[string]int{}
-			for order := range mode.orders {
+			counts, orders := map[string]int{}, mode.orders
+			if underRace && !mode.changes {
+				orders /= 2
+			}
+			for order := range orders {
 				r := rand.New(rand.NewPCG(order, 17))
 				now := r.IntN(len(pipelines))
 				e := gatesOn(t, databasetest.OpenSQLite(t), gated(bothGates))

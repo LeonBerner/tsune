@@ -91,16 +91,18 @@ func TestAQueuedRunKeepsItsFactoryAcrossARestartAndAConfigChange(t *testing.T) {
 	}
 }
 
-func TestAQueuedRunKeepsItsPricesAcrossAReload(t *testing.T) {
-	priced := func(input string) map[string]string {
+func TestAQueuedRunKeepsItsSkillsAndPricesAcrossAReload(t *testing.T) {
+	loaded := func(description, input string) *factory.Factory {
 		files := sourcesWith(quickPipeline, "rules")
+		files["skills/core/SKILL.md"] = "---\nname: core\ndescription: " + description + "\n---\nSee [the playbook](playbooks/fix.md).\n"
+		files["skills/core/playbooks/fix.md"] = description
 		files["prices.yaml"] = "prices:\n  - model: gpt-5.2-codex\n    input: " + input + "\n    output: 10\n"
-		return files
+		return loadSources(t, files)
 	}
-	e := newSnapshotEngine(t, loadSources(t, priced("1.25")))
+	e := newSnapshotEngine(t, loaded("Before.", "1.25"))
 	newJob(t, e, record.NewJob{})
 	queueRuns(t, e)
-	reload(e, loadSources(t, priced("9")), 5*time.Minute, "bot-two")
+	reload(e, loaded("After.", "9"), 5*time.Minute, "bot-two")
 
 	request, err := e.Assign(t.Context(), "runner-1", runnerv1.Hello{Harnesses: []string{"steps"}})
 	if err != nil || request == nil {
@@ -108,6 +110,9 @@ func TestAQueuedRunKeepsItsPricesAcrossAReload(t *testing.T) {
 	}
 	if want := []runnerv1.Price{{Model: "gpt-5.2-codex", Input: 1.25, Output: 10}}; !reflect.DeepEqual(request.Prices, want) {
 		t.Fatalf("prices = %+v, want %+v", request.Prices, want)
+	}
+	if !strings.Contains(request.Files["skills/core/SKILL.md"], "description: Before.") || request.Files["skills/core/playbooks/fix.md"] != "Before." {
+		t.Fatalf("the run lost the skills it was queued with: files = %v", request.Files)
 	}
 }
 
@@ -132,27 +137,6 @@ func TestAReloadChangesOnlyTheRunsQueuedAfterIt(t *testing.T) {
 		if len(request.Steps) != want.steps || request.Files["prompts/rules.md"] != want.rules {
 			t.Fatalf("job %s ran %d steps with rules %q", want.job.ID, len(request.Steps), request.Files["prompts/rules.md"])
 		}
-	}
-}
-
-func TestARunKeepsTheSkillsItWasQueuedWith(t *testing.T) {
-	withSkill := func(description string) *factory.Factory {
-		files := sourcesWith(quickPipeline, "rules")
-		files["skills/core/SKILL.md"] = "---\nname: core\ndescription: " + description + "\n---\nSee [the playbook](playbooks/fix.md).\n"
-		files["skills/core/playbooks/fix.md"] = description
-		return loadSources(t, files)
-	}
-	e := newSnapshotEngine(t, withSkill("Before."))
-	newJob(t, e, record.NewJob{})
-	queueRuns(t, e)
-
-	reload(e, withSkill("After."), 5*time.Minute, "bot-two")
-	request, err := e.Assign(t.Context(), "runner-1", runnerv1.Hello{Harnesses: []string{"steps"}})
-	if err != nil || request == nil {
-		t.Fatalf("request = %+v, err = %v", request, err)
-	}
-	if !strings.Contains(request.Files["skills/core/SKILL.md"], "description: Before.") || request.Files["skills/core/playbooks/fix.md"] != "Before." {
-		t.Fatalf("the run lost the skills it was queued with: files = %v", request.Files)
 	}
 }
 

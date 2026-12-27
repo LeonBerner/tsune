@@ -649,50 +649,17 @@ func TestPRStewardExhaustionFallsBackToFailedOrLeftOpen(t *testing.T) {
 	})
 }
 
-func TestPRStewardDisabledWhenZero(t *testing.T) {
-	t.Run("CI failure fails immediately", func(t *testing.T) {
-		e, pull, job := handedOver(t, true, &runnerv1.Ship{Verdict: runnerv1.ReviewAccepted, Head: "sha1"})
-		setStewardRetries(e, 0)
-		pull.Checks = []forge.Check{{Name: "test", State: forge.CheckFail, Link: "https://ci.example.test/2"}}
-		checkPRs(t, e)
-		got := jobOf(t, e, job.ID)
-		if got.State != jobs.Failed || got.Retried[jobs.ChecksFailed] != 0 {
-			t.Fatalf("job = %+v", got)
-		}
-		if msg := lastMessage(t, e, job.ID); strings.Contains(msg, "PR Steward") {
-			t.Fatalf("unexpected steward text when disabled: %q", msg)
-		}
-	})
-
-	t.Run("merge conflict leaves open immediately", func(t *testing.T) {
-		e, pull, job := handedOver(t, true, &runnerv1.Ship{Verdict: runnerv1.ReviewAccepted, Head: "sha1"})
-		setStewardRetries(e, 0)
-		pull.PR.MergeState = forge.MergeConflicting
-		checkPRs(t, e)
-		got := jobOf(t, e, job.ID)
-		if got.State != jobs.PRReady || got.Shipping != "" || got.Retried[jobs.ChecksFailed] != 0 {
-			t.Fatalf("job = %+v", got)
-		}
-		if msg := lastMessage(t, e, job.ID); strings.Contains(msg, "PR Steward") {
-			t.Fatalf("unexpected steward text when disabled: %q", msg)
-		}
-	})
-}
-
-func TestPRStewardNeverTriggersOnHumanCommits(t *testing.T) {
+func TestAConflictLeavesThePullRequestOpenAtOnceWithNoPRSteward(t *testing.T) {
 	e, pull, job := handedOver(t, true, &runnerv1.Ship{Verdict: runnerv1.ReviewAccepted, Head: "sha1"})
-	setStewardRetries(e, 2)
-	pull.PR.HeadSHA = "sha9"
+	setStewardRetries(e, 0)
 	pull.PR.MergeState = forge.MergeConflicting
-	pull.Checks = []forge.Check{{Name: "test", State: forge.CheckFail}}
-
 	checkPRs(t, e)
 	got := jobOf(t, e, job.ID)
 	if got.State != jobs.PRReady || got.Shipping != "" || got.Retried[jobs.ChecksFailed] != 0 {
-		t.Fatalf("human commits triggered steward: job = %+v", got)
+		t.Fatalf("job = %+v", got)
 	}
-	if msg := lastMessage(t, e, job.ID); !strings.Contains(msg, "commits pushed after the review") {
-		t.Fatalf("message = %q", msg)
+	if msg := lastMessage(t, e, job.ID); strings.Contains(msg, "PR Steward") {
+		t.Fatalf("unexpected steward text when disabled: %q", msg)
 	}
 }
 

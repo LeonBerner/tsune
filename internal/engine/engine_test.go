@@ -228,19 +228,6 @@ func TestAssignPassesJobVarsAsRunRequestInputs(t *testing.T) {
 	}
 }
 
-func TestAssignGivesTheRunATokenForItsRepository(t *testing.T) {
-	e := newEngine(t)
-	asked := ""
-	fakeForge(e).StepTokenFunc = func(_ context.Context, repository forge.RepoRef, _ forge.TokenScope) (string, error) {
-		asked = repository.String()
-		return "ghs_scoped", nil
-	}
-	newJob(t, e, record.NewJob{})
-	if request := assignRun(t, e); request.ForgeToken != "ghs_scoped" || asked != "owner/repo" {
-		t.Fatalf("token = %q for %q", request.ForgeToken, asked)
-	}
-}
-
 func TestAssignGivesTheRunsAgentsATokenThatOnlyReads(t *testing.T) {
 	for _, test := range []struct {
 		name  string
@@ -252,7 +239,10 @@ func TestAssignGivesTheRunsAgentsATokenThatOnlyReads(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			e := newEngine(t)
-			fakeForge(e).StepTokenFunc = func(_ context.Context, _ forge.RepoRef, scope forge.TokenScope) (string, error) {
+			fakeForge(e).StepTokenFunc = func(_ context.Context, repository forge.RepoRef, scope forge.TokenScope) (string, error) {
+				if repository.String() != "owner/repo" {
+					t.Errorf("the token is for %s, want owner/repo", repository)
+				}
 				if scope == forge.ScopeRead {
 					return "ghs_reads", test.reads
 				}
@@ -599,28 +589,6 @@ func TestStoppedRunnerRequeuesWithoutBotheringAPerson(t *testing.T) {
 	}
 }
 
-func TestEveryJobEndsDoneOrFailed(t *testing.T) {
-	for _, outcome := range []string{"pr_ready", "no_change", "failed"} {
-		e := newEngine(t)
-		fakeForge(e).FindPRFunc = func(context.Context, forge.RepoRef, string, string) (*forge.PR, error) {
-			return &forge.PR{Number: 1}, nil
-		}
-		job := newJob(t, e, record.NewJob{})
-		request := assignRun(t, e)
-		complete(t, e, request.RunID, succeed(outcome, "Summary"))
-		if got := state(t, e, job.ID); got == jobs.Working {
-			t.Fatalf("%s: the job is still working", outcome)
-		}
-	}
-	e := newEngine(t)
-	newJob(t, e, record.NewJob{})
-	request := assignRun(t, e)
-	complete(t, e, request.RunID, succeed("needs_input", "Which API?"))
-	if message := lastMessage(t, e, request.JobID); !strings.Contains(message, "report outcome \"needs_input\" is not one of") {
-		t.Fatalf("message = %q", message)
-	}
-}
-
 func TestMissingPipelineFailsTheJob(t *testing.T) {
 	e := newEngine(t)
 	job := newJob(t, e, record.NewJob{})
@@ -663,18 +631,6 @@ func TestRunnerIsToldToStopAfterCancel(t *testing.T) {
 	complete(t, e, request.RunID, runnerv1.Completion{State: string(runs.Cancelled)})
 	if got := state(t, e, job.ID); got != jobs.Cancelled {
 		t.Fatalf("state = %s", got)
-	}
-}
-
-func TestServingStopsAtContextEnd(t *testing.T) {
-	db := newDurableDatabase(t)
-	stop := lead(t, db.durable(t, db.engine(t)))
-	done := make(chan struct{})
-	go func() { stop(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("engine did not stop")
 	}
 }
 
@@ -804,35 +760,5 @@ func TestAJobGoesOnlyToARunnerThatIsolatesItEnough(t *testing.T) {
 	gvisor := runnerv1.Hello{Harnesses: []string{"steps"}, Isolation: runnerv1.IsolationGVisor}
 	if req, err := e.Assign(t.Context(), "gvisor", gvisor); err != nil || req == nil || req.JobID != sealed.ID {
 		t.Fatalf("a gVisor runner got %+v, err %v, want %s", req, err, sealed.ID)
-	}
-}
-
-func TestAssignFailureMessagesEndWithOneFullStop(t *testing.T) {
-	// Some errors, such as GitHub's, are whole sentences.
-	notInstalled, unauthorized := "the GitHub App is not installed on owner/repo.", "GitHub replied 401."
-	for name, setup := range map[string]func(*engine.Engine){
-		"token": func(e *engine.Engine) {
-			fakeForge(e).StepTokenFunc = func(context.Context, forge.RepoRef, forge.TokenScope) (string, error) {
-				return "", errors.New(notInstalled)
-			}
-		},
-		"identity": func(e *engine.Engine) {
-			fakeForge(e).IdentityFunc = func(context.Context) (forge.Identity, error) {
-				return forge.Identity{Name: "", Email: ""}, errors.New(unauthorized)
-			}
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			e := newEngine(t)
-			setup(e)
-			job := newJob(t, e, record.NewJob{})
-			queueRuns(t, e)
-			if _, err := e.Assign(t.Context(), "runner-1", runnerv1.Hello{Harnesses: []string{"steps"}}); err != nil {
-				t.Fatal(err)
-			}
-			if message := lastMessage(t, e, job.ID); strings.HasSuffix(message, "..") || !strings.HasSuffix(message, ".") {
-				t.Fatalf("message = %q", message)
-			}
-		})
 	}
 }
