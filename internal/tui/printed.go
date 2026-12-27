@@ -9,6 +9,8 @@ import (
 const (
 	mostOfAnOutput = 1 << 20
 	tabStop        = 8
+	// costOfALine is the memory of a line beside its text.
+	costOfALine = 32
 )
 
 // Printed is the end of what a step printed. Only a Recorder makes one, so nothing in it controls a terminal.
@@ -53,7 +55,7 @@ func (p Printed) line(at int) printedLine {
 	return p.last
 }
 
-// Recorder keeps the last 1 MiB of an output that comes in parts.
+// Recorder keeps at most the last 1 MiB of an output that comes in parts.
 type Recorder struct {
 	log  termtext.Log
 	last strings.Builder
@@ -81,7 +83,7 @@ func (r *Recorder) Add(output string) {
 		text = rest
 	}
 	for r.size+r.last.Len() > mostOfAnOutput {
-		r.size -= len(r.lines[0].text) + 1
+		r.size -= len(r.lines[0].text) + costOfALine
 		r.lines = r.lines[1:]
 		r.first++
 	}
@@ -122,7 +124,7 @@ func (r *Recorder) write(text string) {
 
 func (r *Recorder) keep(goesOn bool) {
 	r.lines = append(r.lines, printedLine{r.last.String(), r.ended + 1, r.goesOn})
-	r.size += r.last.Len() + 1
+	r.size += r.last.Len() + costOfALine
 	r.last = strings.Builder{}
 	r.goesOn = goesOn
 }

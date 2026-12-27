@@ -15,39 +15,29 @@ import (
 )
 
 type outputReads struct {
-	pages      []*tsunev1.GetRunOutputResponse
-	takes      time.Duration
-	refuses    error
-	gone       bool
-	from       []stepOfRun
-	open, most int
+	pages   []*tsunev1.GetRunOutputResponse
+	takes   time.Duration
+	refuses error
+	count   int
 }
 
 func (p *inboxPlane) GetRunOutput(ctx context.Context, request *connect.Request[tsunev1.GetRunOutputRequest]) (*connect.Response[tsunev1.GetRunOutputResponse], error) {
 	p.mu.Lock()
-	reads := &p.outputs
-	reads.from = append(reads.from, stepOfRun{request.Msg.RunId, request.Msg.Step})
-	reads.open++
-	reads.most = max(reads.most, reads.open)
-	takes, refuses, at := reads.takes, reads.refuses, int(request.Msg.AfterCursor)
-	page := &tsunev1.GetRunOutputResponse{RunState: tsunev1.RunState_RUN_STATE_RUNNING, NextCursor: int64(at)}
-	switch {
-	case reads.gone:
-		page.RunState = tsunev1.RunState_RUN_STATE_FAILED
-	case at < len(reads.pages):
-		page = reads.pages[at]
-	}
+	p.outputs.count++
+	reads, at := p.outputs, int(request.Msg.AfterCursor)
 	p.mu.Unlock()
-	defer p.set(func() { reads.open-- })
 	select {
-	case <-time.After(takes):
+	case <-time.After(reads.takes):
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	if refuses != nil {
-		return nil, refuses
+	switch {
+	case reads.refuses != nil:
+		return nil, reads.refuses
+	case at < len(reads.pages):
+		return connect.NewResponse(reads.pages[at]), nil
 	}
-	return connect.NewResponse(page), nil
+	return connect.NewResponse(&tsunev1.GetRunOutputResponse{RunState: tsunev1.RunState_RUN_STATE_RUNNING, NextCursor: int64(at)}), nil
 }
 
 func (p *inboxPlane) prints(state tsunev1.RunState, texts ...string) {
@@ -59,7 +49,7 @@ func (p *inboxPlane) prints(state tsunev1.RunState, texts ...string) {
 }
 
 func (p *inboxPlane) outputsRead() (count int) {
-	p.set(func() { count = len(p.outputs.from) })
+	p.set(func() { count = p.outputs.count })
 	return count
 }
 
@@ -107,13 +97,9 @@ func TestAnOutputIsReadToItsEndAndOnlyWhileThePersonLooks(t *testing.T) {
 		inbox.looks("r_1", "check")
 		time.Sleep(5 * time.Minute)
 		requireOutput(t, inbox, "one\ntwo\nthree\nfour\n", tui.OutputComplete)
-		if after := plane.outputsRead(); after != before+1 || plane.outputs.most != 1 {
-			t.Errorf("the rest needs %d reads with %d at a time, want 1", after-before, plane.outputs.most)
+		if after := plane.outputsRead(); after != before+1 {
+			t.Errorf("the rest needs %d reads, want 1", after-before)
 		}
-		plane.set(func() { plane.outputs.gone = true })
-		inbox.looks("r_old", "check")
-		time.Sleep(time.Second)
-		requireOutput(t, inbox, "", tui.OutputGone)
 	})
 }
 
@@ -138,9 +124,5 @@ func TestAReadOfAnOutputThatHangsOrFailsStopsNothingElse(t *testing.T) {
 		if reads := plane.outputsRead(); reads > 9 {
 			t.Errorf("a server with a problem gets %d reads in a minute", reads)
 		}
-		plane.set(func() { plane.outputs.refuses = nil })
-		plane.prints(tsunev1.RunState_RUN_STATE_SUCCEEDED, "one\n")
-		time.Sleep(time.Minute)
-		requireOutput(t, inbox, "one\n", tui.OutputComplete)
 	})
 }

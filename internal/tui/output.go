@@ -15,6 +15,8 @@ const (
 	leastOutput = 4
 	// The reason of a failed read never takes the whole window.
 	linesAfterOutput = 4
+
+	outputEnds = "The output ends here."
 )
 
 // output is what the person reads of a step. It has no step while nobody reads one.
@@ -39,18 +41,29 @@ func (s state) progress() []*tsunev1.StepProgress {
 
 func hasOutput(step *tsunev1.StepProgress) bool { return step.GetRunId() != "" && step.GetName() != "" }
 
-// stepToRead is the last step that failed, else the one that works or waits, else the last one that ran.
+// isGate goes by the start for the two states that a step can also have, because a decided gate has none.
+func isGate(step *tsunev1.StepProgress) bool {
+	switch step.GetState() {
+	case tsunev1.StepState_STEP_STATE_WAITING, tsunev1.StepState_STEP_STATE_APPROVED, tsunev1.StepState_STEP_STATE_DENIED:
+		return true
+	case tsunev1.StepState_STEP_STATE_TIMED_OUT, tsunev1.StepState_STEP_STATE_CANCELLED:
+		return step.GetStartedAt() == nil
+	}
+	return false
+}
+
+// stepToRead is the last step that failed, else the one that works, else the last one that ran. A gate prints nothing.
 func stepToRead(steps []*tsunev1.StepProgress) (step *tsunev1.StepProgress) {
 	most := 0
 	for _, one := range steps {
 		matters := 1
 		switch one.GetState() {
-		case tsunev1.StepState_STEP_STATE_FAILED, tsunev1.StepState_STEP_STATE_TIMED_OUT, tsunev1.StepState_STEP_STATE_DENIED:
+		case tsunev1.StepState_STEP_STATE_FAILED, tsunev1.StepState_STEP_STATE_TIMED_OUT:
 			matters = 3
-		case tsunev1.StepState_STEP_STATE_RUNNING, tsunev1.StepState_STEP_STATE_WAITING:
+		case tsunev1.StepState_STEP_STATE_RUNNING:
 			matters = 2
 		}
-		if hasOutput(one) && matters >= most {
+		if hasOutput(one) && !isGate(one) && matters >= most {
 			step, most = one, matters
 		}
 	}
@@ -161,10 +174,16 @@ func (s state) stepInWords() string {
 func (s state) outputView() outputView {
 	view := outputView{printed: s.output.shown, columns: s.columns(), rows: max(s.room()-len(s.headOfOutput()), 1)}
 	if s.output.shown.first > 0 {
-		view.above = append(s.sentence("The start of this output is not here, because the terminal keeps the last 1 MiB of a step. For more of it, use tsune job log.", false, linesAfterOutput), "")
+		more := "For more of it, use tsune job log " + oneLine(s.open.GetId()) + " --run " + oneLine(s.output.run)
+		view.above = slices.Concat(
+			s.sentence("The start of this output is not here, because the terminal keeps at most the last 1 MiB of a step.", false, linesAfterOutput),
+			s.sentence(more, false, linesAfterOutput), []string{""})
 	}
 	text, again := s.afterOutput()
 	view.below = s.sentence(text, again, linesAfterOutput)
+	if text == outputEnds {
+		view.below = s.indented(s.palette().second, cut(text, s.columns()))
+	}
 	switch {
 	case s.output.shown.isEmpty():
 	case view.rows < leastOutput:
@@ -188,9 +207,9 @@ func (s state) afterOutput() (text string, again bool) {
 	case last.State == OutputGone:
 		return "The server has no output of this run now. It deletes the output of an old run, as its setting server.retention_days says.", false
 	case last.State == OutputComplete && isEmpty:
-		return "This step printed nothing.", false
+		return "Tsune has no output of this step.", false
 	case last.State == OutputComplete:
-		return "The output ends here.", false
+		return outputEnds, false
 	case last.Reason != "":
 		return "Tsune could not read " + what + ": " + last.Reason, !last.Ended && !s.inbox.Ended
 	case s.inbox.Ended:
@@ -200,11 +219,11 @@ func (s state) afterOutput() (text string, again bool) {
 	case last.State != OutputGoesOn:
 		return "Tsune reads " + what + ".", false
 	case s.stepStillWorks() && isEmpty:
-		return "This step printed nothing until now. New output shows here.", false
+		return "Tsune has no output of this step. New output shows here.", false
 	case s.stepStillWorks():
 		return "The step still works. New output shows here.", false
 	case isEmpty:
-		return "This step printed nothing until now.", false
+		return "Tsune has no output of this step.", false
 	}
 	return "The step ended, and its run goes on.", false
 }
@@ -230,6 +249,9 @@ func (s state) placeInOutput() string {
 	}
 	answer := s.lastOutput()
 	place := fmt.Sprintf("Lines %d to %d of %d", first, last, max(s.output.shown.count(), answer.Printed.count()))
+	if answer.State < OutputGoesOn {
+		place += " until now"
+	}
 	if s.output.follows && answer.State == OutputGoesOn && answer.Reason == "" && !s.isLost() && s.stepStillWorks() {
 		return s.firstThatFits(place+"   Follows the output", place)
 	}
