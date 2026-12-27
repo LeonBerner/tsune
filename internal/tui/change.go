@@ -24,10 +24,12 @@ const (
 	fileLine
 )
 
-type changeLine struct {
+type textLine struct {
 	kind  lineKind
 	text  string
 	label string
+	// depth indents a quoteLine behind its bar.
+	depth int
 	// sign, number and digits belong to a fileLine, and a line with the number 0 has none.
 	sign           rune
 	number, digits int
@@ -98,14 +100,14 @@ func inOneLine(change *tsunev1.GetGateChangeResponse) string {
 }
 
 type changeWriter struct {
-	lines []changeLine
+	lines []textLine
 	// stops has, for each file, the line after the end of the file before it.
 	stops   []int
 	fileEnd int
 	files   int
 }
 
-func linesOfChange(change *tsunev1.GetGateChangeResponse) (lines []changeLine, stops []int) {
+func linesOfChange(change *tsunev1.GetGateChangeResponse) (lines []textLine, stops []int) {
 	w := &changeWriter{files: countsOfChange(change).files}
 	w.gap()
 	w.add(headingLine, "The change   "+inOneLine(change))
@@ -130,13 +132,13 @@ func linesOfChange(change *tsunev1.GetGateChangeResponse) (lines []changeLine, s
 }
 
 func (w *changeWriter) add(kind lineKind, text string) {
-	w.lines = append(w.lines, changeLine{kind: kind, text: text, ascii: isPlainASCII(text)})
+	w.lines = append(w.lines, textLine{kind: kind, text: text, ascii: isPlainASCII(text)})
 }
 
 func (w *changeWriter) gap() { w.add(plainLine, "") }
 
 func (w *changeWriter) quote(label, text string) {
-	w.lines = append(w.lines, changeLine{kind: quoteLine, label: label, text: text, ascii: isPlainASCII(text)})
+	w.lines = append(w.lines, textLine{kind: quoteLine, label: label, text: text, ascii: isPlainASCII(text)})
 }
 
 func (w *changeWriter) start(start *tsunev1.WorkStart) {
@@ -274,7 +276,7 @@ func wordOf(kind tsunev1.FileChangeKind) string {
 
 var submoduleLine = regexp.MustCompile(`^[-+]Subproject commit [0-9a-f]{40,64}(-dirty)?$`)
 
-func aboutLines(file *tsunev1.FileChange, lines []changeLine) string {
+func aboutLines(file *tsunev1.FileChange, lines []textLine) string {
 	hunks := file.GetHunks()
 	switch {
 	case file.GetBinary():
@@ -295,7 +297,7 @@ func aboutLines(file *tsunev1.FileChange, lines []changeLine) string {
 	return "No line changed. Perhaps the mode of the file changed. The server does not say."
 }
 
-func linesOfFile(hunks []*tsunev1.DiffHunk) (lines []changeLine) {
+func linesOfFile(hunks []*tsunev1.DiffHunk) (lines []textLine) {
 	digits := 1
 	nextUnchanged := 0
 	for i, hunk := range hunks {
@@ -305,10 +307,10 @@ func linesOfFile(hunks []*tsunev1.DiffHunk) (lines []changeLine) {
 			if skipped := after - nextUnchanged; skipped > 0 {
 				between += " " + counted(skipped, "line", "lines") + " with no change"
 			}
-			lines = append(lines, changeLine{kind: secondLine, text: between})
+			lines = append(lines, textLine{kind: secondLine, text: between})
 		}
 		for _, text := range hunk.GetLines() {
-			line := changeLine{kind: fileLine, sign: ' ', text: text}
+			line := textLine{kind: fileLine, sign: ' ', text: text}
 			switch mark := text[:min(len(text), 1)]; mark {
 			case "+":
 				line.sign, line.number, line.text = '+', after, text[1:]
@@ -344,7 +346,7 @@ func linesOfFile(hunks []*tsunev1.DiffHunk) (lines []changeLine) {
 type sideLine struct{ shown, raw string }
 
 // lookTheSame compares the removed and the added lines of each block as a person sees them.
-func lookTheSame(lines []changeLine) bool {
+func lookTheSame(lines []textLine) bool {
 	var removed, added []sideLine
 	endsBlock := func() (found bool) {
 		if len(removed) > 0 && len(added) > 0 {
@@ -396,7 +398,7 @@ func canDiffer(raw string) bool {
 	return strings.ContainsFunc(raw, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) || r == unicode.ReplacementChar })
 }
 
-func withPlainSpaces(line changeLine) string {
+func withPlainSpaces(line textLine) string {
 	if line.ascii {
 		return line.text
 	}

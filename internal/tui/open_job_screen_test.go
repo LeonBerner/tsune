@@ -104,7 +104,7 @@ func TestTheScreenOfAGateWithStepsAnEndAndJobsThatStart(t *testing.T) {
 	person := sit(t, 80, 24, inboxOf(jobs...))
 	page := pageOf(jobs[0], "checkout=4s plan=6m2s check=1m12s approve=waits apply=to-come")
 	page.Job.Gate.Triggers = []*tsunev1.GateTrigger{{Step: "apply", Jobs: []*tsunev1.PlannedJob{
-		{Repo: "harbor/ops", Title: "Move the\nreports", OnMerge: []*tsunev1.PlannedJob{{Repo: "harbor/docs", Title: "Describe it"}}}, {Repo: "harbor/web", Title: "Show it"},
+		{Repo: "harbor/ops", Title: "Move the\nreports", Prompt: "Move them.", OnMerge: []*tsunev1.PlannedJob{{Repo: "harbor/docs", Title: "Describe it", Prompt: "Write."}}}, {Repo: "harbor/web", Title: "Show it", Prompt: "Show them."},
 	}}}
 	person.gets(t, withPage(inboxOf(jobs...), page))
 	person.wantScreen(t, `
@@ -119,7 +119,7 @@ func TestTheScreenOfAGateWithStepsAnEndAndJobsThatStart(t *testing.T) {
 
   Approve?   An approval starts 2 jobs
   Changes the orders table. Read the migration before it runs.
-  Enter shows the change
+  Enter shows the jobs and the change
 
   Then 4
   1  Merge?       Add CSV export                                            9m
@@ -135,9 +135,15 @@ func TestTheScreenOfAGateWithStepsAnEndAndJobsThatStart(t *testing.T) {
 	person.types(t, "enter")
 	if want := `
   │ Starts: after an approval, step apply starts 2 jobs
-  │   harbor/ops: Move the reports
-  │     then, when it merges, harbor/docs: Describe it
-  │   harbor/web: Show it
+  │   harbor/ops
+  │     title: Move the\nreports
+  │     > Move them.
+  │     when its pull request merges: harbor/docs
+  │       title: Describe it
+  │       > Write.
+  │   harbor/web
+  │     title: Show it
+  │     > Show them.
 `; !strings.Contains(person.sees(), want) {
 		t.Errorf("the whole question is\n%s\nwant in it%s", person.sees(), want)
 	}

@@ -143,7 +143,7 @@ func TestTheChangeFollowsTheWholeQuestionInOneScroll(t *testing.T) {
 	person.wantScreen(t, `
   Kit needs you.  1 job waits for your answer            http://127.0.0.1:4711
 
-  Load the config
+  │ Load the config
   harbor/api   just now
 
   Approve?
@@ -688,7 +688,7 @@ func (p *person) topOfTheScroll() string {
 	lines := p.lines()
 	at := slices.IndexFunc(lines, func(line string) bool { return strings.HasPrefix(line, "  Approve?") })
 	if at < 0 {
-		at = slices.Index(lines, "  Load the config")
+		at = slices.IndexFunc(lines, func(line string) bool { return strings.HasPrefix(line, "  │ Load the conf") })
 	}
 	return strings.Join(lines[at+1:len(lines)-3], "\n")
 }

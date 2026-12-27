@@ -224,7 +224,21 @@ func named(title string) string {
 	return title
 }
 
-func (s state) word() string {
+func (s state) word() string { return margin + drawn(cutParts(s.partsOfWord(), s.columns())) }
+
+func (s state) wordAndMore() string {
+	parts, gap := s.partsOfWord(), "   "
+	if len(parts) > 1 {
+		gap = ". "
+	}
+	more := append(parts, part{s.palette().second, gap + "Enter shows more"})
+	if widthOf(more) > s.columns() {
+		return s.word()
+	}
+	return margin + drawn(more)
+}
+
+func (s state) partsOfWord() []part {
 	kind := jobwords.QuestionOf(s.open).Kind
 	parts := []part{{bold(s.toneOf(kind)), kind.Word()}}
 	switch kind {
@@ -237,7 +251,7 @@ func (s state) word() string {
 			parts = append(parts, part{nil, "   "}, part{s.palette().second, starts})
 		}
 	}
-	return margin + drawn(cutParts(parts, s.columns()))
+	return parts
 }
 
 func (s state) toneOf(kind jobwords.QuestionKind) ansi.Style {
@@ -300,16 +314,15 @@ func (s state) openJob(at time.Time) []string {
 		head = []string{s.title(), s.word()}
 	}
 	lines := slices.Concat(above, head, s.reason(why, room-len(head)))
-	if s.hasRoomForChange(s.room() - len(lines)) {
-		lines = append(lines, margin+painted(s.palette().second, cut(s.changeInOneLine(), s.columns())))
+	if _, _, asks := s.gate(); !asks {
+		return lines
 	}
+	if s.room()-len(lines) > s.linesOfOthers() {
+		return append(lines, margin+painted(s.palette().second, s.whatEnterShows()))
+	}
+	// No other job loses its row for this, so the question itself says that there is more.
+	lines[len(above)+len(head)-1] = s.wordAndMore()
 	return lines
-}
-
-// hasRoomForChange is true if no other job loses its row.
-func (s state) hasRoomForChange(free int) bool {
-	_, _, asks := s.gate()
-	return asks && free > s.linesOfOthers()
 }
 
 func (s state) linesOfOthers() int {
@@ -320,14 +333,49 @@ func (s state) linesOfOthers() int {
 	return 0
 }
 
-func (s state) changeInOneLine() string {
+func (s state) whatEnterShows() string {
+	var parts []string
+	if strings.TrimSpace(s.open.GetGate().GetDetails()) != "" {
+		parts = append(parts, "details")
+	}
+	if s.planned != nil {
+		parts = append(parts, "jobs")
+	}
+	change := ""
 	switch {
 	case s.change != nil:
-		return s.change.summary
+		change = s.change.summary
 	case s.isAnswered() && s.inbox.Change.Reason != "":
-		return "Tsune could not read the change"
+		change = "Tsune could not read the change"
+	default:
+		parts = append(parts, "change")
 	}
-	return "Enter shows the change"
+	if len(parts) == 0 {
+		return cut(change, s.columns())
+	}
+	choices := []string{"Enter shows the " + listed(parts, " the "), "Enter shows the " + listed(parts, " ")}
+	if change != "" {
+		choices = []string{change + "   " + choices[0], change + "   Enter shows more", choices[0], choices[1]}
+	}
+	return s.firstThatFits(choices...)
+}
+
+// firstThatFits cuts the last choice.
+func (s state) firstThatFits(choices ...string) string {
+	for _, choice := range choices {
+		if termtext.Width(choice) <= s.columns() {
+			return choice
+		}
+	}
+	return cut(choices[len(choices)-1], s.columns())
+}
+
+func listed(parts []string, before string) string {
+	last := len(parts) - 1
+	if last == 0 {
+		return parts[0]
+	}
+	return strings.Join(parts[:last], ","+before) + " and" + before + parts[last]
 }
 
 func (s state) isAnswered() bool {
@@ -449,7 +497,8 @@ func (s state) row(number int, job *tsunev1.Job, at time.Time) string {
 // headOfQuestion stays while a person scrolls, and the question starts with the whole title if the head has no room for it.
 func (s state) headOfQuestion(at time.Time) (head []string, wholeTitle bool) {
 	above := s.whyEnded()
-	inFull, inOneLine := s.wholeTitle(), []string{s.title()}
+	title, columns := named(oneLine(s.open.GetTitle())), s.columns()-termtext.Width(quoteBar)
+	inFull, inOneLine := s.titleBehindBar(slices.Collect(wrapped(title, columns))), s.titleBehindBar([]string{cut(title, columns)})
 	for _, title := range [][]string{inFull, inOneLine} {
 		head := slices.Concat([]string{""}, title, []string{s.about(at), "", s.word()})
 		if s.room()-len(above)-len(head) >= leastQuestion {
@@ -459,8 +508,13 @@ func (s state) headOfQuestion(at time.Time) (head []string, wholeTitle bool) {
 	return append(above, inOneLine...), len(inFull) == 1
 }
 
-func (s state) wholeTitle() []string {
-	return s.indented(bold(nil), slices.Collect(wrapped(named(oneLine(s.open.GetTitle())), s.columns()))...)
+func (s state) titleBehindBar(rows []string) (lines []string) {
+	mark := quoteBar
+	for _, row := range rows {
+		lines = append(lines, margin+painted(s.palette().second, mark)+painted(bold(nil), row))
+		mark = barOfTheRest
+	}
+	return lines
 }
 
 func (s state) linesOfQuestion() int {
@@ -468,12 +522,26 @@ func (s state) linesOfQuestion() int {
 	return max(s.room()-len(head), 0)
 }
 
-func (s state) rowsOfQuestion() int { return len(s.question()) + s.change.rows() }
+func (s state) rowsOfQuestion() (rows int) {
+	for _, section := range s.sections() {
+		rows += section.count()
+	}
+	return rows
+}
 
-func (s state) rowsFrom(first, count int) []string {
-	lines := s.question()
-	rows := slices.Clone(lines[min(first, len(lines)):min(first+count, len(lines))])
-	return append(rows, s.indentedRows(s.change.draw(max(first-len(lines), 0), count-len(rows), s.palette()))...)
+func (s state) rowsFrom(first, count int) (rows []string) {
+	for _, section := range s.sections() {
+		if all := section.count(); first < all && len(rows) < count {
+			last := min(first+count-len(rows), all)
+			if section.long != nil {
+				rows = append(rows, s.indentedRows(section.long.draw(first, last-first, s.palette()))...)
+			} else {
+				rows = append(rows, section.rows[first:last]...)
+			}
+		}
+		first = max(first-section.count(), 0)
+	}
+	return rows
 }
 
 func (s state) sections() (all []section) {
@@ -498,18 +566,19 @@ func (s state) sections() (all []section) {
 	quote(reasonSection, append(slices.Clone(why.Known), why.More)...)
 	if jobwords.QuestionOf(s.open).Kind == jobwords.Approve {
 		quote(detailsSection, s.open.GetGate().GetDetails())
-		var starts []string
-		for _, one := range jobwords.TriggersOf(s.page.GetJob().GetGate()) {
-			starts = append(starts, startsInLines(one))
-		}
-		quote(startsSection, starts...)
+	}
+	if s.planned != nil {
+		all = append(all, section{kind: startsSection, long: s.planned})
 	}
 	if id := oneLine(s.open.GetId()); id != "" {
 		lines := slices.Collect(wrapped("tsune job show "+id+" says more about this job", s.columns()))
-		all = append(all, section{jobSection, s.indented(second, lines...)})
+		all = append(all, section{kind: jobSection, rows: s.indented(second, lines...)})
 	}
-	if _, _, asks := s.gate(); asks && s.change == nil {
-		all = append(all, section{changeSection, append([]string{""}, s.withoutChange()...)})
+	switch _, _, asks := s.gate(); {
+	case s.change != nil:
+		all = append(all, section{kind: changeSection, long: s.change})
+	case asks:
+		all = append(all, section{kind: changeSection, rows: append([]string{""}, s.withoutChange()...)})
 	}
 	return all
 }
@@ -532,25 +601,14 @@ func (s state) withoutChange() []string {
 	case !s.inbox.LostSince.IsZero():
 		text = "Tsune reads the change when the connection is back."
 	}
-	lines, _ := linesWithMark(text, s.columns(), most)
+	second := s.palette().second
+	lines, _ := linesWithMark(text, s.columns()-termtext.Width(barOfTheRest), most)
+	for i := range lines[1:] {
+		lines[i+1] = painted(second, barOfTheRest) + lines[i+1]
+	}
 	lines = append(s.indented(bold(nil), "The change"), s.indented(nil, lines...)...)
 	if again {
 		lines = append(lines, s.indented(s.palette().second, cut("Tsune tries again", s.columns()))...)
 	}
 	return lines
-}
-
-func startsInLines(starts jobwords.Fact) string {
-	const deepest = 8
-	var text strings.Builder
-	text.WriteString(starts.Label + ": " + oneLine(starts.Text))
-	var add func(jobs []jobwords.PlannedJob, depth int)
-	add = func(jobs []jobwords.PlannedJob, depth int) {
-		for _, job := range jobs {
-			text.WriteString("\n" + strings.Repeat("  ", min(depth, deepest)) + oneLine(job.Text))
-			add(job.Then, depth+1)
-		}
-	}
-	add(starts.Jobs, 1)
-	return text.String()
 }

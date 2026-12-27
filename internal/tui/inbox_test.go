@@ -169,7 +169,7 @@ func (p *person) open() string {
 	if at < 2 || at >= len(lines) {
 		return ""
 	}
-	title := strings.TrimSpace(lines[at])
+	title := strings.TrimPrefix(strings.TrimSpace(lines[at]), "│ ")
 	for i, line := range lines {
 		if i != at && title != "" && line == lines[at] {
 			return title + ", and again on line " + strconv.Itoa(i+1)

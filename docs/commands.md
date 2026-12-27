@@ -42,7 +42,7 @@ each:
 
   Approve?   An approval starts 2 jobs
   Changes the orders table. Read the migration before it runs.
-  Enter shows the change
+  Enter shows the jobs and the change
 
   Then 2
   1  Merge?       Add CSV export                                            9m
@@ -77,7 +77,36 @@ there are no steps. If Tsune cannot read the steps, it says so in their place an
 
 Below the question stands its reason. For a failed job, it is the error of the step that failed. For a pull
 request, it is the judgment of the merge gate and why Tsune left the pull request open. The screen shows at most
-four lines of an error. Press Enter to read all of it. There you also find the jobs that an approval starts.
+four lines of an error. Press Enter to read all of it.
+
+At a gate, a line below the reason says what else Enter shows. If the window has no free line for it, the line of
+the question says `Enter shows more`, if that fits.
+
+### The jobs that an approval starts
+
+After Enter, a gate shows each job that an approval starts, in full, as `tsune job approve` does:
+
+```text
+  Approve?   An approval starts 1 job
+  │ Read the plan of the move.
+
+  │ Starts: after an approval, step spread starts 1 job
+  │   harbor/ops
+  │     title: Move the reports
+  │     pipeline: deploy
+  │     input: target=PRODUCTION
+  │     > Move the reports to the new bucket.
+  │     > Then delete the old bucket, also the reports of the last year that
+  ┆     nobody read.
+  │     when its pull request merges: harbor/docs
+  │       > Describe the new bucket.
+```
+
+- A `>` stands before each line of the request.
+- The jobs that follow stand below the job that they wait for, and say when they start.
+- In the whole question, the title and each other text of the agent stand behind a bar too. A row of a job behind `┆`
+  goes on with the line above it.
+- A sign that hides shows as its code, such as `\u200b`. A line break in a title or an input shows as `\n`.
 
 ### The change at a gate
 

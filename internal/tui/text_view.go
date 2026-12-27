@@ -19,11 +19,15 @@ const (
 
 	leastTextBesideNumbers = 26
 	leastLabel             = 4
+
+	deepest = 8
+	// An indent never takes more than a quarter of the columns.
+	columnsOfADepth = 4 * len(margin)
 )
 
-type changeView struct {
+type textView struct {
 	summary string
-	lines   []changeLine
+	lines   []textLine
 	// stops has the line at which each file starts, with all that stands between it and the file before.
 	stops []int
 
@@ -34,16 +38,16 @@ type changeView struct {
 	breaks map[int][]int
 }
 
-func viewOf(change *tsunev1.GetGateChangeResponse) *changeView {
+func viewOf(change *tsunev1.GetGateChangeResponse) *textView {
 	lines, stops := linesOfChange(change)
 	summary := inOneLine(change)
 	if change.GetNoRepository() {
 		summary = "The change is unknown"
 	}
-	return &changeView{summary: summary, lines: lines, stops: stops}
+	return &textView{summary: summary, lines: lines, stops: stops}
 }
 
-func (v *changeView) in(columns int) *changeView {
+func (v *textView) in(columns int) *textView {
 	if v == nil || v.columns == columns {
 		return v
 	}
@@ -87,16 +91,16 @@ func breaksOf(text string, columns int, betweenWords bool) (breaks []int) {
 	}
 }
 
-func (v *changeView) rows() int {
+func (v *textView) rows() int {
 	if v == nil {
 		return 0
 	}
 	return v.starts[len(v.lines)]
 }
 
-func (l changeLine) room(columns int) int { return columns - termtext.Width(l.gutter(columns, true)) }
+func (l textLine) room(columns int) int { return columns - termtext.Width(l.gutter(columns, true)) }
 
-func (l changeLine) gutter(columns int, first bool) string {
+func (l textLine) gutter(columns int, first bool) string {
 	end := bar
 	if !first {
 		end = barOfTheRest
@@ -110,7 +114,7 @@ func (l changeLine) gutter(columns int, first bool) string {
 			}
 			return label + end
 		}
-		return end
+		return end + strings.Repeat(margin, min(l.depth, deepest, columns/columnsOfADepth))
 	case fileLine:
 		number := ""
 		if l.hasNumber(columns) {
@@ -124,11 +128,11 @@ func (l changeLine) gutter(columns int, first bool) string {
 	return ""
 }
 
-func (l changeLine) hasNumber(columns int) bool {
+func (l textLine) hasNumber(columns int) bool {
 	return columns-l.digits-1-len("+ ")-len("| ") >= leastTextBesideNumbers
 }
 
-func (l changeLine) look(colors palette) (gutter, text ansi.Style) {
+func (l textLine) look(colors palette) (gutter, text ansi.Style) {
 	switch {
 	case l.kind == headingLine:
 		return nil, bold(nil)
@@ -144,7 +148,7 @@ func (l changeLine) look(colors palette) (gutter, text ansi.Style) {
 	return colors.second, nil
 }
 
-func (v *changeView) draw(first, count int, colors palette) (rows []string) {
+func (v *textView) draw(first, count int, colors palette) (rows []string) {
 	if v == nil || first >= v.rows() {
 		return nil
 	}
@@ -161,7 +165,7 @@ func (v *changeView) draw(first, count int, colors palette) (rows []string) {
 	return rows
 }
 
-func (v *changeView) textOf(line, row, columns int) string {
+func (v *textView) textOf(line, row, columns int) string {
 	text := v.lines[line].text
 	breaks, hasBreaks := v.breaks[line]
 	if !hasBreaks {
@@ -177,7 +181,7 @@ func (v *changeView) textOf(line, row, columns int) string {
 	return text[start:end]
 }
 
-func (v *changeView) files() int {
+func (v *textView) files() int {
 	if v == nil {
 		return 0
 	}
@@ -185,7 +189,7 @@ func (v *changeView) files() int {
 }
 
 // fileAt is the number of the file that the row belongs to, and 0 before the first one.
-func (v *changeView) fileAt(row int) int {
+func (v *textView) fileAt(row int) int {
 	if v == nil || row < 0 {
 		return 0
 	}
@@ -193,7 +197,7 @@ func (v *changeView) fileAt(row int) int {
 }
 
 // stop is the first row of the next file, or of the one before when by is negative.
-func (v *changeView) stop(row, by int) (first int, found bool) {
+func (v *textView) stop(row, by int) (first int, found bool) {
 	at := v.fileAt(row)
 	if by < 0 {
 		at = v.fileAt(row-1) - 1

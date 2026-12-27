@@ -40,7 +40,11 @@ var tables = map[string]string{
 }
 
 func (p *person) quotes() (lines []string) {
-	for _, line := range p.lines() {
+	all, title := p.lines(), p.rowsOfTheHead()
+	for title < len(all) && (all[title] == "" || strings.HasPrefix(all[title], "  │") || strings.HasPrefix(all[title], "  ┆")) {
+		title++
+	}
+	for _, line := range all[title:] {
 		if text, found := strings.CutPrefix(line, "  │"); found {
 			lines = append(lines, strings.TrimPrefix(text, " "))
 		}
