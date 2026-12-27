@@ -170,7 +170,9 @@ An earlier step can write anything in the workspace, in `.git` and in the contro
 - Load only the runner's own settings of a harness. A workspace's settings can start hooks and MCP
   servers.
 - Give the environment of a program that gets a token, and that is git or starts git, to `appletools.WithoutCache`.
-  No file that a step can write decides which program runs as git.
+  On macOS, Apple's tools keep a cache of the programs that they start. Tsune's own git and `gh` ignore it, and
+  each step in the sandbox gets a new cache file of its own. A program that an earlier step left running can still
+  write in the folder of the run.
 
 An approval of a push covers the push of one step. The push guard reads every commit that the push sends,
 not only the net change. Its protected paths and those of the tripwire are two lists on purpose. The

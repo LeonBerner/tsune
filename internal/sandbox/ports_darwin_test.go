@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -71,6 +72,36 @@ func TestAStepStartsOnlyWhenTheRunnerSeesThePortsInUse(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAStepRunsAProgramWithAnEqualsSignInItsPath(t *testing.T) {
+	original := listSockets
+	t.Cleanup(func() { listSockets = original })
+	listSockets = func(ctx context.Context) *exec.Cmd {
+		return exec.CommandContext(ctx, "/bin/echo", "tcp4 127.0.0.1:4000<->*:*,Listen,")
+	}
+	root := filepath.Join(canonical(t, t.TempDir()), "a=b")
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	program := filepath.Join(root, "program")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\necho ran\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sandbox := &Sandbox{backend: &seatbelt, launcher: SandboxExec, read: seatbeltSystemPaths(), network: Network{Proxy: 4000}}
+	policy, environment, err := sandbox.Prepare(root, nil, []string{"PATH=/usr/bin:/bin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, err := policy.WrapStep(t.Context(), []string{program})
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command(args[0], args[1:]...)
+	command.Env, command.Dir = environment, root
+	if output, err := command.CombinedOutput(); err != nil || string(output) != "ran\n" {
+		t.Fatalf("the program did not run: %v: %s", err, output)
 	}
 }
 
