@@ -62,20 +62,7 @@ func (p *pageReader) readSoon() {
 	}
 }
 
-func (s *serverOfPerson) jobsToOpen() chan string {
-	s.onceOpens.Do(func() { s.opens = make(chan string, 1) })
-	return s.opens
-}
-
-// Open has one caller, the goroutine of the screens, so there is always a place after it drops the older job.
-func (s *serverOfPerson) Open(job string) {
-	opens := s.jobsToOpen()
-	select {
-	case <-opens:
-	default:
-	}
-	opens <- job
-}
+func (s *serverOfPerson) Open(job string) { s.opens.put(job) }
 
 func (r *inboxReader) opens(job string) {
 	p := r.page

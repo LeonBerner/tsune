@@ -49,6 +49,19 @@ func TestNoTextControlsTheTerminal(t *testing.T) {
 	}
 }
 
+func TestASignThatShowsNothingIsVisible(t *testing.T) {
+	for sign, want := range map[string]string{
+		"\u200b": `\u200b`, "\u200d": `\u200d`, "\ufeff": `\ufeff`, "\u2066": `\u2066`, "\u061c": `\u061c`, "\u00ad": `\u00ad`,
+		"\ufe0f": `\ufe0f`, "\U000e0101": `\U000e0101`, "\U000e0041": `\U000e0041`, "\u034f": `\u034f`, "\u3164": `\u3164`, "\u1160": `\u1160`, "\uffa0": `\uffa0`,
+		"\u2028": `\u2028`, "\u2029": `\u2029`, "\u0085": `\u0085`, "\x7f": `\x7f`, "\xff": `\xff`,
+		"e\u0301": "e\u0301", "漢": "漢", "👩": "👩", "\u3000": "\u3000", "\t": "\t", "\n": "\n",
+	} {
+		if got := VisibleControls("a" + sign + "b"); got != "a"+want+"b" {
+			t.Errorf("%+q becomes %+q, want %+q", sign, got, "a"+want+"b")
+		}
+	}
+}
+
 func TestALogIsTheSameHoweverItIsCut(t *testing.T) {
 	const output, want = "\x1b[31mred 漢\x1b[0m\r\n== step fake ==\n\x1b]0;title\aend", "red 漢\n == step fake ==\nend\n"
 	for size := 1; size <= len(output); size++ {

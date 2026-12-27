@@ -55,9 +55,29 @@ type serverOfPerson struct {
 	flags   serverFlags
 	token   atomic.Value
 
-	// opens has the last job that the person opened, and jobsToOpen makes it.
-	opens     chan string
-	onceOpens sync.Once
+	opens newest[string]
+	gates newest[gate]
+}
+
+// newest gives the last value that nobody took yet, and it drops the older ones.
+type newest[Value any] struct {
+	once  sync.Once
+	value chan Value
+}
+
+func (n *newest[Value]) values() chan Value {
+	n.once.Do(func() { n.value = make(chan Value, 1) })
+	return n.value
+}
+
+// put has one caller, the goroutine of the screens, so there is always a place after it drops the older value.
+func (n *newest[Value]) put(value Value) {
+	values := n.values()
+	select {
+	case <-values:
+	default:
+	}
+	values <- value
 }
 
 func (s *serverOfPerson) reason(err error) string {

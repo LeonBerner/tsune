@@ -172,6 +172,47 @@ func quoted(text string, width int) (lines []string) {
 	return lines
 }
 
+func isPlainASCII(text string) bool {
+	for i := range len(text) {
+		if text[i] < ' ' || text[i] > '~' {
+			return false
+		}
+	}
+	return true
+}
+
+// inFull keeps each character of a text of others on one line, and it writes those that a person cannot see as an escape.
+func inFull(text string) string {
+	if isPlainASCII(text) {
+		return text
+	}
+	const stop = 4
+	var line strings.Builder
+	column := 0
+	for i, part := range strings.Split(strings.ReplaceAll(termtext.VisibleControls(text), "\n", `\n`), "\t") {
+		if i > 0 {
+			spaces := stop - column%stop
+			line.WriteString(strings.Repeat(" ", spaces))
+			column += spaces
+		}
+		line.WriteString(part)
+		column += termtext.Width(part)
+	}
+	return line.String()
+}
+
+// nameInFull also shows a tab and the spaces at both ends, because two names can differ only there.
+func nameInFull(name string) string {
+	inner := strings.Trim(name, " ")
+	before := strings.Index(name, inner)
+	after := len(name) - before - len(inner)
+	if name == "" {
+		return "No name"
+	}
+	const space = `\x20`
+	return strings.Repeat(space, before) + inFull(strings.ReplaceAll(inner, "\t", `\t`)) + strings.Repeat(space, after)
+}
+
 func age(at *timestamppb.Timestamp, now time.Time) string {
 	if at == nil {
 		return ""

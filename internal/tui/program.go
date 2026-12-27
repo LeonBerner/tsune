@@ -22,6 +22,8 @@ type Server interface {
 	Follow(ctx context.Context, tell func(Inbox))
 	// Open names the job of the next Page, also before Follow, and it gets an empty name when no job is open.
 	Open(job string)
+	// ReadChange names the gate of the next Change by its job and its run, and it gets empty names when nobody reads one.
+	ReadChange(job, run string)
 }
 
 // Inbox is what is known now. List holds the text of others, and Address and Reason are safe to show on a terminal.
@@ -36,6 +38,8 @@ type Inbox struct {
 	// Ended says that no new try can repair Reason.
 	Ended bool
 	Page  Page
+	// Change is empty until the person reads the question of a gate.
+	Change Change
 }
 
 // Page is the last answer about the job that is open, and Read holds the text of others.
@@ -44,6 +48,16 @@ type Page struct {
 	Read *tsunev1.GetJobResponse
 	// Reason says why the last read failed, and then Read has the answer before it.
 	Reason string
+}
+
+// Change is the last answer about the change of a gate, and Read holds the text of others.
+type Change struct {
+	Job, Run string
+	Read     *tsunev1.GetGateChangeResponse
+	// Reason says why there is no Read, and it is safe to show on a terminal.
+	Reason string
+	// Ended says that no new try can repair Reason.
+	Ended bool
 }
 
 // Panic can hold a secret in its text, so mask it before you print it.
@@ -91,6 +105,7 @@ type program struct {
 	tell   func(Inbox)
 	now    state
 	opened string
+	asked  [2]string
 }
 
 func (p *program) Init() tea.Cmd {
@@ -125,6 +140,10 @@ func (p *program) Update(message tea.Msg) (after tea.Model, next tea.Cmd) {
 	if open := p.now.open.GetId(); open != p.opened {
 		p.opened = open
 		p.server.Open(open)
+	}
+	if job, run := p.now.changeToRead(); [2]string{job, run} != p.asked {
+		p.asked = [2]string{job, run}
+		p.server.ReadChange(job, run)
 	}
 	return after, p.guarded(next)
 }

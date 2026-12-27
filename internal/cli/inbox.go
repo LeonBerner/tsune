@@ -41,21 +41,23 @@ type inboxReader struct {
 	answers chan inboxAnswer
 	broken  chan error
 
-	inbox tui.Inbox
-	jobs  tsunev1connect.JobServiceClient
-	pace  *readPace
-	page  *pageReader
+	inbox  tui.Inbox
+	jobs   tsunev1connect.JobServiceClient
+	pace   *readPace
+	page   *pageReader
+	change *changeReader
 }
 
 func (s *serverOfPerson) Follow(ctx context.Context, tell func(tui.Inbox)) {
 	ctx, leave := context.WithCancel(ctx)
 	defer leave()
 	r := &inboxReader{
-		server: s, tell: tell, pace: newReadPace(), page: newPageReader(),
+		server: s, tell: tell, pace: newReadPace(), page: newPageReader(), change: newChangeReader(),
 		found: make(chan controlPlane), changes: make(chan inboxChange), answers: make(chan inboxAnswer), broken: make(chan error),
 	}
 	defer r.pace.due.Stop()
 	defer r.page.due.Stop()
+	defer r.change.due.Stop()
 	go r.watch(ctx)
 	r.follow(ctx)
 }
@@ -74,12 +76,18 @@ func (r *inboxReader) follow(ctx context.Context) {
 		case <-r.pace.due.C:
 			r.pace.starts()
 			go r.read(ctx, r.jobs)
-		case job := <-r.server.jobsToOpen():
+		case job := <-r.server.opens.values():
 			r.opens(job)
 		case answer := <-r.page.answers:
 			r.getsPage(answer)
 		case <-r.page.due.C:
 			r.startsPage(ctx)
+		case gate := <-r.server.gates.values():
+			r.readsChange(gate)
+		case answer := <-r.change.answers:
+			r.getsChange(answer)
+		case <-r.change.due.C:
+			r.startsChange(ctx)
 		case err := <-r.broken:
 			panic(err)
 		}
@@ -164,6 +172,7 @@ func (r *inboxReader) takes(change inboxChange) {
 	}
 	r.pace.hears(change.Connection, change.ReadAgain, len(change.Changed) > 0)
 	r.takesForPage(change)
+	r.takesForChange(change.ReadAgain)
 	if change.Connection.Why != nil {
 		r.fails(change.Connection.Why, false)
 	}

@@ -119,13 +119,13 @@ func TestTheScreenOfAGateWithStepsAnEndAndJobsThatStart(t *testing.T) {
 
   Approve?   An approval starts 2 jobs
   Changes the orders table. Read the migration before it runs.
+  Enter shows the change
 
   Then 4
   1  Merge?       Add CSV export                                            9m
   2  Allow push?  Move uploads to the new bucket                            2m
   3  Failed       Speed up search                                          31m
   4  Over budget  Update dependencies                                       3h
-
 
 
 

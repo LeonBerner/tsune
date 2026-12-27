@@ -152,8 +152,7 @@ func (s state) body(at time.Time) []string {
 		return s.noJob()
 	case s.reads:
 		head, _ := s.headOfQuestion(at)
-		lines := s.question()
-		return append(head, lines[s.readAbove:min(s.readAbove+s.linesOfQuestion(), len(lines))]...)
+		return append(head, s.rowsFrom(s.readAbove, s.linesOfQuestion())...)
 	}
 	return s.jobScreen(at)
 }
@@ -165,6 +164,13 @@ func (s state) indented(style ansi.Style, texts ...string) (lines []string) {
 		lines = append(lines, margin+painted(style, text))
 	}
 	return lines
+}
+
+func (s state) indentedRows(rows []string) []string {
+	for i := range rows {
+		rows[i] = margin + rows[i]
+	}
+	return rows
 }
 
 func (s state) beforeTheList() (lines []string) {
@@ -293,7 +299,40 @@ func (s state) openJob(at time.Time) []string {
 	if room < len(head)+leastReason {
 		head = []string{s.title(), s.word()}
 	}
-	return slices.Concat(above, head, s.reason(why, room-len(head)))
+	lines := slices.Concat(above, head, s.reason(why, room-len(head)))
+	if s.hasRoomForChange(s.room() - len(lines)) {
+		lines = append(lines, margin+painted(s.palette().second, cut(s.changeInOneLine(), s.columns())))
+	}
+	return lines
+}
+
+// hasRoomForChange is true if no other job loses its row.
+func (s state) hasRoomForChange(free int) bool {
+	_, _, asks := s.gate()
+	return asks && free > s.linesOfOthers()
+}
+
+func (s state) linesOfOthers() int {
+	const emptyLineAndCount = 2
+	if others := s.line().total; others > 0 {
+		return emptyLineAndCount + others
+	}
+	return 0
+}
+
+func (s state) changeInOneLine() string {
+	switch {
+	case s.change != nil:
+		return s.change.summary
+	case s.isAnswered() && s.inbox.Change.Reason != "":
+		return "Tsune could not read the change"
+	}
+	return "Enter shows the change"
+}
+
+func (s state) isAnswered() bool {
+	job, run, asks := s.gate()
+	return asks && s.inbox.Change.Job == job && s.inbox.Change.Run == run
 }
 
 func (s state) placeOfSteps() []string {
@@ -344,11 +383,7 @@ func (s state) reason(why jobwords.Why, room int) []string {
 	if !why.HasMore {
 		return lines
 	}
-	const emptyLineAndCount = 2
-	free := room - len(lines)
-	if others := s.line().total; others > 0 {
-		free -= emptyLineAndCount + others
-	}
+	free := room - len(lines) - s.linesOfOthers()
 	return append(lines, make([]string, between(0, free, place-(len(lines)-len(known))))...)
 }
 
@@ -433,6 +468,14 @@ func (s state) linesOfQuestion() int {
 	return max(s.room()-len(head), 0)
 }
 
+func (s state) rowsOfQuestion() int { return len(s.question()) + s.change.rows() }
+
+func (s state) rowsFrom(first, count int) []string {
+	lines := s.question()
+	rows := slices.Clone(lines[min(first, len(lines)):min(first+count, len(lines))])
+	return append(rows, s.indentedRows(s.change.draw(max(first-len(lines), 0), count-len(rows), s.palette()))...)
+}
+
 func (s state) question() (lines []string) {
 	second := s.palette().second
 	quote := func(text string) {
@@ -461,6 +504,36 @@ func (s state) question() (lines []string) {
 		for line := range wrapped("tsune job show "+id+" says more about this job", s.columns()) {
 			lines = append(lines, s.indented(second, line)...)
 		}
+	}
+	if _, _, asks := s.gate(); asks && s.change == nil {
+		lines = append(lines, "")
+		lines = append(lines, s.withoutChange()...)
+	}
+	return lines
+}
+
+// withoutChange stands in the place of the change, and it never says that nothing changed.
+func (s state) withoutChange() []string {
+	const most = 40
+	_, run, _ := s.gate()
+	change, answered := s.inbox.Change, s.isAnswered()
+	text, again := "Tsune reads the change.", false
+	switch {
+	case run == "":
+		text = "The change is unknown, because the server does not name the run."
+	case answered && change.Read != nil:
+		text = "The job is at another run now, so its change does not belong to this question."
+	case answered && change.Reason != "":
+		text, again = "Tsune could not read the change: "+change.Reason, !change.Ended && !s.inbox.Ended
+	case s.inbox.Ended:
+		text = "Tsune did not read the change, because the connection ended."
+	case !s.inbox.LostSince.IsZero():
+		text = "Tsune reads the change when the connection is back."
+	}
+	lines, _ := linesWithMark(text, s.columns(), most)
+	lines = append(s.indented(bold(nil), "The change"), s.indented(nil, lines...)...)
+	if again {
+		lines = append(lines, s.indented(s.palette().second, cut("Tsune tries again", s.columns()))...)
 	}
 	return lines
 }

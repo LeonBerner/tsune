@@ -14,6 +14,11 @@ func IsControl(r rune) bool {
 	return r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r))
 }
 
+// showsNothing leaves out the marks that stand on the character before them, such as an accent.
+func showsNothing(r rune) bool {
+	return IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
+}
+
 // VisibleControls writes each character that could hide or change what a person reads as an escape.
 func VisibleControls(text string) string {
 	var visible strings.Builder
@@ -22,7 +27,7 @@ func VisibleControls(text string) string {
 		switch {
 		case r == utf8.RuneError && size == 1:
 			fmt.Fprintf(&visible, `\x%02x`, text[0])
-		case !IsControl(r):
+		case !showsNothing(r):
 			visible.WriteString(text[:size])
 		case r == '\r':
 			visible.WriteString(`\r`)

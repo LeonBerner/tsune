@@ -37,7 +37,11 @@ type state struct {
 
 	reads     bool
 	readAbove int
-	help      bool
+	// wantsChange lasts until another question opens, so that a person who goes back keeps the change.
+	wantsChange bool
+	// change is nil until the server gave the change of the question of open.
+	change *changeView
+	help   bool
 }
 
 // skip lasts until the job asks something new.
@@ -102,7 +106,7 @@ func (s state) gets(inbox Inbox) state {
 	if s.notice() == noNotice {
 		s.open = s.current(s.open.GetId())
 	}
-	return s.takesPage()
+	return s.takesPage().takesChange()
 }
 
 // takesPage leaves out a late answer for another job, and one that belongs to a question that the person does not see.
@@ -110,6 +114,30 @@ func (s state) takesPage() state {
 	page := s.inbox.Page
 	if s.open != nil && page.Job == s.open.GetId() && page.Read != nil && jobwords.QuestionOf(page.Read.GetJob()) == jobwords.QuestionOf(s.open) {
 		s.page = page.Read
+	}
+	return s
+}
+
+func (s state) gate() (job, run string, asks bool) {
+	question := jobwords.QuestionOf(s.open)
+	if s.open == nil || question.Kind != jobwords.Approve {
+		return "", "", false
+	}
+	return s.open.GetId(), question.Value, true
+}
+
+func (s state) changeToRead() (job, run string) {
+	if job, run, _ = s.gate(); !s.wantsChange || run == "" {
+		return "", ""
+	}
+	return job, run
+}
+
+// takesChange has the rule of takesPage. The run in the answer decides, because the job can go on while the server reads.
+func (s state) takesChange() state {
+	read := s.inbox.Change.Read
+	if _, run, _ := s.gate(); s.change == nil && s.isAnswered() && read != nil && run != "" && read.GetRunId() == run {
+		s.change = viewOf(read)
 	}
 	return s
 }
@@ -139,7 +167,7 @@ func (s state) presses(key string) state {
 	case s.reads:
 		return s.readsOn(key)
 	case key == "enter":
-		s.reads, s.readAbove = true, 0
+		s.reads, s.readAbove, s.wantsChange = true, 0, true
 	case key == "s":
 		return s.skips()
 	case notNumber == nil:
@@ -159,6 +187,18 @@ func (s state) readsOn(key string) state {
 		return s.scrolls(page)
 	case "b", "pgup":
 		return s.scrolls(-page)
+	case "n":
+		return s.goesToFile(1)
+	case "p":
+		return s.goesToFile(-1)
+	}
+	return s
+}
+
+func (s state) goesToFile(by int) state {
+	above := len(s.question())
+	if row, found := s.change.stop(s.readAbove-above, by); found {
+		s.readAbove = above + row
 	}
 	return s
 }
@@ -220,6 +260,7 @@ func (s state) opensNext() state {
 
 func (s state) opens(job *tsunev1.Job) state {
 	s.open, s.page, s.above, s.reads, s.readAbove, s.kitLeft = job, nil, 0, false, 0, false
+	s.wantsChange, s.change = false, nil
 	return s.takesPage()
 }
 
@@ -280,7 +321,8 @@ func (s state) inWindow() state {
 		s.above = 0
 	}
 	if s.reads {
-		s.readAbove = between(0, s.readAbove, len(s.question())-s.linesOfQuestion())
+		s.change = s.change.in(s.columns())
+		s.readAbove = between(0, s.readAbove, s.rowsOfQuestion()-s.linesOfQuestion())
 	}
 	return s
 }

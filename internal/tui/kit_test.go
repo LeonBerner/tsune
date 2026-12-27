@@ -104,21 +104,22 @@ func TestKitIsLargeWithNoJobSmallWithOneAndAwayInALowWindow(t *testing.T) {
 	noJobs := map[string]Inbox{
 		"nothing is known": {}, "no answer yet": {Address: address}, "no server": {Reason: reason}, "refused": {Reason: "invalid token", Ended: true}, "all done": inboxOf(),
 	}
-	few := map[string]Inbox{"a job waits": inboxOf(jobs[0]), "a job failed": inboxOf(jobs[3]), "three jobs": inboxOf(jobs[:3]...)}
+	few := map[string]Inbox{"a job waits": inboxOf(jobs[0]), "a job failed": inboxOf(jobs[3])}
+	three := map[string]Inbox{"three jobs": inboxOf(jobs[:3]...)}
 	five, fiveWithAPlaceForTheHold := map[string]Inbox{"five jobs": inboxOf(jobs...)}, map[string]Inbox{"five other jobs": inboxOf(letters("ABCDE")...)}
 	for _, test := range []struct {
-		size                      [2]int
-		large, few, five, andHold int
+		size                             [2]int
+		large, few, three, five, andHold int
 	}{
-		{[2]int{49, 30}, largeRows, smallRows, smallRows, smallRows}, {[2]int{120, 36}, largeRows, smallRows, smallRows, smallRows},
-		{[2]int{80, 27}, largeRows, smallRows, smallRows, smallRows}, {[2]int{80, 26}, largeRows, smallRows, smallRows, 0}, {[2]int{80, 25}, largeRows, smallRows, smallRows, 0},
-		{[2]int{80, 24}, largeRows, smallRows, 0, 0}, {[2]int{120, 23}, 0, smallRows, 0, 0}, {[2]int{80, 17}, 0, 0, 0, 0},
-		{[2]int{48, 40}, largeRows, 0, 0, 0}, {[2]int{32, 40}, largeRows, 0, 0, 0}, {[2]int{31, 40}, 0, 0, 0, 0},
+		{[2]int{49, 30}, largeRows, smallRows, smallRows, smallRows, smallRows}, {[2]int{120, 36}, largeRows, smallRows, smallRows, smallRows, smallRows},
+		{[2]int{80, 27}, largeRows, smallRows, smallRows, smallRows, smallRows}, {[2]int{80, 26}, largeRows, smallRows, smallRows, smallRows, 0}, {[2]int{80, 25}, largeRows, smallRows, smallRows, 0, 0},
+		{[2]int{80, 24}, largeRows, smallRows, smallRows, 0, 0}, {[2]int{120, 23}, 0, smallRows, 0, 0, 0}, {[2]int{80, 17}, 0, 0, 0, 0, 0},
+		{[2]int{48, 40}, largeRows, 0, 0, 0, 0}, {[2]int{32, 40}, largeRows, 0, 0, 0, 0}, {[2]int{31, 40}, 0, 0, 0, 0, 0},
 	} {
 		for _, group := range []struct {
 			inboxes map[string]Inbox
 			want    int
-		}{{noJobs, test.large}, {few, test.few}, {five, test.five}, {fiveWithAPlaceForTheHold, test.andHold}} {
+		}{{noJobs, test.large}, {few, test.few}, {three, test.three}, {five, test.five}, {fiveWithAPlaceForTheHold, test.andHold}} {
 			for name, inbox := range group.inboxes {
 				person := sit(t, test.size[0], test.size[1], inbox)
 				if got := person.rowsOfKit(); got != group.want {

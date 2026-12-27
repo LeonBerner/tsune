@@ -44,8 +44,12 @@ func (s state) status(at time.Time) string {
 		return margin + painted(second, cut(text, columns))
 	}
 	if s.reads {
-		if all, shown := len(s.question()), s.linesOfQuestion(); all > shown {
-			return margin + painted(second, cut(fmt.Sprintf("Lines %d to %d of %d", s.readAbove+1, min(s.readAbove+shown, all), all), columns))
+		if all, shown := s.rowsOfQuestion(), s.linesOfQuestion(); all > shown {
+			place := fmt.Sprintf("Lines %d to %d of %d", s.readAbove+1, min(s.readAbove+shown, all), all)
+			if file := s.change.fileAt(s.readAbove - len(s.question())); file > 0 {
+				place += fmt.Sprintf("   File %d of %d", file, s.change.files())
+			}
+			return margin + painted(second, cut(place, columns))
 		}
 	}
 	if others := int(list.GetCounts().GetQueued() + list.GetCounts().GetRunning()); others > 0 {
@@ -95,8 +99,11 @@ func (s state) keysThatWork() (works []key) {
 	case s.notice() != noNotice:
 		return []key{keys, quit, {"any other key", "goes on", 2, ""}}
 	case s.reads:
-		if len(s.question()) > s.linesOfQuestion() {
-			works = append(works, key{"space", "next page", 2, "next"}, key{"b", "previous page", 3, "prev"}, key{"↑↓", "move", 4, ""})
+		if s.rowsOfQuestion() > s.linesOfQuestion() {
+			works = append(works, key{"space", "next page", 2, "next"}, key{"b", "previous page", 4, "prev"}, key{"↑↓", "move", 5, ""})
+			if s.change.files() > 0 {
+				works = append(works, key{"n", "next file", 3, "file"}, key{"p", "previous file", 6, "prev file"})
+			}
 		}
 		return append(works, key{"esc", "back", 1, ""}, keys, quit)
 	case shown == 1:
@@ -124,6 +131,7 @@ func (s state) keysInWords() []string {
 		{"enter", "the whole question of the open job"},
 		{"space", "the next page of the whole question, as Page Down does"},
 		{"b", "the page before in the whole question, as Page Up does"},
+		{"n p", "the next or the previous file"},
 		{"esc", "back, or drop a number"},
 		{"?", "these keys"},
 		{"ctrl+z", "pause, and fg in the shell brings the screen back"},

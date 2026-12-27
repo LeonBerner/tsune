@@ -42,6 +42,7 @@ each:
 
   Approve?   An approval starts 2 jobs
   Changes the orders table. Read the migration before it runs.
+  Enter shows the change
 
   Then 2
   1  Merge?       Add CSV export                                            9m
@@ -78,6 +79,45 @@ Below the question stands its reason. For a failed job, it is the error of the s
 request, it is the judgment of the merge gate and why Tsune left the pull request open. The screen shows at most
 four lines of an error. Press Enter to read all of it. There you also find the jobs that an approval starts.
 
+### The change at a gate
+
+At a [gate](gates.md), Enter also shows the change that the question is about, below the question:
+
+```text
+  The change   2 files, +2 −1, 1 commit
+
+  Commit 1 of 1   1a2b3c4   1 file, +1 −1
+  │ Load the config once
+
+  File 1 of 2   changed   +1 −1
+  │ internal/config/config.go
+  10   │ data, err := read()
+  11 − │ return err
+  11 + │ return parse(data)
+
+  Not committed   1 file, +1 −0
+
+  File 2 of 2   new   +1 −0
+  │ docs/config.md
+  1 + │ # Config
+```
+
+- The text of the repository and of the agent always stands behind a bar. A line with no bar is from Tsune. A
+  long line goes on in the next row behind the bar `┆`, and no line is cut.
+- A sign that nobody can see shows as its code, such as `\u202e`, which changes the order of the text. In a name,
+  a tab shows as `\t`, and a space at the start or the end as `\x20`. In a line, a tab shows as spaces.
+- The number beside a removed line is from the old file. Each other number is from the new file. A narrow window
+  shows no numbers.
+- A merge shows its change against each parent, so a file can stand there more than once. The counts then also
+  count it more than once.
+- If Tsune cannot read the change, it says why. A workspace with no Git repository has an unknown change.
+- The gate cannot show everything. Read [what a gate does not show](gates.md#what-a-gate-does-not-show).
+
+Tsune reads the change when you press Enter. After that, the first screen shows the counts of it until you open
+another job.
+
+### The keys
+
 | Key | What it does |
 | --- | --- |
 | A number | Open the job with this number. If a longer number can follow, Enter ends the number |
@@ -86,6 +126,7 @@ four lines of an error. Press Enter to read all of it. There you also find the j
 | Enter | Show the whole question, with the whole title. Esc goes back |
 | Space and Page Down | Show the next page of the whole question |
 | `b` and Page Up | Show the page before |
+| `n` and `p` | In the whole question at a gate, go to the next or the previous file of the change |
 | `?` | Show the keys |
 | Ctrl+Z | Pause. `fg` in the shell brings the screen back |
 | `q` and Ctrl+C | End |
