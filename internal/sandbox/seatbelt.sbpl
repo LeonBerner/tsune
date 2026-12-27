@@ -101,8 +101,9 @@
 ; that would act for a step outside the sandbox, so a step reaches only sockets
 ; under its WRITE_n paths.
 
-; IP_BOUND_IF and IPV6_BOUND_IF tie a socket to an interface that the step
-; chooses. This is a second line: the rules for addresses keep other machines out.
-(deny socket-option-set (socket-option-name 25 125) (with message (param "TAG")))
+; 25 and 125 tie a socket to an interface that the step chooses. This is a second
+; line: the rules for addresses keep other machines out. 12, 70, 80 and 82 join a
+; multicast group, which could bring in data from the local network.
+(deny socket-option-set (socket-option-name 12 25 70 80 82 125) (with message (param "TAG")))
 
 (deny mach-lookup (xpc-service-name-regex #".*") (with message (param "TAG")))

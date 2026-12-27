@@ -49,7 +49,7 @@ var (
 	// Other programs that list sockets give a child of a Go program an empty list and no error.
 	listCommand = []string{"/usr/bin/nettop", "-n", "-x", "-L", "1", "-J", "state"}
 
-	errTooManyPorts = errors.New("sandbox: the step did not start, because this machine has too many connections. The list that says which ports of this machine are in use can lack some of them. Stop the programs with many connections, and run the job again")
+	errTooManyPorts = errors.New("sandbox: the step did not start, because this machine has too many connections. The list that says which ports of this machine are in use can lack some of them. A program that an earlier step left behind can be the cause. Find the program with many connections, stop it, and run the job again")
 )
 
 var listSockets = func(ctx context.Context) *exec.Cmd {
