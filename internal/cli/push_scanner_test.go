@@ -31,23 +31,34 @@ func TestTheScannerIsTheOneThatIsInstalledOnTheRunner(t *testing.T) {
 		"with a relative folder in PATH": ".git:$PATH",
 		"with files in the home folder":  "$PATH",
 		"with a folder of the home":      "$HOME/bin:$PATH",
+		"with another name of the home":  "$SETTINGS/bin:$PATH",
+		"with a link to the scripts":     "$LINKS/scripts:$PATH",
 	} {
 		t.Run(name, func(t *testing.T) {
 			control, remote := pushStep(t)
 			installed, notes := t.TempDir(), t.TempDir()
 			seen, started, home := filepath.Join(notes, "seen"), filepath.Join(notes, "started"), filepath.Join(notes, "home")
-			settings := t.TempDir()
+			settings, temporary, links := t.TempDir(), t.TempDir(), t.TempDir()
+			for link, folder := range map[string]string{"home": settings, "scripts": filepath.Join(control, "scripts")} {
+				if err := os.Symlink(folder, filepath.Join(links, link)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			for _, folder := range []string{filepath.Join(control, "scripts"), filepath.Join(control, "other"), filepath.Join(settings, "bin")} {
 				writePrograms(t, folder, `echo "$0" >> '`+started+`'`, "sh", "team-scan", "cat")
 			}
 			for _, folder := range []string{".", ".git"} {
 				writePrograms(t, folder, `echo "$0" >> '`+started+`'`, "team-scan", "cat")
 			}
-			writeControlFiles(t, settings, map[string]string{"settings": "of a step"})
-			t.Setenv("HOME", settings)
-			t.Setenv("XDG_CONFIG_HOME", settings)
-			writePrograms(t, installed, `{ start=$(pwd -P); ls -A; echo "${TSUNE_BASE_REF-}"; cd "$HOME"; [ "$start" = "$(pwd -P)" ] || pwd -P; ls -A; cat "${XDG_CONFIG_HOME:-$HOME/.config}/settings"; } > '`+home+`'; cat > '`+seen+`'; exit 1`, "team-scan")
-			t.Setenv("PATH", strings.NewReplacer("$RUN", control, "$HOME", settings, "$PATH", installed+string(os.PathListSeparator)+os.Getenv("PATH")).Replace(path))
+			for _, folder := range []string{settings, temporary} {
+				writeControlFiles(t, folder, map[string]string{"settings": "of a step"})
+			}
+			for name, folder := range map[string]string{"HOME": filepath.Join(links, "home"), "XDG_CONFIG_HOME": settings, "TMPDIR": temporary, "TMP": temporary, "TEMP": temporary} {
+				t.Setenv(name, folder)
+			}
+			writePrograms(t, installed, `{ pwd -P; while cat settings; [ "$(pwd -P)" != / ]; do cd ..; done; echo "${TSUNE_BASE_REF-}"
+for folder in "$TMPDIR" "$TMP" "$TEMP"; do [ "$folder" = "$HOME" ] || echo "$folder"; done; ls -A "$HOME"; cat "${XDG_CONFIG_HOME:-$HOME/.config}/settings"; } > '`+home+`'; cat > '`+seen+`'; exit 1`, "team-scan")
+			t.Setenv("PATH", strings.NewReplacer("$RUN", control, "$HOME", filepath.Join(links, "home"), "$SETTINGS", settings, "$LINKS", links, "$PATH", installed+string(os.PathListSeparator)+os.Getenv("PATH")).Replace(path))
 			setPolicy(t, func(policy *runnerv1.PushGuard) { policy.Scanner = "team-scan --strict" })
 			before := forgeRefs(t, remote)
 			code, stdout, stderr := push(t)
@@ -58,8 +69,8 @@ func TestTheScannerIsTheOneThatIsInstalledOnTheRunner(t *testing.T) {
 			if body, err := os.ReadFile(started); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("err = %v, programs of a step ran:\n%s", err, body)
 			}
-			if body, err := os.ReadFile(home); err != nil || string(body) != "\n" {
-				t.Errorf("err = %v, the scanner found\n%s\nwant a start in an empty home folder and no commit of the base", err, body)
+			if body, err := os.ReadFile(home); err != nil || string(body) != "/\n\n" {
+				t.Errorf("err = %v, the scanner found\n%s\nwant a start in /, one empty folder for the home and for temporary files, and no commit of the base", err, body)
 			}
 			if body, err := os.ReadFile(seen); err != nil || !strings.Contains(string(body), "b/work.txt") {
 				t.Errorf("err = %v, the scanner got\n%s\nwant the change", err, body)

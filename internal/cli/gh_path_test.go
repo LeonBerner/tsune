@@ -134,3 +134,27 @@ func TestACommandInAStepStartsTheGitHubProgramOutsideTheRepository(t *testing.T)
 		}
 	}
 }
+
+func TestTheGitHubProgramIsNotTakenFromTheHomeOfTheRun(t *testing.T) {
+	pushWorkspace(t, "work.txt", "work\n")
+	stepOnBranch(t)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, started := t.TempDir(), filepath.Join(t.TempDir(), "started")
+	writePrograms(t, filepath.Join(home, "bin"), `echo "$0" >> '`+started+`'`, "gh")
+	for name, value := range map[string]string{
+		"TSUNE_DIR": t.TempDir(), "HOME": home, "PATH": filepath.Join(home, "bin") + string(os.PathListSeparator) + filepath.Dir(git), "HTTPS_PROXY": "http://127.0.0.1:9",
+	} {
+		t.Setenv(name, value)
+	}
+	var output strings.Builder
+	code := Execute(t.Context(), []string{"pr", "open", "--title", "Title", "--body-file", "-"}, strings.NewReader("Body"), &output, &output, "test")
+	if body, err := os.ReadFile(started); err == nil {
+		t.Errorf("a step chose the program:\n%s", body)
+	}
+	if code == 0 || !strings.Contains(output.String(), "Tsune takes no program from the home of the run") {
+		t.Errorf("code = %d, output = %s, want the reason", code, output.String())
+	}
+}
