@@ -16,10 +16,13 @@ import (
 
 func (tellsOnce) Open(string) {}
 
+func (tellsOnce) ReadOutput(string, string) {}
+
 type notesOpenJobs struct {
 	inboxes chan Inbox
 	opened  []string
 	changes []string
+	outputs []string
 }
 
 func (s *notesOpenJobs) Follow(ctx context.Context, tell func(Inbox)) {
@@ -34,6 +37,8 @@ func (s *notesOpenJobs) Follow(ctx context.Context, tell func(Inbox)) {
 }
 
 func (s *notesOpenJobs) Open(job string) { s.opened = append(s.opened, job) }
+
+func (s *notesOpenJobs) ReadOutput(run, step string) { s.outputs = append(s.outputs, run+"/"+step) }
 
 func TestTheServerLearnsWhichJobIsOpen(t *testing.T) {
 	person := terminaltest.Sit(t)

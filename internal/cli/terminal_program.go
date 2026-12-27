@@ -66,8 +66,9 @@ type serverOfPerson struct {
 	flags   serverFlags
 	token   atomic.Value
 
-	opens newest[string]
-	gates newest[gate]
+	opens   newest[string]
+	gates   newest[gate]
+	outputs newest[stepOfRun]
 }
 
 // newest gives the last value that nobody took yet, and it drops the older ones.

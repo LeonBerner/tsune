@@ -31,6 +31,9 @@ func (s state) status(at time.Time) string {
 	if notice := s.notice(); notice != noNotice {
 		return margin + painted(bold(s.palette().needs), cut(string(notice), columns))
 	}
+	if s.readsOutput() {
+		return margin + painted(second, cut(s.placeInOutput(), columns))
+	}
 	if text := s.statusOfAnswer(); text != "" {
 		return margin + painted(bold(s.palette().needs), text)
 	}
@@ -143,7 +146,7 @@ func (s state) keysThatWork() (works []key) {
 func (s state) keysInWords() []string {
 	const nameColumns = 9
 	columns := s.columns() - nameColumns
-	inFull, inShort := []string{"", margin + painted(bold(nil), "Keys"), ""}, []string(nil)
+	var inFull, inShort []string
 	for _, one := range actions {
 		key := one.inHelp
 		if key.does == "" {
@@ -156,7 +159,11 @@ func (s state) keysInWords() []string {
 			name = margin + strings.Repeat(" ", nameColumns)
 		}
 	}
-	if len(inFull) <= s.room() {
+	heading := []string{"", margin + painted(bold(nil), "Keys"), ""}
+	switch room := s.room(); {
+	case len(heading)+len(inFull) <= room:
+		return append(heading, inFull...)
+	case len(inFull) <= room:
 		return inFull
 	}
 	return inShort[max(len(inShort)-s.room(), 0):]

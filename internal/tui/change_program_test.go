@@ -53,6 +53,19 @@ func TestTheServerLearnsWhoseChangeThePersonReads(t *testing.T) {
 		want("j_1/r_j_1", "/")
 		presses("\r")
 		want("j_1/r_j_1", "/")
+		presses("\x1b")
+		want("j_1/r_j_1", "/")
+		server.inboxes <- withSteps(failure, "checkout=4s check=failed")
+		want("j_1/r_j_1", "/")
+		presses("l")
+		want("j_1/r_j_1", "/")
+		presses("p")
+		want("j_1/r_j_1", "/")
+		presses("\x1b")
+		want("j_1/r_j_1", "/")
+		if outputs := []string{"r_1/check", "r_1/checkout", "/"}; !slices.Equal(server.outputs, outputs) {
+			t.Errorf("the server learns of the outputs %q, want %q", server.outputs, outputs)
+		}
 		presses("q")
 		if err := <-ended; err != nil {
 			t.Error(err)
