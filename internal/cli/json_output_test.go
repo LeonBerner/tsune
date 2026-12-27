@@ -25,9 +25,10 @@ func TestJSONIsOneObjectWithTheFieldsOfTheAPI(t *testing.T) {
 			t.Chdir(t.TempDir())
 			server := serveAnswers(t, call.answers, refuseWith(connect.CodeUnimplemented, "no such method"))
 			got := runCommand(t, call.at(server.URL, "--json")...)
-			if got.code != 0 || got.stderr != "" {
-				t.Fatalf("exit code = %d, stderr = %q; want 0 and nothing", got.code, got.stderr)
+			if got.code != 0 {
+				t.Fatalf("exit code = %d, stderr = %q; want 0", got.code, got.stderr)
 			}
+			requireOnlyItsQuestion(t, path, got)
 			if log, ok := call.answers[tsunev1connect.RunServiceListRunEventsProcedure].(*tsunev1.ListRunEventsResponse); ok {
 				requireLines(t, got.stdout, log.Events...)
 				return
@@ -57,9 +58,10 @@ func TestTheTextOfAnAnswerHasNoControlCharacters(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			server := serveAnswers(t, call.answers, refuseWith(connect.CodeUnimplemented, "no such method"))
 			got := runCommand(t, call.at(server.URL)...)
-			if got.code != 0 || got.stdout == "" || got.stderr != "" {
+			if got.code != 0 || got.stdout == "" {
 				t.Fatalf("got %+v, want an answer", got)
 			}
+			requireOnlyItsQuestion(t, path, got)
 			requireNoControls(t, got.stdout)
 			if call.answers != nil && path != "eval compare" && !printsNoTextOfTheServer[path] && !strings.Contains(got.stdout, hostileLine) {
 				t.Errorf("stdout = %q, want %q with a space for each control character", got.stdout, hostileLine)
@@ -105,6 +107,12 @@ func TestAnAnswerThatNobodyGetsIsAFailure(t *testing.T) {
 				var stderr bytes.Buffer
 				code := Execute(t.Context(), call.at(server.URL, form...), strings.NewReader(""), brokenPipe{}, &stderr, "test")
 				got := commandRun{code: code, stderr: stderr.String()}
+				if about, said, found := strings.Cut("\n"+got.stderr, "\ntsune: "); asksFirst[path] && form == nil {
+					if about == "" || !found {
+						t.Errorf("stderr = %q, want what the person decides about and then the error", got.stderr)
+					}
+					got.stderr = "tsune: " + said
+				}
 				if form == nil {
 					requireTextError(t, got, 1)
 				} else if message := requireError(t, got, 1, "failed"); !strings.Contains(message, "the reader is gone") {

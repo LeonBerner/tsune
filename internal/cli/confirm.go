@@ -12,10 +12,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const yesFlag = "yes"
+
 type confirmation struct{ yes bool }
 
 func (c *confirmation) add(command *cobra.Command) {
-	command.Flags().BoolVar(&c.yes, "yes", false, "do not ask. A script must give this, and so must a call with --json")
+	command.Flags().BoolVar(&c.yes, yesFlag, false, "do not ask. A script must give this, and so must a call with --json")
 }
 
 func (c confirmation) check(options *commandOptions, asJSON bool) error {

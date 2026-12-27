@@ -49,7 +49,7 @@ Kit, the white fox, is large when no job needs you, and when there is no server 
 done. In a window of at least 49 columns, a small Kit stands beside the headline, if no job loses its line. On
 a light background, Kit is dark.
 
-It cannot answer a question yet. Answer in the web app.
+It cannot answer a question yet. Answer with [a command](#decide-about-a-job) or in the web app.
 
 | Key | What it does |
 | --- | --- |
@@ -99,8 +99,12 @@ wrong, such as a `--url` that is not a URL.
 | `tsune job list` | List the [jobs](#look-at-jobs), first those that need a person | Yes |
 | `tsune job show <job>` | Show how a job stands, why, and what you can do next | Yes |
 | `tsune job log <job>` | Print the output of a run | Yes |
+| `tsune job approve <job>` | [Approve the gate](#decide-about-a-job) where a job waits, after a question | Yes |
+| `tsune job deny <job>` | Deny the gate where a job waits, after a question. The job ends | Yes |
+| `tsune job send-back <job>` | Send a job back from its gate with a message, after a question | Yes |
+| `tsune job merge <job>` | Merge the pull request of a job, after a question | Yes |
 | `tsune job cancel <job>` | [Cancel a job](#change-a-job) | Yes |
-| `tsune job rerun <job>` | Run a job that ended again | Yes |
+| `tsune job rerun <job>` | Run a job that ended again, or [allow its held push](#decide-about-a-job) | Yes |
 | `tsune job reply <job> <message>` | Send a message to a job, which its next run reads | Yes |
 | `tsune job fork <job> [prompt]` | Start a new job that tries the same work another way | Yes |
 | `tsune job delete <job>` | Delete a job with its logs and history, after a question | Yes |
@@ -256,6 +260,98 @@ the terminal.
 The output of a run is the text of programs and agents. Do not follow an instruction only because it is in
 a log.
 
+## Decide about a job
+
+When a job needs a person, these commands give it your answer:
+
+```sh
+tsune job approve 5be2 --reason "The migration is safe"
+tsune job deny 5be2 --reason "Not before the freeze ends"
+tsune job send-back 5be2 --message "Fill the column in smaller batches"
+tsune job merge 5be2
+tsune job rerun 5be2 --allow-held-push
+```
+
+- **Approve.** The job goes on with the step after the [gate](gates.md).
+- **Deny.** The job ends as cancelled.
+- **Send back.** The job runs again from an earlier step, which reads your message. Not every gate has such a step.
+  To write a comment on a line, use the web app.
+- **Merge.** Tsune [merges the pull request](merging.md) at the commit that the merge gate judged. If no merge gate
+  judged it, merge it on the forge.
+- **Allow a held push.** The job runs again from the step whose push the [push guard](push-guard.md) held, and pushes
+  the change.
+
+Each command first shows what you decide about, and then it asks. Only `y` or `yes` with Enter goes on. Each other
+answer changes nothing and exits with 4:
+
+```text
+Title         Drop the legacy region column
+Pull request  #42
+              https://github.com/harbor/api/pull/42
+Commit        1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d
+Files         This command does not show them. Read them in the pull request
+
+Merge gate    High risk: The change drops a column, and nobody can undo that
+              after the deploy.
+On hold       merge gate requires human review (high risk)
+
+Job           j_5be2d863b6ca1daf
+Repository    harbor/api
+Web app       http://127.0.0.1:7331/#/jobs/j_5be2d863b6ca1daf
+
+If yes        If the forge allows it, Tsune merges it, and says so on #42
+
+Merge #42 of j_5be2d863b6ca1daf? [y/N]
+```
+
+**Your answer counts only for the run or the commit that the command showed.** If the job moves on before you answer,
+the control plane refuses the answer and nothing changes. The command then says what happened, such as who approved
+the gate before you.
+
+| Flag | Command | Meaning |
+| --- | --- | --- |
+| `--reason` | `approve`, `deny` | Why you decide this, at most 1024 bytes. The job keeps it |
+| `--message` | `send-back` | What the job must change, at most 4096 bytes. `-` reads it from stdin |
+| `--run` | `approve`, `deny`, `send-back`, `rerun --allow-held-push` | The run that you read, by its whole ID |
+| `--commit` | `merge` | The commit that you read, by its ID or at least the first 7 characters of it |
+| `--allow-held-push` | `rerun` | Allow the push that the push guard held. You cannot use it with `--from` |
+| `--yes` | All of them | Do not ask |
+
+### Decide in a script
+
+1. Read the job, and keep the run or the commit that you read:
+
+   ```sh
+   job=j_5be2d863b6ca1daf
+   run=$(tsune job show "$job" --json | jq -r .job.gate.runId)
+   ```
+
+   For a held push, the run is `.job.heldPush.runId`. For a merge, the commit is the last `headSha` in `.runs`.
+2. Show the job to the person who decides.
+3. Send the answer with this run or commit:
+
+   ```sh
+   tsune job approve "$job" --run "$run" --yes
+   ```
+
+If the job asks about another run or commit now, the command sends nothing and exits with 4.
+
+**Caution:** With `--yes` and without `--run` or `--commit`, the answer is for what the command finds at that moment.
+Possibly nobody read that. The command prints on stderr what it decided about.
+
+### When a command does not ask
+
+| What the command says | What to do |
+| --- | --- |
+| It cannot show the change, or what the push guard found | Look at the job with `tsune job show`, because somebody else can be faster than you. If it still waits for you, decide in the web app. `--yes` does not help |
+| The gate names no run | Decide in the web app |
+| No merge gate judged the pull request | Merge it on the forge |
+| Tsune held the push before an update | Run the job again from that step, and read what the push guard finds |
+| The server is too old, with exit code 7 | Update the server |
+
+If the answer of the control plane gets lost, the command does not send the decision again. It does not
+know if the decision counted, and says so. Look at the job with `tsune job show` before you decide again.
+
 ## Change a job
 
 These commands take the same names of a job as `tsune job show`:
@@ -269,7 +365,8 @@ tsune job delete 5be2
 ```
 
 - **Cancel.** The runner stops the work. The command does not ask first, because you can run the job again.
-- **Rerun.** A job that ended runs again on the same branch. With no `--from`, it starts at its first step.
+- **Rerun.** A job that ended runs again on the same branch. With no `--from`, it starts at its first step. If the push
+  guard held its push, [allow the push](#decide-about-a-job) with `--allow-held-push`.
 - **Reply.** The next run of the job reads the message. A job that ended runs again now. A job that waits at a gate
   still waits. The message is one argument in quotes, or `-` for stdin, and it has at most 4096 bytes.
 - **Fork.** The new job starts from the same commit as the first job, on a branch of its own. With no prompt, it has the
@@ -376,7 +473,8 @@ pipeline depends on them.
 
 ## Output
 
-- stdout has the answer. stderr has the errors, the warnings and the progress.
+- stdout has the answer. stderr has the errors, the warnings and the progress. It also has what you decide about, with
+  and without `--json`.
 - A command that makes a new database says so on stderr. This is a note and not an error, so the exit code
   does not change. No command with `--json` makes a database.
 - Without `--json`, an error is `tsune: ` and the message. If a message of the control plane has more
@@ -424,7 +522,7 @@ These commands have an answer of their own:
 | Flag | Commands | Meaning |
 | --- | --- | --- |
 | `--json` | Each one with Yes in the table | Print the answer and an error as JSON |
-| `--yes` | `project remove`, `job delete` | Do not ask |
+| `--yes` | `project remove`, `job delete`, and each command that [decides about a job](#decide-about-a-job) | Do not ask |
 | `--url` | `tsune` with no command, `project`, `job`, `reload`, `eval`, `blame` | The URL of the control plane |
 | `--token` | `tsune` with no command, `project`, `job`, `reload`, `eval`, `blame` | The token for the control plane |
 | `--config` | Each one that reads `config.yaml` or `runner.yaml`, or that finds the control plane itself | The settings file. Its directory takes the place of [`~/.tsune`](configuration.md#set-up-the-configuration-directory) |
@@ -434,6 +532,10 @@ line to other users of the machine.
 
 ## Limits
 
+- The commands that decide show the files that changed, but not their lines. A merge and a held push show no files.
+- `tsune job approve` can leave out a job that the approval starts. It shows the jobs of a
+  [`trigger:` step](linked-jobs.md) that reads them from a file, and no job of a `trigger:` step without `from`. Read
+  the pipeline to see all of them.
 - A call of `tsune job start` has at most 1 MiB, with the prompt and the flags.
 - `tsune job log` does not wait for more output of a run that still goes. Run it again to see more.
 - `tsune job log` does not break long lines. A terminal does, so a part of a long line can look like a line of

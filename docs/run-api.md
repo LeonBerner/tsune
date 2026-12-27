@@ -438,6 +438,8 @@ Both also take an optional `runId`. Send the `runId` of the `gate` that you read
 decision is about the gate where the job waits now. The job can reach its next gate after you read the
 first one. So a program that shows a gate to a person must send it.
 
+[`tsune job approve`, `deny` and `send-back`](commands.md#decide-about-a-job) always send it.
+
 ```sh
 curl -sS -X POST "$TSUNE_URL/api/tsune.v1.JobService/ApproveGate" \
   -H "Authorization: Bearer $TSUNE_TOKEN" \
@@ -545,6 +547,8 @@ last run in `GetJob` that has one. If the merge gate judged another commit since
 nothing. Then read the job again. `headSha` is optional. Without it, the call merges the commit that
 the merge gate judged last, also when you never saw that commit.
 
+[`tsune job merge`](commands.md#decide-about-a-job) always sends it.
+
 <!-- tsune.v1.JobService/MergePullRequest request -->
 ```json
 {"jobId": "j_cc205867de0efc0e", "headSha": "1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d"}
@@ -614,11 +618,14 @@ forge too. The cancel leaves it there, so the forge can still merge it.
   If the push guard held the push of another run since you read the `findings`, the call fails with
   `failed_precondition` and allows nothing. Then read the job again. Send the `runId` from the same
   answer as the `findings` that the person read, and not from a new one.
+  [`tsune job rerun --allow-held-push`](commands.md#decide-about-a-job) does this.
 - **A held push with no run.** `heldPush.runId` is empty for a push that was held before an update of
   Tsune. Nobody can allow that push, and the call fails with `failed_precondition`. Run the job again
   from the `step`, without `allowHeldPush`.
-- **Without a held push.** `allowHeldPush` fails with `invalid_argument` where no push was held, and so
-  does `runId` without `allowHeldPush`.
+- **Without a held push.** `allowHeldPush` fails with `failed_precondition` where no push is held at that step,
+  such as after somebody else allowed it or ran the job again. It fails with the same code if the run saved no
+  checkpoint. If the job cannot resume from that step, the call fails with `invalid_argument`, and so does
+  `runId` without `allowHeldPush`.
 
 <!-- tsune.v1.JobService/RerunJob request -->
 ```json

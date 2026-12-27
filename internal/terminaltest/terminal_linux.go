@@ -6,6 +6,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const readsModes, setsModes = unix.TCGETS, unix.TCSETS
+
 func unlock(screen int) (name string, err error) {
 	if err := unix.IoctlSetPointerInt(screen, unix.TIOCSPTLCK, 0); err != nil {
 		return "", err

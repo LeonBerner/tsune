@@ -110,6 +110,19 @@ func SetSize(t testing.TB, terminal *os.File, columns, rows int) {
 	}
 }
 
+// KeepOutput makes the terminal pass each byte on, because macOS can add a second \r at a full buffer.
+func KeepOutput(t testing.TB, terminal *os.File) {
+	t.Helper()
+	modes, err := unix.IoctlGetTermios(int(terminal.Fd()), readsModes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modes.Oflag &^= unix.OPOST
+	if err := unix.IoctlSetTermios(int(terminal.Fd()), setsModes, modes); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (p *Person) Type(t testing.TB, keys string) {
 	t.Helper()
 	if _, err := p.screen.WriteString(keys); err != nil {

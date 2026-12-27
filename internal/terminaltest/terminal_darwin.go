@@ -7,6 +7,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const readsModes, setsModes = unix.TIOCGETA, unix.TIOCSETA
+
 func unlock(screen int) (name string, err error) {
 	for _, request := range []uint{unix.TIOCPTYGRANT, unix.TIOCPTYUNLK} {
 		if err := unix.IoctlSetInt(screen, request, 0); err != nil {

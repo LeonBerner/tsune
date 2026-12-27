@@ -14,6 +14,7 @@ import (
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
+	"github.com/LeonBerner/tsune/internal/decision"
 	"github.com/LeonBerner/tsune/internal/platform/termtext"
 )
 
@@ -57,18 +58,20 @@ func newJobCancelCommand(options *commandOptions) *cobra.Command {
 }
 
 func newJobRerunCommand(options *commandOptions) *cobra.Command {
-	var server serverFlags
-	var asJSON bool
+	push := &decisionCall{kind: decision.AllowPush}
+	var allow bool
 	var from string
 	var tokens int64
 	var usd float64
 	command := &cobra.Command{
 		Use:   "rerun <job>",
 		Short: "Run a job again",
-		Long: "Run a job that ended again, on the same branch, from its first step or from the step in --from. " + jobNameHelp + "\n\n" +
+		Long: "Run a job that ended again, on the same branch, from its first step or from the step in --from.\n\n" +
 			"With --budget-tokens or --budget-usd, the job gets a new budget for this run and its later ones. It takes the place of the one " +
 			"that the job has. With only one of the two flags, the limit of the pipeline holds for the other unit, if it has one.\n\n" +
-			"If the push guard held the push of the job, this command does not allow that push. Allow it in the web app.",
+			"If the push guard held the push of the job, it can hold the push of a new run too. With --allow-held-push, the job runs again from the step that held the push, and pushes the change.\n\n" +
+			"With --allow-held-push, a script must give --yes, because the command then asks. A rerun without that flag does not ask.\n\n" +
+			decisionHelp("With --allow-held-push, the command shows what the push guard found, and asks first.", runFlag),
 		Args: oneJob,
 		RunE: func(command *cobra.Command, args []string) error {
 			ctx, given := command.Context(), command.Flags().Changed
@@ -85,23 +88,33 @@ func newJobRerunCommand(options *commandOptions) *cobra.Command {
 			if err := budget.Validate(); err != nil {
 				return wrongUse(fmt.Errorf("the budget is wrong: %w", err))
 			}
-			found, err := findJob(ctx, options, server, args[0])
+			if allow {
+				if given("from") {
+					return wrongUse(errors.New("--allow-held-push runs the job from the step that held the push, so leave out --from"))
+				}
+				if err := push.checkRead(command, runFlag); err != nil {
+					return err
+				}
+				push.budget = budget
+				return push.run(ctx, options, args[0])
+			}
+			for _, flag := range []string{runFlag, yesFlag} {
+				if given(flag) {
+					return wrongUse(fmt.Errorf("--%s is only for --allow-held-push, because a rerun does not ask", flag))
+				}
+			}
+			found, err := findJob(ctx, options, push.server, args[0])
 			if err != nil {
 				return err
 			}
-			request := &tsunev1.RerunJobRequest{JobId: found.id, FromStep: from}
-			if !budget.IsZero() {
-				request.Budget = &tsunev1.Budget{Tokens: budget.Tokens, Usd: budget.USD}
-			}
+			request := &tsunev1.RerunJobRequest{JobId: found.id, FromStep: from, Budget: budgetMessage(budget)}
 			response, err := found.client().RerunJob(ctx, connect.NewRequest(request))
 			if err != nil {
 				return found.notChanged(ctx, err, "The job may have started again")
 			}
-			return printChange(options, asJSON, response.Msg, found.fact("runs again"), func(out io.Writer) {
+			return printChange(options, push.asJSON, response.Msg, found.fact("runs again"), func(out io.Writer) {
 				fmt.Fprintf(out, "%s runs again from %s.\n", found.named(), cmp.Or(termtext.OneLine(from), "its first step"))
-				if !budget.IsZero() {
-					fmt.Fprintf(out, "Its budget is now %s.%s\n", &budget, otherLimit(budget))
-				}
+				printNewBudget(out, budget)
 				printHowToFollow(out, found.id, found.flags)
 			})
 		},
@@ -109,9 +122,24 @@ func newJobRerunCommand(options *commandOptions) *cobra.Command {
 	command.Flags().StringVar(&from, "from", "", "the step to go on from, in the workspace that the job kept (default: the first step)")
 	command.Flags().Int64Var(&tokens, "budget-tokens", 0, "the most tokens that the job may use from now on")
 	command.Flags().Float64Var(&usd, "budget-usd", 0, "the most US dollars that the job may cost from now on")
-	addJSONFlag(command, &asJSON)
-	server.add(command, runsJobs)
+	command.Flags().BoolVar(&allow, "allow-held-push", false, "allow the push that the push guard held, after a question")
+	push.addFlags(command)
+	command.Flags().Lookup(yesFlag).Usage = "with --allow-held-push, do not ask. A script must give this, and so must a call with --json"
+	command.Flags().StringVar(&push.read, runFlag, "", "with --allow-held-push, the run whose findings you read, by its whole ID")
 	return command
+}
+
+func budgetMessage(budget runnerv1.Budget) *tsunev1.Budget {
+	if budget.IsZero() {
+		return nil
+	}
+	return &tsunev1.Budget{Tokens: budget.Tokens, Usd: budget.USD}
+}
+
+func printNewBudget(out io.Writer, budget runnerv1.Budget) {
+	if !budget.IsZero() {
+		fmt.Fprintf(out, "Its budget is now %s.%s\n", &budget, otherLimit(budget))
+	}
 }
 
 func otherLimit(budget runnerv1.Budget) string {
@@ -329,11 +357,16 @@ func (f foundJob) show() string {
 	return "tsune job show " + shellWord(termtext.OneLine(f.id)) + f.flags
 }
 
+func (f foundJob) webPage() string { return f.plane.shown() + "/#/jobs/" + f.id }
+
 func (f foundJob) client() tsunev1connect.JobServiceClient {
 	return newClient(f.plane, operatorCallTimeout, tsunev1connect.NewJobServiceClient)
 }
 
 func (f foundJob) named() string {
+	if f.page == nil {
+		return termtext.OneLine(f.id)
+	}
 	return fmt.Sprintf("%s %q", termtext.OneLine(f.id), termtext.Cut(shownTitleWidth, termtext.OneLine(f.page.GetJob().GetTitle())))
 }
 

@@ -12,7 +12,7 @@ covers:
   - internal/jobs/effects.go
   - internal/jobs/retry.go
   - internal/jobs/usage_limit.go
-sync_commit: 25d1eb2fa8303c015e3d9e9b8b42ed3d422d63f0
+sync_commit: 83650eb9fb42489de450fd633d98f1fa78ab5f1c
 ---
 
 # jobs.Decide
@@ -36,8 +36,8 @@ active are two examples.
 
 An approval or a denial can name the run whose gate the person read. If another run paused at the gate
 where the job waits, `Decide` refuses the event. A person who allows a held push must name the run whose
-findings they read. If the push guard held the push of another run, `Decide` refuses the event. It also
-refuses when the checkpoint is not of the run whose push was held.
+findings they read. If the push guard held no push, or held the push of another run, `Decide` refuses the
+event. It also refuses when the checkpoint is not of the run whose push was held.
 
 Every move reaches a well-formed job:
 

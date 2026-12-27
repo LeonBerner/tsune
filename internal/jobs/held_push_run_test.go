@@ -126,6 +126,20 @@ func TestAnAllowanceSaysFirstThatTheJobWorksOrHoldsNoPushWhateverRunItNames(t *t
 	}
 }
 
+func TestAPushThatNobodyHoldsIsNotReadOnceTheJobEnded(t *testing.T) {
+	want := map[State]error{Working: nil, Waiting: nil, PRReady: ErrNoHeldPush, Done: ErrNoHeldPush, Failed: ErrNoHeldPush, Cancelled: ErrNoHeldPush}
+	for _, state := range States {
+		for _, read := range []string{"", "run_1"} {
+			if err := (Job{State: state}).CheckPushRead(read); !errors.Is(err, want[state]) {
+				t.Errorf("a %s job with no held push, read %q: err = %v, want %v", state, read, err, want[state])
+			}
+		}
+		if err := (Job{State: state, PushHeld: &PushHeld{Run: "run_1", Step: "publish"}}).CheckPushRead("run_1"); err != nil {
+			t.Errorf("a %s job whose held push the person read: err = %v, want none", state, err)
+		}
+	}
+}
+
 func TestTheAllowanceOfOneHeldPushDoesNotAllowTheNext(t *testing.T) {
 	held, _ := decide(t, Job{State: Working, UpdatedAt: t0}, heldRun("run_1", "publish", "changes protected path go.mod"), t0)
 	allow := allowing("publish", "run_1", "run_1")

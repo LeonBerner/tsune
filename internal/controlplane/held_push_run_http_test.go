@@ -115,8 +115,8 @@ func TestAnAllowanceFromAnOldPageSaysSoAlsoWhenTheChangeOfTheNextRunWasNotSaved(
 	job, first := at.heldOnce(t, "not-saved", "publish")
 	second := at.heldAgain(t, job, "publish", false)
 	refusedAsReadBefore(t, "the earlier run", allowPush(t.Context(), at.Member.Client, job, "publish", first))
-	if err := allowPush(t.Context(), at.Member.Client, job, "publish", second); planetest.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "no saved checkpoint") {
-		t.Errorf("the run that saved nothing: err = %v, want INVALID_ARGUMENT that names the checkpoint", err)
+	if err := allowPush(t.Context(), at.Member.Client, job, "publish", second); planetest.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "no saved checkpoint") {
+		t.Errorf("the run that saved nothing: err = %v, want FAILED_PRECONDITION that names the checkpoint", err)
 	}
 	at.stillHolds(t, job, second, "publish", 2)
 }
@@ -249,8 +249,8 @@ func TestAnAllowanceAfterSomebodyElseAllowedThePushIsRefused(t *testing.T) {
 		State: string(runs.Failed), Error: "step publish: exit 1", FailedStep: "publish", Checkpoint: &runnerv1.Checkpoint{FailedStep: "publish", HeadSHA: "2222222", Patch: []byte("p")},
 	})
 	at.WaitForState(t, job, tsunev1.JobState_JOB_STATE_FAILED)
-	if err := allowPush(t.Context(), at.Member.Client, job, "publish", run); planetest.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "no push was held") {
-		t.Errorf("after the allowed run failed: err = %v, want INVALID_ARGUMENT that says that no push was held", err)
+	if err := allowPush(t.Context(), at.Member.Client, job, "publish", run); planetest.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "no push was held") {
+		t.Errorf("after the allowed run failed: err = %v, want FAILED_PRECONDITION that says that no push was held", err)
 	}
 	if audited(at.Plane, "job.push_allowed", job, "dev") {
 		t.Error("the audit log has job.push_allowed by dev, and only boss allowed the push")

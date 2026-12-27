@@ -244,6 +244,11 @@ var rules = []rule{
 		why:     "what the clients share knows only the contract of the API, so each of them can use it",
 	},
 	{
+		from:    []string{"internal/decision"},
+		mayOnly: []string{"api/tsune/v1", "internal/jobwords"},
+		why:     "the rule that a decision counts only for what the person read is the same for each client, so it knows no command and no screen",
+	},
+	{
 		from:    []string{"internal/jobwords"},
 		mayOnly: []string{"api/tsune/v1"},
 		why:     "the words for a job know only the API, so each client can use them",

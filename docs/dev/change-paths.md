@@ -189,7 +189,8 @@ Judge a pull request at one head, and merge that head only. An answer about an o
 4. Give each error its kind from `internal/cli/failure.go`. For wrong use that the command finds after it
    starts, such as a bad value, return `wrongUse`. With `--json`, any other error with no kind exits with 1.
 5. Read a long text, such as a prompt, with `textSource` in `command_text.go`. If the command deletes something,
-   ask with `confirmation` in `confirm.go`, which adds `--yes`.
+   ask with `confirmation` in `confirm.go`, which adds `--yes`. If the command decides about a job, get the question
+   and send the answer with `internal/decision`.
 6. Add the command to `commandCases` in `internal/cli/command_cases_test.go`. If it has no `--json`, give the
    reason in `withoutJSON` in `command_rules_test.go`.
 7. Add its row to [Commands](../commands.md).

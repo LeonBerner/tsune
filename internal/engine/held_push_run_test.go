@@ -49,3 +49,59 @@ func TestAnAllowanceNamesTheFindingsAgainWhenThePushOfTheNextRunIsHeldMeanwhile(
 		})
 	}
 }
+
+func TestAnAllowanceThatTheStateForbidsSaysWhyAndIsNoWrongRequest(t *testing.T) {
+	allow := func(e *engine.Engine, job record.Job, run string) error {
+		_, err := personActions(e).Rerun(t.Context(), job.ID, "bob", "", record.Again{FromStep: "implement", AllowHeldPush: true, ReadRun: run})
+		return err
+	}
+	for name, test := range map[string]struct {
+		read func(t *testing.T, e *engine.Engine, job record.Job) (run string)
+		want error
+	}{
+		"somebody else allowed the push": {func(t *testing.T, e *engine.Engine, job record.Job) string {
+			run := holdPushAt(t, e, "implement", "changes protected path go.mod", true)
+			if err := allow(e, job, run); err != nil {
+				t.Fatal(err)
+			}
+			complete(t, e, assignRun(t, e).RunID, runnerv1.Completion{State: string(runs.Failed), FailedStep: "implement", Checkpoint: &runnerv1.Checkpoint{FailedStep: "implement", HeadSHA: "abc123"}})
+			return run
+		}, jobs.ErrNoHeldPush},
+		"a plain rerun failed at an earlier step": {func(t *testing.T, e *engine.Engine, job record.Job) string {
+			run := holdPushAt(t, e, "implement", "changes protected path go.mod", true)
+			if _, err := personActions(e).Rerun(t.Context(), job.ID, "alice", "", record.Again{}); err != nil {
+				t.Fatal(err)
+			}
+			complete(t, e, assignRun(t, e).RunID, runnerv1.Completion{State: string(runs.Failed), FailedStep: "spec", Checkpoint: &runnerv1.Checkpoint{FailedStep: "spec", HeadSHA: "abc123"}})
+			return run
+		}, jobs.ErrNoHeldPush},
+		"the run saved nothing": {func(t *testing.T, e *engine.Engine, _ record.Job) string {
+			return holdPushAt(t, e, "implement", "changes protected path go.mod", false)
+		}, jobs.ErrNoCheckpoint},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, job := twoGates(t)
+			run := test.read(t, e, job)
+			before := reloaded(t, e, job)
+
+			err := allow(e, job, run)
+
+			var refused *engine.RefusedError
+			if !errors.As(err, &refused) || refused.Because != engine.StateForbids || !errors.Is(err, test.want) {
+				t.Errorf("err = %v, want the state of the job to forbid it because of %q", err, test.want)
+			}
+			if after := reloaded(t, e, job); after.State != jobs.Failed || !after.UpdatedAt.Equal(before.UpdatedAt) {
+				t.Errorf("job = %s, changed at %s, want it as it was", after.State, after.UpdatedAt)
+			}
+		})
+	}
+}
+
+func TestAPlainRerunWithNothingSavedIsStillAWrongRequest(t *testing.T) {
+	e, job := twoGates(t)
+	complete(t, e, assignRun(t, e).RunID, runnerv1.Completion{State: string(runs.Failed), FailedStep: "implement"})
+	_, err := personActions(e).Rerun(t.Context(), job.ID, "bob", "", record.Again{FromStep: "implement"})
+	if refused := (*engine.RefusedError)(nil); errors.As(err, &refused) || !errors.Is(err, jobs.ErrNoCheckpoint) {
+		t.Errorf("err = %v, want %v as it is", err, jobs.ErrNoCheckpoint)
+	}
+}

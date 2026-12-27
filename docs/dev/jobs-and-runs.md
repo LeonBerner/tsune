@@ -155,8 +155,10 @@ judged another commit last. An interface that offers the merge names the commit 
 verdict from the same read.
 
 A person allows only the held push of the run whose findings they read. `RunAgain` with `AllowHeldPush`
-names that run, and `Job.CheckPushRead` refuses another one (`PushHeld.Run`). `Engine.Signal` asks it
-before it looks at the checkpoint and the step, so that a person with an old page learns that first.
+names that run, and `Job.CheckPushRead` refuses another one (`PushHeld.Run`). It also refuses when the job
+ended its turn and holds no push. `Engine.Signal` asks it before it looks at the checkpoint and the step,
+so that a person with an old page learns that first.
+
 `jobs.Decide` asks it again under the lock of the job's row. It also refuses the checkpoint of any other
 run, because the findings are not about that change. An interface that offers the allowance names the
 run whose findings it shows, as for a gate.

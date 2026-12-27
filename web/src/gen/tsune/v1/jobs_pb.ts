@@ -4428,10 +4428,13 @@ export const JobService: GenService<{
   /**
    * RerunJob runs a job that ended again, from its first step or from the step
    * that failed. allow_held_push lets a push through that the push guard held.
+   *
    * It fails with NOT_FOUND when no job has that ID. It fails with
-   * FAILED_PRECONDITION while the job is still `running` or `waiting`. It fails
-   * with INVALID_ARGUMENT when from_step cannot be resumed from, or no push was
-   * held there to allow.
+   * FAILED_PRECONDITION while the job is still `running` or `waiting`. An
+   * allowance also fails with FAILED_PRECONDITION when no push is held at
+   * from_step, or when the push of another run is held. It fails with the same
+   * code when the run saved no checkpoint. The call fails with INVALID_ARGUMENT
+   * when from_step cannot be resumed from.
    *
    * @generated from rpc tsune.v1.JobService.RerunJob
    */

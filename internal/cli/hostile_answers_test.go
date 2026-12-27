@@ -103,7 +103,27 @@ func (f *answerFiller) answers(call commandCase) apiAnswers {
 		// The lines of the output are those of the agent, so only the line of the step is a line of the command.
 		log.Events[0].Type, log.Events[0].Data = "step.started", nil
 	}
+	if page, ok := filled[tsunev1connect.JobServiceGetJobProcedure].(*tsunev1.GetJobResponse); ok && asksFirst[strings.Join(call.args[:2], " ")] {
+		waitForADecision(page, filled)
+	}
 	return filled
+}
+
+func waitForADecision(page *tsunev1.GetJobResponse, filled apiAnswers) {
+	job := page.GetJob()
+	if job == nil {
+		return
+	}
+	job.Group = inNeedsPerson
+	if _, merges := filled[tsunev1connect.JobServiceMergePullRequestProcedure]; merges {
+		job.State, job.HeldPush = statePRReady, nil
+		return
+	}
+	job.State = stateWaiting
+	if job.Gate != nil {
+		job.Gate.Decision = tsunev1.GateDecision_GATE_DECISION_UNSPECIFIED
+	}
+	filled[tsunev1connect.JobServiceGetGateChangeProcedure].(*tsunev1.GetGateChangeResponse).NoRepository = false
 }
 
 func runWithAnswers(t *testing.T, call commandCase, answers apiAnswers, more ...string) (got commandRun) {
@@ -137,7 +157,7 @@ func TestNoTextOfAnAnswerControlsTheTerminal(t *testing.T) {
 			answers := filler.answers(call)
 			t.Run(fmt.Sprint(path, "/", filler.round), func(t *testing.T) {
 				got := runWithAnswers(t, call, answers)
-				if got.code != 0 || got.stderr != "" && !addsNotes[path] || !printsNoTextOfTheServer[path] && !strings.Contains(got.stdout, forgedStart) {
+				if got.code != 0 || got.stderr != "" && !addsNotes[path] && !asksFirst[path] || !printsNoTextOfTheServer[path] && !strings.Contains(got.stdout, forgedStart) {
 					t.Errorf("got %+v, want an answer with %q", got, forgedStart)
 				}
 				requireNoForgedLine(t, got.stdout)

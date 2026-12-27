@@ -31,6 +31,7 @@ func newJobCommand(options *commandOptions) *cobra.Command {
 	group := newGroup("job", "Start, follow and change jobs", "Start jobs on a control plane, look at them, and change them.")
 	group.AddCommand(newJobStartCommand(options), newJobListCommand(options), newJobShowCommand(options), newJobLogCommand(options))
 	addJobChangeCommands(group, options)
+	group.AddCommand(newJobApproveCommand(options), newJobDenyCommand(options), newJobSendBackCommand(options), newJobMergeCommand(options))
 	return group
 }
 
@@ -63,26 +64,35 @@ type foundJob struct {
 }
 
 func findJob(ctx context.Context, options *commandOptions, server serverFlags, name string) (foundJob, error) {
+	found, err := findJobID(ctx, options, server, name, revisionWithIDPrefix)
+	if err != nil {
+		return foundJob{}, err
+	}
+	response, err := found.client().GetJob(ctx, connect.NewRequest(&tsunev1.GetJobRequest{JobId: found.id}))
+	if err != nil {
+		return foundJob{}, err
+	}
+	found.page = response.Msg
+	return found, nil
+}
+
+// findJobID reads no page of the job.
+func findJobID(ctx context.Context, options *commandOptions, server serverFlags, name string, needs int32) (foundJob, error) {
 	prefix, err := jobs.IDPrefixOf(name)
 	if err != nil {
 		return foundJob{}, wrongUse(fmt.Errorf("%q does not name a job. Give the ID of the job, the start of the ID with at least 4 characters after \"j_\", or the branch", name))
 	}
-	plane, err := dialControlPlane(ctx, options, server, revisionWithIDPrefix)
+	plane, err := dialControlPlane(ctx, options, server, needs)
 	if err != nil {
 		return foundJob{}, err
 	}
-	client := newClient(plane, operatorCallTimeout, tsunev1connect.NewJobServiceClient)
-	id, flags := string(prefix), hintFlags(options, server)
+	found := foundJob{id: string(prefix), flags: hintFlags(options, server), plane: plane}
 	if !prefix.IsWhole() {
-		if id, err = onlyMatch(ctx, client, prefix, flags); err != nil {
+		if found.id, err = onlyMatch(ctx, found.client(), prefix, found.flags); err != nil {
 			return foundJob{}, err
 		}
 	}
-	response, err := client.GetJob(ctx, connect.NewRequest(&tsunev1.GetJobRequest{JobId: id}))
-	if err != nil {
-		return foundJob{}, err
-	}
-	return foundJob{id: id, flags: flags, plane: plane, page: response.Msg}, nil
+	return found, nil
 }
 
 func onlyMatch(ctx context.Context, client tsunev1connect.JobServiceClient, prefix jobs.IDPrefix, flags string) (string, error) {
