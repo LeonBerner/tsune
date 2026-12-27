@@ -258,10 +258,10 @@ func everyEvent(t *testing.T, store *Store) (ids []string) {
 		t.Fatal(err)
 	}
 	track(held)
-	if got := reload(t, store, held.ID); !reflect.DeepEqual(got.PushHeld, push) {
-		t.Fatalf("held push = %+v, want %+v", got.PushHeld, push)
+	if got, want := reload(t, store, held.ID), (&jobs.PushHeld{Run: pushed.ID, Step: "publish", Findings: push.Findings}); !reflect.DeepEqual(got.PushHeld, want) {
+		t.Fatalf("held push = %+v, want %+v", got.PushHeld, want)
 	}
-	if _, err := store.AllowHeldPush(ctx, held.ID, "alice", "", "publish"); err != nil {
+	if _, err := store.RunAgain(ctx, held.ID, "alice", "", record.Again{FromStep: "publish", AllowHeldPush: true, ReadRun: pushed.ID}); err != nil {
 		t.Fatal(err)
 	}
 	track(held)

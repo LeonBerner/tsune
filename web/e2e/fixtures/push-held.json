@@ -27,6 +27,7 @@
             "updatedAt": "2026-06-01T10:31:08Z",
             "waitingSince": "2026-06-01T10:31:08Z",
             "heldPush": {
+              "runId": "run_held_1",
               "step": "publish",
               "findings": [
                 "changes protected path .github/workflows/ci.yml",
@@ -58,6 +59,7 @@
           "updatedAt": "2026-06-01T10:31:08Z",
           "waitingSince": "2026-06-01T10:31:08Z",
           "heldPush": {
+            "runId": "run_held_1",
             "step": "publish",
             "findings": [
               "changes protected path .github/workflows/ci.yml",

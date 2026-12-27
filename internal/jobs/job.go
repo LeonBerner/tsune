@@ -101,6 +101,7 @@ type FixingCheck struct {
 }
 
 type PushHeld struct {
+	Run      string   `json:"run,omitempty"`
 	Step     string   `json:"step"`
 	Findings []string `json:"findings"`
 }
@@ -273,12 +274,13 @@ var (
 	ErrIssueTaken   = errors.New("another job is working on the issue")
 	ErrNoCheckpoint = errors.New("no saved checkpoint is available to resume from")
 	//lint:ignore ST1005 A person reads the second sentence, so it ends with a full stop.
-	ErrNoGateChange = fmt.Errorf("%w. Cancel the job and run it again.", ErrNoCheckpoint)
-	ErrNoHeldPush   = errors.New("no push was held at that step, so there is none to allow")
-	ErrStale        = errors.New("the job changed since it was listed")
-	ErrNoChange     = errors.New("nothing changes")
-	ErrNotItsPR     = errors.New("the pull request is not the job's")
-	ErrNotInReview  = errors.New("the job is not in review")
+	ErrNoGateChange  = fmt.Errorf("%w. Cancel the job and run it again.", ErrNoCheckpoint)
+	ErrNoHeldPush    = errors.New("no push was held at that step, so there is none to allow")
+	ErrHeldPushNoRun = errors.New("the push was held before an update of Tsune, so nobody can allow it; run the job again from the step that held it")
+	ErrStale         = errors.New("the job changed since it was listed")
+	ErrNoChange      = errors.New("nothing changes")
+	ErrNotItsPR      = errors.New("the pull request is not the job's")
+	ErrNotInReview   = errors.New("the job is not in review")
 )
 
 type IllegalError struct {

@@ -3523,7 +3523,11 @@ type HeldPush struct {
 	Step string `protobuf:"bytes,1,opt,name=step,proto3" json:"step,omitempty"`
 	// findings are what the guard found in the change, such as "changes protected
 	// path .github/workflows/ci.yml". None holds a secret's value.
-	Findings      []string `protobuf:"bytes,2,rep,name=findings,proto3" json:"findings,omitempty"`
+	Findings []string `protobuf:"bytes,2,rep,name=findings,proto3" json:"findings,omitempty"`
+	// run_id is the run whose push the guard held. A caller sends it back to allow
+	// the push of that run only. It is empty for a push that was held before an
+	// update of Tsune. Nobody can allow that push, so run the job again from step.
+	RunId         string `protobuf:"bytes,3,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3570,6 +3574,13 @@ func (x *HeldPush) GetFindings() []string {
 		return x.Findings
 	}
 	return nil
+}
+
+func (x *HeldPush) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
 }
 
 // Gate is an approval gate on a job, and how it was decided.
@@ -5458,12 +5469,16 @@ type RerunJobRequest struct {
 	FromStep string `protobuf:"bytes,2,opt,name=from_step,json=fromStep,proto3" json:"from_step,omitempty"`
 	// allow_held_push lets the run push what the push guard held, and the job
 	// records that the caller allowed it. from_step must be the step in the job's
-	// held_push.
+	// held_push, and run_id must be the run in it.
 	AllowHeldPush bool `protobuf:"varint,3,opt,name=allow_held_push,json=allowHeldPush,proto3" json:"allow_held_push,omitempty"`
 	// budget is the job's budget from now on, in place of its pipeline's, such
 	// as a higher one for a job that went over. It is unset to keep the budget
 	// the job has. Each unit must be from 0 up.
-	Budget        *Budget `protobuf:"bytes,4,opt,name=budget,proto3" json:"budget,omitempty"`
+	Budget *Budget `protobuf:"bytes,4,opt,name=budget,proto3" json:"budget,omitempty"`
+	// run_id is the run_id of the held_push that you read. allow_held_push needs
+	// it, and a call with run_id and no allow_held_push fails. When the push guard
+	// held the push of another run, the call fails and changes nothing.
+	RunId         string `protobuf:"bytes,5,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5524,6 +5539,13 @@ func (x *RerunJobRequest) GetBudget() *Budget {
 		return x.Budget
 	}
 	return nil
+}
+
+func (x *RerunJobRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
 }
 
 // RerunJobResponse is the job as it starts again.
@@ -7320,10 +7342,11 @@ const file_tsune_v1_jobs_proto_rawDesc = "" +
 	"\x04unit\x18\x02 \x01(\tR\x04unit\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x01R\x05limit\x12\x14\n" +
 	"\x05spent\x18\x04 \x01(\x01R\x05spent\x12\x12\n" +
-	"\x04step\x18\x05 \x01(\tR\x04step\":\n" +
+	"\x04step\x18\x05 \x01(\tR\x04step\"Q\n" +
 	"\bHeldPush\x12\x12\n" +
 	"\x04step\x18\x01 \x01(\tR\x04step\x12\x1a\n" +
-	"\bfindings\x18\x02 \x03(\tR\bfindings\"\xdc\x03\n" +
+	"\bfindings\x18\x02 \x03(\tR\bfindings\x12\x15\n" +
+	"\x06run_id\x18\x03 \x01(\tR\x05runId\"\xdc\x03\n" +
 	"\x04Gate\x12\x12\n" +
 	"\x04step\x18\x01 \x01(\tR\x04step\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x18\n" +
@@ -7491,12 +7514,13 @@ const file_tsune_v1_jobs_proto_rawDesc = "" +
 	"\x10CancelJobRequest\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"4\n" +
 	"\x11CancelJobResponse\x12\x1f\n" +
-	"\x03job\x18\x01 \x01(\v2\r.tsune.v1.JobR\x03job\"\x97\x01\n" +
+	"\x03job\x18\x01 \x01(\v2\r.tsune.v1.JobR\x03job\"\xae\x01\n" +
 	"\x0fRerunJobRequest\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x1b\n" +
 	"\tfrom_step\x18\x02 \x01(\tR\bfromStep\x12&\n" +
 	"\x0fallow_held_push\x18\x03 \x01(\bR\rallowHeldPush\x12(\n" +
-	"\x06budget\x18\x04 \x01(\v2\x10.tsune.v1.BudgetR\x06budget\"3\n" +
+	"\x06budget\x18\x04 \x01(\v2\x10.tsune.v1.BudgetR\x06budget\x12\x15\n" +
+	"\x06run_id\x18\x05 \x01(\tR\x05runId\"3\n" +
 	"\x10RerunJobResponse\x12\x1f\n" +
 	"\x03job\x18\x01 \x01(\v2\r.tsune.v1.JobR\x03job\"B\n" +
 	"\x0fReplyJobRequest\x12\x15\n" +

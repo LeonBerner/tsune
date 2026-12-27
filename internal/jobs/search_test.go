@@ -196,11 +196,11 @@ var moves = []move{
 	{"a person runs the job again from a step with no checkpoint", always(func(jobs.Job) jobs.Event {
 		return jobs.RunAgain{By: "ana", Touch: jobs.TouchRerun, FromStep: "test"}
 	})},
-	{"a person allows the held push", always(func(jobs.Job) jobs.Event {
-		return jobs.RunAgain{By: "ana", Touch: jobs.TouchRerun, FromStep: heldStep, CheckpointRun: "run_held", AllowHeldPush: true}
+	{"a person allows the held push and names no run", always(func(jobs.Job) jobs.Event {
+		return jobs.RunAgain{By: "ana", Touch: jobs.TouchRerun, FromStep: heldStep, CheckpointRun: "run", AllowHeldPush: true}
 	})},
 	{"a person allows the held push from another step", always(func(jobs.Job) jobs.Event {
-		return jobs.RunAgain{By: "ana", Touch: jobs.TouchRerun, FromStep: "test", CheckpointRun: "run_held", AllowHeldPush: true}
+		return jobs.RunAgain{By: "ana", Touch: jobs.TouchRerun, FromStep: "test", CheckpointRun: "run", AllowHeldPush: true, ReadRun: "run"}
 	})},
 	{"a person runs the job again while a run is going", always(func(jobs.Job) jobs.Event {
 		return jobs.RunAgain{By: "ana", Touch: jobs.TouchRerun, Busy: true}
@@ -478,7 +478,7 @@ func explore() searched {
 	for len(queue) > 0 {
 		n := queue[0]
 		queue = queue[1:]
-		for _, m := range slices.Concat(moves, gateRunMoves) {
+		for _, m := range slices.Concat(moves, gateRunMoves, heldPushRunMoves) {
 			event, now := m.event(n.job, n.now.Add(time.Minute))
 			if event == nil {
 				continue
@@ -557,8 +557,8 @@ func mustRefuse(job jobs.Job, event jobs.Event, now time.Time) string {
 			return "while a run is going"
 		case e.FromStep != "" && e.CheckpointRun == "":
 			return "from a step with no checkpoint"
-		case e.AllowHeldPush && (job.PushHeld == nil || job.PushHeld.Step != e.FromStep):
-			return "allowing a push that was not held at its step"
+		case e.AllowHeldPush:
+			return mustRefuseHeldPush(job.PushHeld, e)
 		}
 	case jobs.PRSeen:
 		switch {
@@ -637,8 +637,8 @@ func wellFormed(job jobs.Job) string {
 		return fmt.Sprintf("a %s job waits for another job's merge with no merge of its own to wait", job.State)
 	case job.SentMerge != nil && job.State != prReady && job.State != done:
 		return fmt.Sprintf("a %s job keeps a merge that a person sent", job.State)
-	case job.PushHeld != nil && job.State != failed:
-		return fmt.Sprintf("a %s job has a held push", job.State)
+	case job.PushHeld != nil && (job.State != failed || job.PushHeld.Run == ""):
+		return fmt.Sprintf("a %s job has a held push of the run %q", job.State, job.PushHeld.Run)
 	case job.PushAllowedBy != "" && (job.State != working || job.ResumeFromStep == ""):
 		return fmt.Sprintf("a %s job that resumes from %q has its push allowed", job.State, job.ResumeFromStep)
 	case (job.PushAllowedBy == "") != (len(job.PushAllowed) == 0):

@@ -119,7 +119,7 @@ working | run ended: step failed | -> working
     do  report "failed: Lint failed."
     do  post "Lint failed. Retry 1 of 2 starts in 1m."
 working | run ended: push held, patch saved | -> failed
-    set PushHeld = "{publish [changes protected path go.mod]}"
+    set PushHeld = "{run_2 publish [changes protected path go.mod]}"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","push_held":{"step":"publish","findings":["changes protected path go.mod"]}}
     do  post "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
@@ -219,7 +219,10 @@ working | cancel | -> cancelled
 working | run again | illegal: the job is still running
 working | run again from a step | illegal: the job is still running
 working | run again from a step, no checkpoint | illegal: the job is still running
-working | run again from a step, allowing the held push | illegal: the job is still running
+working | run again from a step, allowing the held push with no run | illegal: the job is still running
+working | run again from a step, allowing the held push that the person read | illegal: the job is still running
+working | run again from a step, allowing the held push of another run | illegal: the job is still running
+working | run again from a step, allowing the held push with the change of another run | illegal: the job is still running
 working | run again from another step, allowing the held push | illegal: the job is still running
 working | run again from a step with a higher budget | illegal: the job is still running
 working | run again, still busy | illegal: the job is still running
@@ -367,7 +370,7 @@ working (automation) | run ended: step failed | -> working
     do  report "failed: Lint failed."
     do  post "Lint failed. Retry 1 of 2 starts in 1m."
 working (automation) | run ended: push held, patch saved | -> failed
-    set PushHeld = "{publish [changes protected path go.mod]}"
+    set PushHeld = "{run_2 publish [changes protected path go.mod]}"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","push_held":{"step":"publish","findings":["changes protected path go.mod"]}}
     do  post "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
@@ -467,7 +470,10 @@ working (automation) | cancel | -> cancelled
 working (automation) | run again | illegal: the job is still running
 working (automation) | run again from a step | illegal: the job is still running
 working (automation) | run again from a step, no checkpoint | illegal: the job is still running
-working (automation) | run again from a step, allowing the held push | illegal: the job is still running
+working (automation) | run again from a step, allowing the held push with no run | illegal: the job is still running
+working (automation) | run again from a step, allowing the held push that the person read | illegal: the job is still running
+working (automation) | run again from a step, allowing the held push of another run | illegal: the job is still running
+working (automation) | run again from a step, allowing the held push with the change of another run | illegal: the job is still running
 working (automation) | run again from another step, allowing the held push | illegal: the job is still running
 working (automation) | run again from a step with a higher budget | illegal: the job is still running
 working (automation) | run again, still busy | illegal: the job is still running
@@ -638,7 +644,7 @@ working (retries used up) | run ended: step failed | -> failed
     do  tell failed "Lint failed."
 working (retries used up) | run ended: push held, patch saved | -> failed
     set RetryAt = nil
-    set PushHeld = "{publish [changes protected path go.mod]}"
+    set PushHeld = "{run_2 publish [changes protected path go.mod]}"
     set HoldsPlace = "false"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","push_held":{"step":"publish","findings":["changes protected path go.mod"]}}
@@ -761,7 +767,10 @@ working (retries used up) | cancel | -> cancelled
 working (retries used up) | run again | illegal: the job is still running
 working (retries used up) | run again from a step | illegal: the job is still running
 working (retries used up) | run again from a step, no checkpoint | illegal: the job is still running
-working (retries used up) | run again from a step, allowing the held push | illegal: the job is still running
+working (retries used up) | run again from a step, allowing the held push with no run | illegal: the job is still running
+working (retries used up) | run again from a step, allowing the held push that the person read | illegal: the job is still running
+working (retries used up) | run again from a step, allowing the held push of another run | illegal: the job is still running
+working (retries used up) | run again from a step, allowing the held push with the change of another run | illegal: the job is still running
 working (retries used up) | run again from another step, allowing the held push | illegal: the job is still running
 working (retries used up) | run again from a step with a higher budget | illegal: the job is still running
 working (retries used up) | run again, still busy | illegal: the job is still running
@@ -1007,7 +1016,10 @@ working (replied) | cancel | -> cancelled
 working (replied) | run again | illegal: the job is still running
 working (replied) | run again from a step | illegal: the job is still running
 working (replied) | run again from a step, no checkpoint | illegal: the job is still running
-working (replied) | run again from a step, allowing the held push | illegal: the job is still running
+working (replied) | run again from a step, allowing the held push with no run | illegal: the job is still running
+working (replied) | run again from a step, allowing the held push that the person read | illegal: the job is still running
+working (replied) | run again from a step, allowing the held push of another run | illegal: the job is still running
+working (replied) | run again from a step, allowing the held push with the change of another run | illegal: the job is still running
 working (replied) | run again from another step, allowing the held push | illegal: the job is still running
 working (replied) | run again from a step with a higher budget | illegal: the job is still running
 working (replied) | run again, still busy | illegal: the job is still running
@@ -1243,7 +1255,10 @@ working (replied, merge gate run next) | cancel | -> cancelled
 working (replied, merge gate run next) | run again | illegal: the job is still running
 working (replied, merge gate run next) | run again from a step | illegal: the job is still running
 working (replied, merge gate run next) | run again from a step, no checkpoint | illegal: the job is still running
-working (replied, merge gate run next) | run again from a step, allowing the held push | illegal: the job is still running
+working (replied, merge gate run next) | run again from a step, allowing the held push with no run | illegal: the job is still running
+working (replied, merge gate run next) | run again from a step, allowing the held push that the person read | illegal: the job is still running
+working (replied, merge gate run next) | run again from a step, allowing the held push of another run | illegal: the job is still running
+working (replied, merge gate run next) | run again from a step, allowing the held push with the change of another run | illegal: the job is still running
 working (replied, merge gate run next) | run again from another step, allowing the held push | illegal: the job is still running
 working (replied, merge gate run next) | run again from a step with a higher budget | illegal: the job is still running
 working (replied, merge gate run next) | run again, still busy | illegal: the job is still running
@@ -1388,7 +1403,10 @@ waiting | cancel | -> cancelled
 waiting | run again | illegal: the job is still running
 waiting | run again from a step | illegal: the job is still running
 waiting | run again from a step, no checkpoint | illegal: the job is still running
-waiting | run again from a step, allowing the held push | illegal: the job is still running
+waiting | run again from a step, allowing the held push with no run | illegal: the job is still running
+waiting | run again from a step, allowing the held push that the person read | illegal: the job is still running
+waiting | run again from a step, allowing the held push of another run | illegal: the job is still running
+waiting | run again from a step, allowing the held push with the change of another run | illegal: the job is still running
 waiting | run again from another step, allowing the held push | illegal: the job is still running
 waiting | run again from a step with a higher budget | illegal: the job is still running
 waiting | run again, still busy | illegal: the job is still running
@@ -1501,7 +1519,10 @@ pr_ready | run again from a step | -> working
     do  record rerun by ana
     do  tell started
 pr_ready | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
-pr_ready | run again from a step, allowing the held push | illegal: no push was held at that step, so there is none to allow
+pr_ready | run again from a step, allowing the held push with no run | illegal: no push was held at that step, so there is none to allow
+pr_ready | run again from a step, allowing the held push that the person read | illegal: no push was held at that step, so there is none to allow
+pr_ready | run again from a step, allowing the held push of another run | illegal: no push was held at that step, so there is none to allow
+pr_ready | run again from a step, allowing the held push with the change of another run | illegal: no push was held at that step, so there is none to allow
 pr_ready | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
 pr_ready | run again from a step with a higher budget | -> working
     set PRState = ""
@@ -1771,7 +1792,10 @@ pr_ready (verdict allows) | run again from a step | -> working
     do  record rerun by ana
     do  tell started
 pr_ready (verdict allows) | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
-pr_ready (verdict allows) | run again from a step, allowing the held push | illegal: no push was held at that step, so there is none to allow
+pr_ready (verdict allows) | run again from a step, allowing the held push with no run | illegal: no push was held at that step, so there is none to allow
+pr_ready (verdict allows) | run again from a step, allowing the held push that the person read | illegal: no push was held at that step, so there is none to allow
+pr_ready (verdict allows) | run again from a step, allowing the held push of another run | illegal: no push was held at that step, so there is none to allow
+pr_ready (verdict allows) | run again from a step, allowing the held push with the change of another run | illegal: no push was held at that step, so there is none to allow
 pr_ready (verdict allows) | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
 pr_ready (verdict allows) | run again from a step with a higher budget | -> working
     set PRState = ""
@@ -2067,7 +2091,10 @@ pr_ready (verdict holds) | run again from a step | -> working
     do  record rerun by ana
     do  tell started
 pr_ready (verdict holds) | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
-pr_ready (verdict holds) | run again from a step, allowing the held push | illegal: no push was held at that step, so there is none to allow
+pr_ready (verdict holds) | run again from a step, allowing the held push with no run | illegal: no push was held at that step, so there is none to allow
+pr_ready (verdict holds) | run again from a step, allowing the held push that the person read | illegal: no push was held at that step, so there is none to allow
+pr_ready (verdict holds) | run again from a step, allowing the held push of another run | illegal: no push was held at that step, so there is none to allow
+pr_ready (verdict holds) | run again from a step, allowing the held push with the change of another run | illegal: no push was held at that step, so there is none to allow
 pr_ready (verdict holds) | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
 pr_ready (verdict holds) | run again from a step with a higher budget | -> working
     set PRState = ""
@@ -2361,7 +2388,10 @@ pr_ready (merge awaits another job) | run again from a step | -> working
     do  record rerun by ana
     do  tell started
 pr_ready (merge awaits another job) | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
-pr_ready (merge awaits another job) | run again from a step, allowing the held push | illegal: no push was held at that step, so there is none to allow
+pr_ready (merge awaits another job) | run again from a step, allowing the held push with no run | illegal: no push was held at that step, so there is none to allow
+pr_ready (merge awaits another job) | run again from a step, allowing the held push that the person read | illegal: no push was held at that step, so there is none to allow
+pr_ready (merge awaits another job) | run again from a step, allowing the held push of another run | illegal: no push was held at that step, so there is none to allow
+pr_ready (merge awaits another job) | run again from a step, allowing the held push with the change of another run | illegal: no push was held at that step, so there is none to allow
 pr_ready (merge awaits another job) | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
 pr_ready (merge awaits another job) | run again from a step with a higher budget | -> working
     set PRState = ""
@@ -2652,7 +2682,10 @@ pr_ready (merge sent) | run again from a step | -> working
     do  record rerun by ana
     do  tell started
 pr_ready (merge sent) | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
-pr_ready (merge sent) | run again from a step, allowing the held push | illegal: no push was held at that step, so there is none to allow
+pr_ready (merge sent) | run again from a step, allowing the held push with no run | illegal: no push was held at that step, so there is none to allow
+pr_ready (merge sent) | run again from a step, allowing the held push that the person read | illegal: no push was held at that step, so there is none to allow
+pr_ready (merge sent) | run again from a step, allowing the held push of another run | illegal: no push was held at that step, so there is none to allow
+pr_ready (merge sent) | run again from a step, allowing the held push with the change of another run | illegal: no push was held at that step, so there is none to allow
 pr_ready (merge sent) | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
 pr_ready (merge sent) | run again from a step with a higher budget | -> working
     set PRState = ""
@@ -2887,7 +2920,10 @@ done | run again from a step | -> working
     do  record rerun by ana
     do  tell started
 done | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
-done | run again from a step, allowing the held push | illegal: no push was held at that step, so there is none to allow
+done | run again from a step, allowing the held push with no run | illegal: no push was held at that step, so there is none to allow
+done | run again from a step, allowing the held push that the person read | illegal: no push was held at that step, so there is none to allow
+done | run again from a step, allowing the held push of another run | illegal: no push was held at that step, so there is none to allow
+done | run again from a step, allowing the held push with the change of another run | illegal: no push was held at that step, so there is none to allow
 done | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
 done | run again from a step with a higher budget | -> working
     set PRNumber = "0"
@@ -2999,7 +3035,10 @@ failed | run again from a step | -> working
     do  record rerun by ana
     do  tell started
 failed | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
-failed | run again from a step, allowing the held push | illegal: no push was held at that step, so there is none to allow
+failed | run again from a step, allowing the held push with no run | illegal: no push was held at that step, so there is none to allow
+failed | run again from a step, allowing the held push that the person read | illegal: no push was held at that step, so there is none to allow
+failed | run again from a step, allowing the held push of another run | illegal: no push was held at that step, so there is none to allow
+failed | run again from a step, allowing the held push with the change of another run | illegal: no push was held at that step, so there is none to allow
 failed | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
 failed | run again from a step with a higher budget | -> working
     set PRState = ""
@@ -3161,7 +3200,10 @@ failed (over budget) | run again from a step | -> working
     do  record rerun by ana
     do  tell started
 failed (over budget) | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
-failed (over budget) | run again from a step, allowing the held push | illegal: no push was held at that step, so there is none to allow
+failed (over budget) | run again from a step, allowing the held push with no run | illegal: no push was held at that step, so there is none to allow
+failed (over budget) | run again from a step, allowing the held push that the person read | illegal: no push was held at that step, so there is none to allow
+failed (over budget) | run again from a step, allowing the held push of another run | illegal: no push was held at that step, so there is none to allow
+failed (over budget) | run again from a step, allowing the held push with the change of another run | illegal: no push was held at that step, so there is none to allow
 failed (over budget) | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
 failed (over budget) | run again from a step with a higher budget | -> working
     set ResumeFromStep = "implement"
@@ -3327,7 +3369,8 @@ failed (push held) | run again from a step | -> working
     do  record rerun by ana
     do  tell started
 failed (push held) | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
-failed (push held) | run again from a step, allowing the held push | -> working
+failed (push held) | run again from a step, allowing the held push with no run | illegal: the job changed since it was listed
+failed (push held) | run again from a step, allowing the held push that the person read | -> working
     set ResumeFromStep = "publish"
     set ResumeCheckpointRun = "run_1"
     set PushHeld = nil
@@ -3337,6 +3380,8 @@ failed (push held) | run again from a step, allowing the held push | -> working
     do  append job.run_again by ana {"from":"failed","to":"working","touch":"rerun","from_step":"publish","allowed_push":true}
     do  record rerun by ana
     do  tell started
+failed (push held) | run again from a step, allowing the held push of another run | illegal: the job changed since it was listed
+failed (push held) | run again from a step, allowing the held push with the change of another run | illegal: no saved checkpoint is available to resume from
 failed (push held) | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
 failed (push held) | run again from a step with a higher budget | -> working
     set ResumeFromStep = "implement"
@@ -3599,7 +3644,7 @@ working (push allowed) | run ended: step failed | -> working
 working (push allowed) | run ended: push held, patch saved | -> failed
     set ResumeFromStep = ""
     set ResumeCheckpointRun = ""
-    set PushHeld = "{publish [changes protected path go.mod]}"
+    set PushHeld = "{run_2 publish [changes protected path go.mod]}"
     set PushAllowedBy = ""
     set PushAllowed = "[]"
     set UpdatedAt = 2026-01-02T12:00:00Z
@@ -3731,7 +3776,10 @@ working (push allowed) | cancel | -> cancelled
 working (push allowed) | run again | illegal: the job is still running
 working (push allowed) | run again from a step | illegal: the job is still running
 working (push allowed) | run again from a step, no checkpoint | illegal: the job is still running
-working (push allowed) | run again from a step, allowing the held push | illegal: the job is still running
+working (push allowed) | run again from a step, allowing the held push with no run | illegal: the job is still running
+working (push allowed) | run again from a step, allowing the held push that the person read | illegal: the job is still running
+working (push allowed) | run again from a step, allowing the held push of another run | illegal: the job is still running
+working (push allowed) | run again from a step, allowing the held push with the change of another run | illegal: the job is still running
 working (push allowed) | run again from another step, allowing the held push | illegal: the job is still running
 working (push allowed) | run again from a step with a higher budget | illegal: the job is still running
 working (push allowed) | run again, still busy | illegal: the job is still running
@@ -3823,7 +3871,10 @@ cancelled | run again from a step | -> working
     do  record rerun by ana
     do  tell started
 cancelled | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
-cancelled | run again from a step, allowing the held push | illegal: no push was held at that step, so there is none to allow
+cancelled | run again from a step, allowing the held push with no run | illegal: no push was held at that step, so there is none to allow
+cancelled | run again from a step, allowing the held push that the person read | illegal: no push was held at that step, so there is none to allow
+cancelled | run again from a step, allowing the held push of another run | illegal: no push was held at that step, so there is none to allow
+cancelled | run again from a step, allowing the held push with the change of another run | illegal: no push was held at that step, so there is none to allow
 cancelled | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
 cancelled | run again from a step with a higher budget | -> working
     set PRState = ""
@@ -4053,7 +4104,7 @@ working (traced) | run ended: step failed | -> working
     do  post "Lint failed. Retry 1 of 2 starts in 1m."
     do  trace run run_2
 working (traced) | run ended: push held, patch saved | -> failed
-    set PushHeld = "{publish [changes protected path go.mod]}"
+    set PushHeld = "{run_2 publish [changes protected path go.mod]}"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","push_held":{"step":"publish","findings":["changes protected path go.mod"]}}
     do  post "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
@@ -4168,7 +4219,10 @@ working (traced) | cancel | -> cancelled
 working (traced) | run again | illegal: the job is still running
 working (traced) | run again from a step | illegal: the job is still running
 working (traced) | run again from a step, no checkpoint | illegal: the job is still running
-working (traced) | run again from a step, allowing the held push | illegal: the job is still running
+working (traced) | run again from a step, allowing the held push with no run | illegal: the job is still running
+working (traced) | run again from a step, allowing the held push that the person read | illegal: the job is still running
+working (traced) | run again from a step, allowing the held push of another run | illegal: the job is still running
+working (traced) | run again from a step, allowing the held push with the change of another run | illegal: the job is still running
 working (traced) | run again from another step, allowing the held push | illegal: the job is still running
 working (traced) | run again from a step with a higher budget | illegal: the job is still running
 working (traced) | run again, still busy | illegal: the job is still running
@@ -4270,7 +4324,10 @@ pr_ready (traced) | run again from a step | -> working
     do  record rerun by ana
     do  tell started
 pr_ready (traced) | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
-pr_ready (traced) | run again from a step, allowing the held push | illegal: no push was held at that step, so there is none to allow
+pr_ready (traced) | run again from a step, allowing the held push with no run | illegal: no push was held at that step, so there is none to allow
+pr_ready (traced) | run again from a step, allowing the held push that the person read | illegal: no push was held at that step, so there is none to allow
+pr_ready (traced) | run again from a step, allowing the held push of another run | illegal: no push was held at that step, so there is none to allow
+pr_ready (traced) | run again from a step, allowing the held push with the change of another run | illegal: no push was held at that step, so there is none to allow
 pr_ready (traced) | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
 pr_ready (traced) | run again from a step with a higher budget | -> working
     set PRState = ""
@@ -4512,7 +4569,10 @@ failed (traced) | run again from a step | -> working
     do  record rerun by ana
     do  tell started
 failed (traced) | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
-failed (traced) | run again from a step, allowing the held push | illegal: no push was held at that step, so there is none to allow
+failed (traced) | run again from a step, allowing the held push with no run | illegal: no push was held at that step, so there is none to allow
+failed (traced) | run again from a step, allowing the held push that the person read | illegal: no push was held at that step, so there is none to allow
+failed (traced) | run again from a step, allowing the held push of another run | illegal: no push was held at that step, so there is none to allow
+failed (traced) | run again from a step, allowing the held push with the change of another run | illegal: no push was held at that step, so there is none to allow
 failed (traced) | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
 failed (traced) | run again from a step with a higher budget | -> working
     set PRState = ""

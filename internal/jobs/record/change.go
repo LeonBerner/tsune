@@ -40,6 +40,8 @@ type Again struct {
 	FromStep      string
 	AllowHeldPush bool
 	Budget        *runnerv1.Budget
+	// ReadRun is the run whose findings the person read. AllowHeldPush needs it.
+	ReadRun string
 	// CheckpointRun, when set, is the run whose checkpoint FromStep was judged by.
 	CheckpointRun string
 }

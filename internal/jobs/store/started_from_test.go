@@ -285,8 +285,9 @@ func TestAHeldPushNeverAllowsAnEarlierChange(t *testing.T) {
 	store := openStore(t)
 	change := retriedChange(t, store)
 	held := jobs.Ending{Reason: "held", PushHeld: &jobs.PushHeld{Step: "review", Findings: []string{"changes protected path go.sum"}}}
-	completing(runs.Failed, "review", held)(t, store, change.start(t))
-	if got, err := store.AllowHeldPush(t.Context(), change.job.ID, "alice", "", "review"); !errors.Is(err, jobs.ErrNoCheckpoint) {
+	run := change.start(t)
+	completing(runs.Failed, "review", held)(t, store, run)
+	if got, err := store.RunAgain(t.Context(), change.job.ID, "alice", "", record.Again{FromStep: "review", AllowHeldPush: true, ReadRun: run}); !errors.Is(err, jobs.ErrNoCheckpoint) {
 		t.Fatalf("the push is allowed from the change of %q (%v), want none", got.ResumeCheckpointRun, err)
 	}
 }
