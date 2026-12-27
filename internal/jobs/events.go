@@ -46,6 +46,8 @@ type Ending struct {
 
 	// ApprovalOutdated says that Tsune refused the run because the branch has commits that no gate showed.
 	ApprovalOutdated bool
+	// UnshownCommits says that the branch of the pull request has commits that no gate showed, or can have them.
+	UnshownCommits bool
 }
 
 // With Watch, Tsune watches the pull request again, which runs the check

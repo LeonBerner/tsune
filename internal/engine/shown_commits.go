@@ -60,6 +60,19 @@ func (e *Engine) approvalRefusal(ctx context.Context, claim record.Claim, part f
 	return jobs.Ending{ApprovalOutdated: true, Refused: notShown + " " + judged.wayToRerun()}
 }
 
+func hasGate(steps []jobs.Step) bool {
+	return slices.ContainsFunc(steps, func(step jobs.Step) bool { return step.Gate })
+}
+
+// branchIsAt is false when the runner did not report the commit that the run ended at.
+func (e *Engine) branchIsAt(ctx context.Context, job record.Job, change *runnerv1.Change) (bool, error) {
+	if change == nil || change.HeadSHA == "" {
+		return false, nil
+	}
+	head, err := e.headOnForge(ctx, job)
+	return head == change.HeadSHA, err
+}
+
 // unshownCommits names Send back only when it leads to a new approval.
 func (j judgedJob) unshownCommits() error {
 	branch, to := j.job.Branch(), j.sendBackTo()
