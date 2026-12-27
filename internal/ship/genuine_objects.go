@@ -72,8 +72,8 @@ func (g *Guard) takeHistory(ctx context.Context, commits, known []string) error 
 	return nil
 }
 
-// comparedCommits gives each commit of the change with the commits that the guard compares it with, one
-// on each line, and the tree of each of them.
+// comparedCommits gives a line for each comparison of the guard: a commit, and those that it is compared
+// with. It also gives their trees.
 func (g *Guard) comparedCommits(ctx context.Context) (pairs, trees []string, err error) {
 	if err := g.findForks(ctx); err != nil {
 		return nil, nil, err
