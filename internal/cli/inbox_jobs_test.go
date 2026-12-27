@@ -60,6 +60,7 @@ func TestTheOtherListsFollowTheServerOnlyWhileThePersonLooks(t *testing.T) {
 		requireJobs(t, inbox, "two")
 		plane.goesDown()
 		time.Sleep(10 * time.Minute)
+		requireJobs(t, inbox, "two")
 		plane.set(func() { plane.down, plane.jobs = false, []*tsunev1.Job{waitingJob("j_1", "three")} })
 		for before := plane.connections; plane.locked(func() bool { return plane.connections == before }); {
 			time.Sleep(100 * time.Millisecond)
