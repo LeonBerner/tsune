@@ -246,11 +246,16 @@ func pushGuard(base string, options *commandOptions) (*ship.Guard, error) {
 	values := secretValues(guard.Secrets)
 	guard.Scan = func(ctx context.Context, command string, patch io.Reader) error {
 		fmt.Fprintln(options.stdout, "▸ Run the scanner")
+		home, err := os.MkdirTemp("", "tsune-scanner-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(home)
 		var output bytes.Buffer
-		shell := tokenlessShell(ctx, command)
+		shell := scannerShell(ctx, command, home)
 		shell.Env = append(shell.Env, contract.BaseRefEnv+"="+guard.Base)
 		shell.Stdin, shell.Stdout, shell.Stderr = patch, &output, &output
-		err := shell.Run()
+		err = shell.Run()
 		// Masked whole before it is cut, so no secret is cut into an unknown one.
 		said := mask.MaskSecrets(output.String(), values...)
 		if extra := len(said) - maxScannerOutput; extra > 0 {
@@ -476,11 +481,19 @@ func checkShell(directory string, options *commandOptions) ship.Shell {
 	}
 }
 
-// A formal check, a repository check and a scanner run or read the change's own code, so none gets
-// the step's token.
+// A formal check and a repository check run the change's own code, so none gets the step's token.
 func tokenlessShell(ctx context.Context, command string) *exec.Cmd {
 	shell := exec.CommandContext(ctx, "sh", "-c", command)
 	shell.Env = withoutForgeToken(os.Environ())
+	return shell
+}
+
+// scannerShell takes no program and no settings from a folder that a step can write, because the scanner
+// decides about the work of the steps.
+func scannerShell(ctx context.Context, command, home string) *exec.Cmd {
+	program, path := runner.StepProgram("sh")
+	shell := exec.CommandContext(ctx, program, "-c", command)
+	shell.Env = append(withoutForgeToken(os.Environ()), "PATH="+path, "HOME="+home, "XDG_CONFIG_HOME="+home)
 	return shell
 }
 
