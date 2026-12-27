@@ -84,6 +84,8 @@ func TestTheJudgeSeesTheWorkWhateverGitSettingsAStepWrote(t *testing.T) {
 		"no prefix":                   "git config diff.noprefix true",
 		"other prefixes":              "git config diff.mnemonicPrefix true",
 		"short names":                 "git config diff.statNameWidth 1",
+		"another commit":              "git replace HEAD refs/remotes/origin/main; git config core.useReplaceRefs true",
+		"another file":                `git replace "$(git rev-parse HEAD:state.txt)" "$(git rev-parse refs/remotes/origin/main:state.txt)"; git config core.useReplaceRefs true`,
 	} {
 		eachGate(t, name, func(t *testing.T, run func(t *testing.T, change string) scriptRun) {
 			control, remote := checkedStep(t, "safe")
@@ -199,6 +201,8 @@ func TestTheJudgeHasNoTokenOfAnotherRepository(t *testing.T) {
 	for _, name := range names {
 		t.Setenv(name, gittest.ForgeToken)
 	}
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	t.Setenv(forgeauth.ReadTokenVariable(3), gittest.ForgeToken+"\xff")
 	gate := run(t, "merge-gate.sh", map[string]string{"merge-gate": `env > "$TSUNE_DIR/judge-env"` + "\n" + approvesChange})
 	environment := controlFile(t, control, "judge-env")
 	if gate.code != 0 || !strings.Contains(environment, "TSUNE_POLICY_REF=") || strings.Contains(environment, gittest.ForgeToken) {
@@ -213,6 +217,16 @@ func TestTheJudgeKeepsTheGitSettingsOfTheStep(t *testing.T) {
 	gate := run(t, "merge-gate.sh", map[string]string{"merge-gate": "git config --get-regexp '^url'\n" + approvesChange})
 	if gate.code != 0 || !strings.Contains(strings.ToLower(gate.output), strings.ToLower(want)) {
 		t.Errorf("merge-gate.sh: %+v, want the setting %s", gate, want)
+	}
+}
+
+func TestTheSettingsOfTheJudgeWinOverThoseOfTheWorkspace(t *testing.T) {
+	run := shippedScripts(t)
+	checkedStep(t, "safe")
+	runGitCLI(t, ".", "config", "core.useReplaceRefs", "true")
+	gate := run(t, "merge-gate.sh", map[string]string{"merge-gate": `echo "replacements: $(git config --get core.useReplaceRefs)"` + "\n" + approvesChange})
+	if gate.code != 0 || !strings.Contains(gate.output, "replacements: false\n") {
+		t.Errorf("merge-gate.sh: %+v, want that git of the judge uses no replacements", gate)
 	}
 }
 

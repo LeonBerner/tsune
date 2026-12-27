@@ -6,7 +6,7 @@
 set -e
 # Git that asks the forge for nothing gets no token.
 without_token() (
-  for name in $(env | sed -n 's/^\(TSUNE_FORGE_READ_TOKEN_[0-9]*\)=.*/\1/p'); do unset "$name"; done
+  for name in $(env | LC_ALL=C sed -n 's/^\(TSUNE_FORGE_READ_TOKEN_[0-9]*\)=.*/\1/p'); do unset "$name"; done
   unset TSUNE_FORGE_TOKEN GH_TOKEN GITHUB_TOKEN TSUNE_FORGE_AGENT_TOKEN
   "$@"
 )

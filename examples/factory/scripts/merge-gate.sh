@@ -25,10 +25,10 @@ policy=$(tsune base --default-branch)
 # variables decide what git shows to the judge.
 (
   for name in TSUNE_FORGE_TOKEN GH_TOKEN GITHUB_TOKEN TSUNE_FORGE_AGENT_TOKEN \
-    $(env | sed -n 's/^\(TSUNE_FORGE_READ_TOKEN_[0-9]*\)=.*/\1/p'); do unset "$name"; done
+    $(env | LC_ALL=C sed -n 's/^\(TSUNE_FORGE_READ_TOKEN_[0-9]*\)=.*/\1/p'); do unset "$name"; done
   count=${GIT_CONFIG_COUNT:-0}
-  for setting in core.commitGraph=false core.quotePath=true diff.relative=false \
-    diff.noprefix=false diff.mnemonicPrefix=false diff.srcPrefix=a/ diff.dstPrefix=b/ \
+  for setting in core.commitGraph=false core.useReplaceRefs=false core.quotePath=true \
+    diff.relative=false diff.noprefix=false diff.mnemonicPrefix=false diff.srcPrefix=a/ diff.dstPrefix=b/ \
     diff.submodule=short diff.statNameWidth=0; do
     export "GIT_CONFIG_KEY_$count=${setting%%=*}" "GIT_CONFIG_VALUE_$count=${setting#*=}"
     count=$((count + 1))
