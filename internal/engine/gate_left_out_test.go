@@ -434,6 +434,32 @@ func TestALostRunnerIsNoApproval(t *testing.T) {
 	stopsWith(t, e, job, `Nobody approved gate "g1" for this change. Run the job again from step "g1" to keep its change.`)
 }
 
+func TestAnApprovalCountsOnlyForItsOwnGate(t *testing.T) {
+	e, job, run := atBuild(t, gated(bothGates))
+	failsAt(t, e, run, "deploy", usageLimit(e, time.Minute), func(c *runnerv1.Completion) { c.Checkpoint.FailedStep = "g2" })
+	later(e, time.Hour)
+	stopsWith(t, e, job, `Nobody approved gate "g2" for this change.`+rerunKeeps("g2"))
+	signal(t, e, job, orchestrator.Rerun{By: "alice", FromStep: "g2"})
+	waitsAt(t, e, startsAt(t, e, "g2"), "g2")
+	approve(t, e, job)
+	startsAt(t, e, "deploy")
+}
+
+func TestAJobGoesOnByItselfAfterAUsageLimitBeforeAndBehindAGate(t *testing.T) {
+	e, job := jobWithGates(t, gated(bothGates))
+	afterLimit := func(run *runnerv1.RunRequest, step string) *runnerv1.RunRequest {
+		t.Helper()
+		failsAt(t, e, run, step, usageLimit(e, time.Minute))
+		later(e, time.Hour)
+		return startsAt(t, e, step)
+	}
+	waitsAt(t, e, afterLimit(startsAt(t, e, ""), "spec"), "g1")
+	approve(t, e, job)
+	waitsAt(t, e, afterLimit(startsAt(t, e, "build"), "build"), "g2")
+	approve(t, e, job)
+	afterLimit(startsAt(t, e, "deploy"), "deploy")
+}
+
 func TestAnApprovalNeedsTheWorkThatThePersonSaw(t *testing.T) {
 	const moved = "checkout spec draft g1? build g2? deploy"
 	t.Run("an approval", func(t *testing.T) {
