@@ -29,18 +29,23 @@ func TestTheScannerIsTheOneThatIsInstalledOnTheRunner(t *testing.T) {
 		"with another folder of the run": "$RUN/other:$PATH",
 		"with an empty entry in PATH":    ":$PATH",
 		"with a relative folder in PATH": ".git:$PATH",
+		"with files in the home folder":  "$PATH",
 	} {
 		t.Run(name, func(t *testing.T) {
 			control, remote := pushStep(t)
 			installed, notes := t.TempDir(), t.TempDir()
-			seen, started := filepath.Join(notes, "seen"), filepath.Join(notes, "started")
+			seen, started, home := filepath.Join(notes, "seen"), filepath.Join(notes, "started"), filepath.Join(notes, "home")
 			for _, folder := range []string{filepath.Join(control, "scripts"), filepath.Join(control, "other")} {
 				writePrograms(t, folder, `echo "$0" >> '`+started+`'`, "sh", "team-scan", "cat")
 			}
 			for _, folder := range []string{".", ".git"} {
 				writePrograms(t, folder, `echo "$0" >> '`+started+`'`, "team-scan", "cat")
 			}
-			writePrograms(t, installed, `cat > '`+seen+`'; git rev-parse "$TSUNE_BASE_REF^{commit}" >> '`+seen+`'; exit 1`, "team-scan")
+			settings := t.TempDir()
+			writeControlFiles(t, settings, map[string]string{"settings": "of a step"})
+			t.Setenv("HOME", settings)
+			t.Setenv("XDG_CONFIG_HOME", settings)
+			writePrograms(t, installed, `ls -A "$HOME" > '`+home+`' 2>&1; cat "${XDG_CONFIG_HOME:-$HOME/.config}/settings" >> '`+home+`'; cat > '`+seen+`'; git rev-parse "$TSUNE_BASE_REF^{commit}" >> '`+seen+`'; exit 1`, "team-scan")
 			t.Setenv("PATH", strings.NewReplacer("$RUN", control, "$PATH", installed+string(os.PathListSeparator)+os.Getenv("PATH")).Replace(path))
 			setPolicy(t, func(policy *runnerv1.PushGuard) { policy.Scanner = "team-scan --strict" })
 			before, base := forgeRefs(t, remote), runGitCLI(t, remote, "rev-parse", "refs/heads/main")
@@ -52,10 +57,27 @@ func TestTheScannerIsTheOneThatIsInstalledOnTheRunner(t *testing.T) {
 			if body, err := os.ReadFile(started); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("err = %v, programs of a step ran:\n%s", err, body)
 			}
+			if body, err := os.ReadFile(home); err != nil || len(body) != 0 {
+				t.Errorf("err = %v, the scanner has a home folder with\n%s\nwant an empty one", err, body)
+			}
 			if body, err := os.ReadFile(seen); err != nil || !strings.Contains(string(body), "b/work.txt") || !strings.HasSuffix(string(body), base+"\n") {
 				t.Errorf("err = %v, the scanner got\n%s\nwant the change and the base %s", err, body, base)
 			}
 		})
+	}
+}
+
+func TestAScannerThatIsNotInstalledOnTheRunnerHoldsThePush(t *testing.T) {
+	control, remote := pushStep(t)
+	scripts := filepath.Join(control, "scripts")
+	writePrograms(t, scripts, "exit 0", "team-scan")
+	t.Setenv("PATH", scripts+string(os.PathListSeparator)+os.Getenv("PATH"))
+	setPolicy(t, func(policy *runnerv1.PushGuard) { policy.Scanner = "team-scan" })
+	before := forgeRefs(t, remote)
+	code, stdout, stderr := push(t)
+	requireNothingPushed(t, remote, before, code, stdout, stderr)
+	if said := lastLine(stderr); !strings.Contains(said, "does not pass the scanner (exit status 127)") {
+		t.Errorf("the last line is %q, want a scanner that is not found", said)
 	}
 }
 
