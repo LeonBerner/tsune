@@ -212,7 +212,7 @@ screen shows the counts until you open another job. The place in the text stays 
 ### The output of a step
 
 Press `l` to read what a step of the open job printed. It opens the step that failed. If none failed, it opens the step
-that works or waits, or else the last one that ran:
+that works, or else the last one that ran. It never opens a gate, because a gate prints nothing:
 
 ```text
   │ Speed up search
@@ -232,8 +232,8 @@ that works or waits, or else the last one that ran:
   the previous step that ran.
 - While the step works and you are at the end, the screen follows the output. If you go up, your lines stay, also when
   new output comes.
-- The terminal keeps the last 1 MiB of a step, and says so at the start of the text. `tsune job log` prints
-  all that the control plane has of a run.
+- The terminal keeps at most the last 1 MiB of a step, and less if the lines are very short. It says so at the start of the
+  text, with the `tsune job log` command that prints all that the control plane has of the run.
 - Each line of the output stands behind a bar, and a line with no bar is from Tsune. A long line goes on behind `┆`. Colors
   and each other sequence that controls a terminal are left out. A line that the step writes over, such as a progress bar,
   shows as more than one line.
