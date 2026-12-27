@@ -22,7 +22,8 @@ func pushStep(t *testing.T) (control, remote string) {
 	runGitCLI(t, ".", "remote", "set-url", "origin", url)
 	for name, value := range map[string]string{
 		"TSUNE_REPO": "forge.example.test/owner/repo", "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "url." + remote + ".insteadOf", "GIT_CONFIG_VALUE_0": url,
-		"GIT_COMMITTER_NAME": "tester", "GIT_COMMITTER_EMAIL": "tester@example.test", contract.BaseRefEnv: contract.BaseRef("main"), contract.BaseBranchEnv: "main",
+		"GIT_AUTHOR_NAME": "tester", "GIT_AUTHOR_EMAIL": "tester@example.test", "GIT_COMMITTER_NAME": "tester", "GIT_COMMITTER_EMAIL": "tester@example.test",
+		contract.BaseRefEnv: contract.BaseRef("main"), contract.BaseBranchEnv: "main",
 	} {
 		t.Setenv(name, value)
 	}
