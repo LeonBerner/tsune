@@ -125,12 +125,12 @@ func startsAt(t *testing.T, e *engine.Engine, step string) *runnerv1.RunRequest 
 
 func waitsAt(t *testing.T, e *engine.Engine, run *runnerv1.RunRequest, gate string) {
 	t.Helper()
-	complete(t, e, run.RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: gate, Checkpoint: &runnerv1.Checkpoint{FailedStep: gate, HeadSHA: "sha-" + run.RunID}})
+	complete(t, e, run.RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: gate, Checkpoint: &runnerv1.Checkpoint{FailedStep: gate, HeadSHA: "sha-" + run.RunID, BaseRef: "origin/main"}})
 }
 
 func failsAt(t *testing.T, e *engine.Engine, run *runnerv1.RunRequest, step string, changes ...func(*runnerv1.Completion)) {
 	t.Helper()
-	failed := runnerv1.Completion{State: string(runs.Failed), FailedStep: step, Checkpoint: &runnerv1.Checkpoint{FailedStep: step, HeadSHA: "sha-" + run.RunID}, Stages: []runnerv1.StageResult{{Name: step, Kind: "step", State: "failed"}}}
+	failed := runnerv1.Completion{State: string(runs.Failed), FailedStep: step, Checkpoint: &runnerv1.Checkpoint{FailedStep: step, HeadSHA: "sha-" + run.RunID, BaseRef: "origin/main"}, Stages: []runnerv1.StageResult{{Name: step, Kind: "step", State: "failed"}}}
 	for _, change := range changes {
 		change(&failed)
 	}

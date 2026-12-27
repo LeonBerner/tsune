@@ -29,6 +29,9 @@ func branchAt(e *engine.Engine, job record.Job, commit string) {
 func checkpointOf(t *testing.T, step, head, branchHead string, commits ...string) *runnerv1.Checkpoint {
 	t.Helper()
 	checkpoint := &runnerv1.Checkpoint{FailedStep: step, HeadSHA: head, Patch: []byte(strings.Join(commits, ""))}
+	if head != "" {
+		checkpoint.BaseRef = "origin/main"
+	}
 	setField(t, checkpoint, "branch_head", branchHead)
 	return checkpoint
 }
@@ -98,6 +101,40 @@ func TestAnApprovalCountsOnlyForTheCommitsThatTheGateShowed(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAnApprovalReadsTheBranchByItsFullName(t *testing.T) {
+	for name, tagged := range map[string]string{"a commit": "saved", "a file": "file"} {
+		t.Run(name, func(t *testing.T) {
+			e, job := jobWithGates(t, gated(bothGates))
+			complete(t, e, startsAt(t, e, "").RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: "g1", Checkpoint: checkpointOf(t, "g1", "saved", "")})
+			fakeForge(e).SetCommit(job.Repo, "saved", nil)
+			branchAt(e, job, foreign)
+			fakeForge(e).SetTag(job.Repo, job.Branch(), tagged)
+			if err := approvalOf(t, e, job); err == nil {
+				t.Error("the approval counts")
+			}
+			branchAt(e, job, "saved")
+			approve(t, e, job)
+		})
+	}
+}
+
+func TestAnApprovalOfACommitOnTheForgeNeedsTheBaseBranch(t *testing.T) {
+	saved := checkpointOf(t, "g1", foreign, foreign)
+	saved.BaseRef = ""
+	e, job := jobWithGates(t, gated(bothGates))
+	complete(t, e, startsAt(t, e, "").RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: "g1", Checkpoint: saved})
+	branchAt(e, job, foreign)
+	if err := approvalOf(t, e, job); err == nil || !strings.Contains(err.Error(), "base branch") || !strings.Contains(err.Error(), "checkout") {
+		t.Errorf("err = %v, want it to ask for the base branch in checkout", err)
+	}
+	if got := reloaded(t, e, job); got.State != jobs.Waiting {
+		t.Fatalf("the job is %s, want it to wait", got.State)
+	}
+	fakeForge(e).SetBranch(job.Repo, job.Branch(), "")
+	approve(t, e, job)
+	startsAt(t, e, "build")
 }
 
 func TestARefusedApprovalNamesOnlyTheWaysThatWork(t *testing.T) {
@@ -285,7 +322,7 @@ func TestAMergeGateRunJudgesOnlyTheCommitThatTheRunBehindTheGateEndedAt(t *testi
 		"no change":                                         {nil, ended, ended, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			e, job, run := atBuild(t, gateShape{steps: "checkout spec g1? build", merge: true})
+			e, job, run := atBuild(t, gateShape{steps: "checkout spec g1? build deploy", merge: true})
 			judgedPull(e).PR.HeadSHA = test.pull
 			branchAt(e, job, test.branch)
 			completion := succeed(runnerv1.OutcomeNoChange, "Opened a pull request.")

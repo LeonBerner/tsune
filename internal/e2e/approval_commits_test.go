@@ -36,6 +36,30 @@ steps:
       tsune pr open --title Work --body-file "$TSUNE_DIR/pr-body.md"
 `
 
+const ownBranchPipeline = `description: Test.
+timeout: 5m
+steps:
+  - name: checkout
+    run: |
+      if [ -n "$(git ls-remote "https://github.com/$TSUNE_REPO.git" "refs/heads/$TSUNE_BRANCH")" ]
+      then git clone --quiet --single-branch --branch "$TSUNE_BRANCH" "https://github.com/$TSUNE_REPO.git" .
+      else checkout.sh
+      fi
+  - name: implement
+    run: |
+      echo work >> work.txt; git add .; git commit --quiet -m Work
+      if git rev-parse --quiet --verify "origin/$TSUNE_BRANCH"; then git merge --no-edit "origin/$TSUNE_BRANCH"; fi
+  - name: look
+    gate:
+      message: Go on?
+      send_back_to: implement
+  - name: publish
+    run: |
+      echo Work > "$TSUNE_DIR/pr-body.md"
+      tsune push
+      tsune pr open --title Work --body-file "$TSUNE_DIR/pr-body.md"
+`
+
 func (s *system) commitsAtGate(t *testing.T, id string, run int) []string {
 	t.Helper()
 	eventually(t, "the gate", func() bool {
@@ -52,6 +76,17 @@ func (s *system) commitsAtGate(t *testing.T, id string, run int) []string {
 		commits = append(commits, commit.Sha)
 	}
 	return commits
+}
+
+func (s *system) personPushes(t *testing.T, from, to string) string {
+	t.Helper()
+	person := t.TempDir()
+	git(t, person, "clone", "--quiet", "--branch", from, s.remote, ".")
+	writeFile(t, filepath.Join(person, "person.txt"), "a person\n", 0o644)
+	git(t, person, "add", ".")
+	git(t, person, "commit", "--quiet", "-m", "A person")
+	git(t, person, "push", "--quiet", "origin", "HEAD:refs/heads/"+to)
+	return git(t, person, "rev-parse", "HEAD")
 }
 
 func TestAJobMergesTheCommitsOfAPersonAndPushesWhatItsGateShowed(t *testing.T) {
@@ -71,13 +106,7 @@ func TestAJobMergesTheCommitsOfAPersonAndPushesWhatItsGateShowed(t *testing.T) {
 	}
 	s.commitsAtGate(t, id, 1)
 
-	person := t.TempDir()
-	git(t, person, "clone", "--quiet", "--branch", branch, s.remote, ".")
-	writeFile(t, filepath.Join(person, "person.txt"), "a person\n", 0o644)
-	git(t, person, "add", ".")
-	git(t, person, "commit", "--quiet", "-m", "A person")
-	git(t, person, "push", "--quiet", "origin", branch)
-	theirs := git(t, person, "rev-parse", "HEAD")
+	theirs := s.personPushes(t, branch, branch)
 	if err := approve(); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "origin/"+branch) {
 		t.Fatalf("approval = %v, want it refused with the way out", err)
 	}
@@ -101,5 +130,28 @@ func TestAJobMergesTheCommitsOfAPersonAndPushesWhatItsGateShowed(t *testing.T) {
 	}
 	if body := s.github.PRBody(job.PRNumber); !strings.Contains(body, "Started by @ana") {
 		t.Errorf("body = %q, want it to name who started the job", body)
+	}
+}
+
+func TestNothingIsPushedWhenTheGateDoesNotKnowTheBaseBranch(t *testing.T) {
+	s := startWith(t, options{factory: func(t *testing.T, directory string) {
+		writeFile(t, filepath.Join(directory, "pipelines", "default.yaml"), ownBranchPipeline, 0o600)
+	}})
+	id := s.startJob(t, "own-branch", "default").ID
+	branch := s.waitForState(t, id, jobs.Waiting).Branch()
+	theirs := s.personPushes(t, "main", branch)
+	if _, err := s.jobClient().SendBackGate(t.Context(), withToken(connect.NewRequest(&tsunev1.SendBackGateRequest{JobId: id, Message: "Again."}), s.token)); err != nil {
+		t.Fatal(err)
+	}
+	s.commitsAtGate(t, id, 2)
+	_, err := s.jobClient().ApproveGate(t.Context(), withToken(connect.NewRequest(&tsunev1.ApproveGateRequest{JobId: id}), s.token))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "base branch") {
+		t.Fatalf("approval = %v, want it refused with the way out", err)
+	}
+	if got := s.job(t, id).State; got != tsunev1.JobState_JOB_STATE_WAITING {
+		t.Errorf("the job is %s, want it to wait", got)
+	}
+	if on := git(t, s.remote, "rev-parse", "refs/heads/"+branch); on != theirs {
+		t.Errorf("the branch is at %s, want it to stay at %s", on, theirs)
 	}
 }
