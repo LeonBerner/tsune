@@ -154,6 +154,13 @@ A merge by a person can name the commit that they read. `PersonMerge.Merge` refu
 judged another commit last. An interface that offers the merge names the commit that it shows, with the
 verdict from the same read.
 
+A person allows only the held push of the run whose findings they read. `RunAgain` with `AllowHeldPush`
+names that run, and `Job.CheckPushRead` refuses another one (`PushHeld.Run`). `Engine.Signal` asks it
+before it looks at the checkpoint and the step, so that a person with an old page learns that first.
+`jobs.Decide` asks it again under the lock of the job's row. It also refuses the checkpoint of any other
+run, because the findings are not about that change. An interface that offers the allowance names the
+run whose findings it shows, as for a gate.
+
 A gate's approval covers the head that the person saw. `Assign` refuses the next run when the branch
 moved after it.
 

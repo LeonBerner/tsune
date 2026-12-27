@@ -79,7 +79,7 @@ var jobIn = []struct {
 		OverBudget: &runnerv1.OverBudget{Scope: runnerv1.ScopeJob, Unit: runnerv1.UnitTokens, Limit: 2_000_000, Spent: 2_100_000, Step: "implement"},
 		UpdatedAt:  t0,
 	}},
-	{"failed (push held)", Job{State: Failed, PushHeld: &PushHeld{Step: "publish", Findings: []string{"changes protected path go.mod"}}, UpdatedAt: t0}},
+	{"failed (push held)", Job{State: Failed, PushHeld: &PushHeld{Run: "run_1", Step: "publish", Findings: []string{"changes protected path go.mod"}}, UpdatedAt: t0}},
 	{"working (push allowed)", Job{State: Working, ResumeFromStep: "publish", ResumeCheckpointRun: "run_1", PushAllowedBy: "ana", PushAllowed: []string{"changes protected path go.mod"}, UpdatedAt: t0}},
 	{"cancelled", Job{State: Cancelled, PRNumber: 7, PRState: PROpen, PRStateAt: at(t0), PROpenedAt: at(t0), UpdatedAt: t0}},
 	// A traced job owes spans (ADR 0011). The rows above, which have no trace ID, owe none.
@@ -230,11 +230,20 @@ var events = []struct {
 	{"run again from a step, no checkpoint", func(Job) Event {
 		return RunAgain{By: "ana", Touch: TouchRerun, FromStep: "test"}
 	}},
-	{"run again from a step, allowing the held push", func(Job) Event {
+	{"run again from a step, allowing the held push with no run", func(Job) Event {
 		return RunAgain{By: "ana", Touch: TouchRerun, FromStep: "publish", CheckpointRun: "run_1", AllowHeldPush: true}
 	}},
+	{"run again from a step, allowing the held push that the person read", func(Job) Event {
+		return RunAgain{By: "ana", Touch: TouchRerun, FromStep: "publish", CheckpointRun: "run_1", AllowHeldPush: true, ReadRun: "run_1"}
+	}},
+	{"run again from a step, allowing the held push of another run", func(Job) Event {
+		return RunAgain{By: "ana", Touch: TouchRerun, FromStep: "publish", CheckpointRun: "run_1", AllowHeldPush: true, ReadRun: "run_0"}
+	}},
+	{"run again from a step, allowing the held push with the change of another run", func(Job) Event {
+		return RunAgain{By: "ana", Touch: TouchRerun, FromStep: "publish", CheckpointRun: "run_0", AllowHeldPush: true, ReadRun: "run_1"}
+	}},
 	{"run again from another step, allowing the held push", func(Job) Event {
-		return RunAgain{By: "ana", Touch: TouchRerun, FromStep: "test", CheckpointRun: "run_1", AllowHeldPush: true}
+		return RunAgain{By: "ana", Touch: TouchRerun, FromStep: "test", CheckpointRun: "run_1", AllowHeldPush: true, ReadRun: "run_1"}
 	}},
 	{"run again from a step with a higher budget", func(Job) Event {
 		return RunAgain{By: "ana", Touch: TouchRerun, FromStep: "implement", CheckpointRun: "run_1", Budget: &runnerv1.Budget{Tokens: new(int64(4_000_000))}}

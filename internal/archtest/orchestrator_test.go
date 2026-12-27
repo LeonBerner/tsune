@@ -24,7 +24,7 @@ const (
 )
 
 var commands = []string{
-	"CreateJob", "ApproveGate", "DenyGate", "SendBackGate", "RunAgain", "Rerun", "RerunFromStep", "AllowHeldPush",
+	"CreateJob", "ApproveGate", "DenyGate", "SendBackGate", "RunAgain", "Rerun", "RerunFromStep",
 	"Reply", "RecordMerge", "RecordMergeSent", "Cancel",
 }
 

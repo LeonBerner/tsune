@@ -250,7 +250,15 @@ func transition(job Job, event Event, now time.Time) (Job, []Effect, error) {
 		if job.State.InTurn() || event.Busy {
 			return illegal(ErrStillWorking)
 		}
+		if event.AllowHeldPush {
+			if err := job.CheckPushRead(event.ReadRun); err != nil {
+				return illegal(err)
+			}
+		}
 		if event.FromStep != "" && event.CheckpointRun == "" {
+			return illegal(ErrNoCheckpoint)
+		}
+		if event.AllowHeldPush && job.PushHeld != nil && event.CheckpointRun != job.PushHeld.Run {
 			return illegal(ErrNoCheckpoint)
 		}
 		if event.AllowHeldPush && (job.PushHeld == nil || event.FromStep == "" || event.FromStep != job.PushHeld.Step) {
@@ -499,7 +507,7 @@ func runEnded(job Job, e RunEnded, now time.Time) (Job, []Effect) {
 		next = next.judge(e.MergeGateHead)
 	}
 	if held {
-		next.PushHeld = e.PushHeld
+		next.PushHeld = &PushHeld{Run: e.Run, Step: e.PushHeld.Step, Findings: e.PushHeld.Findings}
 	}
 	if next.State == Failed {
 		next.OverBudget = e.OverBudget

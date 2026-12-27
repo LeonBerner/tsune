@@ -12,7 +12,7 @@ covers:
   - internal/jobs/effects.go
   - internal/jobs/retry.go
   - internal/jobs/usage_limit.go
-sync_commit: 026807e84a47fc15043f8452f5779bf625234c5b
+sync_commit: 25d1eb2fa8303c015e3d9e9b8b42ed3d422d63f0
 ---
 
 # jobs.Decide
@@ -32,8 +32,12 @@ Each property names the harm that a change does if it breaks the property.
 A job takes an event only in a state that the table in the test allows. It moves only to a state
 that the table allows. An event that `Decide` must refuse returns an `*IllegalError` and leaves
 the job and its effects untouched. A gate approval with no checkpoint and a rerun while a run is
-active are two examples. An approval or a denial can name the run whose gate the person read. If
-another run paused at the gate where the job waits, `Decide` refuses that too.
+active are two examples.
+
+An approval or a denial can name the run whose gate the person read. If another run paused at the gate
+where the job waits, `Decide` refuses the event. A person who allows a held push must name the run whose
+findings they read. If the push guard held the push of another run, `Decide` refuses the event. It also
+refuses when the checkpoint is not of the run whose push was held.
 
 Every move reaches a well-formed job:
 
@@ -44,11 +48,13 @@ Every move reaches a well-formed job:
 - Only a job in review waits to merge.
 - Only a job that waits to merge waits for another job's merge.
 - Only a job in review or done keeps a merge that a person sent.
+- Only a failed job has a held push, and the held push names its run.
 - Only a working or waiting job has a reply waiting.
 - No job both resumes and waits for a merge gate run.
 
 Harm if broken: a job moves where no code path expects it. A cancelled job starts running, or a
-waiting job has no gate to approve. Or an approval passes a gate that nobody read.
+waiting job has no gate to approve. Or an approval passes a gate that nobody read. Or a person allows
+the push of a run whose findings nobody read, or a change that the findings are not about.
 
 ### A resumed gate keeps its checkpoint
 
@@ -110,6 +116,9 @@ If the push guard held a run's push, the run fails its job at once. The failure 
 guard held. The job gets no retry, unless a waiting reply runs the job again. Only a person who
 runs the job again from the step that held the push lets the push through (`Job.PushAllowedBy`).
 The job keeps what that person saw (`Job.PushAllowed`). Both hold only for that run and its retries.
+
+The person names the run of the held push (`PushHeld.Run`), and only the checkpoint of that run goes out.
+The first property checks both.
 
 Harm if broken: a change that a person never saw reaches the forge. Or the job burns its retries
 on a push that the guard holds each time.
@@ -189,13 +198,13 @@ on the forge. Its numbers on what people merged from Tsune are then wrong.
 ## Bounds
 
 The search starts from three jobs: a new job, a new automation's job and a new eval job. It tries
-68 events at every step:
+71 events at every step:
 
 - each way a run can end
 - each person's action
 - each look at the pull request and its checks, with stale and busy variants
 
-The search runs to a fixed point. It reaches about 141,500 states and 9,483,000 steps in about
+The search runs to a fixed point. It reaches about 141,500 states and 9,907,000 steps in about
 thirty seconds.
 
 Every run in the search spends nothing, so what a job has spent stays zero, and the states stay
@@ -234,4 +243,4 @@ The search does not cover these things:
 - how the engine finds the step after a gate (`judgedJob.stepAfterGate`), which each approval gives to
   `Decide`
 - events that arrive at once (the store takes the job's row for each, so they never do)
-- inputs outside the 68 events, such as other gate timeouts or retry policies
+- inputs outside the 71 events, such as other gate timeouts or retry policies

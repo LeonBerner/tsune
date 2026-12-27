@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -199,14 +200,14 @@ func TestAHeldPushIsNeverRetriedAndAPersonAllowsIt(t *testing.T) {
 	policy := RetryPolicies{RunFailed: {Retries: 2, Backoff: time.Minute}}
 	held := &PushHeld{Step: "publish", Findings: []string{"a", "b", "c", "d", "e", "f", "g"}}
 	job, effects := decide(t, Job{State: Working, UpdatedAt: t0}, RunEnded{Run: "run_1", Status: runs.Failed, Ending: Ending{PushHeld: held, PatchSaved: true, Retry: policy}}, now)
-	if job.State != Failed || job.PushHeld != held || job.Retried[RunFailed] != 0 || job.RetryAt != nil {
+	if job.State != Failed || !reflect.DeepEqual(job.PushHeld, &PushHeld{Run: "run_1", Step: "publish", Findings: held.Findings}) || job.Retried[RunFailed] != 0 || job.RetryAt != nil {
 		t.Fatalf("job = %+v, want failed with the held push and no retry", job)
 	}
 	if got := posts(effects); !slices.Equal(got, []string{"Push held: a; b; c; d; e; and 2 more. " + PatchSaved}) {
 		t.Fatalf("posts = %q", got)
 	}
 
-	allow := RunAgain{By: "ana", Touch: TouchRerun, FromStep: "publish", CheckpointRun: "run_1", AllowHeldPush: true}
+	allow := RunAgain{By: "ana", Touch: TouchRerun, FromStep: "publish", CheckpointRun: "run_1", AllowHeldPush: true, ReadRun: "run_1"}
 	for name, refuse := range map[string]struct {
 		job  Job
 		step string

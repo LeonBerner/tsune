@@ -981,6 +981,10 @@ message HeldPush {
   // findings are what the guard found in the change, such as "changes protected
   // path .github/workflows/ci.yml". None holds a secret's value.
   repeated string findings = 2;
+  // run_id is the run whose push the guard held. A caller sends it back to allow
+  // the push of that run only. It is empty for a push that was held before an
+  // update of Tsune. Nobody can allow that push, so run the job again from step.
+  string run_id = 3;
 }
 
 // Gate is an approval gate on a job, and how it was decided.
@@ -1361,12 +1365,16 @@ message RerunJobRequest {
   string from_step = 2;
   // allow_held_push lets the run push what the push guard held, and the job
   // records that the caller allowed it. from_step must be the step in the job's
-  // held_push.
+  // held_push, and run_id must be the run in it.
   bool allow_held_push = 3;
   // budget is the job's budget from now on, in place of its pipeline's, such
   // as a higher one for a job that went over. It is unset to keep the budget
   // the job has. Each unit must be from 0 up.
   Budget budget = 4;
+  // run_id is the run_id of the held_push that you read. allow_held_push needs
+  // it, and a call with run_id and no allow_held_push fails. When the push guard
+  // held the push of another run, the call fails and changes nothing.
+  string run_id = 5;
 }
 
 // RerunJobResponse is the job as it starts again.

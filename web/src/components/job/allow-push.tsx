@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { LoaderCircle, Upload } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { Code } from "@/components/ui/code";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { JobService, type HeldPush, type Job } from "@/gen/tsune/v1/jobs_pb";
 import { cn } from "@/components/class-names";
-import { errorText, useWrite } from "@/api/query";
+import { errorText, keyOf, useWrite } from "@/api/query";
 import { sentence } from "@/shared/sentence";
 
 export function Findings({ push, className }: { push: HeldPush; className?: string }) {
@@ -14,13 +16,13 @@ export function Findings({ push, className }: { push: HeldPush; className?: stri
   </ul>;
 }
 
-function AllowPushDialog({ job, push, onAllowed }: { job: Job; push: HeldPush; onAllowed: () => void }) {
-  const rerun = useWrite(JobService.method.rerunJob);
+function AllowPushDialog({ job, push, onAllowed, onRefused }: { job: Job; push: HeldPush; onAllowed: () => void; onRefused: () => void }) {
+  const rerun = useWrite(JobService.method.rerunJob, { onError: onRefused });
   const failure = errorText(rerun.error);
 
   async function confirm() {
     if (rerun.isPending) return;
-    if (await rerun.mutateAsync({ jobId: job.id, fromStep: push.step, allowHeldPush: true }).catch(() => undefined)) onAllowed();
+    if (await rerun.mutateAsync({ jobId: job.id, fromStep: push.step, allowHeldPush: true, runId: push.runId }).catch(() => undefined)) onAllowed();
   }
 
   return <DialogContent
@@ -46,14 +48,35 @@ function AllowPushDialog({ job, push, onAllowed }: { job: Job; push: HeldPush; o
   </DialogContent>;
 }
 
-export function AllowPushButton({ job, push, primary = false }: { job: Job; push: HeldPush; primary?: boolean }) {
-  const [open, setOpen] = useState(false);
-  return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild>
+export function NobodyCanAllow({ fromStep = "" }: { fromStep?: string }) {
+  return <p className="max-w-(--size-prose) text-sm text-pretty text-text-secondary">
+    Tsune held this push before an update, so nobody can allow it. Run the job again{fromStep && <> from <Code>{fromStep}</Code></>}, and then read what the push guard finds.
+  </p>;
+}
+
+export function AllowPush({ job, push, canAllow = true, primary = false }: { job: Job; push: HeldPush; canAllow?: boolean; primary?: boolean }) {
+  const client = useQueryClient();
+  const [read, setRead] = useState<HeldPush>();
+  const [refused, setRefused] = useState(false);
+
+  function onRefused() {
+    setRefused(true);
+    void client.invalidateQueries({ queryKey: keyOf(JobService.method.getJob) });
+  }
+
+  function onOpenChange(open: boolean) {
+    setRead(open ? push : undefined);
+    setRefused(false);
+    // Before the dialog closes, a new list could take the row on Home away, and the reason of the refusal with it.
+    if (!open && refused) void client.invalidateQueries({ queryKey: keyOf(JobService.method.listJobs) });
+  }
+
+  return <Dialog open={read !== undefined} onOpenChange={onOpenChange}>
+    {canAllow && push.runId && <DialogTrigger asChild>
       <Button size="sm" variant={primary ? "primary" : "secondary"} data-allow-push>
         <Upload aria-hidden="true" />Allow this push
       </Button>
-    </DialogTrigger>
-    {open && <AllowPushDialog job={job} push={push} onAllowed={() => setOpen(false)} />}
+    </DialogTrigger>}
+    {read && <AllowPushDialog job={job} push={read} onAllowed={() => setRead(undefined)} onRefused={onRefused} />}
   </Dialog>;
 }

@@ -130,6 +130,8 @@ type RunAgain struct {
 	AllowHeldPush bool
 	Budget        *Budget
 	Busy          bool
+	// ReadRun is the run whose findings the person read. AllowHeldPush needs it.
+	ReadRun string
 }
 
 // Key, when set, keeps a comment from being added twice.

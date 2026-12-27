@@ -451,21 +451,113 @@ test("a failed job whose last run ended early offers the change that a person ap
 test("a held push says what was found before anything else, and only someone who may run jobs can allow it", () => {
   const steps = pipelineOf("checkout", "implement", "publish");
   const heldRun = (hasCheckpoint: boolean, init: Parameters<typeof run>[0] = {}) => run({ id: "run_1", state: RunState.FAILED, failedStep: "publish", hasCheckpoint, startedAt: now, endedAt: now, steps: [ok(StepState.SUCCEEDED, "checkout"), ok(StepState.SUCCEEDED, "implement"), ok(StepState.FAILED, "publish", undefined, { error: "Push held: changes protected path go.mod" })], ...init });
-  const page = (role: UserRole, hasCheckpoint = true) => staticView(detail({ state: JobState.FAILED, heldPush: { step: "publish", findings: ["changes protected path go.mod"] } }, { steps, runs: [heldRun(hasCheckpoint)], history: [entry(1, HistoryKind.MESSAGE, "Push held: changes protected path go.mod.")] }), role);
+  const page = (role: UserRole, hasCheckpoint = true) => staticView(detail({ state: JobState.FAILED, heldPush: { runId: "run_1", step: "publish", findings: ["changes protected path go.mod"] } }, { steps, runs: [heldRun(hasCheckpoint)], history: [entry(1, HistoryKind.MESSAGE, "Push held: changes protected path go.mod.")] }), role);
   const html = page(UserRole.MEMBER);
   expect(html).toMatch(/data-push-held/);
   expect(html, "the panel stands in for Why it failed").not.toMatch(/data-job-failure/);
   expect(html.indexOf("data-push-held") < html.indexOf("data-runs"), "the decision comes before the runs").toBe(true);
   expect(html).toMatch(/<li>changes protected path go\.mod<\/li>/);
   expect(html).toMatch(/Allow this push/);
+  expect(html).toMatch(/Or reply with what to change/);
   expect(html.match(/<button[^>]*bg-accent/g), "allowing it is the one next move").toHaveLength(1);
   expect(page(UserRole.VIEWER)).not.toMatch(/Allow this push/);
-  expect(page(UserRole.MEMBER, false), "with no saved workspace there is nothing to push").not.toMatch(/Allow this push/);
+  expect(page(UserRole.MEMBER, false), "with no saved workspace there is nothing to push").not.toMatch(/Allow this push|Or reply/);
 
   const second = heldRun(false, { id: "run_2", resumeFromStep: "publish" });
-  const older = staticView(detail({ state: JobState.FAILED, heldPush: { step: "publish", findings: ["changes protected path go.sum"] } }, { steps, runs: [heldRun(true), second] }));
+  const older = staticView(detail({ state: JobState.FAILED, heldPush: { runId: "run_2", step: "publish", findings: ["changes protected path go.sum"] } }, { steps, runs: [heldRun(true), second] }));
   expect(older, "the findings are about the change of the last run, so an older change is not allowed").not.toMatch(/Allow this push/);
   expect(older, "the older change still runs again").toMatch(/Rerun from publish/);
+});
+
+const holding = (runId: string, finding: string) => detail({ state: JobState.FAILED, heldPush: { runId, step: "publish", findings: [finding] } }, {
+  steps: pipelineOf("checkout", "implement", "publish"),
+  runs: [run({ id: runId, state: RunState.FAILED, failedStep: "publish", hasCheckpoint: true, startedAt: now, endedAt: now, steps: [ok(StepState.SUCCEEDED, "checkout"), ok(StepState.SUCCEEDED, "implement"), ok(StepState.FAILED, "publish")] })],
+});
+const allowingOnPage = () => jobApi().on(JobService.method.rerunJob, ({ runId }) => runId === "run_1" ? connectFailure("failed_precondition", "the job ran again since you read these findings; read them again") : {});
+const pushDialog = () => document.querySelector<HTMLElement>("[data-allow-push-dialog]");
+const openPush = () => click(buttonNamed("Allow this push", query("[data-push-held]")));
+const confirmPush = async () => {
+  const confirm = queryAll<HTMLButtonElement>("[data-allow-push-dialog] button").find(button => button.textContent?.trim() === "Allow and run again");
+  if (confirm) await click(confirm);
+};
+
+test("a held push that names no run says on the job page to run the job again from its step", async () => {
+  jobApi();
+  const before = holding("run_1", "changes protected path go.mod");
+  if (before.job?.heldPush) before.job.heldPush.runId = "";
+  const panel = async (role: UserRole, shown = before) => {
+    await render(React.createElement(JobView, { detail: shown, role }));
+    return query("[data-push-held]").textContent;
+  };
+  expect(await panel(UserRole.MEMBER)).toMatch(/changes protected path go\.mod/);
+  expect(await panel(UserRole.MEMBER)).toMatch(/run the job again from publish/i);
+  expect(await panel(UserRole.MEMBER), "nobody can allow it").not.toMatch(/Allow this push|Or reply/);
+  expect(document.body.textContent).toMatch(/Rerun from publish/);
+  expect(await panel(UserRole.MEMBER, holding("run_2", "changes protected path go.mod")), "a person can allow the push of a known run").not.toMatch(/run the job again from publish/i);
+  expect(await panel(UserRole.VIEWER), "a viewer cannot run the job").not.toMatch(/run the job again from publish/i);
+});
+
+test("a held push that names no run names its step only when the job can run again from there", async () => {
+  jobApi();
+  const lost = holding("run_1", "changes protected path go.mod");
+  if (lost.job?.heldPush) lost.job.heldPush.runId = "";
+  for (const each of lost.runs) each.hasCheckpoint = false;
+  await render(React.createElement(JobView, { detail: lost, role: UserRole.MEMBER }));
+  const panel = query("[data-push-held]").textContent;
+  expect(panel).toMatch(/run the job again, and then read/i);
+  expect(panel).not.toMatch(/from publish/);
+  expect(document.body.textContent).not.toMatch(/Rerun from publish/);
+});
+
+test("the job page allows only the push that it showed when the dialog opened", async () => {
+  const api = allowingOnPage();
+  await render(React.createElement(JobView, { detail: holding("run_1", "changes protected path go.mod") }));
+  await openPush();
+  await render(React.createElement(JobView, { detail: holding("run_2", "changes protected path go.sum") }));
+  const shown = pushDialog()?.textContent ?? "";
+  await confirmPush();
+  for (const { wire } of api.calls(JobService.method.rerunJob)) {
+    expect(wire).toStrictEqual({ jobId: "j_1", fromStep: "publish", allowHeldPush: true, runId: "run_1" });
+    expect(shown, "the dialog still shows the findings of the run that it names").toContain("changes protected path go.mod");
+  }
+});
+
+test("a refused allowance reads the job again, stays on the page, and needs a new look at the next push", async () => {
+  let view = holding("run_1", "changes protected path go.mod");
+  const api = allowingOnPage().on(JobService.method.getJob, () => view);
+  const sent = () => api.calls(JobService.method.rerunJob).map(call => call.wire);
+  await render(React.createElement(JobPage, { jobID: "j_1", role: UserRole.MEMBER }));
+  await eventually(() => query("[data-push-held]"));
+  await openPush();
+  view = holding("run_2", "changes protected path go.sum");
+  await confirmPush();
+  expect(sent()).toStrictEqual([{ jobId: "j_1", fromStep: "publish", allowHeldPush: true, runId: "run_1" }]);
+  await eventually(() => expect(query("[data-push-held]").textContent, "the page shows the push of the next run").toMatch(/go\.sum/));
+  expect(document.body.textContent, "the refusal stays").toMatch(/ran again since you read/);
+  await confirmPush();
+  expect(sent().map(wire => wire.runId)).not.toContain("run_2");
+
+  const dialog = pushDialog();
+  if (dialog) await click(buttonNamed("Cancel", dialog));
+  await openPush();
+  expect(pushDialog()?.textContent).toMatch(/go\.sum/);
+  await eventually(() => expect(isOff(buttonNamed("Allow and run again", found(pushDialog())))).toBe(false));
+  await confirmPush();
+  expect(sent().at(-1)).toStrictEqual({ jobId: "j_1", fromStep: "publish", allowHeldPush: true, runId: "run_2" });
+});
+
+test("a refused allowance stays on the job page when nobody can allow the push of the next run", async () => {
+  let view = holding("run_1", "changes protected path go.mod");
+  allowingOnPage().on(JobService.method.getJob, () => view);
+  await render(React.createElement(JobPage, { jobID: "j_1", role: UserRole.MEMBER }));
+  await eventually(() => query("[data-push-held]"));
+  await openPush();
+  view = holding("run_2", "changes protected path go.sum");
+  for (const each of view.runs) each.hasCheckpoint = false;
+  await confirmPush();
+  await eventually(() => expect(query("[data-push-held]").textContent).toMatch(/go\.sum/));
+  expect(query("[data-push-held]").textContent).not.toMatch(/Allow this push/);
+  expect(found(pushDialog()).textContent).toMatch(/ran again since you read/);
 });
 
 test("JobView displays non-empty job inputs under job facts and omits empty ones", async () => {

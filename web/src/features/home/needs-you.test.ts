@@ -16,7 +16,7 @@ const held = (id: string, since: string, waitsForChecks = false) => job({ id, st
 
 test("a held push on Home shows what was found and is allowed after a look at it", async () => {
   const api = mockApi().on(JobService.method.rerunJob, () => ({})).on(JobService.method.listJobs, () => listJobs());
-  const pushed = job({ id: "j_1", title: "Bump Go", state: JobState.FAILED, updatedAt: "2026-06-01T11:00:00Z", heldPush: { step: "publish", findings: ["changes protected path go.mod", "changes 140 files, over the limit of 100"] } });
+  const pushed = job({ id: "j_1", title: "Bump Go", state: JobState.FAILED, updatedAt: "2026-06-01T11:00:00Z", heldPush: { runId: "run_1", step: "publish", findings: ["changes protected path go.mod", "changes 140 files, over the limit of 100"] } });
   const fleet = { runners: [], loaded: true, error: "" };
   await render(React.createElement(HomePage, { inbox: { items: inboxItems([pushed], { me, role: UserRole.ADMIN }), loaded: true, error: "", retrying: false }, fleet }));
   const row = query('[data-inbox-push="j_1"]');
@@ -27,7 +27,7 @@ test("a held push on Home shows what was found and is allowed after a look at it
   const dialog = query("[data-allow-push-dialog]", document.body);
   expect(dialog.textContent).toMatch(/changes 140 files, over the limit of 100/);
   await click(buttonNamed("Allow and run again", dialog));
-  expect(api.calls(JobService.method.rerunJob).map(call => [call.http, call.wire])).toStrictEqual([["POST", { jobId: "j_1", fromStep: "publish", allowHeldPush: true }]]);
+  expect(api.calls(JobService.method.rerunJob).map(call => [call.http, call.wire])).toStrictEqual([["POST", { jobId: "j_1", fromStep: "publish", allowHeldPush: true, runId: "run_1" }]]);
 });
 
 test("a gate on Home sends the decision, with the reason only when there is one", async () => {
@@ -255,6 +255,85 @@ test("a new row on Home below the others brings no pause, and one that takes the
   expect(isOff(buttonNamed("Approve", rowOf("j_1")))).toBe(false);
   await showGates(gate("j_0", early, "run_0"), gate("j_1", at, "run_1"), gate("j_2", later, "run_2"));
   for (const id of ["j_0", "j_1", "j_2"]) expect(isOff(buttonNamed("Approve", rowOf(id)))).toBe(true);
+});
+
+const goMod = "changes protected path go.mod";
+const readBefore = "the job ran again since you read these findings; read them again";
+const pushed = (runId: string, step = "publish", finding = goMod) => job({ id: "j_1", state: JobState.FAILED, updatedAt: at, heldPush: { runId, step, findings: [finding] } });
+const allowing = () => mockApi().on(JobService.method.listJobs, () => listJobs())
+  .on(JobService.method.rerunJob, ({ runId }) => runId === "run_1" ? connectFailure("failed_precondition", readBefore) : {});
+const openPush = () => click(buttonNamed("Allow this push", query('[data-inbox-push="j_1"]')));
+const pushDialog = () => document.querySelector<HTMLElement>("[data-allow-push-dialog]");
+const confirmPush = async () => {
+  const confirm = queryAll<HTMLButtonElement>("[data-allow-push-dialog] button").find(button => button.textContent?.trim() === "Allow and run again");
+  if (confirm) await click(confirm);
+};
+const closePush = async () => {
+  const dialog = pushDialog();
+  if (dialog) await click(buttonNamed("Cancel", dialog));
+};
+
+for (const [name, next] of Object.entries({
+  "with other findings": pushed("run_2", "publish", "changes protected path go.sum"),
+  "with the same findings": pushed("run_2"),
+  "at another step": pushed("run_2", "release", "changes protected path go.sum"),
+})) {
+  test(`a push held ${name} while the dialog on Home is open is allowed only after a person opens it`, async () => {
+    fakeTime();
+    const api = allowing();
+    await showGate(pushed("run_1"));
+    await openPush();
+    await showGate(next);
+    const shown = pushDialog()?.textContent ?? "";
+    await confirmPush();
+    const sent = api.calls(JobService.method.rerunJob).map(call => call.wire);
+    for (const wire of sent) {
+      expect(wire, "a click names the run and the step that the dialog showed when it opened").toStrictEqual({ jobId: "j_1", fromStep: "publish", allowHeldPush: true, runId: "run_1" });
+      expect(shown, "and the dialog still shows the findings of that run").toContain(goMod);
+    }
+
+    await closePush();
+    await openPush();
+    expect(pushDialog()?.textContent).toContain(next.heldPush?.findings[0]);
+    await pass(2000);
+    await confirmPush();
+    expect(api.calls(JobService.method.rerunJob).slice(sent.length).map(call => call.wire)).toStrictEqual([{ jobId: "j_1", fromStep: next.heldPush?.step, allowHeldPush: true, runId: "run_2" }]);
+  });
+}
+
+test("a refused allowance on Home can still be read when the row shows the push of the next run", async () => {
+  const api = allowing();
+  await showGate(pushed("run_1"));
+  await openPush();
+  await confirmPush();
+  expect(document.body.textContent).toMatch(/ran again since you read/);
+  await showGate(pushed("run_2", "publish", "changes protected path go.sum"));
+  expect(document.body.textContent).toMatch(/ran again since you read/);
+  await confirmPush();
+  expect(new Set(api.calls(JobService.method.rerunJob).map(call => call.wire.runId)), "a second click does not allow the push of the next run").toStrictEqual(new Set(["run_1"]));
+});
+
+test("a held push on Home that names no run says to run the job again, and no step, because Home does not know which steps are possible", async () => {
+  const api = allowing();
+  await showGate(pushed(""));
+  const row = () => query('[data-inbox-push="j_1"]').textContent;
+  expect(row()).toContain(goMod);
+  expect(row()).toMatch(/run the job again/i);
+  expect(row()).not.toMatch(/from publish/);
+  expect(row(), "nobody can allow it").not.toMatch(/Allow this push/);
+  await showGate(pushed("run_2"));
+  expect(row()).toMatch(/Allow this push/);
+  expect(row()).not.toMatch(/run the job again/i);
+  expect(api.writes()).toStrictEqual([]);
+});
+
+test("a refused allowance on Home shows what the server says to do", async () => {
+  mockApi().on(JobService.method.listJobs, () => listJobs())
+    .on(JobService.method.rerunJob, () => connectFailure("invalid_argument", "allow_held_push needs run_id; load the page again"));
+  await showGate(pushed("run_1"));
+  await openPush();
+  await confirmPush();
+  expect(document.body.textContent).toMatch(/load the page again/);
 });
 
 const fields = { scope: "job", unit: "tokens", limit: 2_000_000, spent: 2_100_000, step: "implement" };

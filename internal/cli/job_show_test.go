@@ -79,8 +79,11 @@ func TestShowSaysHowAJobStands(t *testing.T) {
 			page.Runs = []*tsunev1.Run{run}
 		}, []string{"failed", "interrupted", "The runner went away."}},
 		"a push that the guard held": {stateFailed, inFailed, func(page *tsunev1.GetJobResponse) {
+			page.Job.HeldPush = &tsunev1.HeldPush{RunId: lastRun, Step: "push", Findings: []string{"changes protected path .github/workflows/ci.yml"}}
+		}, []string{"push", "changes protected path .github/workflows/ci.yml", "allow the push in the web app"}},
+		"a held push that names no run": {stateFailed, inFailed, func(page *tsunev1.GetJobResponse) {
 			page.Job.HeldPush = &tsunev1.HeldPush{Step: "push", Findings: []string{"changes protected path .github/workflows/ci.yml"}}
-		}, []string{"push", "changes protected path .github/workflows/ci.yml"}},
+		}, []string{"changes protected path .github/workflows/ci.yml", "Run the job again", "nobody can allow it"}},
 		"over its budget": {stateFailed, inFailed, func(page *tsunev1.GetJobResponse) {
 			page.Job.OverBudget = &tsunev1.OverBudget{Scope: "job", Unit: "usd", Limit: 5, Spent: 6.5, Step: "implement"}
 		}, []string{"budget", "implement", "6.5"}},

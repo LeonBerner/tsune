@@ -19,8 +19,8 @@ func TestAPersonAllowsAHeldPushFromTheStepThatHeldIt(t *testing.T) {
 		runnerv1.Step{Name: "checkout", Run: "true"}, runnerv1.Step{Name: "implement", Run: "true"}, runnerv1.Step{Name: "publish", Run: "true"},
 	)})
 	runner := p.NewRunner(t, "runner-1")
-	allow := func(id, fromStep string) (*tsunev1.RerunJobResponse, error) {
-		return planetest.Call(t, p.Operator.Jobs.RerunJob, &tsunev1.RerunJobRequest{JobId: id, FromStep: fromStep, AllowHeldPush: true})
+	allow := func(id, fromStep, run string) (*tsunev1.RerunJobResponse, error) {
+		return planetest.Call(t, p.Operator.Jobs.RerunJob, &tsunev1.RerunJobRequest{JobId: id, FromStep: fromStep, AllowHeldPush: true, RunId: run})
 	}
 	fail := func(request *runnerv1.RunRequest, held *runnerv1.PushHeld) {
 		t.Helper()
@@ -42,7 +42,7 @@ func TestAPersonAllowsAHeldPushFromTheStepThatHeldIt(t *testing.T) {
 		t.Fatalf("job = %v, want it failed with its held push", held)
 	}
 	for step, want := range map[string]string{"": "needs from_step", "implement": "no push was held at that step"} {
-		if _, err := allow(job.Id, step); planetest.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), want) {
+		if _, err := allow(job.Id, step, first.RunID); planetest.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), want) {
 			t.Errorf("allow from %q: err = %v, want INVALID_ARGUMENT with %q", step, err, want)
 		}
 	}
@@ -52,7 +52,7 @@ func TestAPersonAllowsAHeldPushFromTheStepThatHeldIt(t *testing.T) {
 		}
 	}
 
-	allowed, err := allow(job.Id, "publish")
+	allowed, err := allow(job.Id, "publish", first.RunID)
 	if err != nil || allowed.Job.HeldPush != nil {
 		t.Fatalf("job = %v, %v; want it running again with no held push", allowed, err)
 	}
@@ -69,7 +69,7 @@ func TestAPersonAllowsAHeldPushFromTheStepThatHeldIt(t *testing.T) {
 	}
 
 	fail(second, nil)
-	if _, err := allow(job.Id, "publish"); planetest.CodeOf(err) != connect.CodeInvalidArgument {
+	if _, err := allow(job.Id, "publish", second.RunID); planetest.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("allow a push that was not held: err = %v", err)
 	}
 }

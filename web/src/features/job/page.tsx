@@ -93,7 +93,7 @@ export function JobView({ detail, role = UserRole.ADMIN, error = "", onRetry, re
   const decisions = [
     state === "waiting" && <GatePanel key={`gate:${job.id}`} job={job} canRun={canRun} />,
     state === "needs_you" && <HeldMerge key="held" job={job} canRun={canRun} />,
-    heldPush && <HeldPushPanel key="push" job={job} push={heldPush} canAllow={canRun && Boolean(latest?.hasCheckpoint) && resumable.includes(heldPush.step)} />,
+    heldPush && <HeldPushPanel key="push" job={job} push={heldPush} canRun={canRun} canRerunFromStep={resumable.includes(heldPush.step)} hasChange={Boolean(latest?.hasCheckpoint)} />,
     overBudget && <OverBudgetPanel key="budget" job={job} over={overBudget} canRun={canRun} fromStep={resumable.includes(overBudget.step) ? overBudget.step : ""} />,
     failure && !heldPush && !overBudget && <FailurePanel key="failure" reason={failure} />,
     state === "queued" && <WhyItWaits key="wait" wait={wait} />,

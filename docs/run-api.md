@@ -606,10 +606,18 @@ forge too. The cancel leaves it there, so the forge can still merge it.
   A run saves no checkpoint when its change is over 4 MiB, adds what looks like a secret or
   [cannot be restored](gates.md#when-a-job-fails-at-a-gate).
 - **With a held push.** A job whose push the [push guard](push-guard.md) held has a
-  `heldPush`, with the `step` and its `findings`. Send that step as `fromStep` and set
-  `allowHeldPush`. The run then pushes the change, and the job records who allowed it. The latest
-  run must have `hasCheckpoint`, because the `findings` are about its change.
-- **Without a held push.** `allowHeldPush` fails with `invalid_argument` where no push was held.
+  `heldPush`, with its `runId`, the `step` and its `findings`. Send that step as `fromStep` and that run
+  as `runId`, and set `allowHeldPush`. The run then pushes the change, and the job records who allowed
+  it. The latest run must have `hasCheckpoint`, because the `findings` are about its change.
+- **The run that you read.** `allowHeldPush` needs `runId`, and fails with `invalid_argument` without it.
+  If the push guard held the push of another run since you read the `findings`, the call fails with
+  `failed_precondition` and allows nothing. Then read the job again. Send the `runId` from the same
+  answer as the `findings` that the person read, and not from a new one.
+- **A held push with no run.** `heldPush.runId` is empty for a push that was held before an update of
+  Tsune. Nobody can allow that push, and the call fails with `failed_precondition`. Run the job again
+  from the `step`, without `allowHeldPush`.
+- **Without a held push.** `allowHeldPush` fails with `invalid_argument` where no push was held, and so
+  does `runId` without `allowHeldPush`.
 
 <!-- tsune.v1.JobService/RerunJob request -->
 ```json

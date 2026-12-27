@@ -28,7 +28,8 @@ git commit --quiet -m 'change the workflow'
 	created := s.createPromptJob(t, "held-push", "default", "Change the workflow")
 	s.waitForState(t, created.Id, jobs.Failed)
 	held := s.jobDetail(t, created.Id)
-	if push := held.Job.HeldPush; push.GetStep() != "publish" || !slices.Equal(push.GetFindings(), []string{"changes protected path .github/workflows/ci.yml"}) {
+	push := held.Job.HeldPush
+	if push.GetStep() != "publish" || !slices.Equal(push.GetFindings(), []string{"changes protected path .github/workflows/ci.yml"}) {
 		t.Fatalf("held push = %v", push)
 	}
 	if run := held.Runs[len(held.Runs)-1]; !run.HasCheckpoint || !run.HasPatch {
@@ -38,7 +39,7 @@ git commit --quiet -m 'change the workflow'
 		t.Fatalf("the remote has branches %q, want only main", got)
 	}
 
-	if _, err := s.jobClient().RerunJob(t.Context(), withToken(connect.NewRequest(&tsunev1.RerunJobRequest{JobId: created.Id, FromStep: "publish", AllowHeldPush: true}), s.token)); err != nil {
+	if _, err := s.jobClient().RerunJob(t.Context(), withToken(connect.NewRequest(&tsunev1.RerunJobRequest{JobId: created.Id, FromStep: "publish", AllowHeldPush: true, RunId: push.GetRunId()}), s.token)); err != nil {
 		t.Fatal(err)
 	}
 	s.waitForState(t, created.Id, jobs.PRReady)

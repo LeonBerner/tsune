@@ -346,3 +346,38 @@ test("a viewer's Home has no composer", async () => {
   expect(document.querySelector("[data-composer]")).toBe(null);
   expect(queryAll("button").some(button => button.textContent?.includes("Start job"))).toBe(false);
 });
+
+const heldPush = (runId: string, finding: string) => job({ id: "j_held", title: "Bump Go", state: JobState.FAILED, updatedAt: "2026-06-01T10:58:20Z", heldPush: { runId, step: "publish", findings: [finding] } });
+const heldRow = () => document.querySelector('[data-inbox-push="j_held"]');
+const pushDialog = () => query("[data-allow-push-dialog]");
+const refusedOnHome = async (after: ReturnType<typeof job>[], reason: string) => {
+  let jobs = [heldPush("run_1", "changes protected path go.mod")];
+  const api = serve()
+    .on(JobService.method.listJobs, () => listJobs({ jobs }))
+    .on(JobService.method.rerunJob, () => {
+      jobs = after;
+      return connectFailure("failed_precondition", reason);
+    });
+  api.refuse(JobService.method.watchJobs, () => connectFailure("unavailable", "the stream is down"));
+  await openApp("#/home");
+  await eventually(() => expect(heldRow()).not.toBe(null));
+  await click(buttonNamed("Allow this push", query('[data-inbox-push="j_held"]')));
+  await click(buttonNamed("Allow and run again", pushDialog()));
+  await eventually(() => query('[role="alert"]', pushDialog()));
+};
+
+test("a refused allowance keeps the dialog on Home open with the reason", async () => {
+  await refusedOnHome([], "the job is still running");
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(pushDialog().textContent).toMatch(/Couldn’t allow the push\. The job is still running/);
+  expect(heldRow()).not.toBe(null);
+});
+
+test("with no live updates, Home shows the push of the next run when the dialog closes after a refusal", async () => {
+  await refusedOnHome([heldPush("run_2", "changes protected path go.sum")], "the job ran again since you read what the push guard found; read the findings again");
+  await click(buttonNamed("Cancel", pushDialog()));
+  await eventually(() => expect(heldRow()?.textContent).toMatch(/go\.sum/));
+  await click(buttonNamed("Allow this push", query('[data-inbox-push="j_held"]')));
+  expect(pushDialog().textContent).toMatch(/go\.sum/);
+  expect(pushDialog().querySelector('[role="alert"]')).toBe(null);
+});

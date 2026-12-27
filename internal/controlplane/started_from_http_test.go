@@ -42,26 +42,28 @@ func TestNobodyAllowsAHeldPushWhoseChangeWasNotSaved(t *testing.T) {
 		runnerv1.Step{Name: "checkout", Run: "true"}, runnerv1.Step{Name: "implement", Run: "true"}, runnerv1.Step{Name: "publish", Run: "true"},
 	)})
 	runner := p.NewRunner(t, "runner-1")
-	rerun := func(id, fromStep string, allow bool) error {
-		_, err := planetest.Call(t, p.Operator.Jobs.RerunJob, &tsunev1.RerunJobRequest{JobId: id, FromStep: fromStep, AllowHeldPush: allow})
+	rerun := func(request *tsunev1.RerunJobRequest) error {
+		_, err := planetest.Call(t, p.Operator.Jobs.RerunJob, request)
 		return err
 	}
-	held := func(finding string, saved *runnerv1.Checkpoint) {
+	held := func(finding string, saved *runnerv1.Checkpoint) (run string) {
 		t.Helper()
-		runner.Complete(t, runner.Next(t).RunID, runnerv1.Completion{
+		run = runner.Next(t).RunID
+		runner.Complete(t, run, runnerv1.Completion{
 			State: string(runs.Failed), Error: "step publish: exit 1", FailedStep: "publish", Checkpoint: saved,
 			PushHeld: &runnerv1.PushHeld{Findings: []string{finding}},
 		})
+		return run
 	}
 
 	job := p.StartJob(t, planetest.NewJob("held-twice"))
 	held("changes protected path go.mod", &runnerv1.Checkpoint{FailedStep: "publish", HeadSHA: "1111111", Patch: []byte("first")})
-	if err := rerun(job.Id, "implement", false); err != nil {
+	if err := rerun(&tsunev1.RerunJobRequest{JobId: job.Id, FromStep: "implement"}); err != nil {
 		t.Fatal(err)
 	}
-	held("changes protected path go.sum", nil)
+	second := held("changes protected path go.sum", nil)
 
-	if err := rerun(job.Id, "publish", true); planetest.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "no saved checkpoint") {
+	if err := rerun(&tsunev1.RerunJobRequest{JobId: job.Id, FromStep: "publish", AllowHeldPush: true, RunId: second}); planetest.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "no saved checkpoint") {
 		t.Fatalf("allow the push of a change that was not saved: err = %v, want INVALID_ARGUMENT that names the checkpoint", err)
 	}
 	if page := p.Job(t, job.Id).Job; page.State != tsunev1.JobState_JOB_STATE_FAILED || page.HeldPush == nil {

@@ -1,0 +1,15 @@
+Breaks: Decide does not compare the run that an allowance names, so a person allows the push of a run whose findings they did not read.
+Expect: no illegal transition is accepted: a failed job took "run again" allowing the push of another run than the one whose findings the person read
+
+diff --git a/internal/jobs/job.go b/internal/jobs/job.go
+--- a/internal/jobs/job.go
++++ b/internal/jobs/job.go
+@@ -302,7 +302,7 @@ func (j Job) CheckPushRead(readRun string) error {
+ 		return nil
+ 	case held.Run == "":
+ 		return ErrHeldPushNoRun
+-	case held.Run != readRun:
++	case readRun == "":
+ 		return ErrStale
+ 	}
+ 	return nil

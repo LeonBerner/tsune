@@ -132,7 +132,7 @@ func printJobPage(sheet jobSheet, found foundJob) {
 	}
 	printRuns(sheet, runs)
 	fmt.Fprintln(sheet.out)
-	sheet.row("Next", nextText(jobwords.NextOf(job)))
+	sheet.row("Next", nextText(job))
 	if job.GetState() == tsunev1.JobState_JOB_STATE_FAILED {
 		sheet.exact("Run again", "tsune job rerun "+found.id+found.flags)
 	}
@@ -172,13 +172,16 @@ func printRuns(sheet jobSheet, runs []*tsunev1.Run) {
 	}
 }
 
-func nextText(action jobwords.Action) string {
-	switch action {
+func nextText(job *tsunev1.Job) string {
+	switch jobwords.NextOf(job) {
 	case jobwords.DecideGateOrSendBack:
 		return "Approve the gate, deny it or send the job back, in the web app"
 	case jobwords.DecideGate:
 		return "Approve or deny the gate in the web app"
 	case jobwords.DecideHeldPush:
+		if job.GetHeldPush().GetRunId() == "" {
+			return "Run the job again. Then read what the push guard finds. Tsune held this push before an update, so nobody can allow it"
+		}
 		return "Read what the push guard found. Then allow the push in the web app, or run the job again"
 	case jobwords.RunAgain:
 		return "Read the output. Then run the job again"
