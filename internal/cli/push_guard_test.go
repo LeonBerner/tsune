@@ -142,7 +142,7 @@ func TestPushRunsThePipelinesScannerWithoutTheForgeToken(t *testing.T) {
 	for _, test := range []struct {
 		name, scanner, finding string
 	}{
-		{"passes", `grep -q '^+hello' && test -z "$GH_TOKEN" && test "$(git rev-parse "$TSUNE_BASE_REF")" = "$(git rev-parse ` + contract.BaseRef("main") + `)"`, ""},
+		{"passes", `grep -q '^+hello' && test -z "$GH_TOKEN"`, ""},
 		{"passes without reading the patch", "true", ""},
 		{"finds something", `echo "found $MY_API_KEY"; exit 1`, "exit status 1"},
 		{"is not installed", "no-such-scanner --stdin", "exit status 127"},

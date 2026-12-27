@@ -171,21 +171,20 @@ func TestTheScannerAndTheSavedPatchHaveTheBaseOfTheForge(t *testing.T) {
 		"a replaced commit": "replace HEAD EMPTY",
 	} {
 		t.Run(name, func(t *testing.T) {
-			control, remote := pushStep(t)
+			control, _ := pushStep(t)
 			commitFile(t, ".", "notes.txt", "notes\n")
 			empty := runGitCLI(t, ".", "commit-tree", "-p", "refs/remotes/origin/main", "-m", "Empty", "refs/remotes/origin/main^{tree}")
 			runGitCLI(t, ".", strings.Fields(strings.ReplaceAll(move, "EMPTY", empty))...)
-			base := runGitCLI(t, remote, "rev-parse", "refs/heads/main")
 			seen := filepath.Join(t.TempDir(), "seen")
 			setPolicy(t, func(policy *runnerv1.PushGuard) {
-				policy.Scanner = `cat > '` + seen + `'; git rev-parse "$TSUNE_BASE_REF^{commit}" >> '` + seen + `'; exit 1`
+				policy.Scanner = `cat > '` + seen + `'; exit 1`
 			})
 			if code, stdout, stderr := push(t); code == 0 {
 				t.Fatalf("stdout = %s, stderr = %s, want the push held", stdout, stderr)
 			}
-			for file, wants := range map[string][]string{seen: {"b/work.txt", "b/notes.txt", base + "\n"}, filepath.Join(control, contract.PatchFile): {"b/work.txt", "b/notes.txt"}} {
+			for _, file := range []string{seen, filepath.Join(control, contract.PatchFile)} {
 				body, err := os.ReadFile(file)
-				for _, want := range wants {
+				for _, want := range []string{"b/work.txt", "b/notes.txt"} {
 					if err != nil || !strings.Contains(string(body), want) {
 						t.Errorf("err = %v, %s does not have %q:\n%s", err, filepath.Base(file), want, body)
 					}

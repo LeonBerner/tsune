@@ -30,25 +30,26 @@ func TestTheScannerIsTheOneThatIsInstalledOnTheRunner(t *testing.T) {
 		"with an empty entry in PATH":    ":$PATH",
 		"with a relative folder in PATH": ".git:$PATH",
 		"with files in the home folder":  "$PATH",
+		"with a folder of the home":      "$HOME/bin:$PATH",
 	} {
 		t.Run(name, func(t *testing.T) {
 			control, remote := pushStep(t)
 			installed, notes := t.TempDir(), t.TempDir()
 			seen, started, home := filepath.Join(notes, "seen"), filepath.Join(notes, "started"), filepath.Join(notes, "home")
-			for _, folder := range []string{filepath.Join(control, "scripts"), filepath.Join(control, "other")} {
+			settings := t.TempDir()
+			for _, folder := range []string{filepath.Join(control, "scripts"), filepath.Join(control, "other"), filepath.Join(settings, "bin")} {
 				writePrograms(t, folder, `echo "$0" >> '`+started+`'`, "sh", "team-scan", "cat")
 			}
 			for _, folder := range []string{".", ".git"} {
 				writePrograms(t, folder, `echo "$0" >> '`+started+`'`, "team-scan", "cat")
 			}
-			settings := t.TempDir()
 			writeControlFiles(t, settings, map[string]string{"settings": "of a step"})
 			t.Setenv("HOME", settings)
 			t.Setenv("XDG_CONFIG_HOME", settings)
-			writePrograms(t, installed, `ls -A "$HOME" > '`+home+`' 2>&1; cat "${XDG_CONFIG_HOME:-$HOME/.config}/settings" >> '`+home+`'; cat > '`+seen+`'; git rev-parse "$TSUNE_BASE_REF^{commit}" >> '`+seen+`'; exit 1`, "team-scan")
-			t.Setenv("PATH", strings.NewReplacer("$RUN", control, "$PATH", installed+string(os.PathListSeparator)+os.Getenv("PATH")).Replace(path))
+			writePrograms(t, installed, `{ start=$(pwd -P); ls -A; echo "${TSUNE_BASE_REF-}"; cd "$HOME"; [ "$start" = "$(pwd -P)" ] || pwd -P; ls -A; cat "${XDG_CONFIG_HOME:-$HOME/.config}/settings"; } > '`+home+`'; cat > '`+seen+`'; exit 1`, "team-scan")
+			t.Setenv("PATH", strings.NewReplacer("$RUN", control, "$HOME", settings, "$PATH", installed+string(os.PathListSeparator)+os.Getenv("PATH")).Replace(path))
 			setPolicy(t, func(policy *runnerv1.PushGuard) { policy.Scanner = "team-scan --strict" })
-			before, base := forgeRefs(t, remote), runGitCLI(t, remote, "rev-parse", "refs/heads/main")
+			before := forgeRefs(t, remote)
 			code, stdout, stderr := push(t)
 			requireNothingPushed(t, remote, before, code, stdout, stderr)
 			if said := lastLine(stderr); !strings.Contains(said, "does not pass the scanner (exit status 1)") {
@@ -57,27 +58,13 @@ func TestTheScannerIsTheOneThatIsInstalledOnTheRunner(t *testing.T) {
 			if body, err := os.ReadFile(started); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("err = %v, programs of a step ran:\n%s", err, body)
 			}
-			if body, err := os.ReadFile(home); err != nil || len(body) != 0 {
-				t.Errorf("err = %v, the scanner has a home folder with\n%s\nwant an empty one", err, body)
+			if body, err := os.ReadFile(home); err != nil || string(body) != "\n" {
+				t.Errorf("err = %v, the scanner found\n%s\nwant a start in an empty home folder and no commit of the base", err, body)
 			}
-			if body, err := os.ReadFile(seen); err != nil || !strings.Contains(string(body), "b/work.txt") || !strings.HasSuffix(string(body), base+"\n") {
-				t.Errorf("err = %v, the scanner got\n%s\nwant the change and the base %s", err, body, base)
+			if body, err := os.ReadFile(seen); err != nil || !strings.Contains(string(body), "b/work.txt") {
+				t.Errorf("err = %v, the scanner got\n%s\nwant the change", err, body)
 			}
 		})
-	}
-}
-
-func TestAScannerThatIsNotInstalledOnTheRunnerHoldsThePush(t *testing.T) {
-	control, remote := pushStep(t)
-	scripts := filepath.Join(control, "scripts")
-	writePrograms(t, scripts, "exit 0", "team-scan")
-	t.Setenv("PATH", scripts+string(os.PathListSeparator)+os.Getenv("PATH"))
-	setPolicy(t, func(policy *runnerv1.PushGuard) { policy.Scanner = "team-scan" })
-	before := forgeRefs(t, remote)
-	code, stdout, stderr := push(t)
-	requireNothingPushed(t, remote, before, code, stdout, stderr)
-	if said := lastLine(stderr); !strings.Contains(said, "does not pass the scanner (exit status 127)") {
-		t.Errorf("the last line is %q, want a scanner that is not found", said)
 	}
 }
 
