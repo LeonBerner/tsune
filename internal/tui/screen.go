@@ -224,18 +224,47 @@ func named(title string) string {
 	return title
 }
 
+// A gate with no word about jobs looks like one that starts none, so these stand there while Tsune does not know them.
+const (
+	unknownJobs        = "The jobs are not known"
+	unknownJobsInShort = "Jobs not known"
+)
+
+func (s state) hasUnknownJobs() bool {
+	_, _, asks := s.gate()
+	return asks && s.page == nil
+}
+
 func (s state) word() string { return margin + drawn(cutParts(s.partsOfWord(), s.columns())) }
 
+func (s state) wordWithJobs() string {
+	return margin + drawn(cutParts(s.partsOfWordWithJobs(), s.columns()))
+}
+
 func (s state) wordAndMore() string {
-	parts, gap := s.partsOfWord(), "   "
+	parts, gap := s.partsOfWordWithJobs(), "   "
 	if len(parts) > 1 {
 		gap = ". "
 	}
 	more := append(parts, part{s.palette().second, gap + "Enter shows more"})
 	if widthOf(more) > s.columns() {
-		return s.word()
+		return s.wordWithJobs()
 	}
 	return margin + drawn(more)
+}
+
+func (s state) partsOfWordWithJobs() []part {
+	parts := s.partsOfWord()
+	if !s.hasUnknownJobs() {
+		return parts
+	}
+	with := func(text string) []part {
+		return append(slices.Clone(parts), part{nil, "   "}, part{s.palette().second, text})
+	}
+	if parts := with(unknownJobs); widthOf(parts) <= s.columns() {
+		return parts
+	}
+	return with(unknownJobsInShort)
 }
 
 func (s state) partsOfWord() []part {
@@ -341,21 +370,34 @@ func (s state) whatEnterShows() string {
 	if s.planned != nil {
 		parts = append(parts, "jobs")
 	}
-	change := ""
+	const gap = "   "
+	known, unknown := "", ""
 	switch {
 	case s.change != nil:
-		change = s.change.summary
+		known = s.change.summary + gap
 	case s.isAnswered() && s.inbox.Change.Reason != "":
-		change = "Tsune could not read the change"
+		known = "Tsune could not read the change" + gap
 	default:
 		parts = append(parts, "change")
 	}
-	if len(parts) == 0 {
-		return cut(change, s.columns())
+	if s.hasUnknownJobs() {
+		known, unknown = known+unknownJobs+gap, unknownJobs+gap
 	}
-	choices := []string{"Enter shows the " + listed(parts, " the "), "Enter shows the " + listed(parts, " ")}
-	if change != "" {
-		choices = []string{change + "   " + choices[0], change + "   Enter shows more", choices[0], choices[1]}
+	if len(parts) == 0 {
+		choices := []string{strings.TrimSuffix(known, gap)}
+		if unknown != "" {
+			choices = append(choices, unknownJobs, unknownJobsInShort)
+		}
+		return s.firstThatFits(choices...)
+	}
+	shows := []string{"Enter shows the " + listed(parts, " the "), "Enter shows the " + listed(parts, " ")}
+	choices := []string{known + shows[0]}
+	if known != "" {
+		choices = append(choices, known+"Enter shows more", unknown+shows[0])
+	}
+	choices = append(choices, unknown+shows[1])
+	if unknown != "" {
+		choices = append(choices, unknown+"Enter shows more", unknownJobs, unknownJobsInShort)
 	}
 	return s.firstThatFits(choices...)
 }
@@ -500,7 +542,7 @@ func (s state) headOfQuestion(at time.Time) (head []string, wholeTitle bool) {
 	title, columns := named(oneLine(s.open.GetTitle())), s.columns()-termtext.Width(quoteBar)
 	inFull, inOneLine := s.titleBehindBar(slices.Collect(wrapped(title, columns))), s.titleBehindBar([]string{cut(title, columns)})
 	for _, title := range [][]string{inFull, inOneLine} {
-		head := slices.Concat([]string{""}, title, []string{s.about(at), "", s.word()})
+		head := slices.Concat([]string{""}, title, []string{s.about(at), "", s.wordWithJobs()})
 		if s.room()-len(above)-len(head) >= leastQuestion {
 			return append(above, head...), len(title) == len(inFull)
 		}
@@ -567,8 +609,11 @@ func (s state) sections() (all []section) {
 	if jobwords.QuestionOf(s.open).Kind == jobwords.Approve {
 		quote(detailsSection, s.open.GetGate().GetDetails())
 	}
-	if s.planned != nil {
+	switch {
+	case s.planned != nil:
 		all = append(all, section{kind: startsSection, long: s.planned})
+	case s.hasUnknownJobs():
+		all = append(all, section{kind: startsSection, rows: append(s.withoutJobs(), "")})
 	}
 	if id := oneLine(s.open.GetId()); id != "" {
 		lines := slices.Collect(wrapped("tsune job show "+id+" says more about this job", s.columns()))
@@ -583,9 +628,24 @@ func (s state) sections() (all []section) {
 	return all
 }
 
+// withoutJobs stands in the place of the jobs.
+func (s state) withoutJobs() []string {
+	const jobs = "the jobs that an approval starts"
+	page := s.inbox.Page
+	text, again := "Tsune reads "+jobs+".", false
+	switch {
+	case page.Job == s.open.GetId() && page.Reason != "":
+		text, again = "Tsune could not read "+jobs+": "+page.Reason, !s.inbox.Ended
+	case s.inbox.Ended:
+		text = "Tsune did not read " + jobs + ", because the connection ended."
+	case !s.inbox.LostSince.IsZero():
+		text = "Tsune reads " + jobs + " when the connection is back."
+	}
+	return s.inPlaceOf("The jobs", text, again)
+}
+
 // withoutChange stands in the place of the change, and it never says that nothing changed.
 func (s state) withoutChange() []string {
-	const most = 40
 	_, run, _ := s.gate()
 	change, answered := s.inbox.Change, s.isAnswered()
 	text, again := "Tsune reads the change.", false
@@ -601,14 +661,19 @@ func (s state) withoutChange() []string {
 	case !s.inbox.LostSince.IsZero():
 		text = "Tsune reads the change when the connection is back."
 	}
+	return s.inPlaceOf("The change", text, again)
+}
+
+func (s state) inPlaceOf(heading, text string, again bool) []string {
+	const most = 40
 	second := s.palette().second
 	lines, _ := linesWithMark(text, s.columns()-termtext.Width(barOfTheRest), most)
 	for i := range lines[1:] {
 		lines[i+1] = painted(second, barOfTheRest) + lines[i+1]
 	}
-	lines = append(s.indented(bold(nil), "The change"), s.indented(nil, lines...)...)
+	lines = append(s.indented(bold(nil), heading), s.indented(nil, lines...)...)
 	if again {
-		lines = append(lines, s.indented(s.palette().second, cut("Tsune tries again", s.columns()))...)
+		lines = append(lines, s.indented(second, cut("Tsune tries again", s.columns()))...)
 	}
 	return lines
 }

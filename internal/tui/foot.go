@@ -53,18 +53,17 @@ func (s state) status(at time.Time) string {
 	return ""
 }
 
-// lastLine names only keys that work now.
+// lastLine names only keys that work now, and a key takes the margin at the right before it leaves.
 func (s state) lastLine() string {
 	works := s.keysThatWork()
 	parts := s.partsOf(works, "   ")
-	for widthOf(parts) > s.columns() {
+	if widthOf(parts) > s.columns() {
 		for i, key := range works {
 			works[i].does = cmp.Or(key.brief, key.does)
 		}
-		if parts = s.partsOf(works, "  "); widthOf(parts) > s.columns() {
+		for parts = s.partsOf(works, "  "); widthOf(parts) > s.columns()+len(margin); parts = s.partsOf(works, "  ") {
 			least := slices.MaxFunc(works, func(one, other key) int { return one.dropped - other.dropped })
 			works = slices.DeleteFunc(works, func(key key) bool { return key == least })
-			parts = s.partsOf(works, "  ")
 		}
 	}
 	return margin + drawn(parts)
@@ -95,7 +94,7 @@ func (s state) keysThatWork() (works []key) {
 		works = append(works, one.key)
 	}
 	if now.screen == atNotice {
-		works = append(works, key{"any other key", "goes on", 2, ""})
+		works = append(works, key{"any other key", "goes on", 3, ""})
 	}
 	return works
 }

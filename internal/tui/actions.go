@@ -79,7 +79,7 @@ var actions = []action{
 		works: func(now situation) bool { return now.shown > 0 && now.others > now.shown },
 	},
 	{
-		key: key{"enter", "the whole question", 2, "read"}, inHelp: key{name: "enter", does: "the whole question of the open job"}, pressed: []string{"enter"},
+		key: key{"enter", "the whole question", 1, "read"}, inHelp: key{name: "enter", does: "the whole question of the open job"}, pressed: []string{"enter"},
 		works: func(now situation) bool { return now.screen == atJob }, acts: state.opensQuestion,
 	},
 	{
@@ -105,7 +105,7 @@ var actions = []action{
 		works: func(now situation) bool { return now.screen == inHelp }, acts: func(s state) state { s.help = false; return s },
 	},
 	{
-		key: key{"?", "keys", 1, ""}, inHelp: key{name: "?", does: "these keys"}, pressed: []string{"?"},
+		key: key{"?", "keys", 2, ""}, inHelp: key{name: "?", does: "these keys"}, pressed: []string{"?"},
 		works: func(now situation) bool { return now.screen >= noOpenJob }, acts: func(s state) state { s.help = true; return s },
 	},
 	{inHelp: key{name: "ctrl+z", does: "pause, and fg in the shell brings the screen back"}, pressed: []string{"ctrl+z"}, works: always, command: tea.Suspend},

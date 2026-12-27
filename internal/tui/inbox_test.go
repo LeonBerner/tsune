@@ -181,6 +181,7 @@ func (p *person) open() string {
 func TestTheScreenOfAJobAtAGate(t *testing.T) {
 	inbox := inboxOf(fiveJobs()...)
 	inbox.List.Counts.Queued, inbox.List.Counts.Running, inbox.List.Counts.Failed = 1, 1, 40
+	inbox.Page = asksAbout(fiveJobs()[0]).Page
 	sit(t, 80, 24, inbox).wantScreen(t, `
   Kit needs you.  2 jobs wait for your answer            http://127.0.0.1:4711
 
@@ -293,7 +294,7 @@ func TestTheHeadSaysWhatAPersonMustKnow(t *testing.T) {
 		job  *tsunev1.Job
 		want []string
 	}{
-		"a gate": {gateJob("j_1", "Backfill", "harbor/api", 14*time.Minute, "Read it."), []string{"Backfill", "harbor/api   waits 14m", "Approve?", "Read it.", "Enter shows the change"}},
+		"a gate": {gateJob("j_1", "Backfill", "harbor/api", 14*time.Minute, "Read it."), []string{"Backfill", "harbor/api   waits 14m", "Approve?", "Read it.", "The jobs are not known   Enter shows the change"}},
 		"a pull request with a high risk": {pullJob("j_1", "Add CSV export", "harbor/web", 3*time.Hour, 7, judged(tsunev1.MergeRisk_MERGE_RISK_HIGH, "It drops a table.")),
 			[]string{"Add CSV export", "harbor/web   #7   High risk   waits 3h", "Merge?", "It drops a table."}},
 		"a pull request with no risk": {pullJob("j_1", "Add CSV export", "harbor/web", 9*time.Minute, 7, judged(0, "It is odd.")),

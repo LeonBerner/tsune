@@ -80,33 +80,49 @@ request, it is the judgment of the merge gate and why Tsune left the pull reques
 four lines of an error. Press Enter to read all of it.
 
 At a gate, a line below the reason says what else Enter shows. If the window has no free line for it, the line of
-the question says `Enter shows more`, if that fits.
+the question says `Enter shows more`, if that fits. Before Tsune knows the jobs that an approval starts, the screen
+says `The jobs are not known`.
 
 ### The jobs that an approval starts
 
-After Enter, a gate shows each job that an approval starts, in full, as `tsune job approve` does:
+After Enter, a gate shows the jobs that the server names for an approval, with the same parts as `tsune job approve`:
 
 ```text
   Approve?   An approval starts 1 job
   │ Read the plan of the move.
 
-  │ Starts: after an approval, step spread starts 1 job
-  │   harbor/ops
-  │     title: Move the reports
-  │     pipeline: deploy
-  │     input: target=PRODUCTION
-  │     > Move the reports to the new bucket.
-  │     > Then delete the old bucket, also the reports of the last year that
-  ┆     nobody read.
-  │     when its pull request merges: harbor/docs
-  │       > Describe the new bucket.
+  The jobs   1 job, step spread
+  │ harbor/ops
+  │   title: Move the reports
+  │   pipeline: deploy
+  │   input: target=PRODUCTION
+  │   > Move the reports to the new bucket.
+  │   > Then delete the old bucket, also the reports of the last year that
+  ┆   nobody read.
+  │   when its pull request merges: harbor/docs
+  │     > Describe the new bucket.
 ```
 
 - A `>` stands before each line of the request.
 - The jobs that follow stand below the job that they wait for, and say when they start.
 - In the whole question, the title and each other text of the agent stand behind a bar too. A row of a job behind `┆`
   goes on with the line above it.
+- The line `The jobs` is from Tsune, so it has no bar. It names the step that starts the jobs. If the step reads a file
+  that is missing or not valid, the lines below say so.
 - A sign that hides shows as its code, such as `\u200b`. A line break in a title or an input shows as `\n`.
+- While Tsune reads the jobs, or if it cannot read them, it says so in their place, with the reason. A gate with no line
+  `The jobs` starts no job that the server names.
+
+Neither the terminal interface nor `tsune job approve` shows these three things:
+
+- **The pipeline, if the entry of a job names none.** The job then runs the first one of `pipelines` in the
+  [`trigger:` step](linked-jobs.md).
+- **The inputs that a new job takes over from this job.** Only the inputs of its own entry show. They
+  replace the ones of this job with the same name.
+- **The job of a `trigger:` step with a fixed pipeline,** which has no `from`.
+
+Read the pipeline before you approve. It names the first and the last of the three. No page and no command shows the
+inputs of this job.
 
 ### The change at a gate
 
@@ -690,9 +706,8 @@ line to other users of the machine.
 ## Limits
 
 - The commands that decide show the files that changed, but not their lines. A merge and a held push show no files.
-- `tsune job approve` can leave out a job that the approval starts. It shows the jobs of a
-  [`trigger:` step](linked-jobs.md) that reads them from a file, and no job of a `trigger:` step without `from`. Read
-  the pipeline to see all of them.
+- The terminal interface and `tsune job approve` do not show
+  [three things about the jobs that an approval starts](#the-jobs-that-an-approval-starts).
 - A call of `tsune job start` has at most 1 MiB, with the prompt and the flags.
 - `tsune job log` does not wait for more output of a run that still goes. Run it again to see more.
 - `tsune job log` does not break long lines. A terminal does, so a part of a long line can look like a line of

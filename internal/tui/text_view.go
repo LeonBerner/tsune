@@ -58,7 +58,7 @@ func (v *textView) in(columns int) *textView {
 		next.starts = append(next.starts, row)
 		room := line.room(columns)
 		switch {
-		case line.ascii && len(line.text) <= room:
+		case line.kind == headingInOneRow, line.ascii && len(line.text) <= room:
 			row++
 		case line.ascii && line.kind == fileLine:
 			row += (len(line.text) + room - 1) / room
@@ -134,7 +134,7 @@ func (l textLine) hasNumber(columns int) bool {
 
 func (l textLine) look(colors palette) (gutter, text ansi.Style) {
 	switch {
-	case l.kind == headingLine:
+	case l.kind == headingLine, l.kind == headingInOneRow:
 		return nil, bold(nil)
 	case l.kind == secondLine:
 		return nil, colors.second
@@ -167,6 +167,9 @@ func (v *textView) draw(first, count int, colors palette) (rows []string) {
 
 func (v *textView) textOf(line, row, columns int) string {
 	text := v.lines[line].text
+	if v.lines[line].kind == headingInOneRow {
+		return cut(text, columns)
+	}
 	breaks, hasBreaks := v.breaks[line]
 	if !hasBreaks {
 		return text[min(row*columns, len(text)):min((row+1)*columns, len(text))]

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 )
 
 func situationsWithEachAction(t *testing.T) map[string]*person {
@@ -115,7 +117,7 @@ func TestTheLastLineAndTheHelpKnowEachAction(t *testing.T) {
 	for name, want := range map[string]string{
 		"nothing is known": "q quit", "all done": "? keys   q quit", "the help": "esc back   q quit", "a job that left": "? keys   q quit   any other key goes on",
 		"a number": "enter go to job 1   1 and another digit   esc drop the number   q quit", "a job": "1-13 open   s skip   enter the whole question   ? keys   q quit", "one job": "enter the whole question   ? keys   q quit",
-		"no rows": "s skip   enter the whole question   ? keys   q quit", "no numbers": "? keys  q quit", "a long line": "1-7 open   s skip   ↑↓ move   enter the whole question   ? keys   q quit", "a change that fits": "esc back   ? keys   q quit",
+		"no rows": "s skip   enter the whole question   ? keys   q quit", "no numbers": "enter read  q quit", "a long line": "1-7 open   s skip   ↑↓ move   enter the whole question   ? keys   q quit", "a change that fits": "esc back   ? keys   q quit",
 		"a change that scrolls": "space next page   b previous page   ↑↓ move   n next file   p previous file   esc back   ? keys   q quit",
 	} {
 		person, found := situationsWithEachAction(t)[name]
@@ -125,6 +127,25 @@ func TestTheLastLineAndTheHelpKnowEachAction(t *testing.T) {
 		lines := person.lines()
 		if got := strings.TrimSpace(lines[len(lines)-1]); got != want {
 			t.Errorf("%s: the last line is %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestTheKeyThatReadsStaysInANarrowLastLine(t *testing.T) {
+	gate := theGate()
+	for columns := 20; columns <= 60; columns++ {
+		for name, inbox := range map[string]Inbox{"a gate": asksAbout(gate), "a gate and more": inboxOf(append([]*tsunev1.Job{gate}, manyJobs(30)...)...), "a pull request": inboxOf(letters("AB")...)} {
+			person := sit(t, columns, 24, inbox)
+			if last := person.lines()[23]; !strings.Contains(last, "enter read") && !strings.Contains(last, "enter the whole question") {
+				t.Errorf("%s, %d columns: the last line is %q", name, columns, last)
+			}
+			person.requireFit(t, columns, 24)
+			if person.types(t, "enter"); !strings.Contains(person.lines()[23], "esc back") {
+				t.Errorf("%s, %d columns: the last line of the whole question is %q", name, columns, person.lines()[23])
+			}
+			if person.gets(t, inboxOf()); !strings.Contains(person.lines()[23], "? keys") {
+				t.Errorf("%s, %d columns: the last line after the job left is %q", name, columns, person.lines()[23])
+			}
 		}
 	}
 }

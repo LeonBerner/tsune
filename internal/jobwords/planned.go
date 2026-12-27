@@ -15,7 +15,7 @@ type PlannedLine struct {
 	Text  string
 }
 
-// PlannedInFull leaves out nothing, because a person approves the jobs that will start and not a summary of them.
+// PlannedInFull has each field that the server sends, because a person approves the jobs and not a summary of them.
 func PlannedInFull(jobs []*tsunev1.PlannedJob) []PlannedLine { return plannedInFull(0, "", jobs) }
 
 func plannedInFull(depth int, when string, jobs []*tsunev1.PlannedJob) (lines []PlannedLine) {

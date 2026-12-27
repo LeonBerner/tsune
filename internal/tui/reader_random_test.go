@@ -206,6 +206,11 @@ func lettersAbove(now state, row int) (letters int) {
 		first = len(start.rows)
 	}
 	rows := allRows(now)
+	for i, row := range rows {
+		if isCutToItsRow := strings.HasPrefix(row, "Thejobs"); isCutToItsRow {
+			rows[i] = "Thejobs"
+		}
+	}
 	return utf8.RuneCountInString(strings.Join(rows[first:max(min(row, len(rows)), first)], ""))
 }
 

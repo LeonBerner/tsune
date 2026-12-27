@@ -134,16 +134,16 @@ func TestTheScreenOfAGateWithStepsAnEndAndJobsThatStart(t *testing.T) {
   1-4 open   s skip   enter the whole question   ? keys   q quit`)
 	person.types(t, "enter")
 	if want := `
-  │ Starts: after an approval, step apply starts 2 jobs
-  │   harbor/ops
-  │     title: Move the\nreports
-  │     > Move them.
-  │     when its pull request merges: harbor/docs
-  │       title: Describe it
-  │       > Write.
-  │   harbor/web
-  │     title: Show it
-  │     > Show them.
+  The jobs   2 jobs, step apply
+  │ harbor/ops
+  │   title: Move the\nreports
+  │   > Move them.
+  │   when its pull request merges: harbor/docs
+  │     title: Describe it
+  │     > Write.
+  │ harbor/web
+  │   title: Show it
+  │   > Show them.
 `; !strings.Contains(person.sees(), want) {
 		t.Errorf("the whole question is\n%s\nwant in it%s", person.sees(), want)
 	}

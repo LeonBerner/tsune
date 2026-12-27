@@ -18,6 +18,8 @@ type lineKind int
 const (
 	plainLine lineKind = iota
 	headingLine
+	// headingInOneRow is cut, because the rest of it would start a row with a name from the settings.
+	headingInOneRow
 	secondLine
 	// quoteLine and fileLine have a text of others, so a bar stands before each of their rows.
 	quoteLine

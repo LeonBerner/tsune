@@ -240,7 +240,7 @@ func TestALongTitleInALowWindowHidesNoPartOfTheQuestion(t *testing.T) {
 func longQuestion(lines int) Inbox {
 	job := gateJob("j_1", "Backfill", "harbor/api", 0, "")
 	job.Gate.Details = strings.Join(numberedWords("detail", lines), "\n")
-	return inboxOf(append(letters("ABCD"), job)...)
+	return withPage(inboxOf(append(letters("ABCD"), job)...), asksAbout(job).Page.Read)
 }
 
 func readsALongQuestion(t *testing.T, columns, rows int) *person {
