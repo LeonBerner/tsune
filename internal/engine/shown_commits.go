@@ -11,11 +11,22 @@ import (
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
-const notShown = "The branch has commits that this gate did not show."
+const (
+	notShown = "The branch has commits that this gate did not show."
+	noBase   = "This gate cannot show all commits of the branch, because the checkout step did not get the base branch. Change checkout so that it also fetches the base branch."
+)
+
+// baseUnknown says that the checkout left no base branch, so the saved work lists only the commits after the checkout.
+func baseUnknown(saved *runnerv1.Checkpoint) bool { return saved.HeadSHA != "" && saved.BaseRef == "" }
 
 // gateShowed says whether an approval of the saved work counts for head, the commit of the branch on the forge.
 func gateShowed(saved *runnerv1.Checkpoint, head string) bool {
-	if head == "" || head == saved.HeadSHA || head == saved.BranchHead {
+	switch {
+	case head == "":
+		return true
+	case baseUnknown(saved):
+		return false
+	case head == saved.HeadSHA || head == saved.BranchHead:
 		return true
 	}
 	return slices.ContainsFunc(contract.ReadCheckpoint(saved).Commits, func(commit contract.CommitChange) bool { return commit.SHA == head })
@@ -57,7 +68,11 @@ func (e *Engine) approvalRefusal(ctx context.Context, claim record.Claim, part f
 	if now, err := e.JobFactory(ctx, claim.Job); err == nil {
 		judged.pipeline, _ = now.Pipeline(claim.Job.Agent)
 	}
-	return jobs.Ending{ApprovalOutdated: true, Refused: notShown + " " + judged.wayToRerun()}
+	reason := notShown
+	if baseUnknown(saved) {
+		reason = noBase
+	}
+	return jobs.Ending{ApprovalOutdated: true, Refused: reason + " " + judged.wayToRerun()}
 }
 
 func hasGate(steps []jobs.Step) bool {
@@ -76,6 +91,9 @@ func (e *Engine) branchIsAt(ctx context.Context, job record.Job, change *runnerv
 // unshownCommits names Send back only when it leads to a new approval.
 func (j judgedJob) unshownCommits() error {
 	branch, to := j.job.Branch(), j.sendBackTo()
+	if baseUnknown(j.work.saved) {
+		return j.unknownBase(to)
+	}
 	if to == "" {
 		return refused(StateForbids, "%s Take them off %s, and then approve the gate.", small(notShown), branch)
 	}
@@ -83,4 +101,15 @@ func (j judgedJob) unshownCommits() error {
 		return refused(StateForbids, "%s Take them off %s, and then approve the gate. Or send the job back. Tsune then stops it, and you can run it again from step %q.", small(notShown), branch, gate)
 	}
 	return refused(StateForbids, "%s Send the job back, and ask the agent to merge origin/%s. Or take them off %s, and then approve the gate.", small(notShown), branch, branch)
+}
+
+// unknownBase names only ways that start with the checkout, because this saved work never shows more.
+func (j judgedJob) unknownBase(to string) error {
+	if to == "" {
+		return refused(StateForbids, "%s Then set send_back_to on the gate and send the job back. Or deny the gate, and run the job again from its first step.", small(noBase))
+	}
+	if gate := firstGateBefore(stepList(j.part()), to); gate != "" {
+		return refused(StateForbids, "%s Then send the job back. Tsune stops it, and you can run it again from step %q.", small(noBase), gate)
+	}
+	return refused(StateForbids, "%s Then send the job back.", small(noBase))
 }

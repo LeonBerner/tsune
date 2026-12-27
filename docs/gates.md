@@ -138,7 +138,7 @@ it and run it again, to see the jobs.
 
 If the checkout has no branch of `origin` that Tsune knows as the base, the base is the commit that the
 checkout left. The gate then shows only the commits after it. To see all of them, fetch the base branch
-in `checkout`.
+in `checkout`. Without it, Tsune also refuses [the approval of a branch on the forge](#new-commits-on-the-branch).
 
 ## New commits on the branch
 
@@ -150,6 +150,7 @@ count for them. The commits that the job itself pushed before the gate do count,
 | --- | --- |
 | Tsune refuses the approval, and the text names `origin/<branch>` | Send the job back, and ask the agent to merge that branch. The gate then shows the new commits. Or take the commits off the branch, and approve |
 | Tsune refuses the approval, and the text does not name `origin/<branch>` | Take the commits off the branch, and approve. If the text names a step, you can also send the job back. Tsune then stops the job, and you run it again from that step |
+| Tsune refuses the approval or the next run, and the text names the base branch | Your `checkout` gets only the job's branch. Add the base branch to it, as in `git fetch origin "+refs/heads/main:refs/remotes/origin/main"`. Then do what the text says. The job asks again, and the gate shows all commits |
 | The job failed, and the text names a step | Use `tsune job rerun <job> --from <step>` with that step. The job keeps its change and stops at its first gate. That gate still does not show the new commits, so use one of the two rows above there |
 | A step after the gate failed at `tsune push` | Do the same. Behind a gate, `tsune push` [adds no commit and changes none](push-guard.md#pushes-and-failed-steps) |
 | The job lost its runner after a push behind the gate, and Tsune refuses the next run | The commit on the branch can be the one that the job pushed. Run the job again from the step that the text names. If its gate has no `send_back_to`, take the commit off the branch, and approve |
@@ -164,6 +165,8 @@ run, the job fails, and you can run it again.
 - Ask the agent for the merge only at a gate whose `send_back_to` is a step with an agent. If a `run` step gets no new
   commits, the gate refuses again.
 - If `checkout` gets only one branch, the agent must first fetch the job's branch.
+- `checkout` must also get the base branch, as the shipped `checkout.sh` does. Without it, Tsune refuses each approval
+  while the job's branch is on the forge, also if only the job pushed to it.
 - Do not fetch and merge the job's branch in a step after the gate. The commits then become part of the work, and Tsune
   does not ask again. Merge the branch in a step before the gate.
 - Tsune cannot see what somebody merges on the forge, or what the CI of the forge does.
