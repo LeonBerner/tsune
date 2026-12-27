@@ -92,6 +92,63 @@ func TestAWaitWithNoStreamReadsTheJobAboutOnceAMinute(t *testing.T) {
 	})
 }
 
+func TestOutputDoesNotMakeAWaitCallAServerMoreOftenWhoseReadsFail(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		plane := newWaitedPlane(worksAt("implement"))
+		got := plane.waits(t, func() {
+			time.Sleep(10 * time.Second)
+			before := plane.readCount()
+			plane.set(func() {
+				plane.whenRead = func(context.Context, int) error {
+					return connect.NewError(connect.CodeUnavailable, errors.New("the forge does not answer"))
+				}
+			})
+			plane.writesOutput(time.Second, 10*time.Minute)
+			if tries := plane.readCount() - before; tries < 12 || tries > 60 {
+				t.Errorf("the command read the job %d times in 10 minutes, want waits that grow up to 30 seconds", tries)
+			}
+			plane.set(func() { plane.whenRead = nil })
+			time.Sleep(time.Minute)
+			plane.becomes(isDone())
+		})
+		got.requireEnd(t, 0, soon)
+		onlyNotes(t, got, "running step implement", isLostNow, isBackAgain)
+	})
+}
+
+func TestAReadDuringWhichTheFirstStreamOpensEndsNoWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		plane := newWaitedPlane(worksAt("implement"))
+		plane.whenWatched = func(_ context.Context, stream int) error {
+			if stream > 1 {
+				return nil
+			}
+			time.Sleep(70 * time.Second)
+			return connect.NewError(connect.CodeUnavailable, errors.New("tsune is shutting down"))
+		}
+		opened := 0
+		plane.whenRead = func(_ context.Context, read int) error {
+			if read == 2 {
+				plane.becomes(worksAt("test"))
+				time.Sleep(soon)
+				opened = plane.streamCount()
+			}
+			return nil
+		}
+		got := plane.waits(t, func() {
+			time.Sleep(10 * time.Second)
+			plane.becomes(atAGate())
+			time.Sleep(10 * time.Minute)
+			plane.becomes(isDone())
+		})
+		got.requireEnd(t, 0, soon)
+		onlyNotes(t, got, "running step implement", isLostNow, isBackAgain, "running step test")
+		if opened != 2 {
+			t.Errorf("%d streams opened before the end of the second read, want 2", opened)
+		}
+	})
+}
+
 func TestATimeHasNoZeroParts(t *testing.T) {
 	for length, want := range map[time.Duration]string{20 * time.Second: "20s", 30 * time.Minute: "30m", 2 * time.Hour: "2h", 90 * time.Second: "1m30s", 90 * time.Minute: "1h30m", time.Hour + time.Second: "1h0m1s"} {
 		if got := shortTime(length); got != want {

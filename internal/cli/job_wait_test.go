@@ -324,6 +324,10 @@ func TestATimeoutEndsAWaitInEachPhase(t *testing.T) {
 						t.Errorf("the command ended %s after its start, want 20s", got.after+5*time.Second)
 					}
 					requireSays(t, said, jobID, "20s", phase.state)
+					isLost := name == "while the connection is lost" || name == "while a new connection hangs"
+					if saysSo := strings.Contains(said, "The connection is lost, so this state can be old"); saysSo != isLost {
+						t.Errorf("the error is %q, want that the state can be old = %v", said, isLost)
+					}
 					got.notes(t)
 				})
 			})

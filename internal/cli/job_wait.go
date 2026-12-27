@@ -35,10 +35,10 @@ func newJobWaitCommand(options *commandOptions) *cobra.Command {
 			"    8  the job needs a person, or this program does not know its state\n" +
 			"    9  the job failed, or it is cancelled\n" +
 			"  124  the time of --timeout is over\n\n" +
-			"A job is also done when a person closed its pull request without a merge. If the next command needs the merge, read .job.pullRequest.state in the JSON. " +
+			"A job is also done when a person closed its pull request without a merge. If the next command needs the merge, first check the exit code, and then read .job.pullRequest.state in the JSON. " +
 			"It is PULL_REQUEST_STATE_MERGED after a merge.\n\n" +
 			"The command does not wait for the person. While the job still needs one, a second wait ends at once with 8.\n\n" +
-			"Each change of the job is one line on stderr. If the connection is lost, the command says so and tries again, with no limit of its own. The first connection must work. " + jobNameHelp,
+			"Each change of the job is one line on stderr, but a change that is over within a second can be absent. If the connection is lost, the command says so and tries again, with no limit of its own. The first connection must work. " + jobNameHelp,
 		Args: oneJob,
 		RunE: func(command *cobra.Command, args []string) error {
 			if command.Flags().Changed(timeoutFlag) && timeout <= 0 {

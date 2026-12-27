@@ -314,14 +314,19 @@ The other [exit codes](#exit-codes) are errors of the command, and say nothing a
 the job is done too. A job can also be done with no pull request. If the next command needs the merge, ask for it:
 
 ```sh
-tsune job wait "$job" --json | jq -e '.job.pullRequest.state == "PULL_REQUEST_STATE_MERGED"' && ./deploy.sh
+answer=$(tsune job wait "$job" --json) &&
+  printf '%s\n' "$answer" | jq -e '.job.pullRequest.state == "PULL_REQUEST_STATE_MERGED"' && ./deploy.sh
 ```
+
+The exit code of the wait must count first, because a pipe drops it and some versions of `jq` exit with 0 on empty
+input.
 
 - **The command does not wait for the person.** While the job still needs one, a second `tsune job wait` ends at once
   with 8. So [answer the job](#decide-about-a-job) first, and then wait again.
 - The last line is on stdout. With `--json`, stdout has a `GetJobResponse` instead, as from `tsune job show --json`.
 - Each change before the end is one line on stderr, also with `--json`. It says what the job waits for in the queue,
   which step runs, or that the pull request waits for its checks. The command cuts a long line, but not the JSON.
+  stderr can leave out a change that is over within a second.
 - `--timeout` is a time such as `90s`, `30m` or `2h`. It counts from the start of the command. Without it, there is no
   limit. After 124, the job goes on, stdout is empty, and the error has the last state.
 - The first connection must work, else the command exits with 5. After that, it says when it loses the connection, and
