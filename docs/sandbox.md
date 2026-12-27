@@ -61,7 +61,7 @@ container covers them, and so does each of the three systemd settings.
      enabled: true
      read: []    # extra paths steps may read
      write: []   # extra paths steps may read and write
-     reach: []   # private addresses that the runner's proxy opens
+     reach: []   # private addresses and services of this machine that steps may reach
      deny: []    # extra paths that no step may read or write
    ```
 
@@ -112,15 +112,18 @@ The runner protects its own files by itself. Other files need an entry, such as 
 ## Let steps reach a private address
 
 With the sandbox on, the runner's proxy refuses each address that is not public, such as `localhost`
-or a machine on your network. A refused step gets a message like this one, and the runner's log has it
+or a machine on your network. On macOS, the proxy is also the only way out of a step. A refused step gets a message like this one, and the runner's log has it
 too:
 
 ```text
 a step cannot reach "forge.home:3000", because its address is not public. The setting sandbox.reach can open this host and port
 ```
 
-**Caution:** Do not rely on the proxy alone to protect a service on your network. A step can go around
-it.
+On macOS, a tool that does not use the proxy cannot connect. Some tools say `Operation not permitted`. If the
+step fails, its log says that the way out is only through the proxy.
+
+**Caution:** On Linux, do not rely on the proxy alone to protect a service on your network. A step there
+can connect without it.
 
 1. Add the host and the port to `sandbox.reach`:
 
@@ -132,7 +135,8 @@ it.
 
 2. Restart the runner.
 
-The forge of a job and the hosts in `credentials` need no entry.
+The forge of a job and the hosts in `credentials` need no entry. On macOS, a service on this machine, such
+as a database on `localhost`, needs one.
 [What the proxy opens](#what-the-proxy-opens) gives the rules.
 
 ## Read what the sandbox denied on macOS
@@ -151,7 +155,8 @@ File denials come first, because `sandbox.read` and `sandbox.write` can allow th
 sandboxed process is also denied a few harmless system lookups, which come after the file denials.
 The block names at most 17 denials and counts the rest.
 
-The last line says so when a denied path is one that no setting opens.
+The last lines say so when no setting opens a denied path. They also say when the step tried to get out
+without the proxy.
 
 1. Read the file denials in the block.
 2. [Allow each path](#let-steps-read-or-write-a-path) that the step needs.
@@ -262,7 +267,7 @@ weakest first:
 | `sandbox.enabled` | Run every step in the sandbox. Default `false` |
 | `sandbox.read` | More paths that steps can read |
 | `sandbox.write` | More paths that steps can read and write |
-| `sandbox.reach` | The private addresses that the runner's proxy opens, each as `host:port` |
+| `sandbox.reach` | The private addresses that the runner's proxy opens, each as `host:port`. On macOS, an entry for `localhost` also opens that port directly |
 | `sandbox.deny` | More paths that no step can read or write, whatever the other settings say |
 | `step_users` | One OS user for each slot. Linux only, and the runner must run as root |
 
@@ -353,10 +358,13 @@ folder in `sandbox.write`, such as `~/work/cache` in place of `~/work`. You can 
 
 ### What a sandboxed step can reach
 
-- **IP**: any host, including services that listen on the host's `localhost`. The runner's proxy
-  [refuses private addresses](#what-the-proxy-opens), but a step can connect without the proxy.
-- **Unix sockets on macOS**: no socket outside its run and its `sandbox.write` paths, except the
-  DNS responder. A local tmux server or gpg agent stays out of reach only while no path in
+- **IP on macOS**: other machines only through the runner's proxy, which
+  [refuses private addresses](#what-the-proxy-opens). On this machine, a step reaches the
+  [free ports](#the-ports-of-this-machine-on-macos).
+- **IP on Linux**: any host, including services that listen on the host's `localhost`. The runner's proxy
+  refuses private addresses, but a step can connect without the proxy.
+- **Names on macOS**: a step cannot look up a name itself. The proxy looks it up.
+- **Unix sockets on macOS**: no socket outside its run and its `sandbox.write` paths. A local tmux server or gpg agent stays out of reach only while no path in
   `sandbox.write` has its socket. Do not name `/tmp` there.
 - **Unix sockets on Linux**: a socket at any path that the step can see, the paths in
   `sandbox.read` included. Keep the socket of a gpg agent or a tmux server out of them.
@@ -364,6 +372,26 @@ folder in `sandbox.write`, such as `~/work/cache` in place of `~/work`. You can 
   know the socket of another agent.
 - **Abstract Unix sockets on Linux**: a Linux step shares the host's network. So it can
   reach an abstract Unix socket, which has no path, such as an X server's.
+
+### The ports of this machine on macOS
+
+A test can start a server on `localhost` and call it. These ports are closed to a step, on each address of
+this machine:
+
+| Port | Connect | Listen |
+| --- | --- | --- |
+| The port in `control_plane`, also when the control plane is on another machine | Closed | Closed |
+| 7331, the default port of a control plane | Closed | Closed |
+| A port that another program uses when the step starts, over TCP or UDP | Closed, unless `sandbox.reach` names it with a loopback host | Closed |
+| The port of the runner's proxy | Open | Closed |
+| Each other port | Open | Open |
+
+- **When the runner looks.** It looks at the ports before each step. If it cannot see them, the step fails
+  and says why.
+- **A loopback host.** That is `localhost`, a name below it, or an address such as `127.0.0.1` or `::1`. An entry with another host
+  opens the address only through the proxy.
+- **An entry for a closed port.** The runner does not start when an entry names a loopback host with 7331 or
+  the port in `control_plane`. Give the service another port.
 
 ### What the proxy opens
 
@@ -380,7 +408,8 @@ looks up each host. It connects only to an address that it checked:
 
 - **One name.** An entry opens the name or the address that it gives, and no other name for the same
   machine. `localhost:11434` does not open `127.0.0.1:11434`.
-- **`localhost`.** Most tools go to `localhost` without the proxy. An entry such as `localhost:11434` is
+- **`localhost`.** Most tools go to `localhost` without the proxy. On macOS, an entry such as
+  `localhost:11434` opens the port for them too, on each address of this machine. On Linux, the entry is only
   for the tools that ask the proxy anyway.
 - **The control plane.** The runner does not start when an entry shows the address in `control_plane`.
   For a name, the proxy compares the addresses at each connection. It takes all addresses of this
@@ -526,18 +555,32 @@ runner that gives the level, or lower the pipeline's `isolation:`.
   the folders of container engines, they check only the arguments of `bwrap`.
 - **Reported levels**: the control plane takes the level that a runner reports on trust, as it
   takes its labels. Give runner tokens only to runners whose configuration you control.
-- **Network**: a sandboxed step can reach any host over IP, and on Linux some Unix sockets, as
+- **Network on Linux**: a sandboxed step can reach any host over IP and some Unix sockets, as
   [What a sandboxed step can reach](#what-a-sandboxed-step-can-reach) says. The proxy stops only the
   tools that use it.
 - **`localhost` in a step**: tools do not use the proxy for `localhost`, the names below it,
-  `127.0.0.1`, `0.0.0.0` and `::1`. So a test can call its own server, and `sandbox.reach` does not
+  `127.0.0.1`, `0.0.0.0` and `::1`. So a test can call its own server. On Linux, `sandbox.reach` does not
   close these addresses.
+- **Tools that do not use a proxy, on macOS**: they cannot leave the machine. Examples are a database client,
+  `git` over SSH and `ping`. `sandbox.reach` helps such a tool only for a service on this machine. If the tool
+  must reach another machine, use a tool that knows `HTTPS_PROXY`.
+- **Names on macOS**: most tools in a step find neither `app.localhost` nor a name that ends in `.local`. Use `localhost`,
+  or the address in `sandbox.reach`.
+- **A port that was in use, on macOS**: it stays closed for the whole step, also when the other program stops.
+  The test servers of other runs are closed in the same way. Let a test take a free port, with port 0.
+- **A service that starts later, on macOS**: a step that already runs can reach it, except on 7331 and the port
+  in `control_plane`. Start the services of the machine before the runner.
+- **A server that a step starts, on macOS**: if it listens on all addresses, other machines can reach it while
+  the step runs. Let it listen on `127.0.0.1`, or let the firewall of macOS block it.
+- **A control plane on a high port, on macOS**: the system gives the ports from 49152 to programs that ask for
+  any free port. While the control plane is off, a step can get its port in this way. Use a port below 49152.
 - **A forge or a credential on this machine**: tools must ask the proxy for its host. So the proxy also
   refuses each other server at that host, such as one that a test starts. With a forge at `127.0.0.1`,
   use `localhost` in the test. With a forge at `localhost` or a name below it, use `127.0.0.1`.
 - **A control plane behind another address**: the runner knows only the address in `control_plane`. If
   that is the name of a proxy in front of the server, the runner does not know where the server itself
-  listens. Do not put that address in `sandbox.reach`.
+  listens. Do not put that address in `sandbox.reach`. On macOS, the port of that server is closed to a step
+  only if the server runs when the step starts.
 - **Sites beside the control plane**: when `control_plane` leads to this machine, the proxy refuses each
   site on this machine at the same port, such as a second site behind the same HTTPS proxy. When it leads
   to another machine, `sandbox.reach` cannot open another site at that same address and port. Give that
