@@ -65,7 +65,14 @@ func lead(t *testing.T, d *engine.Durable) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { d.Run(ctx); close(done) }()
-	stop = sync.OnceFunc(func() { cancel(); <-done })
+	stop = sync.OnceFunc(func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("the leader did not stop within 5 s of the end of its context")
+		}
+	})
 	t.Cleanup(stop)
 	return stop
 }

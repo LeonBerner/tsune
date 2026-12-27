@@ -395,7 +395,7 @@ func TestNoOrderOfEventsLeavesOutAGateOrLosesSavedWork(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			counts, orders := map[string]int{}, mode.orders
-			if underRace {
+			if underRace && !mode.changes {
 				orders /= 2
 			}
 			for order := range orders {

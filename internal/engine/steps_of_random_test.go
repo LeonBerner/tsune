@@ -146,11 +146,7 @@ func (r *randomJob) next(status runs.State, step, from string) (string, bool) {
 }
 
 func TestStepsOfRandomJobsShowEachDecisionAsItIs(t *testing.T) {
-	seeds := uint64(20000)
-	if underRace {
-		seeds = 4000
-	}
-	for seed := range seeds {
+	for seed := range uint64(20000) {
 		r := &randomJob{
 			Rand: rand.New(rand.NewPCG(seed, 1)), t: t, pipeline: []string{"checkout", "plan", "check", "gate-1", "build", "gate-2", "deploy"},
 			decisions: map[string]jobs.GateDecision{}, latest: map[string]jobs.GateDecision{}, stands: map[string]bool{},
