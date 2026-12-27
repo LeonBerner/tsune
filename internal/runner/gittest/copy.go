@@ -52,8 +52,13 @@ func filesOf(t *testing.T, folder string) fstest.MapFS {
 			return err
 		}
 		file := &fstest.MapFile{Mode: info.Mode()}
-		if info.Mode().IsRegular() {
+		switch info.Mode().Type() {
+		case 0:
 			file.Data, err = os.ReadFile(path)
+		case fs.ModeSymlink:
+			var target string
+			target, err = os.Readlink(path)
+			file.Data = []byte(target)
 		}
 		files[name] = file
 		return err

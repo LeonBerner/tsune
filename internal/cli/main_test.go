@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/LeonBerner/tsune/internal/config"
@@ -53,6 +54,13 @@ func TestMain(m *testing.M) {
 		}
 	}
 	madeFolders = filepath.Join(home, "made")
+	works := commandTransport
+	commandTransport = func() http.RoundTripper {
+		if used := transportOfTest.Load(); used != nil {
+			return *used
+		}
+		return works()
+	}
 	if err := fakegh.Refuse(home, os.Getenv(refusedEnv)); err != nil {
 		panic(err)
 	}
@@ -60,6 +68,14 @@ func TestMain(m *testing.M) {
 	_ = os.RemoveAll(home)
 	_ = os.RemoveAll(offline)
 	os.Exit(code)
+}
+
+// A program can still ask for its transport when the next test starts.
+var transportOfTest atomic.Pointer[http.RoundTripper]
+
+func replaceTransport(transport http.RoundTripper) (putBack func()) {
+	before := transportOfTest.Swap(&transport)
+	return func() { transportOfTest.Store(before) }
 }
 
 func TestNoTestReachesTheServerOrTheFolderOfAPerson(t *testing.T) {

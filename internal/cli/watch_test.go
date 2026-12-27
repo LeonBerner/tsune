@@ -69,9 +69,7 @@ func useInMemory(t *testing.T, handler http.Handler) {
 
 func useTransport(t *testing.T, transport http.RoundTripper) {
 	t.Helper()
-	before := commandTransport
-	commandTransport = func() http.RoundTripper { return transport }
-	t.Cleanup(func() { commandTransport = before })
+	t.Cleanup(replaceTransport(transport))
 }
 
 func watching(t *testing.T, limit time.Duration, server serverFlags, configPath string) *jobclient.Watch[jobclient.JobsUpdate] {

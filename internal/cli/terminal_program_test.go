@@ -371,9 +371,7 @@ const panicText = "the test broke this"
 func TestAPanicGivesTheTerminalBackAndShowsNoToken(t *testing.T) {
 	for name, arrange := range map[string]func(t *testing.T, folder string, drawn <-chan struct{}) (args []string){
 		"in a call to the server": func(t *testing.T, _ string, drawn <-chan struct{}) []string {
-			works := commandTransport
-			commandTransport = func() http.RoundTripper { return panicsWithTheToken{works(), drawn} }
-			t.Cleanup(func() { commandTransport = works })
+			useTransport(t, panicsWithTheToken{commandTransport(), drawn})
 			return []string{"--url", servePerson(t).URL, "--token", secretToken}
 		},
 		"before the program finds the server, with --token": func(t *testing.T, folder string, drawn <-chan struct{}) []string {
