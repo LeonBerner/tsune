@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"io"
-	"maps"
 	"slices"
 	"strings"
 
@@ -137,7 +136,9 @@ func (s jobSheet) gate(question *decision.Question) {
 	s.gap()
 	for _, trigger := range gate.GetTriggers() {
 		s.row("Starts", jobwords.TriggerText(trigger))
-		s.plannedInFull(0, "", trigger.GetJobs())
+		for _, line := range jobwords.PlannedInFull(trigger.GetJobs()) {
+			s.item(line.Depth, line.Text)
+		}
 	}
 }
 
@@ -229,26 +230,6 @@ func sizeOf(file *tsunev1.FileChange) string {
 		}
 	}
 	return fmt.Sprintf("+%d -%d", added, removed)
-}
-
-func (s jobSheet) plannedInFull(depth int, when string, jobs []*tsunev1.PlannedJob) {
-	for _, job := range jobs {
-		s.item(depth, when+job.GetRepo())
-		if job.GetTitle() != "" {
-			s.item(depth+1, "title: "+job.GetTitle())
-		}
-		if job.GetPipeline() != "" {
-			s.item(depth+1, "pipeline: "+job.GetPipeline())
-		}
-		for _, name := range slices.Sorted(maps.Keys(job.GetVars())) {
-			s.item(depth+1, "input: "+name+"="+job.GetVars()[name])
-		}
-		for line := range strings.SplitSeq(strings.TrimSpace(job.GetPrompt()), "\n") {
-			s.item(depth+1, "> "+line)
-		}
-		s.plannedInFull(depth+1, "when its pull request opens: ", job.GetOnPr())
-		s.plannedInFull(depth+1, "when its pull request merges: ", job.GetOnMerge())
-	}
 }
 
 func (s jobSheet) merge(question *decision.Question) {

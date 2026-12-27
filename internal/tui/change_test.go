@@ -80,7 +80,8 @@ func withChange(inbox Inbox, job *tsunev1.Job, change *tsunev1.GetGateChangeResp
 
 func readsChange(t *testing.T, columns, rows int, change *tsunev1.GetGateChangeResponse, others ...*tsunev1.Job) *person {
 	t.Helper()
-	inbox := inboxOf(append([]*tsunev1.Job{theGate()}, others...)...)
+	inbox := asksAbout(theGate())
+	inbox.List = listOf(append([]*tsunev1.Job{theGate()}, others...)...)
 	person := sit(t, columns, rows, inbox)
 	person.types(t, "enter")
 	person.gets(t, withChange(inbox, theGate(), change))
@@ -143,7 +144,7 @@ func TestTheChangeFollowsTheWholeQuestionInOneScroll(t *testing.T) {
 	person.wantScreen(t, `
   Kit needs you.  1 job waits for your answer            http://127.0.0.1:4711
 
-  Load the config
+  │ Load the config
   harbor/api   just now
 
   Approve?
@@ -348,7 +349,7 @@ func TestAChangeWithNoFileOrNoRepository(t *testing.T) {
 
 func TestTheFirstScreenOfAGateNamesTheChange(t *testing.T) {
 	job := theGate()
-	inbox := inboxOf(job)
+	inbox := asksAbout(job)
 	wantLine := func(person *person, line string) {
 		t.Helper()
 		if lines := person.lines(); lines[person.rowsOfTheHead()+10] != "  "+line {
@@ -382,7 +383,7 @@ func TestTheLineOfTheChangeTakesNoLineOfTheReasonAndNoRow(t *testing.T) {
 	plain := proto.CloneOf(job)
 	plain.State, plain.Group, plain.HeldPush = tsunev1.JobState_JOB_STATE_FAILED, tsunev1.JobGroup_JOB_GROUP_FAILED, &tsunev1.HeldPush{Findings: []string{longReason}}
 	for others := range 9 {
-		with, without := inboxOf(append([]*tsunev1.Job{job}, manyJobs(others)...)...), inboxOf(append([]*tsunev1.Job{plain}, manyJobs(others)...)...)
+		with, without := withPage(inboxOf(append([]*tsunev1.Job{job}, manyJobs(others)...)...), asksAbout(job).Page.Read), inboxOf(append([]*tsunev1.Job{plain}, manyJobs(others)...)...)
 		for _, columns := range []int{49, 80} {
 			for rows := 6; rows <= 40; rows++ {
 				gate, push := sit(t, columns, rows, with), sit(t, columns, rows, without)
@@ -688,7 +689,7 @@ func (p *person) topOfTheScroll() string {
 	lines := p.lines()
 	at := slices.IndexFunc(lines, func(line string) bool { return strings.HasPrefix(line, "  Approve?") })
 	if at < 0 {
-		at = slices.Index(lines, "  Load the config")
+		at = slices.IndexFunc(lines, func(line string) bool { return strings.HasPrefix(line, "  │ Load the conf") })
 	}
 	return strings.Join(lines[at+1:len(lines)-3], "\n")
 }

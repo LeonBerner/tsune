@@ -59,10 +59,24 @@ func (r *reader) newJob(id string) *tsunev1.Job {
 	job.Gate.Details = r.between(r.words("detail", 200), [][]string{{" "}, {" ", " ", "設定 ", "\n", "\n\n"}, {" ", "\t", strings.Repeat(" ", 90), "e\u0301 ", "\n  ", "\u200b"}}[r.random.IntN(3)]...)
 	r.changes[job.Gate.RunId] = r.newChange()
 	for i := range r.random.IntN(3) * 4 {
-		title := r.between(r.words(fmt.Sprintf("planned%d_", i), 20), " ")
-		r.triggers[job.Gate.RunId] = append(r.triggers[job.Gate.RunId], &tsunev1.GateTrigger{Step: fmt.Sprintf("step%d", i), Jobs: []*tsunev1.PlannedJob{{Repo: "harbor/api", Title: title}}})
+		r.triggers[job.Gate.RunId] = append(r.triggers[job.Gate.RunId], &tsunev1.GateTrigger{Step: fmt.Sprintf("step%d", i), Jobs: r.newPlanned(fmt.Sprintf("p%d", i), 1)})
 	}
 	return job
+}
+
+func (r *reader) newPlanned(name string, deepest int) (jobs []*tsunev1.PlannedJob) {
+	for i := range r.random.IntN(2) + 1 {
+		name := fmt.Sprintf("%s_%d", name, i)
+		job := &tsunev1.PlannedJob{
+			Repo: "harbor/api", Title: r.between(r.words(name+"t", 20), " "), Pipeline: r.words(name+"r", 1)[0], Vars: map[string]string{r.words(name+"i", 1)[0]: r.between(r.words(name+"v", 12), " ", "=", "\n", "設")},
+			Prompt: r.between(r.words(name+"a", 60), [][]string{{" "}, {" ", " ", "\n", "\n\n"}, {"", "\t", strings.Repeat(" ", 90), "e\u0301 ", "\n    ", "\u200b", "設"}}[r.random.IntN(3)]...),
+		}
+		if deepest > 0 && r.random.IntN(3) == 0 {
+			job.OnPr, job.OnMerge = r.newPlanned(name+"o", deepest-1), r.newPlanned(name+"m", deepest-1)
+		}
+		jobs = append(jobs, job)
+	}
+	return jobs
 }
 
 func (r *reader) newChange() *tsunev1.GetGateChangeResponse {
@@ -116,6 +130,9 @@ func (r *reader) comes(kind int) (what string, message tea.Msg) {
 		}
 		if job.Gate != nil {
 			job.Gate.Triggers = r.triggers[job.Gate.RunId]
+			if count := len(job.Gate.Triggers); count > 0 && r.random.IntN(4) == 0 {
+				job.Gate.Triggers = job.Gate.Triggers[:r.random.IntN(count)]
+			}
 		}
 		r.inbox.Page, what = Page{Job: job.GetId(), Read: &tsunev1.GetJobResponse{Job: job}}, "the page of a job comes"
 	case theChange, 9, 10, 11, 12:
@@ -189,6 +206,11 @@ func lettersAbove(now state, row int) (letters int) {
 		first = len(start.rows)
 	}
 	rows := allRows(now)
+	for i, row := range rows {
+		if isCutToItsRow := strings.HasPrefix(row, "Thejobs"); isCutToItsRow {
+			rows[i] = "Thejobs"
+		}
+	}
 	return utf8.RuneCountInString(strings.Join(rows[first:max(min(row, len(rows)), first)], ""))
 }
 

@@ -18,11 +18,6 @@ type key struct {
 	brief string
 }
 
-var (
-	keys = key{"?", "keys", 1, ""}
-	quit = key{"q", "quit", 0, ""}
-)
-
 func (s state) foot(at time.Time) []string {
 	return []string{margin + painted(s.palette().second, strings.Repeat("─", s.columns())), s.status(at), s.lastLine()}
 }
@@ -46,7 +41,7 @@ func (s state) status(at time.Time) string {
 	if s.reads {
 		if all, shown := s.rowsOfQuestion(), s.linesOfQuestion(); all > shown {
 			place := fmt.Sprintf("Lines %d to %d of %d", s.readAbove+1, min(s.readAbove+shown, all), all)
-			if file := s.change.fileAt(s.readAbove - len(s.question())); file > 0 {
+			if file := s.change.fileAt(s.readAbove - all + s.change.rows()); file > 0 {
 				place += fmt.Sprintf("   File %d of %d", file, s.change.files())
 			}
 			return margin + painted(second, cut(place, columns))
@@ -58,18 +53,17 @@ func (s state) status(at time.Time) string {
 	return ""
 }
 
-// lastLine names only keys that work now.
+// lastLine names only keys that work now, and a key takes the margin at the right before it leaves.
 func (s state) lastLine() string {
 	works := s.keysThatWork()
 	parts := s.partsOf(works, "   ")
-	for widthOf(parts) > s.columns() {
+	if widthOf(parts) > s.columns() {
 		for i, key := range works {
 			works[i].does = cmp.Or(key.brief, key.does)
 		}
-		if parts = s.partsOf(works, "  "); widthOf(parts) > s.columns() {
+		for parts = s.partsOf(works, "  "); widthOf(parts) > s.columns()+len(margin); parts = s.partsOf(works, "  ") {
 			least := slices.MaxFunc(works, func(one, other key) int { return one.dropped - other.dropped })
 			works = slices.DeleteFunc(works, func(key key) bool { return key == least })
-			parts = s.partsOf(works, "  ")
 		}
 	}
 	return margin + drawn(parts)
@@ -86,57 +80,34 @@ func (s state) partsOf(works []key, gap string) (parts []part) {
 }
 
 func (s state) keysThatWork() (works []key) {
-	shown := s.rowsShown()
-	switch {
-	case s.inbox.List == nil:
-		return []key{quit}
-	case s.help:
-		return []key{{"esc", "back", 1, ""}, quit}
-	case s.typed != "":
-		return []key{{"enter", "go to job " + s.typed, 1, ""}, {s.typed, "and another digit", 3, ""}, {"esc", "drop the number", 2, "drop it"}, quit}
-	case s.open == nil:
-		return []key{keys, quit}
-	case s.notice() != noNotice:
-		return []key{keys, quit, {"any other key", "goes on", 2, ""}}
-	case s.reads:
-		if s.rowsOfQuestion() > s.linesOfQuestion() {
-			works = append(works, key{"space", "next page", 2, "next"}, key{"b", "previous page", 4, "prev"}, key{"↑↓", "move", 5, ""})
-			if s.change.files() > 0 {
-				works = append(works, key{"n", "next file", 3, "file"}, key{"p", "previous file", 6, "prev file"})
-			}
-		}
-		return append(works, key{"esc", "back", 1, ""}, keys, quit)
-	case shown == 1:
-		works = append(works, key{"1", "open", 3, ""})
-	case shown > 1:
-		works = append(works, key{fmt.Sprintf("1-%d", shown), "open", 3, ""})
+	now := s.situation()
+	if now.screen == typesNumber {
+		works = []key{{"enter", "go to job " + s.typed, 1, ""}, {s.typed, "and another digit", 3, ""}, {"esc", "drop the number", 2, "drop it"}}
 	}
-	if others := len(s.line().jobs); others > 0 {
-		works = append(works, key{"s", "skip", 4, ""})
-		if others > shown && shown > 0 {
-			works = append(works, key{"↑↓", "move", 5, ""})
+	for i, one := range actions {
+		if one.does == "" || !one.works(now) || one.showsNothing != nil && one.showsNothing(now) {
+			continue
 		}
+		if i == 0 && now.shown > 1 {
+			one.name = fmt.Sprintf("1-%d", now.shown)
+		}
+		works = append(works, one.key)
 	}
-	return append(works, key{"enter", "the whole question", 2, "read"}, keys, quit)
+	if now.screen == atNotice {
+		works = append(works, key{"any other key", "goes on", 3, ""})
+	}
+	return works
 }
 
 func (s state) keysInWords() []string {
 	const nameColumns = 9
 	columns := s.columns() - nameColumns
 	inFull, inShort := []string{"", margin + painted(bold(nil), "Keys"), ""}, []string(nil)
-	for _, key := range []struct{ name, does string }{
-		{"1 2 3", "open the job with this number. Enter ends a number that can go on"},
-		{"s", "skip: this job goes to the end of the line, on this screen only"},
-		{"↑ ↓", "move the short lines, or the whole question"},
-		{"enter", "the whole question of the open job"},
-		{"space", "the next page of the whole question, as Page Down does"},
-		{"b", "the page before in the whole question, as Page Up does"},
-		{"n p", "the next or the previous file"},
-		{"esc", "back, or drop a number"},
-		{"?", "these keys"},
-		{"ctrl+z", "pause, and fg in the shell brings the screen back"},
-		{"q", "quit, as Ctrl+C does"},
-	} {
+	for _, one := range actions {
+		key := one.inHelp
+		if key.does == "" {
+			continue
+		}
 		name := margin + painted(bold(nil), key.name) + strings.Repeat(" ", nameColumns-termtext.Width(key.name))
 		inShort = append(inShort, name+cut(key.does, columns))
 		for line := range wrapped(key.does, columns) {

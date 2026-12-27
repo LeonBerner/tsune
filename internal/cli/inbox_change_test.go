@@ -263,7 +263,7 @@ func TestTheProgramShowsTheChangeOfAGate(t *testing.T) {
 	program := openProgram(t, 80, 24, "--url", url, "--token", secretToken)
 	program.wantOpen(t, "First job", "Enter shows the change")
 	program.Type(t, "\r")
-	program.wantOpen(t, "First job", "│ Read First job", "The change   1 file", "│ file of j_1")
+	program.wantOpen(t, "│ First job", "│ Read First job", "The change   1 file", "│ file of j_1")
 	program.Type(t, "\x1b")
 	program.wantOpen(t, "First job", "  1 file", "Then 1")
 	program.Type(t, "s")

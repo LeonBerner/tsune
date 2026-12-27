@@ -23,7 +23,9 @@ type state struct {
 	// open is the job as the person saw it, also after it left the inbox or asked something new.
 	open *tsunev1.Job
 	// page is what GetJob said about the question of open, and it is nil before the first answer.
-	page    *tsunev1.GetJobResponse
+	page *tsunev1.GetJobResponse
+	// planned has the jobs of page that an approval starts, and it is nil if there are none.
+	planned *textView
 	skipped []skip
 	// above is how many rows of the line are above the window.
 	above int
@@ -42,7 +44,7 @@ type state struct {
 	// wantsChange lasts until another question opens, so that a person who goes back keeps the change.
 	wantsChange bool
 	// change is nil until the server gave the change of the question of open.
-	change *changeView
+	change *textView
 	help   bool
 }
 
@@ -82,18 +84,15 @@ func update(before state, message tea.Msg) (state, tea.Cmd) {
 	case Inbox:
 		before = before.gets(message).goesBackTo(before.here())
 	case tea.KeyPressMsg:
-		switch key := message.String(); key {
-		case "q", "ctrl+c":
-			return before, tea.Quit
-		case "ctrl+z":
-			return before, tea.Suspend
-		default:
-			after := before.presses(key).inWindow()
-			if !before.reads || after.readAbove != before.readAbove {
-				after.chosen = after.here()
-			}
-			return after, nil
+		key := message.String()
+		if command := commandOf(key); command != nil {
+			return before, command
 		}
+		after := before.presses(key).inWindow()
+		if !before.reads || after.readAbove != before.readAbove {
+			after.chosen = after.here()
+		}
+		return after, nil
 	}
 	return before.inWindow(), nil
 }
@@ -120,6 +119,9 @@ func (s state) gets(inbox Inbox) state {
 func (s state) takesPage() state {
 	page := s.inbox.Page
 	if s.open != nil && page.Job == s.open.GetId() && page.Read != nil && jobwords.QuestionOf(page.Read.GetJob()) == jobwords.QuestionOf(s.open) {
+		if _, _, asks := s.gate(); asks && s.page != page.Read {
+			s.planned = plannedOf(page.Read.GetJob().GetGate())
+		}
 		s.page = page.Read
 	}
 	return s
@@ -150,12 +152,13 @@ func (s state) takesChange() state {
 }
 
 func (s state) presses(key string) state {
+	if s.inbox.List == nil || s.tooSmall() {
+		return s
+	}
 	_, notNumber := strconv.Atoi(key)
+	now := s.situation()
 	switch {
-	case s.inbox.List == nil || s.tooSmall():
-	case s.help:
-		s.help = key != "?" && key != "esc"
-	case s.typed != "":
+	case now.screen == typesNumber:
 		switch {
 		case notNumber == nil:
 			return s.types(key)
@@ -164,47 +167,31 @@ func (s state) presses(key string) state {
 		case key == "esc":
 			s.typed = ""
 		}
-	case key == "?":
-		s.help = true
-	case key == "up" || key == "down":
+		return s
+	case now.screen != inHelp && (key == "up" || key == "down"):
 		return s.scrolls(map[string]int{"up": -1, "down": 1}[key])
-	case s.notice() != noNotice:
+	case now.screen == atNotice && key != "?":
 		return s.goesOn()
-	case s.open == nil:
-	case s.reads:
-		return s.readsOn(key)
-	case key == "enter":
-		s.reads, s.readAbove, s.wantsChange = true, 0, true
-		return s.takesChange()
-	case key == "s":
-		return s.skips()
-	case notNumber == nil:
+	case now.screen == atJob && notNumber == nil:
 		s.still = s.line()
 		return s.types(key)
 	}
-	return s
-}
-
-func (s state) readsOn(key string) state {
-	// A page keeps one line of the old one, so that a person finds their place.
-	page := max(s.linesOfQuestion()-1, 1)
-	switch key {
-	case "esc":
-		s.reads = false
-	case "space", "pgdown":
-		return s.scrolls(page)
-	case "b", "pgup":
-		return s.scrolls(-page)
-	case "n":
-		return s.goesToFile(1)
-	case "p":
-		return s.goesToFile(-1)
+	if acts, works := now.actionOf(key); works {
+		return acts(s)
 	}
 	return s
 }
 
+func (s state) opensQuestion() state {
+	s.reads, s.readAbove, s.wantsChange = true, 0, true
+	return s.takesChange()
+}
+
+// onePage keeps one line of the old one, so that a person finds their place.
+func (s state) onePage() int { return max(s.linesOfQuestion()-1, 1) }
+
 func (s state) goesToFile(by int) state {
-	above := len(s.question())
+	above := s.rowsOfQuestion() - s.change.rows()
 	if row, found := s.change.stop(s.readAbove-above, by); found {
 		s.readAbove = above + row
 	}
@@ -268,7 +255,7 @@ func (s state) opensNext() state {
 
 func (s state) opens(job *tsunev1.Job) state {
 	s.open, s.page, s.above, s.reads, s.readAbove, s.kitLeft = job, nil, 0, false, 0, false
-	s.wantsChange, s.change = false, nil
+	s.planned, s.wantsChange, s.change = nil, false, nil
 	return s.takesPage()
 }
 
@@ -329,9 +316,15 @@ func (s state) inWindow() state {
 		s.above = 0
 	}
 	if s.reads {
-		s.change = s.change.in(s.columns())
+		s = s.laidOut()
 		s.readAbove = between(0, s.readAbove, s.rowsOfQuestion()-s.linesOfQuestion())
 	}
+	return s
+}
+
+// laidOut gives the long texts their rows, which each key would count again.
+func (s state) laidOut() state {
+	s.planned, s.change = s.planned.in(s.columns()), s.change.in(s.columns())
 	return s
 }
 

@@ -21,15 +21,19 @@ const (
 	changeSection
 )
 
+// section has rows, or a long text that has its rows in the state.
 type section struct {
 	kind sectionKind
 	rows []string
+	long *textView
 }
+
+func (s section) count() int { return len(s.rows) + s.long.rows() }
 
 // place names a row of the whole question by its text, because its number changes with the width and the rows above.
 type place struct {
 	section sectionKind
-	// line is only for the change, where at counts the bytes of the line. In another section at counts the letters of the section.
+	// line is only for a long text, where at counts the bytes of the line. In another section at counts the letters of the section.
 	line, at int
 	// blank counts the rows with no letter between at and the row.
 	blank int
@@ -42,7 +46,13 @@ func (s state) here() place {
 		return place{}
 	}
 	for _, section := range s.sections() {
-		if row < len(section.rows) {
+		switch {
+		case row >= section.count():
+			row -= section.count()
+		case section.long != nil:
+			line, at := section.long.lineAt(row)
+			return place{section: section.kind, line: line, at: at}
+		default:
 			before := lettersBefore(section.rows)
 			first := sort.SearchInts(before, before[row])
 			there := place{section: section.kind, at: before[row], blank: row - first}
@@ -52,10 +62,8 @@ func (s state) here() place {
 			}
 			return there
 		}
-		row -= len(section.rows)
 	}
-	line, at := s.change.lineAt(row)
-	return place{section: changeSection, line: line, at: at}
+	return place{section: changeSection}
 }
 
 // goesBackTo shows the nearest row if the place is gone or the window ends before it.
@@ -63,19 +71,22 @@ func (s state) goesBackTo(there place) state {
 	if !s.reads {
 		return s
 	}
-	s.change = s.change.in(s.columns())
+	s = s.laidOut()
 	s.readAbove = 0
 	for _, section := range s.sections() {
-		if section.kind == there.section {
+		switch {
+		case section.kind > there.section:
+			return s
+		case section.kind < there.section:
+			s.readAbove += section.count()
+		case section.long != nil:
+			s.readAbove += section.long.rowOf(there.line, there.at)
+			return s
+		default:
 			s.readAbove += rowWith(there, section.rows)
 			return s
 		}
-		if section.kind > there.section {
-			return s
-		}
-		s.readAbove += len(section.rows)
 	}
-	s.readAbove += s.change.rowOf(there.line, there.at)
 	return s
 }
 
@@ -102,17 +113,7 @@ func lettersBefore(rows []string) []int {
 	return before
 }
 
-func (s state) question() (rows []string) {
-	for _, section := range s.sections() {
-		rows = append(rows, section.rows...)
-	}
-	return rows
-}
-
-func (v *changeView) lineAt(row int) (line, at int) {
-	if v == nil {
-		return 0, 0
-	}
+func (v *textView) lineAt(row int) (line, at int) {
 	line = sort.SearchInts(v.starts, row+1) - 1
 	row -= v.starts[line]
 	if row == 0 {
@@ -131,9 +132,10 @@ func (v *changeView) lineAt(row int) (line, at int) {
 	return line, at
 }
 
-func (v *changeView) rowOf(line, at int) int {
-	if v == nil {
-		return 0
+func (v *textView) rowOf(line, at int) int {
+	// The server can plan fewer jobs than before.
+	if line >= len(v.lines) {
+		return v.rows() - 1
 	}
 	row, rows := at/v.lines[line].room(v.columns), v.starts[line+1]-v.starts[line]
 	if breaks := v.breaks[line]; breaks != nil {

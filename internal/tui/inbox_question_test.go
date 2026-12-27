@@ -40,7 +40,11 @@ var tables = map[string]string{
 }
 
 func (p *person) quotes() (lines []string) {
-	for _, line := range p.lines() {
+	all, title := p.lines(), p.rowsOfTheHead()
+	for title < len(all) && (all[title] == "" || strings.HasPrefix(all[title], "  │") || strings.HasPrefix(all[title], "  ┆")) {
+		title++
+	}
+	for _, line := range all[title:] {
 		if text, found := strings.CutPrefix(line, "  │"); found {
 			lines = append(lines, strings.TrimPrefix(text, " "))
 		}
@@ -236,7 +240,7 @@ func TestALongTitleInALowWindowHidesNoPartOfTheQuestion(t *testing.T) {
 func longQuestion(lines int) Inbox {
 	job := gateJob("j_1", "Backfill", "harbor/api", 0, "")
 	job.Gate.Details = strings.Join(numberedWords("detail", lines), "\n")
-	return inboxOf(append(letters("ABCD"), job)...)
+	return withPage(inboxOf(append(letters("ABCD"), job)...), asksAbout(job).Page.Read)
 }
 
 func readsALongQuestion(t *testing.T, columns, rows int) *person {
