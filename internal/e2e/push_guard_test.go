@@ -65,7 +65,7 @@ func TestAPipelinesScannerHoldsAPush(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text := string(body); strings.Contains(text, "GH_TOKEN=") || strings.Contains(text, "GITHUB_TOKEN=") || !strings.Contains(text, "TSUNE_BASE_REF=") {
+	if text := string(body); strings.Contains(text, "GH_TOKEN=") || strings.Contains(text, "GITHUB_TOKEN=") || strings.Contains(text, "TSUNE_BASE_REF=") || strings.Contains(text, "TSUNE_JOB_ID=") || !strings.Contains(text, "XDG_CONFIG_HOME=") {
 		t.Fatalf("the scanner's environment:\n%s", text)
 	}
 }

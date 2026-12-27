@@ -50,6 +50,16 @@ func shell(t *testing.T, script string, environment ...string) {
 	}
 }
 
+func inWorkspace(t *testing.T, script string) string {
+	t.Helper()
+	directory, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "cd '" + directory + "' || exit; export GIT_AUTHOR_NAME=tester GIT_AUTHOR_EMAIL=tester@example.test" +
+		" GIT_COMMITTER_NAME=tester GIT_COMMITTER_EMAIL=tester@example.test; " + script
+}
+
 func TestAPushGoesOnlyToTheBranchOfTheJob(t *testing.T) {
 	for _, test := range []struct{ name, script, found string }{
 		{"the base branch", `git branch -M main`, "main"},
@@ -108,7 +118,7 @@ func TestAPushSendsTheCommitThatTheGuardChecked(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, remote := pushStep(t)
 			checked, base := runGitCLI(t, ".", "rev-parse", "HEAD"), forgeRefs(t, remote)
-			setPolicy(t, func(policy *runnerv1.PushGuard) { policy.Scanner = script })
+			setPolicy(t, func(policy *runnerv1.PushGuard) { policy.Scanner = inWorkspace(t, script) })
 			code, stdout, stderr := push(t)
 			if later := runGitCLI(t, ".", "rev-parse", "HEAD"); later == checked {
 				t.Fatalf("code = %d, the workspace did not change: %s%s", code, stdout, stderr)

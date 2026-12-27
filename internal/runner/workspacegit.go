@@ -77,7 +77,7 @@ const gitWaitDelay = 2 * time.Second
 const allowedTransports = "GIT_ALLOW_PROTOCOL=file:http:https"
 
 // The step's PATH has $TSUNE_DIR/scripts, which a step can write, so git gets the
-// PATH of this process without it.
+// PATH of this process without the folders of the run.
 func workspaceGitEnv(base []string) []string {
 	env := slices.DeleteFunc(slices.Clone(base), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
@@ -91,7 +91,7 @@ func workspaceGitEnv(base []string) []string {
 		return isRepositoryGitEnvironment(name)
 	})
 	env = append(env,
-		"PATH="+pathOutside(os.Getenv("PATH"), os.Getenv(contract.DirectoryEnv)),
+		"PATH="+pathOutside(os.Getenv("PATH"), runFolders()),
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_TERMINAL_PROMPT=0",
@@ -104,34 +104,67 @@ func workspaceGitEnv(base []string) []string {
 	return env
 }
 
-func gitProgram() string {
-	program, _ := StepProgram("git")
-	return program
-}
-
 // StepProgram finds a program that a command in a step starts, and gives the PATH
 // for the programs that this one starts. It looks for the program itself, because
 // Go takes the PATH of this process and not that of the command.
-func StepProgram(name string) (program, path string) {
-	path = pathOutside(os.Getenv("PATH"), os.Getenv(contract.DirectoryEnv))
+func StepProgram(name string) (program, path string, err error) {
+	own := runFolders()
+	path = pathOutside(os.Getenv("PATH"), own)
 	for _, folder := range filepath.SplitList(path) {
-		if program, err := exec.LookPath(filepath.Join(folder, name)); err == nil {
-			return program, path
+		if program, err := exec.LookPath(filepath.Join(folder, name)); err == nil && !own.hold(program) {
+			return program, path, nil
 		}
 	}
-	return filepath.Join("/usr/bin", name), path
+	missing := name + " is not on the PATH of the runner"
+	if len(own) > 0 {
+		missing += ". Tsune takes no program from the home of the run"
+	}
+	return "", path, errors.New(missing)
+}
+
+// folders has two names of each folder, the one that was given and the one with
+// no links in it.
+type folders []string
+
+// runFolders has the home only in a step, because it is that of a person
+// everywhere else.
+func runFolders() folders {
+	control := os.Getenv(contract.DirectoryEnv)
+	if control == "" {
+		return nil
+	}
+	var own folders
+	for _, folder := range []string{control, os.Getenv("HOME")} {
+		if folder != "" {
+			own = append(own, namesOf(folder)...)
+		}
+	}
+	// A user without a home has "/", which holds each program.
+	return slices.DeleteFunc(own, func(folder string) bool { return folder == "/" })
+}
+
+func (f folders) hold(path string) bool {
+	return slices.ContainsFunc(namesOf(path), func(name string) bool {
+		return slices.ContainsFunc(f, func(folder string) bool {
+			return name == folder || strings.HasPrefix(name, folder+string(os.PathSeparator))
+		})
+	})
+}
+
+func namesOf(path string) []string {
+	names := []string{filepath.Clean(path)}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		names = append(names, resolved)
+	}
+	return names
 }
 
 // pathOutside also leaves out an entry that is empty or relative, because it names
 // a folder of the workspace. It never gives an empty list, which git reads as the
 // present folder.
-func pathOutside(path, control string) string {
-	outside := slices.DeleteFunc(filepath.SplitList(path), func(folder string) bool {
-		if !filepath.IsAbs(folder) {
-			return true
-		}
-		folder = filepath.Clean(folder)
-		return control != "" && (folder == control || strings.HasPrefix(folder, control+string(os.PathSeparator)))
+func pathOutside(path string, own folders) string {
+	outside := slices.DeleteFunc(filepath.SplitList(path), func(entry string) bool {
+		return !filepath.IsAbs(entry) || own.hold(entry)
 	})
 	return cmp.Or(strings.Join(outside, string(os.PathListSeparator)), "/usr/bin:/bin")
 }
@@ -181,11 +214,15 @@ func (g workspaceGit) withEnv(extra ...string) workspaceGit {
 }
 
 func (g workspaceGit) command(ctx context.Context, args ...string) *exec.Cmd {
-	argv := append([]string{gitProgram(), "--no-pager"}, args...)
+	program, _, err := StepProgram("git")
+	argv := append([]string{program, "--no-pager"}, args...)
 	if g.sandbox != nil {
 		argv = g.sandbox.Wrap(argv)
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	if err != nil {
+		cmd.Err = err
+	}
 	cmd.Dir = g.dir
 	// A program that git started can go on to hold the output, after a timeout and after a normal end.
 	cmd.WaitDelay = gitWaitDelay

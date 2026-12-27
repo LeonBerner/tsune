@@ -90,8 +90,8 @@ with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdou
 - **What does not count.** No other setting of the repository counts, and no hook runs. What
   `git replace`, a commit-graph or a bitmap says does not count.
 - **The programs.** They look for `git` and `gh` only in folders of `PATH` with an absolute path. They leave out
-  the folder with the tools of Tsune for the job. The `git` that `gh` starts comes from the same folders.
-  `gh` runs in an empty folder, and not in the workspace.
+  `$TSUNE_DIR`, the `HOME` of the run, each folder below them and each link to one. A program that is not in the
+  other folders is not found. The `git` that `gh` starts comes from the same folders. `gh` runs in an empty folder, and not in the workspace.
 - **The log.** `tsune checkout` and `tsune push` name the `http.*`, `url.*` and `filter.*` settings of the
   repository that they do not use, without the values. The runner does the same after the `checkout` step. The
   log does not name `remote.origin.*`, such as another address of `origin`.
@@ -151,7 +151,7 @@ with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdou
 | `TSUNE_FORGE_READ_TOKEN_<N>` | The token for each other repository that the run can read, counted from 0, for the credential helper of `git`. `merge-gate.sh` gives its agent none |
 | `TSUNE_BRANCH` | `tsune/<job id>`, the branch for the work of the job |
 | `TSUNE_BASE_BRANCH` | The optional base branch of the job, such as `develop` or `release/1.2`. Empty when the job targets the default branch of the repository |
-| `TSUNE_BASE_REF` | `$TSUNE_BASE_SHA` when it is set, else `refs/remotes/origin/<base_branch>` when `base_branch` is set, else `refs/remotes/origin/HEAD`. It is a full name, because git takes a tag before a branch of the same short name. For the name of the branch, use `TSUNE_BASE_BRANCH`. `tsune base`, `check`, `verify`, `gate` and `push` do not read this variable. `tsune push` gives its scanner a commit here, and `merge-gate.sh` gives its agent one |
+| `TSUNE_BASE_REF` | `$TSUNE_BASE_SHA` when it is set, else `refs/remotes/origin/<base_branch>` when `base_branch` is set, else `refs/remotes/origin/HEAD`. It is a full name, because git takes a tag before a branch of the same short name. For the name of the branch, use `TSUNE_BASE_BRANCH`. `tsune base`, `check`, `verify`, `gate` and `push` do not read this variable. The [scanner](push-guard.md#the-scanner) of `tsune push` does not get it, and `merge-gate.sh` gives its agent a commit here |
 | `TSUNE_BASE_SHA` | The commit that an [eval job](evals.md#try-a-factory-change-on-past-jobs) starts from. Set only on eval jobs. `tsune checkout` ends the clone there. `tsune base`, `check`, `verify`, `gate` and `push` take it as the base and do not ask the forge for one. `tsune base --default-branch` prints it too. A checkout script branches from it and fetches nothing later, as the shipped `checkout.sh` does |
 | `TSUNE_START_SHA` | The commit that the branch of a [forked job](run-api.md#fork-a-job) starts from. Set only on forked jobs. A checkout script makes the new branch there, as the shipped `checkout.sh` does. `TSUNE_BASE_REF` stays the base branch, so the diff of the job shows only its own change |
 | `TSUNE_HEAD_SHA` | The head of the pull request that a [merge gate run](merging.md#merge-gate) judges. Set only in that run. A checkout script switches the branch of the job to it, as the shipped `checkout.sh` does. The shipped `merge-gate` agent reads the diff up to it |

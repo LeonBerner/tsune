@@ -351,6 +351,9 @@ func findSecrets(text string, secrets []Secret) []foundSecret {
 	return found
 }
 
+// notFoundExitCode is what a shell gives for a program that it does not find.
+const notFoundExitCode = 127
+
 // A scanner that cannot run holds the push too, so one missing on a runner is
 // never a pass.
 func (g Guard) scanner(ctx context.Context) ([]string, error) {
@@ -358,11 +361,16 @@ func (g Guard) scanner(ctx context.Context) ([]string, error) {
 		return nil, nil
 	}
 	var patch bytes.Buffer
-	if err := g.diff(ctx, &patch, append([]string{"--binary"}, g.change()...)...); err != nil {
+	if err := g.diff(ctx, &patch, append([]string{"--binary", "--text"}, g.change()...)...); err != nil {
 		return nil, fmt.Errorf("read the change for the scanner: %w", err)
 	}
 	if err := g.Scan(ctx, g.Policy.Scanner, &patch); err != nil {
-		return []string{fmt.Sprintf("does not pass the scanner (%v), whose output is in the step log", err)}, nil
+		finding := fmt.Sprintf("does not pass the scanner (%v), whose output is in the step log", err)
+		var ended interface{ ExitCode() int }
+		if errors.As(err, &ended) && ended.ExitCode() == notFoundExitCode {
+			finding += ". The shell or the scanner did not find a program. Install it on the PATH of the runner"
+		}
+		return []string{finding}, nil
 	}
 	return nil, nil
 }

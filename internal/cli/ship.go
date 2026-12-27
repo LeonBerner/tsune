@@ -246,11 +246,18 @@ func pushGuard(base string, options *commandOptions) (*ship.Guard, error) {
 	values := secretValues(guard.Secrets)
 	guard.Scan = func(ctx context.Context, command string, patch io.Reader) error {
 		fmt.Fprintln(options.stdout, "▸ Run the scanner")
+		home, err := os.MkdirTemp("", "tsune-scanner-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(home)
 		var output bytes.Buffer
-		shell := tokenlessShell(ctx, command)
-		shell.Env = append(shell.Env, contract.BaseRefEnv+"="+guard.Base)
+		shell, err := scannerShell(ctx, command, home)
+		if err != nil {
+			return err
+		}
 		shell.Stdin, shell.Stdout, shell.Stderr = patch, &output, &output
-		err := shell.Run()
+		err = shell.Run()
 		// Masked whole before it is cut, so no secret is cut into an unknown one.
 		said := mask.MaskSecrets(output.String(), values...)
 		if extra := len(said) - maxScannerOutput; extra > 0 {
@@ -476,12 +483,38 @@ func checkShell(directory string, options *commandOptions) ship.Shell {
 	}
 }
 
-// A formal check, a repository check and a scanner run or read the change's own code, so none gets
-// the step's token.
+// A formal check and a repository check run the change's own code, so none gets the step's token.
 func tokenlessShell(ctx context.Context, command string) *exec.Cmd {
 	shell := exec.CommandContext(ctx, "sh", "-c", command)
 	shell.Env = withoutForgeToken(os.Environ())
 	return shell
+}
+
+// scannerVariables pass from the step to the scanner, with each LC_ variable. Any other one can name a file that
+// a step wrote and a tool loads.
+var scannerVariables = []string{
+	"LANG", "LANGUAGE", "TZ", "TERM",
+	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+	"SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO",
+}
+
+func scannerShell(ctx context.Context, command, home string) (*exec.Cmd, error) {
+	program, path, err := runner.StepProgram("sh")
+	if err != nil {
+		return nil, err
+	}
+	shell := exec.CommandContext(ctx, program, "-c", command)
+	// Some tools look for settings in each folder above the one where they start.
+	shell.Dir = "/"
+	shell.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return !strings.HasPrefix(name, "LC_") && !slices.Contains(scannerVariables, name)
+	})
+	shell.Env = append(shell.Env, "PATH="+path)
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "TMPDIR", "TMP", "TEMP"} {
+		shell.Env = append(shell.Env, name+"="+home)
+	}
+	return shell, nil
 }
 
 func tokenVariables() []string {

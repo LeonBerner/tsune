@@ -120,3 +120,17 @@ echo work > work.txt; git add .; git commit -qm Work
 	}
 	return checkpoint
 }
+
+func TestAStepStartsNoProgramThatIsALinkIntoTheHomeOfTheRun(t *testing.T) {
+	home, installed := t.TempDir(), t.TempDir()
+	writeExecutable(t, filepath.Join(home, "gh"), "#!/bin/sh\n")
+	if err := os.Symlink(filepath.Join(home, "gh"), filepath.Join(installed, "gh")); err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range map[string]string{"TSUNE_DIR": t.TempDir(), "HOME": home, "PATH": installed} {
+		t.Setenv(name, value)
+	}
+	if program, _, err := StepProgram("gh"); err == nil {
+		t.Errorf("the step starts %s, which it can replace", program)
+	}
+}

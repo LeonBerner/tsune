@@ -81,6 +81,7 @@ type Client struct {
 	own        string
 	inStep     bool
 	path       string
+	missing    error
 }
 
 func New() *Client { return &Client{executable: "gh", timeout: commandTimeout, sem: ghProcessSem} }
@@ -211,6 +212,9 @@ func (c *Client) runInto(ctx context.Context, repository, operation string, inpu
 }
 
 func (c *Client) execute(ctx context.Context, operation string, environment []string, input []byte, stdout io.Writer, args ...string) error {
+	if c.missing != nil {
+		return &Error{Kind: ErrorCommand, Operation: operation, Detail: c.missing.Error(), Err: c.missing}
+	}
 	command := exec.CommandContext(ctx, c.executable, args...)
 	command.WaitDelay = commandWaitDelay
 	command.Env = environment

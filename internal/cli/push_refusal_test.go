@@ -50,7 +50,7 @@ func TestABranchThatMovedAfterTheCheckIsNotRebased(t *testing.T) {
 echo more > more.txt; git add .; git commit -qm More
 git clone -q --branch tsune/j_1 "$REMOTE" "$PERSON"; cd "$PERSON"; echo person > person.txt; git add .; git commit -qm Person; git push -q origin HEAD`, "REMOTE="+remote, "PERSON="+person)
 	setPolicy(t, func(policy *runnerv1.PushGuard) {
-		policy.Scanner = `echo later > later.txt; git add .; git commit -qm Later`
+		policy.Scanner = inWorkspace(t, `echo later > later.txt; git add .; git commit -qm Later`)
 	})
 	before := forgeRefs(t, remote)
 	code, stdout, stderr := push(t)

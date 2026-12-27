@@ -61,7 +61,7 @@ func TestMain(m *testing.M) {
 		}
 		return works()
 	}
-	if err := fakegh.Refuse(home, os.Getenv(refusedEnv)); err != nil {
+	if err := fakegh.Refuse(offline, os.Getenv(refusedEnv)); err != nil {
 		panic(err)
 	}
 	code := porttest.Code(splittest.Main(m), os.Getenv(refusedEnv))

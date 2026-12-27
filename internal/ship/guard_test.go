@@ -233,6 +233,23 @@ func TestTheGuardHoldsWhatTheScannerDoesNotPass(t *testing.T) {
 	wantFindings(t, findings(t, guard), "does not pass the scanner (exit status 1), whose output is in the step log")
 }
 
+func TestTheScannerGetsTheTextOfEachFile(t *testing.T) {
+	repo := guardRepo(t)
+	commitFiles(t, repo, map[string]string{"notes.txt": "a line of text\n", "data.bin": "a\x00b\na line after a NUL byte\n"})
+	guard := guardOf(repo, func(policy *runnerv1.PushGuard) { policy.Scanner = "scan" })
+	var patch []byte
+	guard.Scan = func(_ context.Context, _ string, stdin io.Reader) (err error) {
+		patch, err = io.ReadAll(stdin)
+		return err
+	}
+	wantFindings(t, findings(t, guard))
+	for _, line := range []string{"+a line of text\n", "+a line after a NUL byte\n"} {
+		if !strings.Contains(string(patch), line) {
+			t.Errorf("the scanner got\n%s\nwant the line %q", patch, line)
+		}
+	}
+}
+
 func pushRepo(t *testing.T, repo string, change func(*PushOptions)) (pushed bool, control, log string, err error) {
 	t.Helper()
 	control = t.TempDir()
