@@ -105,6 +105,7 @@ var cases = []struct {
 	{"ParentsAndOnBaseReadTheRepositorysCommits", parentsAndOnBase},
 	{"MergedPRsFindsTheCommitsOfAMergeASquashAndARebase", mergedPRs},
 	{"BlobsAndFileReadTheRepositorysCommits", blobsAndFile},
+	{"BlobsReadsABranchByItsFullName", blobsOfABranch},
 	{"BranchExistsFindsOnlyABranchWithThatName", branchExists},
 	{"ReviewCommentsReadReviewsTheDiffAndTheConversationOldestFirst", reviewComments},
 	{"PullCommitsNameTheirAuthors", pullCommits},
@@ -435,6 +436,26 @@ func blobsAndFile(t *testing.T, h Host) {
 	for _, path := range []string{"missing.lock", "tools"} {
 		if _, err := h.Forge().File(ctx, repo, tip, path); !errors.Is(err, forge.ErrNoFile) {
 			t.Errorf("File(%s) err = %v, want ErrNoFile", path, err)
+		}
+	}
+}
+
+func blobsOfABranch(t *testing.T, h Host) {
+	remote, work := newRemote(t)
+	if err := os.WriteFile(filepath.Join(work, "go.sum"), []byte("v1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	Git(t, work, "add", "--all")
+	Git(t, work, "commit", "--quiet", "-m", "old")
+	old, file := Git(t, work, "rev-parse", "HEAD"), Git(t, work, "rev-parse", "HEAD:go.sum")
+	Git(t, work, "commit", "--quiet", "--allow-empty", "-m", "tip")
+	tip := Git(t, work, "rev-parse", "HEAD")
+	Git(t, work, "push", "--quiet", remote, "main:refs/heads/tsune/j_1", "main:refs/heads/tsune/j_2", old+":refs/tags/tsune/j_1", file+":refs/tags/tsune/j_2", old+":refs/tags/tsune/j_3")
+	h.SetRemote(remote)
+	for branch, want := range map[string]string{"tsune/j_1": tip, "tsune/j_2": tip, "tsune/j_3": ""} {
+		commit, _, err := h.Forge().Blobs(t.Context(), h.Repo(), "refs/heads/"+branch, nil)
+		if commit != want || forge.IsNotFound(err) != (want == "") || want != "" && err != nil {
+			t.Errorf("Blobs of branch %s = %q, %v; want %q", branch, commit, err, want)
 		}
 	}
 }
