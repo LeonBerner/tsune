@@ -546,8 +546,10 @@ Linux, a step can still connect without the proxy. The runner then also sets the
 - `HTTP_PROXY`, for plain HTTP
 - `NODE_USE_ENV_PROXY=1`, for the `fetch`, `http` and `https` of a Node version that knows it. Some
   versions print a warning that this is experimental.
-- `NO_PROXY` with `localhost`, `127.0.0.1`, `0.0.0.0` and `::1`, so that a step reaches a server that
-  it started. The runner [leaves out one that the forge or a credential uses](sandbox.md#limits).
+- `NO_PROXY` with `localhost`, `127.0.0.1`, `0.0.0.0` and `::1`, so that a step reaches a server that it
+  started. On macOS with the sandbox on, that server must listen on [an IPv4
+  address](sandbox.md#the-ports-of-this-machine-on-macos). The runner [leaves out one that the forge or a
+  credential uses](sandbox.md#limits).
 
 **Caution:** Without the sandbox, do not put a password in the runner's `HTTP_PROXY`. Each step gets
 that variable as it is, unless its forge uses plain HTTP.

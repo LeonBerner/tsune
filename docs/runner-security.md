@@ -103,9 +103,10 @@ The sandbox has these gaps:
 - **Network on Linux.** The network is open. A step can reach any host over IP, and services that listen on
   the host's `localhost`, such as the control plane. The runner's proxy refuses private addresses, but a step
   can go around the proxy.
-- **Network on macOS.** A step reaches a service that starts on this machine after the step, except on 7331 and
-  the port in `control_plane`. Other machines can reach a server that a step starts on all addresses.
-  [Limits](sandbox.md#limits) gives each gap with its remedy.
+- **Network on macOS.** A step reaches a service that starts on this machine after the step, except on 7331
+  and the port in `control_plane`. It can also reach a service that the list of macOS leaves out. Other
+  machines can reach a server that a step starts on all addresses. [Limits](sandbox.md#limits) gives each gap
+  with its remedy.
 - **Processes and metadata on macOS.** A step can list the host's processes with tools such as
   `pgrep` and `lsof`. It can also read the metadata of any path, such as its size and dates, even
   where it cannot read the contents. On Linux, a step sees only its own processes, and a path

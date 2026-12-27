@@ -187,7 +187,7 @@ the other.
 | A placeholder gets its value only at its own hosts, on every kind of runner | `TestEveryRunnerBindsTheSamePlaceholdersToTheSameHosts` in `internal/agentrunner` |
 | The proxy of a sandboxed runner opens no private address that `sandbox.reach` does not name, and never the address in `control_plane` | `TestTheProxyOfASandboxedRunnerOpensOnlyReach` in `internal/agentrunner`, `TestReachNeverOpensTheControlPlane` in `internal/egress` |
 | On macOS, the proxy is the only way out of a sandboxed step, and no step connects to the control plane or takes its port | `TestTheProxyIsTheOnlyWayOutOfASandboxedStep`, `TestASandboxedStepLooksUpNoNameWithoutTheProxy` and `TestTheNetworkOfAStepClosesThePortsOfAControlPlane` in `internal/agentrunner`, `TestNoOpenPortOpensAClosedPort` in `internal/sandbox` |
-| On macOS, a step does not start when the runner cannot see which ports are in use | `TestAStepDoesNotStartWhenTheRunnerCannotSeeThePortsInUse` in `internal/sandbox` |
+| On macOS, a step does not start when the runner cannot see which ports are in use | `TestAStepStartsOnlyWhenTheRunnerSeesThePortsInUse` in `internal/sandbox` |
 | A sandboxed step reads and writes no protected path, and a runner that would let a step move one does not start | `TestSandboxReadOpensNoProtectedPath` and `TestARunnerDoesNotStartWhenAStepCouldMoveAProtectedPath` in `internal/agentrunner`, `TestAStepReadsNeitherTheSettingsNorTheStateBesideThem` in `internal/cli` |
 | Each new setting of a local runner is protected or holds no secret file | `TestEachSettingOfALocalRunnerIsProtectedOrHoldsNoSecretFile` in `internal/agentrunner` |
 | No call gives a protected path or a container engine a second name | `TestNoCopyOfAFolderHoldsAProtectedPath` and `TestNoCallGivesAContainerEngineAnotherName` in `internal/agentrunner`, on macOS |
@@ -225,8 +225,14 @@ when you change `internal/sandbox`, `internal/egress` or a connector:
   Use `Wrap` for a program that the runner starts itself, such as Git.
 - The rules for ports come last in the Seatbelt profile. Their order is: the ports in use, `sandbox.reach`, the
   ports of a control plane, the proxy.
+- Seatbelt takes the address of another machine as `localhost` in some cases over IPv6. So each rule that lets
+  a step connect names IPv4: `remote ip4` or `remote tcp4`, never `remote ip`.
 - `netstat` and `sysctl` give a child of the runner an empty list of sockets, and no error. So the look at the
   ports counts only if the list has the runner's own proxy.
+- The list of `nettop` can lack a port, and the name of a program can look like a socket in it. So the list is a
+  second line. Protect a port that must stay closed with `Network.Closed`.
+- The profile refuses the options that tie a socket to an interface. That is a second line too. The rules for
+  addresses keep other machines out.
 - Check an address in the proxy, never a name, and connect to the address that you checked. A second
   lookup can give another one.
 - A tool that goes around the proxy sends a placeholder. So `NO_PROXY` must never name a host that a
