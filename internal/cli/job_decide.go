@@ -230,6 +230,10 @@ func notAsked(found foundJob, kind decision.Kind, err error) error {
 	toSee := "To see how it stands, use " + found.show()
 	if other, ok := errors.AsType[*decision.NotAskedError](err); ok {
 		found.page = other.Page
+		if other.Reason != "" {
+			reason := errors.New(termtext.OneLine(other.Reason))
+			return found.refused(refusal("%w%s %s", reason, fullStop(reason), wayOut(found, kind, toSee)))
+		}
 		return found.refused(refusal("%s. The state of the job is %s. %s", doesNotAsk(kind, other.Page.GetJob()), stateWord(other.Page.GetJob().GetState()), toSee))
 	}
 	if unnamed, ok := errors.AsType[*decision.UnnamedError](err); ok {
@@ -250,6 +254,22 @@ func notAsked(found foundJob, kind decision.Kind, err error) error {
 	return err
 }
 
+func wayOut(found foundJob, kind decision.Kind, toSee string) string {
+	if kind != decision.AllowPush {
+		return toSee
+	}
+	return "Run the job again from an earlier step, which keeps the change. A trigger step after it can start its jobs again. Use " + found.rerunFrom(found.page.GetRerunSteps())
+}
+
+// rerunFrom names the last of the steps, because a run from there keeps the most work.
+func (f foundJob) rerunFrom(steps []string) string {
+	command := "tsune job rerun " + shellWord(f.id)
+	if len(steps) > 0 {
+		command += " --from " + shellWord(termtext.OneLine(steps[len(steps)-1]))
+	}
+	return command + f.flags
+}
+
 func fullStop(after error) string {
 	if strings.HasSuffix(after.Error(), ".") {
 		return ""
@@ -259,6 +279,8 @@ func fullStop(after error) string {
 
 func doesNotAsk(kind decision.Kind, job *tsunev1.Job) string {
 	switch {
+	case kind == decision.Merge && job.GetState() == tsunev1.JobState_JOB_STATE_FAILED && job.GetPullRequest() != nil:
+		return "the job failed, so Tsune does not merge its pull request"
 	case kind == decision.Merge:
 		return "it has no pull request that waits for a person to merge it"
 	case kind == decision.AllowPush:
@@ -279,8 +301,8 @@ func withoutName(found foundJob, kind decision.Kind) string {
 		}
 		return why + ", so merge it on the forge: " + termtext.OneLine(job.GetPullRequest().GetUrl())
 	case decision.AllowPush:
-		return fmt.Sprintf("Tsune held this push before an update, so nobody can allow it. Run the job again, and then read what the push guard finds: tsune job rerun %s --from %s%s",
-			shellWord(found.id), shellWord(termtext.OneLine(job.GetHeldPush().GetStep())), found.flags)
+		return "Tsune held this push before an update, so nobody can allow it. Run the job again, and then read what the push guard finds: " +
+			found.rerunFrom([]string{job.GetHeldPush().GetStep()})
 	}
 	return "the gate names no run, so your answer could count for another gate. Decide in the web app: " + found.webPage()
 }

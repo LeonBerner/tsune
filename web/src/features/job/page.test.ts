@@ -463,6 +463,14 @@ test("a held push says what was found before anything else, and only someone who
   expect(page(UserRole.VIEWER)).not.toMatch(/Allow this push/);
   expect(page(UserRole.MEMBER, false), "with no saved workspace there is nothing to push").not.toMatch(/Allow this push|Or reply/);
 
+  const refusal = /<p data-push-refused[^>]*>(.*?)<\/p>/;
+  expect(html).not.toMatch(refusal);
+  expect(page(UserRole.MEMBER, false).match(refusal)?.[1]).toBe("Nobody can allow this push, because its run did not save the change.");
+  expect(page(UserRole.VIEWER, false)).not.toMatch(refusal);
+  const changed = staticView(detail({ state: JobState.FAILED, heldPush: { runId: "run_1", step: "publish", findings: ["changes protected path go.mod"] } }, { steps, runs: [heldRun(true)], rerunSteps: ["implement"] }));
+  expect(changed).not.toMatch(/Allow this push/);
+  expect(changed.match(refusal)?.[1].replace(/<[^>]+>/g, "")).toBe("Nobody can allow this push now, because publish is no longer in the pipeline, or a gate before it has no approval for this change.");
+
   const second = heldRun(false, { id: "run_2", resumeFromStep: "publish" });
   const older = staticView(detail({ state: JobState.FAILED, heldPush: { runId: "run_2", step: "publish", findings: ["changes protected path go.sum"] } }, { steps, runs: [heldRun(true), second], rerunSteps: ["implement", "publish"] }));
   expect(older, "the findings are about the change of the last run, so an older change is not allowed").not.toMatch(/Allow this push/);

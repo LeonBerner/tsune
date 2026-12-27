@@ -23,8 +23,9 @@ func (p PersonActions) Rerun(ctx context.Context, id, by string, actsFor jobs.Ac
 		return record.Job{}, err
 	}
 	queued, err := p.Signals.Signal(ctx, id, orchestrator.Rerun{By: by, ActsFor: actsFor, FromStep: again.FromStep, AllowHeldPush: again.AllowHeldPush, ReadRun: again.ReadRun, Budget: again.Budget})
+	wrong, isRefused := errors.AsType[*RefusedError](err)
 	switch {
-	case again.AllowHeldPush && (errors.Is(err, jobs.ErrNoHeldPush) || errors.Is(err, jobs.ErrNoCheckpoint)):
+	case again.AllowHeldPush && (errors.Is(err, jobs.ErrNoHeldPush) || errors.Is(err, jobs.ErrNoCheckpoint) || isRefused && wrong.Because == AskInvalid):
 		return record.Job{}, refused(StateForbids, "%w", err)
 	case !errors.Is(err, jobs.ErrStale):
 		return queued, err

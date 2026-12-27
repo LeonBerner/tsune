@@ -4,6 +4,7 @@ package decision
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -61,6 +62,22 @@ func (k Kind) nameIn(page *tsunev1.GetJobResponse) string {
 	return page.GetJob().GetGate().GetRunId()
 }
 
+func (k Kind) refusedIn(page *tsunev1.GetJobResponse) string {
+	switch {
+	case k == Approve:
+		return page.GetJob().GetGate().GetApprovalRefused()
+	case k == AllowPush && !StepOfHeldPushRuns(page):
+		return fmt.Sprintf("Nobody can allow this push now, because step %q is no longer in the pipeline, or a gate before it has no approval for this change.", page.GetJob().GetHeldPush().GetStep())
+	}
+	return ""
+}
+
+// StepOfHeldPushRuns is also true when the server names no step, because then only its answer says why.
+func StepOfHeldPushRuns(page *tsunev1.GetJobResponse) bool {
+	steps := page.GetRerunSteps()
+	return len(steps) == 0 || slices.Contains(steps, page.GetJob().GetHeldPush().GetStep())
+}
+
 func judgedCommit(page *tsunev1.GetJobResponse) string {
 	if page.GetJob().GetMergeGate() == nil {
 		return ""
@@ -102,8 +119,12 @@ type Answer struct {
 	Budget *tsunev1.Budget
 }
 
-// NotAskedError says that the job does not ask for this decision now.
-type NotAskedError struct{ Page *tsunev1.GetJobResponse }
+// NotAskedError says that the job does not ask for this decision now, or that the server takes no such answer.
+type NotAskedError struct {
+	Page *tsunev1.GetJobResponse
+	// Reason is why the server takes no such answer. It can hold escape sequences, so pass it through termtext.OneLine.
+	Reason string
+}
 
 func (e *NotAskedError) Error() string { return "the job does not ask for this decision now" }
 
@@ -137,7 +158,10 @@ func Ask(ctx context.Context, jobs Jobs, jobID string, kind Kind) (*Question, er
 	}
 	page := response.Msg
 	if !kind.Fits(page.GetJob()) {
-		return nil, &NotAskedError{page}
+		return nil, &NotAskedError{Page: page}
+	}
+	if reason := kind.refusedIn(page); reason != "" {
+		return nil, &NotAskedError{Page: page, Reason: reason}
 	}
 	question := &Question{Kind: kind, Page: page, Read: kind.nameIn(page), jobID: jobID}
 	if question.Read == "" {

@@ -138,14 +138,18 @@ func (j judgedJob) mayResume(from string) error {
 		return j.unread
 	}
 	if len(j.pipeline.Steps) == 0 {
-		return refused(AskInvalid, "pipeline %q is no longer in the factory; put it back and use a full rerun instead", j.job.Agent)
+		return refused(AskInvalid, "pipeline %q is no longer in the factory. Put it back, and then run the job again from step %q, or use a full rerun instead, without its saved change.", j.job.Agent, from)
 	}
 	resume := pipelineStepIndex(j.pipeline.Steps, from)
-	if resume < 0 {
-		return refused(AskInvalid, "step %q is not in pipeline %q", from, j.job.Agent)
-	}
 	part := j.part()
 	steps := stepList(part)
+	if resume < 0 {
+		way := ""
+		if j.work.run != "" {
+			way = ". " + wayToRerun(part, j.work)
+		}
+		return refused(AskInvalid, "step %q is not in pipeline %q%s", from, j.job.Agent, way)
+	}
 	if resume < firstAfterCheckout(steps) {
 		return refused(AskInvalid, "cannot resume from step %q; use a full rerun instead", from)
 	}

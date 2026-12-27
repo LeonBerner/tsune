@@ -370,6 +370,8 @@ Possibly nobody read that. The command prints on stderr what it decided about.
 | What the command says | What to do |
 | --- | --- |
 | It cannot show the change, or what the push guard found | Look at the job with `tsune job show`, because somebody else can be faster than you. If it still waits for you, decide in the web app. `--yes` does not help |
+| [The pipeline changed](gates.md#when-the-pipeline-changes), so an approval does not count | Do what the text says. In most cases, you can send the job back, and it keeps its change |
+| The pipeline changed, so nobody can allow the held push | Run the job again with the command that the text names. It keeps the change |
 | The gate names no run | Decide in the web app |
 | No merge gate judged the pull request | Merge it on the forge |
 | Tsune held the push before an update | Run the job again from that step, and read what the push guard finds |

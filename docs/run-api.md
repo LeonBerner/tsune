@@ -618,6 +618,7 @@ forge too. The cancel leaves it there, so the forge can still merge it.
   A step after a gate that nobody approved for this change is not in the list. The call then fails with
   `failed_precondition`, and names the step that keeps the change. See
   [When the pipeline changes](gates.md#when-the-pipeline-changes).
+
   A run saves no checkpoint when its change is over 4 MiB, adds what looks like a secret or
   [cannot be restored](gates.md#when-a-job-fails-at-a-gate).
 - **With a held push.** A job whose push the [push guard](push-guard.md) held has a
@@ -634,8 +635,9 @@ forge too. The cancel leaves it there, so the forge can still merge it.
   from the `step`, without `allowHeldPush`.
 - **Without a held push.** `allowHeldPush` fails with `failed_precondition` where no push is held at that step,
   such as after somebody else allowed it or ran the job again. It fails with the same code if the run saved no
-  checkpoint. If the job cannot resume from that step, the call fails with `invalid_argument`, and so does
-  `runId` without `allowHeldPush`.
+  checkpoint, or if the job cannot resume from that step because [the pipeline
+  changed](gates.md#when-the-pipeline-changes). The error then names the way that keeps the change. `runId`
+  without `allowHeldPush` fails with `invalid_argument`.
 
 <!-- tsune.v1.JobService/RerunJob request -->
 ```json

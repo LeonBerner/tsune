@@ -105,3 +105,31 @@ func TestAPlainRerunWithNothingSavedIsStillAWrongRequest(t *testing.T) {
 		t.Errorf("err = %v, want %v as it is", err, jobs.ErrNoCheckpoint)
 	}
 }
+
+func TestAnAllowanceAfterThePipelineChangedSaysWhatKeepsTheChange(t *testing.T) {
+	for name, test := range map[string]struct{ now, says string }{
+		"the step has a new name":    {"checkout spec build ship", `step "deploy" is not in pipeline "default".` + rerunKeeps("ship")},
+		"a new gate before the step": {"checkout spec new? build deploy", changedAt("new", "new") + rerunKeeps("new")},
+		"the pipeline is gone":       {"", `Put it back, and then run the job again from step "deploy"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, job := jobWithGates(t, gated("checkout spec build deploy"))
+			run := holdPushAt(t, e, "deploy", "changes protected path go.mod", true)
+			if test.now == "" {
+				removePipeline(t, e)
+			} else {
+				changePipeline(t, e, gated(test.now))
+			}
+
+			_, err := personActions(e).Rerun(t.Context(), job.ID, "bob", "", record.Again{FromStep: "deploy", AllowHeldPush: true, ReadRun: run})
+
+			var refused *engine.RefusedError
+			if !errors.As(err, &refused) || refused.Because != engine.StateForbids || !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(test.says)) {
+				t.Errorf("err = %v, want the state of the job to forbid it, with %q", err, test.says)
+			}
+			if got := reloaded(t, e, job); got.State != jobs.Failed || got.PushHeld == nil {
+				t.Errorf("the job is %s with held push %+v, want it as it was", got.State, got.PushHeld)
+			}
+		})
+	}
+}

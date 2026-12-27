@@ -23,8 +23,12 @@ You allow only the push of the run whose findings you read. If the job ran again
 refuses and allows nothing. Then read the findings of the new run.
 
 A push that was held before an update of Tsune can name no run. Nobody can allow it. The page then
-shows no button, and the command says so. Run the job again from the step that held the push. If the guard holds the push again,
-you can allow that one.
+shows no button, and the command says so. Run the job again from the step that held the push. If the guard
+holds the push again, you can allow that one.
+
+The same is true when [the pipeline changed](gates.md#when-the-pipeline-changes) and the held step is gone, or
+nobody approved a gate before it for this change. Run the job again from the step that Tsune names, and it
+keeps the change.
 
 The guard still runs on the allowed push and logs what it finds, and the push goes through. The
 job's log and the audit log (`job.push_allowed`) keep who allowed it. The allowance covers that
