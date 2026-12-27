@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"google.golang.org/protobuf/proto"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
@@ -159,6 +160,130 @@ func TestAChangeThatComesWhileTheWindowIsTooSmallHasItsPlace(t *testing.T) {
 		person.gets(t, inbox, inbox)
 		if person.resizes(t, [2]int{80, 24}); !person.says("The change   3 files") {
 			t.Errorf("%d rows: the change is not on the screen:\n%s", rows, person.sees())
+		}
+	}
+}
+
+func TestAPersonWhoLeftTheEndOfTheQuestionCanGoOnInAnotherWindow(t *testing.T) {
+	job := theGate()
+	job.Gate.Details = strings.Join(numberedWords("detail", 100), " ")
+	inbox := withChange(inboxOf(job), job, manyFiles(3, 40))
+	for name, message := range map[string]tea.Msg{"a key": keyOf("?"), "news": inbox, "another size": tea.WindowSizeMsg{Width: 60, Height: 20}, "enter": keyOf("enter")} {
+		person := sit(t, 30, 8, inbox)
+		person.types(t, "enter")
+		for range 200 {
+			person.types(t, "space")
+		}
+		person.types(t, "esc")
+		person.resizes(t, [2]int{120, 30})
+		before := person.sees()
+		if person.gets(t, message); name == "news" && person.sees() != before {
+			t.Errorf("the same news changes the screen from\n%s\nto\n%s", before, person.sees())
+		}
+		person.types(t, "esc", "enter")
+		if !person.says("Read the change.") {
+			t.Errorf("after %s, Enter does not show the start of the question:\n%s", name, person.sees())
+		}
+	}
+}
+
+func TestALaterSizeGoesBackToTheLastPlaceOfAKey(t *testing.T) {
+	job := theGate()
+	job.Gate.Details = strings.Join(numberedWords("detail", 400), " ")
+	inbox := withChange(inboxOf(job), job, manyFiles(3, 40))
+	page := &tsunev1.GetJobResponse{Job: proto.CloneOf(job)}
+	page.Job.Gate.Triggers = []*tsunev1.GateTrigger{{Step: "apply", Jobs: []*tsunev1.PlannedJob{{Repo: "harbor/api", Title: "One"}}}}
+	for name, between := range map[string][]tea.Msg{
+		"only sizes":              {},
+		"news":                    {inbox},
+		"the page":                {withPage(inbox, page)},
+		"the keys":                {keyOf("?"), tea.WindowSizeMsg{Width: 60, Height: 30}, keyOf("esc")},
+		"a key that does nothing": {keyOf("x")},
+		"a window with all of it": {tea.WindowSizeMsg{Width: 200, Height: 400}, keyOf("up"), keyOf("down")},
+	} {
+		person := sit(t, 40, 20, inbox)
+		person.types(t, "enter", "space", "space", "space", "down")
+		before := person.topOfTheScroll()
+		person.gets(t, tea.WindowSizeMsg{Width: 150, Height: 30})
+		person.gets(t, between...)
+		if person.gets(t, tea.WindowSizeMsg{Width: 40, Height: 20}); person.topOfTheScroll() != before {
+			t.Errorf("%s: back at the first size the top is\n%s\nwant\n%s", name, person.topOfTheScroll(), before)
+		}
+	}
+}
+
+func TestALineThatNeedsFewerRowsKeepsItsLastRowAtTheTop(t *testing.T) {
+	marked := strings.Repeat("e\u0301\u0302\u0303", 40)
+	person := readsChange(t, 30, 12, notCommitted(file(changed, "a", hunk(1, 1, "+"+marked+"end", "+the line below", "+x", "+x", "+x", "+x", "+x", "+x", "+x", "+x", "+x"))))
+	for !strings.Contains(person.topOfTheScroll(), "end") || !strings.Contains(strings.Split(person.topOfTheScroll(), "\n")[0], "end") {
+		person.types(t, "down")
+	}
+	person.resizes(t, [2]int{70, 12})
+	if first, _, _ := strings.Cut(person.topOfTheScroll(), "\n"); !strings.Contains(first, "end") {
+		t.Errorf("the row at the top is %q, want the line that ends with end:\n%s", first, person.sees())
+	}
+}
+
+func TestARowThatStartsWithASpaceKeepsItsWordAtTheTop(t *testing.T) {
+	line := strings.Join(numberedWords("word", 60), " ")
+	found := 0
+	for columns := 30; columns < 60; columns++ {
+		person := readsChange(t, columns, 12, notCommitted(file(changed, "a", hunk(1, 1, "+"+line, "+"+line, "+"+line))))
+		rows := func() []string { return append(strings.Split(person.topOfTheScroll(), "\n"), "") }
+		person.types(t, "n")
+		for range 25 {
+			person.types(t, "down")
+			_, text, _ := strings.Cut(rows()[0], "┆ ")
+			if !strings.HasPrefix(text, " word") {
+				continue
+			}
+			found++
+			word, before := text[1:8], person.now
+			for other := columns - 10; other < columns+20; other++ {
+				person.resizes(t, [2]int{other, 12})
+				_, top, _ := strings.Cut(strings.ReplaceAll(rows()[0], "│", "┆"), "┆ ")
+				_, next, _ := strings.Cut(rows()[1], "┆ ")
+				if at := strings.Index(top+next, word); at < 0 || at >= len(top) {
+					t.Fatalf("%d and then %d columns: the row at the top is %q, want the one with %s:\n%s", columns, other, top, word, person.sees())
+				}
+			}
+			person.now, person.seen = before, nil
+		}
+	}
+	if found < 10 {
+		t.Errorf("only %d rows start with a space", found)
+	}
+}
+
+func TestTheHeadingOfTheChangeStaysAtTheTopWhenTheChangeComes(t *testing.T) {
+	job := theGate()
+	job.Gate.Details = strings.Join(numberedWords("detail", 100), "\n")
+	for _, up := range []int{1, 2} {
+		person := sit(t, 80, 10, inboxOf(job))
+		person.types(t, "enter")
+		for !strings.HasPrefix(strings.TrimSpace(strings.Split(person.topOfTheScroll(), "\n")[0]), "The change") {
+			before := person.now.readAbove
+			if person.types(t, "down"); person.now.readAbove == before {
+				person.resizes(t, [2]int{80, person.now.height - up})
+			}
+		}
+		person.gets(t, withChange(inboxOf(job), job, smallChange()))
+		if first, _, _ := strings.Cut(person.topOfTheScroll(), "\n"); !strings.Contains(first, "The change   3 files") {
+			t.Errorf("the row at the top is %q:\n%s", first, person.sees())
+		}
+	}
+}
+
+func TestNewsDoNotMoveAPersonInARowWithOnlySpaces(t *testing.T) {
+	job := theGate()
+	for _, sign := range []string{"x", "設"} {
+		inbox := withChange(inboxOf(job), job, notCommitted(file(changed, "a", hunk(1, 1, "+"+sign+strings.Repeat(" ", 900)+sign))))
+		person := sit(t, 49, 12, inbox)
+		person.types(t, "enter", "n", "space", "down", "down", "down")
+		first, _, _ := strings.Cut(person.topOfTheScroll(), "\n")
+		before := person.now.readAbove
+		if person.gets(t, inbox, inbox); person.now.readAbove != before || strings.TrimSpace(first) != "+ ┆" {
+			t.Errorf("the row %q was row %d at the top, and now it is row %d", first, before, person.now.readAbove)
 		}
 	}
 }

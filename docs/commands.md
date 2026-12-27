@@ -107,9 +107,11 @@ At a [gate](gates.md), Enter also shows the change that the question is about, b
 - A sign that hides or that changes the order of the text shows as its code, such as `\u202e`. An emoji in a subject
   keeps its sign.
 - In a name, a tab shows as `\t`, and another odd blank as its code, such as `\u00a0`. A space at the start or the end of
-  a name shows as `\x20`. At the end of a removed or an added line, blanks show in the same way. Elsewhere in a line, a tab shows as
-  spaces.
-- If a removed and an added line still look the same, a sentence above the lines says so.
+  a name shows as `\x20`. At the end of a removed or an added line, blanks show in the same way. Elsewhere in a line, a
+  tab shows as spaces.
+- A removed and an added line can look the same. An example is a tab, a line end or a wide space such as `U+3000` that
+  differs. A sentence above the lines then says so. An empty line or a lone bracket beside another change does not count.
+  Letters that look alike have no such sentence, for example an accent that is written in two ways.
 - The number beside a removed line is from the old file. Each other number is from the new file. A narrow window
   shows no numbers.
 - A merge shows its change against each parent, so a file can stand there more than once. The counts then also

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 )
@@ -346,7 +347,7 @@ func lookTheSame(lines []changeLine) bool {
 			for _, text := range removed {
 				gone[text] = true
 			}
-			found = slices.ContainsFunc(added, func(text string) bool { return gone[text] })
+			found = slices.Equal(removed, added) || slices.ContainsFunc(added, func(text string) bool { return gone[text] && hasWord(text) })
 		}
 		removed, added = removed[:0], added[:0]
 		return found
@@ -361,15 +362,22 @@ func lookTheSame(lines []changeLine) bool {
 			}
 			removed = append(removed, withPlainSpaces(line))
 		case line.sign == '\\' && len(added) > 0:
-			// The line before has no end, and this row says so.
-			added = added[:len(added)-1]
+			// A line with no end looks like another one with no end only, because this row stands below it.
+			added[len(added)-1] += "\n"
 		case line.sign == '\\' && len(removed) > 0:
-			removed = removed[:len(removed)-1]
+			removed[len(removed)-1] += "\n"
 		case endsBlock():
 			return true
 		}
 	}
 	return endsBlock()
+}
+
+var blankCodes = strings.NewReplacer(`\x20`, "", `\t`, "")
+
+// hasWord is false for the empty lines and the lone brackets, which Git often gives as removed and added beside another change.
+func hasWord(text string) bool {
+	return strings.ContainsFunc(blankCodes.Replace(text), func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) })
 }
 
 func withPlainSpaces(line changeLine) string {

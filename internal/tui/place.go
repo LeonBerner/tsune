@@ -35,17 +35,22 @@ type place struct {
 	blank int
 }
 
-// here is the zero place at the start, also if a title comes above it later.
+// here is the zero place if nobody reads, because readAbove is then a row of an old layout.
 func (s state) here() place {
 	row := s.readAbove
-	if row == 0 {
+	if row == 0 || !s.reads {
 		return place{}
 	}
 	for _, section := range s.sections() {
 		if row < len(section.rows) {
 			before := lettersBefore(section.rows)
 			first := sort.SearchInts(before, before[row])
-			return place{section: section.kind, at: before[row], blank: row - first}
+			there := place{section: section.kind, at: before[row], blank: row - first}
+			if section.kind == changeSection {
+				// The heading is the second line here, and also in the change that comes later.
+				there.line = min(row, 1)
+			}
+			return there
 		}
 		row -= len(section.rows)
 	}
@@ -60,9 +65,6 @@ func (s state) goesBackTo(there place) state {
 	}
 	s.change = s.change.in(s.columns())
 	s.readAbove = 0
-	if there == (place{}) {
-		return s
-	}
 	for _, section := range s.sections() {
 		if section.kind == there.section {
 			s.readAbove += rowWith(there, section.rows)
@@ -113,10 +115,19 @@ func (v *changeView) lineAt(row int) (line, at int) {
 	}
 	line = sort.SearchInts(v.starts, row+1) - 1
 	row -= v.starts[line]
-	if breaks := v.breaks[line]; row > 0 && breaks != nil {
-		return line, breaks[row-1]
+	if row == 0 {
+		return line, 0
 	}
-	return line, row * v.lines[line].room(v.columns)
+	room := v.lines[line].room(v.columns)
+	at = row * room
+	if breaks := v.breaks[line]; breaks != nil {
+		at = breaks[row-1]
+	}
+	// In another width, a space at the start can stand at the end of the row before.
+	if text := v.textOf(line, row, room); strings.TrimSpace(text) != "" {
+		at += len(text) - len(strings.TrimLeft(text, " "))
+	}
+	return line, at
 }
 
 func (v *changeView) rowOf(line, at int) int {
