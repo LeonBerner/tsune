@@ -37,6 +37,8 @@ type state struct {
 
 	reads     bool
 	readAbove int
+	// chosen is the last place that a key showed, and a new size of the window goes back to it.
+	chosen place
 	// wantsChange lasts until another question opens, so that a person who goes back keeps the change.
 	wantsChange bool
 	// change is nil until the server gave the change of the question of open.
@@ -69,6 +71,7 @@ func update(before state, message tea.Msg) (state, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		before.width, before.height = message.Width, message.Height
 		before.kitLeft = false
+		before = before.goesBackTo(before.chosen)
 	case tea.ColorProfileMsg:
 		before.profile = message.Profile
 	case tea.BackgroundColorMsg:
@@ -77,7 +80,7 @@ func update(before state, message tea.Msg) (state, tea.Cmd) {
 			before.ground, before.behind = groundOf(message), rgbOf(message)
 		}
 	case Inbox:
-		before = before.gets(message)
+		before = before.gets(message).goesBackTo(before.here())
 	case tea.KeyPressMsg:
 		switch key := message.String(); key {
 		case "q", "ctrl+c":
@@ -85,7 +88,11 @@ func update(before state, message tea.Msg) (state, tea.Cmd) {
 		case "ctrl+z":
 			return before, tea.Suspend
 		default:
-			before = before.presses(key)
+			after := before.presses(key).inWindow()
+			if !before.reads || after.readAbove != before.readAbove {
+				after.chosen = after.here()
+			}
+			return after, nil
 		}
 	}
 	return before.inWindow(), nil
@@ -168,6 +175,7 @@ func (s state) presses(key string) state {
 		return s.readsOn(key)
 	case key == "enter":
 		s.reads, s.readAbove, s.wantsChange = true, 0, true
+		return s.takesChange()
 	case key == "s":
 		return s.skips()
 	case notNumber == nil:

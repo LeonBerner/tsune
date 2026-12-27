@@ -121,7 +121,7 @@ func linesOfChange(change *tsunev1.GetGateChangeResponse) (lines []changeLine, s
 		w.filesOf(files)
 	}
 	w.gap()
-	w.add(secondLine, "The change ends here. It does not show file modes, authors or the text below a subject.")
+	w.add(secondLine, "The change ends here. It does not show file modes, line ends, authors or the text below a subject.")
 	return w.lines, w.stops
 }
 
@@ -150,7 +150,7 @@ func (w *changeWriter) start(start *tsunev1.WorkStart) {
 		w.add(headingLine, "This work starts from "+shortSHA(start.GetSha())+", which is "+behind+" the base branch.")
 	}
 	if start.GetBaseBranch() != "" {
-		w.quote("branch", inFull(start.GetBaseBranch()))
+		w.quote("branch", nameInFull(start.GetBaseBranch()))
 	}
 }
 
@@ -175,7 +175,7 @@ func (w *changeWriter) commit(number, all int, commit *tsunev1.CommitChange, sub
 	}
 	w.gap()
 	w.add(headingLine, fmt.Sprintf("Commit %d of %d   %s   %s", number, all, shortSHA(commit.GetSha()), what))
-	w.quote("", cmp.Or(inFull(commit.GetSubject()), "No subject"))
+	w.quote("", cmp.Or(subjectInFull(commit.GetSubject()), "No subject"))
 	switch {
 	case len(parents) > 0:
 		w.add(secondLine, fmt.Sprintf("A merge joins %d commits. Each list below shows what it changes against one of them.", len(parents)))
@@ -208,10 +208,10 @@ func (w *changeWriter) parent(parent *tsunev1.ParentChange, parents int, subject
 	w.gap()
 	w.add(headingLine, "Against "+shortSHA(parent.GetSha())+"   "+countsOf(parent.GetFiles()).inWords())
 	if parent.GetBaseBranch() != "" {
-		w.quote("branch", inFull(parent.GetBaseBranch()))
+		w.quote("branch", nameInFull(parent.GetBaseBranch()))
 	}
 	if subject := subjects[parent.GetSha()]; subject != "" {
-		w.quote("commit", inFull(subject))
+		w.quote("commit", subjectInFull(subject))
 	}
 	if len(parent.GetFiles()) == 0 {
 		others := "side"
@@ -246,10 +246,11 @@ func (w *changeWriter) file(file *tsunev1.FileChange) {
 	} else {
 		w.quote("", nameInFull(file.GetPath()))
 	}
-	if why := aboutLines(file); why != "" {
+	lines := linesOfFile(file.GetHunks())
+	if why := aboutLines(file, lines); why != "" {
 		w.add(plainLine, why)
 	}
-	w.hunks(file.GetHunks())
+	w.lines = append(w.lines, lines...)
 	w.fileEnd = len(w.lines)
 }
 
@@ -269,15 +270,15 @@ func wordOf(kind tsunev1.FileChangeKind) string {
 
 var submoduleLine = regexp.MustCompile(`^[-+]Subproject commit [0-9a-f]{40,64}(-dirty)?$`)
 
-func aboutLines(file *tsunev1.FileChange) string {
+func aboutLines(file *tsunev1.FileChange, lines []changeLine) string {
 	hunks := file.GetHunks()
 	switch {
 	case file.GetBinary():
 		return "A binary file has no lines to show."
 	case len(hunks) == 1 && !slices.ContainsFunc(hunks[0].GetLines(), func(line string) bool { return !submoduleLine.MatchString(line) }):
 		return "This is perhaps a submodule. Its files are then not in this change."
-	case slices.ContainsFunc(hunks, hidesAChange):
-		return "Some removed and added lines look the same. Perhaps the ends of the lines changed. The server does not say."
+	case lookTheSame(lines):
+		return "Some removed and added lines look the same here. Spaces, tabs, the ends of the lines or bytes that are not UTF-8 can differ."
 	case len(hunks) > 0:
 		return ""
 	case file.GetKind() == tsunev1.FileChangeKind_FILE_CHANGE_KIND_ADDED:
@@ -290,31 +291,8 @@ func aboutLines(file *tsunev1.FileChange) string {
 	return "No line changed. Perhaps the mode of the file changed. The server does not say."
 }
 
-// hidesAChange finds an added line that equals the removed one in its place, because the server leaves out a carriage return.
-func hidesAChange(hunk *tsunev1.DiffHunk) bool {
-	var removed []string
-	added := 0
-	for _, line := range hunk.GetLines() {
-		switch {
-		case strings.HasPrefix(line, "-"):
-			if added > 0 {
-				removed, added = nil, 0
-			}
-			removed = append(removed, line[1:])
-		case strings.HasPrefix(line, "+"):
-			if added < len(removed) && removed[added] == line[1:] {
-				return true
-			}
-			added++
-		default:
-			removed, added = nil, 0
-		}
-	}
-	return false
-}
-
-func (w *changeWriter) hunks(hunks []*tsunev1.DiffHunk) {
-	first, digits := len(w.lines), 1
+func linesOfFile(hunks []*tsunev1.DiffHunk) (lines []changeLine) {
+	digits := 1
 	nextUnchanged := 0
 	for i, hunk := range hunks {
 		before, after := int(hunk.GetOldStart()), int(hunk.GetNewStart())
@@ -323,7 +301,7 @@ func (w *changeWriter) hunks(hunks []*tsunev1.DiffHunk) {
 			if skipped := after - nextUnchanged; skipped > 0 {
 				between += " " + counted(skipped, "line", "lines") + " with no change"
 			}
-			w.add(secondLine, between)
+			lines = append(lines, changeLine{kind: secondLine, text: between})
 		}
 		for _, text := range hunk.GetLines() {
 			line := changeLine{kind: fileLine, sign: ' ', text: text}
@@ -342,14 +320,66 @@ func (w *changeWriter) hunks(hunks []*tsunev1.DiffHunk) {
 			default:
 				line.sign = '?'
 			}
-			line.text = inFull(line.text)
+			if line.sign == '+' || line.sign == '−' {
+				line.text = changedInFull(line.text)
+			} else {
+				line.text = inFull(line.text)
+			}
 			line.ascii = isPlainASCII(line.text)
 			digits = max(digits, len(strconv.Itoa(line.number)))
-			w.lines = append(w.lines, line)
+			lines = append(lines, line)
 		}
 		nextUnchanged = after
 	}
-	for i := range w.lines[first:] {
-		w.lines[first+i].digits = digits
+	for i := range lines {
+		lines[i].digits = digits
 	}
+	return lines
+}
+
+// lookTheSame compares the removed and the added lines of each block as a person sees them.
+func lookTheSame(lines []changeLine) bool {
+	var removed, added []string
+	endsBlock := func() (found bool) {
+		if len(removed) > 0 && len(added) > 0 {
+			gone := make(map[string]bool, len(removed))
+			for _, text := range removed {
+				gone[text] = true
+			}
+			found = slices.ContainsFunc(added, func(text string) bool { return gone[text] })
+		}
+		removed, added = removed[:0], added[:0]
+		return found
+	}
+	for _, line := range lines {
+		switch {
+		case line.sign == '+':
+			added = append(added, withPlainSpaces(line))
+		case line.sign == '−':
+			if len(added) > 0 && endsBlock() {
+				return true
+			}
+			removed = append(removed, withPlainSpaces(line))
+		case line.sign == '\\' && len(added) > 0:
+			// The line before has no end, and this row says so.
+			added = added[:len(added)-1]
+		case line.sign == '\\' && len(removed) > 0:
+			removed = removed[:len(removed)-1]
+		case endsBlock():
+			return true
+		}
+	}
+	return endsBlock()
+}
+
+func withPlainSpaces(line changeLine) string {
+	if line.ascii {
+		return line.text
+	}
+	return strings.Map(func(r rune) rune {
+		if isBlank(r) {
+			return ' '
+		}
+		return r
+	}, line.text)
 }

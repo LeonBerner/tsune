@@ -117,6 +117,24 @@ func TestAnotherGateEndsTheReadOfAChangeAndGetsItsOwn(t *testing.T) {
 	})
 }
 
+func TestAFastWayBackToAGateKeepsItsChange(t *testing.T) {
+	readsAChange(t, func(t *testing.T, plane *inboxPlane, inbox *follows) {
+		leavesAndComesBack := func() {
+			inbox.reads("", "")
+			inbox.reads("j_1", "r_j_1")
+		}
+		plane.set(func() { plane.atGates.takes = 10 * time.Second })
+		inbox.reads("j_1", "r_j_1")
+		time.Sleep(time.Second)
+		leavesAndComesBack()
+		time.Sleep(time.Minute)
+		requireChange(t, inbox.last(t), "j_1")
+		leavesAndComesBack()
+		time.Sleep(time.Minute)
+		requireChange(t, inbox.last(t), "j_1")
+	})
+}
+
 func TestAPersonWhoGoesFromGateToGateFastReadsOnlySomeChanges(t *testing.T) {
 	readsAChange(t, func(t *testing.T, plane *inboxPlane, inbox *follows) {
 		for i := range 60 {

@@ -134,7 +134,8 @@ func TestTheScreenOfASmallChange(t *testing.T) {
   1 + │ # Config
 
   The change ends here. It does not show file
-  modes, authors or the text below a subject.`)
+  modes, line ends, authors or the text below
+  a subject.`)
 }
 
 func TestTheChangeFollowsTheWholeQuestionInOneScroll(t *testing.T) {
@@ -191,7 +192,7 @@ func TestEachKindOfFileSaysWhatItIs(t *testing.T) {
 		"perhaps a submodule": {file(changed, "lib", hunk(1, 1, "-Subproject commit "+shaOne, "+Subproject commit "+shaTwo)),
 			"File 1 of 1   changed   +1 −1\n  │ lib\n  This is perhaps a submodule. Its files are then not in this change.\n  1 − │ Subproject commit " + shaOne + "\n  1 + │ Subproject commit " + shaTwo},
 		"no end of line":         {file(changed, "a", hunk(1, 1, "-a", "+b", `\ No newline at end of file`)), "File 1 of 1   changed   +1 −1\n  │ a\n  1 − │ a\n  1 + │ b\n    \\ │ No newline at end of file"},
-		"line ends":              {file(changed, "a", hunk(1, 1, "-a", "-b", "+a", "+b")), "File 1 of 1   changed   +2 −2\n  │ a\n  Some removed and added lines look the same. Perhaps the ends of the lines changed. The server does not say.\n  1 − │ a\n  2 − │ b\n  1 + │ a\n  2 + │ b"},
+		"line ends":              {file(changed, "a", hunk(1, 1, "-a", "-b", "+a", "+b")), "File 1 of 1   changed   +2 −2\n  │ a\n  Some removed and added lines look the same here. Spaces, tabs, the ends of the lines or bytes that are not UTF-8\n  can differ.\n  1 − │ a\n  2 − │ b\n  1 + │ a\n  2 + │ b"},
 		"a line that moved":      {file(changed, "a", hunk(1, 1, "-a", " b", "+a")), "File 1 of 1   changed   +1 −1\n  │ a\n  1 − │ a\n  1   │ b\n  2 + │ a"},
 		"only the last line end": {file(changed, "a", hunk(1, 1, "-a", `\ No newline at end of file`, "+a")), "File 1 of 1   changed   +1 −1\n  │ a\n  1 − │ a\n    \\ │ No newline at end of file\n  1 + │ a"},
 		"an odd mark":            {file(changed, "a", hunk(1, 1, "", "*b")), "File 1 of 1   changed   +0 −0\n  │ a\n  1   │\n    ? │ *b"},
@@ -201,6 +202,38 @@ func TestEachKindOfFileSaysWhatItIs(t *testing.T) {
 				t.Errorf("the change is\n%s\nwant in it\n  %s", got, test.want)
 			}
 		})
+	}
+}
+
+func TestLinesThatLookTheSameHaveAWarning(t *testing.T) {
+	const warning = "Some removed and added lines look the same here. Spaces, tabs, the ends of the lines or bytes that are not UTF-8 can differ."
+	const noEnd = `\ No newline at end of file`
+	for name, test := range map[string]struct {
+		lines []string
+		warns bool
+	}{
+		"a tab and spaces":                         {[]string{"-\tfoo", "+    foo"}, true},
+		"a space that is wider":                    {[]string{"-a b", "+a\u00a0b"}, true},
+		"a blank of Braille":                       {[]string{"-a b", "+a\u2800b"}, true},
+		"bytes that are not UTF-8":                 {[]string{"-a\ufffdb", "+a\ufffdb"}, true},
+		"another place in the same block":          {[]string{"-a", "-b", "+b"}, true},
+		"a later added line":                       {[]string{"-a", "+b", "+a"}, true},
+		"the ends of the lines, and no last end":   {[]string{"-a", "-b", noEnd, "+a", "+b", noEnd}, true},
+		"the last of three blocks":                 {[]string{"-a", "+b", " c", "-d", "+e", " f", "-g", "+g"}, true},
+		"spaces at the end, which show":            {[]string{"-foo", "+foo  "}, false},
+		"only the last end, which has its own row": {[]string{"-a", noEnd, "+a"}, false},
+		"only the last end, which is gone":         {[]string{"-a", "+a", noEnd}, false},
+		"a line that moves over another one":       {[]string{"-a", " b", "+a"}, false},
+		"other lines":                              {[]string{"-a", "-b", "+c"}, false},
+		"only added lines":                         {[]string{"+a", "+a"}, false},
+	} {
+		got := readsChange(t, 160, 60, notCommitted(file(changed, "a", hunk(1, 1, test.lines...)))).changeOnly()
+		if strings.Contains(got, "\n  │ a\n  "+warning+"\n") != test.warns {
+			t.Errorf("%s: want the warning: %t\n%s", name, test.warns, got)
+		}
+	}
+	if got := readsChange(t, 160, 60, notCommitted(file(changed, "a", hunk(1, 1, "-a"), hunk(9, 9, "+a")))).changeOnly(); strings.Contains(got, warning) {
+		t.Errorf("two parts of a file with the same text have the warning:\n%s", got)
 	}
 }
 
@@ -275,9 +308,9 @@ func TestAChangeWithNoFileOrNoRepository(t *testing.T) {
 		change       *tsunev1.GetGateChangeResponse
 		whole, first string
 	}{
-		"nothing changed": {notCommitted(), "  The change   No file changed\n\n  The change ends here. It does not show file modes, authors or the text below a subject.", "No file changed"},
+		"nothing changed": {notCommitted(), "  The change   No file changed\n\n  The change ends here. It does not show file modes, line ends, authors or the text below a subject.", "No file changed"},
 		"a commit with no file": {&tsunev1.GetGateChangeResponse{Commits: []*tsunev1.CommitChange{commit(shaOne, "Start the build again")}},
-			"  The change   No file changed, 1 commit\n\n  Commit 1 of 1   1a2b3c4   no file\n  │ Start the build again\n  This commit changes no file.\n\n  The change ends here. It does not show file modes, authors or the text below a subject.", "No file changed, 1 commit"},
+			"  The change   No file changed, 1 commit\n\n  Commit 1 of 1   1a2b3c4   no file\n  │ Start the build again\n  This commit changes no file.\n\n  The change ends here. It does not show file modes, line ends, authors or the text below a subject.", "No file changed, 1 commit"},
 		"no repository": {&tsunev1.GetGateChangeResponse{NoRepository: true}, "  The change   unknown\n  The workspace has no Git repository, so Tsune does not know what changed.", "The change is unknown"},
 	} {
 		person := readsChange(t, 120, 60, test.change)
@@ -481,7 +514,7 @@ func withStops(text string) string {
 
 var oddTexts = []string{
 	"", " ", "\treturn err", "x\ty\tz", "    indented  ", strings.Repeat("0123456789", 23), "ファイル設定を一度だけ読み込む。ファイル設定を一度だけ読み込む。そして終わり", "e\u0301\u0302 " + strings.Repeat("a\u0301", 60), strings.Repeat("\u0301", 90),
-	"a\u202eb\u2066c", "zero\u200bwidth\ufeff", "👩\u200d💻 ⚠\ufe0f", "\x1b[31mred\x1b[2J", "漢\t字\tend", "  File 1 of 1   changed", "The change ends here.", "│ not a bar", "- 1 − │ minus", "+++ b/x", "--- a/x", "@@ -1 +1 @@", "cr\rcr", "a\nb",
+	"a\u202eb\u2066c", "zero\u200bwidth\ufeff", "👩\u200d💻 ⚠\ufe0f", "\x1b[31mred\x1b[2J", "漢\t字\tend", "end \t ", "字  ", "  File 1 of 1   changed", "The change ends here.", "│ not a bar", "- 1 − │ minus", "+++ b/x", "--- a/x", "@@ -1 +1 @@", "cr\rcr", "a\nb",
 }
 
 func TestEachLineOfTheChangeIsThereWithItsNumberAndSign(t *testing.T) {
@@ -497,15 +530,20 @@ func TestEachLineOfTheChangeIsThereWithItsNumberAndSign(t *testing.T) {
 				part := hunk(before, after)
 				for range 1 + random.IntN(12) {
 					text := oddTexts[random.IntN(len(oddTexts))]
-					clean := strings.ReplaceAll(withStops(strings.ReplaceAll(termtext.VisibleControls(text), "\n", `\n`)), "\t", "")
+					visible := func(text string) string {
+						text = strings.NewReplacer("\ufe0f", `\ufe0f`, "\n", `\n`).Replace(termtext.VisibleControls(text))
+						return withStops(text)
+					}
+					clean, whole := visible(text), strings.TrimRight(text, " \t")
+					withEnd := visible(whole) + strings.NewReplacer(" ", `\x20`, "\t", `\t`).Replace(text[len(whole):])
 					switch random.IntN(3) {
 					case 0:
 						part.Lines = append(part.Lines, "+"+text)
-						want = append(want, shownLine{strconv.Itoa(int(after)), "+", clean})
+						want = append(want, shownLine{strconv.Itoa(int(after)), "+", withEnd})
 						after++
 					case 1:
 						part.Lines = append(part.Lines, "-"+text)
-						want = append(want, shownLine{strconv.Itoa(int(before)), "−", clean})
+						want = append(want, shownLine{strconv.Itoa(int(before)), "−", withEnd})
 						before++
 					case 2:
 						part.Lines = append(part.Lines, " "+text)
@@ -605,7 +643,8 @@ func TestNoTextOfAChangeLooksLikeTheInterface(t *testing.T) {
 }
 
 func TestANameShowsTheSpacesAndTabsThatNobodySees(t *testing.T) {
-	for path, want := range map[string]string{"a.go ": `a.go\x20`, "  a.go": `\x20\x20a.go`, "a\tb": `a\tb`, "a b.go": "a b.go", " ": `\x20`, "": "No name", "a\u00adb": `a\u00adb`} {
+	for path, want := range map[string]string{"a.go ": `a.go\x20`, "  a.go": `\x20\x20a.go`, "a\tb": `a\tb`, "a b.go": "a b.go", " ": `\x20`, "": "No name", "a\u00adb": `a\u00adb`,
+		"a\u00a0b": `a\u00a0b`, "a\u2800b": `a\u2800b`, "a\u3000": `a\u3000`, "⚠\ufe0f.go": `⚠\ufe0f.go`} {
 		if got := readsChange(t, 80, 40, notCommitted(file(added, path))).changeOnly(); !strings.Contains(got, "\n  │ "+want+"\n  The file is empty.") {
 			t.Errorf("the name %+q does not show as %s:\n%s", path, want, got)
 		}
@@ -716,31 +755,35 @@ func TestTheScreenNamesTheKeysAndThePlace(t *testing.T) {
 	}
 }
 
-func TestTheAnswerAndTheWindowKeepThePlaceOfThePerson(t *testing.T) {
-	job := theGate()
-	job.Gate.Details = strings.Join(numberedWords("detail", 100), "\n")
-	inbox := inboxOf(job)
-	person := sit(t, 80, 24, inbox)
-	person.types(t, "enter", "space", "space")
-	before := person.topOfTheScroll()
-	person.gets(t, withChange(inbox, job, manyFiles(5, 40)))
-	if person.topOfTheScroll() != before {
-		t.Errorf("the answer moves the question:\n%s", person.sees())
+func TestAPersonWhoComesBackSeesTheChangeAtOnce(t *testing.T) {
+	first, second := theGate(), gateJob("j_2", "Another job", "harbor/api", 0, "")
+	for name, test := range map[string]struct {
+		jobs []*tsunev1.Job
+		back []string
+	}{
+		"one job":  {[]*tsunev1.Job{first}, []string{"esc", "s"}},
+		"two jobs": {[]*tsunev1.Job{first, second}, []string{"esc", "1", "1"}},
+	} {
+		person := sit(t, 80, 40, inboxOf(test.jobs...))
+		person.types(t, "enter")
+		person.gets(t, withChange(inboxOf(test.jobs...), first, smallChange()))
+		before := person.sees()
+		person.types(t, test.back...)
+		if !person.says("Enter shows the change") {
+			t.Errorf("%s: the person is not back at the first screen of the gate:\n%s", name, person.sees())
+		}
+		if person.types(t, "enter"); person.sees() != before {
+			t.Errorf("%s: a person who comes back sees\n%s\nwant\n%s", name, person.sees(), before)
+		}
 	}
-	person.types(t, "n", "n", "n")
-	place := person.now
-	person.gets(t, withChange(inbox, job, manyFiles(5, 40)))
-	if person.now.readAbove != place.readAbove || person.now.change != place.change {
-		t.Errorf("the same change moves the place from line %d to %d, or it is laid out again", place.readAbove, person.now.readAbove)
-	}
-	for _, size := range [][2]int{{49, 30}, {200, 60}, {20, 6}, {80, 24}} {
-		person.resizes(t, size)
-		person.requireFit(t, size[0], size[1])
-	}
-	person.resizes(t, [2]int{120, 40})
-	person.types(t, "esc")
-	if person.types(t, "enter"); !person.says("detail000") || !person.says("The change") && len(person.details()) == 0 {
-		t.Errorf("a person who comes back does not start at the question:\n%s", person.sees())
+}
+
+func TestAnEmojiInASubjectStaysAsItIs(t *testing.T) {
+	got := readsChange(t, 80, 40, &tsunev1.GetGateChangeResponse{Commits: []*tsunev1.CommitChange{commit(shaOne, "♻\ufe0f Refactor a\ufe0f", file(changed, "♻\ufe0f.go", hunk(1, 1, "+♻\ufe0f")))}}).changeOnly()
+	for _, want := range []string{"│ ♻\ufe0f Refactor a\\ufe0f\n", "│ ♻\\ufe0f.go\n", "+ │ ♻\\ufe0f\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the change is\n%s\nwant in it %q", got, want)
+		}
 	}
 }
 

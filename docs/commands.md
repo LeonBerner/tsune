@@ -104,8 +104,12 @@ At a [gate](gates.md), Enter also shows the change that the question is about, b
 
 - The text of the repository and of the agent always stands behind a bar. A line with no bar is from Tsune. A
   long line goes on in the next row behind the bar `┆`, and no line is cut.
-- A sign that nobody can see shows as its code, such as `\u202e`, which changes the order of the text. In a name,
-  a tab shows as `\t`, and a space at the start or the end as `\x20`. In a line, a tab shows as spaces.
+- A sign that hides or that changes the order of the text shows as its code, such as `\u202e`. An emoji in a subject
+  keeps its sign.
+- In a name, a tab shows as `\t`, and another odd blank as its code, such as `\u00a0`. A space at the start or the end of
+  a name shows as `\x20`. At the end of a removed or an added line, blanks show in the same way. Elsewhere in a line, a tab shows as
+  spaces.
+- If a removed and an added line still look the same, a sentence above the lines says so.
 - The number beside a removed line is from the old file. Each other number is from the new file. A narrow window
   shows no numbers.
 - A merge shows its change against each parent, so a file can stand there more than once. The counts then also
@@ -113,8 +117,8 @@ At a [gate](gates.md), Enter also shows the change that the question is about, b
 - If Tsune cannot read the change, it says why. A workspace with no Git repository has an unknown change.
 - The gate cannot show everything. Read [what a gate does not show](gates.md#what-a-gate-does-not-show).
 
-Tsune reads the change when you press Enter. After that, the first screen shows the counts of it until you open
-another job.
+Tsune reads the change when you press Enter, and it reads it again after you opened another job. After a read, the first
+screen shows the counts until you open another job. The place in the text stays when the window gets another size.
 
 ### The keys
 

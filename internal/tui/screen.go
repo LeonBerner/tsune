@@ -476,40 +476,42 @@ func (s state) rowsFrom(first, count int) []string {
 	return append(rows, s.indentedRows(s.change.draw(max(first-len(lines), 0), count-len(rows), s.palette()))...)
 }
 
-func (s state) question() (lines []string) {
+func (s state) sections() (all []section) {
 	second := s.palette().second
-	quote := func(text string) {
-		if strings.TrimSpace(text) == "" {
-			return
+	quote := func(kind sectionKind, texts ...string) {
+		one := section{kind: kind}
+		for _, text := range texts {
+			if strings.TrimSpace(text) == "" {
+				continue
+			}
+			for _, line := range quoted(text, s.columns()-termtext.Width(quoteBar)) {
+				one.rows = append(one.rows, margin+painted(second, quoteBar)+line)
+			}
+			one.rows = append(one.rows, "")
 		}
-		for _, line := range quoted(text, s.columns()-termtext.Width(quoteBar)) {
-			lines = append(lines, margin+painted(second, quoteBar)+line)
-		}
-		lines = append(lines, "")
+		all = append(all, one)
 	}
 	if _, wholeTitle := s.headOfQuestion(time.Time{}); !wholeTitle {
-		quote(oneLine(s.open.GetTitle()))
+		quote(titleSection, oneLine(s.open.GetTitle()))
 	}
 	why := jobwords.WhyOf(s.open, s.page)
-	for _, text := range append(slices.Clone(why.Known), why.More) {
-		quote(text)
-	}
+	quote(reasonSection, append(slices.Clone(why.Known), why.More)...)
 	if jobwords.QuestionOf(s.open).Kind == jobwords.Approve {
-		quote(s.open.GetGate().GetDetails())
-		for _, starts := range jobwords.TriggersOf(s.page.GetJob().GetGate()) {
-			quote(startsInLines(starts))
+		quote(detailsSection, s.open.GetGate().GetDetails())
+		var starts []string
+		for _, one := range jobwords.TriggersOf(s.page.GetJob().GetGate()) {
+			starts = append(starts, startsInLines(one))
 		}
+		quote(startsSection, starts...)
 	}
 	if id := oneLine(s.open.GetId()); id != "" {
-		for line := range wrapped("tsune job show "+id+" says more about this job", s.columns()) {
-			lines = append(lines, s.indented(second, line)...)
-		}
+		lines := slices.Collect(wrapped("tsune job show "+id+" says more about this job", s.columns()))
+		all = append(all, section{jobSection, s.indented(second, lines...)})
 	}
 	if _, _, asks := s.gate(); asks && s.change == nil {
-		lines = append(lines, "")
-		lines = append(lines, s.withoutChange()...)
+		all = append(all, section{changeSection, append([]string{""}, s.withoutChange()...)})
 	}
-	return lines
+	return all
 }
 
 // withoutChange stands in the place of the change, and it never says that nothing changed.

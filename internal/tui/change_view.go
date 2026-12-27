@@ -22,7 +22,6 @@ const (
 )
 
 type changeView struct {
-	read    *tsunev1.GetGateChangeResponse
 	summary string
 	lines   []changeLine
 	// stops has the line at which each file starts, with all that stands between it and the file before.
@@ -41,7 +40,7 @@ func viewOf(change *tsunev1.GetGateChangeResponse) *changeView {
 	if change.GetNoRepository() {
 		summary = "The change is unknown"
 	}
-	return &changeView{read: change, summary: summary, lines: lines, stops: stops}
+	return &changeView{summary: summary, lines: lines, stops: stops}
 }
 
 func (v *changeView) in(columns int) *changeView {
@@ -53,7 +52,7 @@ func (v *changeView) in(columns int) *changeView {
 	row := 0
 	for i, line := range v.lines {
 		next.starts = append(next.starts, row)
-		room := columns - termtext.Width(line.gutter(columns, true))
+		room := line.room(columns)
 		switch {
 		case line.ascii && len(line.text) <= room:
 			row++
@@ -94,6 +93,8 @@ func (v *changeView) rows() int {
 	}
 	return v.starts[len(v.lines)]
 }
+
+func (l changeLine) room(columns int) int { return columns - termtext.Width(l.gutter(columns, true)) }
 
 func (l changeLine) gutter(columns int, first bool) string {
 	end := bar

@@ -62,6 +62,20 @@ func TestASignThatShowsNothingIsVisible(t *testing.T) {
 	}
 }
 
+func TestASignThatMakesAnEmojiStaysBehindOne(t *testing.T) {
+	for text, want := range map[string]string{
+		"⚠\ufe0f": "⚠\ufe0f", "♻\ufe0f ❤\ufe0f": "♻\ufe0f ❤\ufe0f", "👍\ufe0f": "👍\ufe0f", "↔\ufe0f": "↔\ufe0f", "™\ufe0f": "™\ufe0f",
+		"\ufe0f": `\ufe0f`, "a\ufe0f": `a\ufe0f`, "1\ufe0f": `1\ufe0f`, "設\ufe0f": `設\ufe0f`, "⚠\ufe0f\ufe0f": "⚠\ufe0f" + `\ufe0f`, "⚠\ufe0e": `⚠\ufe0e`, "⚠\u200b\ufe0f": `⚠\u200b\ufe0f`, "│\ufe0f": `│\ufe0f`,
+	} {
+		if got := VisibleControls(text); got != want {
+			t.Errorf("%+q becomes %+q, want %+q", text, got, want)
+		}
+		if got, want := VisibleSigns(text), strings.ReplaceAll(want, "\ufe0f", `\ufe0f`); got != want {
+			t.Errorf("%+q becomes %+q with each sign, want %+q", text, got, want)
+		}
+	}
+}
+
 func TestALogIsTheSameHoweverItIsCut(t *testing.T) {
 	const output, want = "\x1b[31mred 漢\x1b[0m\r\n== step fake ==\n\x1b]0;title\aend", "red 漢\n == step fake ==\nend\n"
 	for size := 1; size <= len(output); size++ {
