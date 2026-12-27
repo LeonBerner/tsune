@@ -66,6 +66,33 @@ func TestWatchNamesEachDistinctDenialOnce(t *testing.T) {
 	}
 }
 
+func TestWatchSaysHowAStepReachesTheNetwork(t *testing.T) {
+	file, network := "Sandbox: node(41) deny(1) file-read-data /Users/me/.npmrc\ntsune-tag", "Sandbox: node(41) deny(1) network-outbound 192.0.2.1:443\ntsune-tag"
+	for name, test := range map[string]struct {
+		denied    []string
+		want, not []string
+	}{
+		"only the network":       {[]string{network}, []string{"only through the proxy", "sandbox.reach"}, []string{"sandbox.read"}},
+		"a file and the network": {[]string{network, file}, []string{"only through the proxy", "sandbox.reach", "sandbox.read"}, nil},
+		"a file, and no network": {[]string{file}, []string{"sandbox.read"}, []string{"sandbox.reach"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeLog(t, true, test.denied...)
+			got := watchUnifiedLog(Policy{Tag: "tsune-tag"})(true)
+			for _, want := range test.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("the block lacks %q:\n%s", want, got)
+				}
+			}
+			for _, not := range test.not {
+				if strings.Contains(got, not) {
+					t.Errorf("the block has %q:\n%s", not, got)
+				}
+			}
+		})
+	}
+}
+
 func TestWatchCapsTheBlock(t *testing.T) {
 	var messages []string
 	for index := range 30 {

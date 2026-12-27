@@ -20,6 +20,10 @@ import (
 
 var sandboxDenial = regexp.MustCompile(`Operation not permitted`)
 
+var networkDenial = regexp.MustCompile(`operation not permitted`)
+
+func requireProxyOnly(*testing.T) {}
+
 // Every Mac has Seatbelt, so the sandbox tests fail where it cannot run.
 func requireSandbox(*testing.T) {}
 
@@ -83,6 +87,53 @@ func TestSandboxedStepThatFailsRecordsWhatTheSandboxDenied(t *testing.T) {
 		if !strings.Contains(recorded, want) {
 			t.Fatalf("recorded stderr lacks %q:\n%s", want, recorded)
 		}
+	}
+}
+
+func TestAStepThatCannotReachAnAddressLearnsWhichSettingOpensIt(t *testing.T) {
+	s := newSandboxedRunner(t, Sandbox{}, "")
+	service := freeService(t)
+	service.start(t)
+	request := sandboxedRequest("curl -sS -m 5 http://" + service.at("127.0.0.1"))
+	if result := s.local.Execute(t.Context(), request); result.State != runner.StateFailed || service.asked.Load() != 0 {
+		t.Fatalf("result = %+v, and the service got %d requests", result, service.asked.Load())
+	}
+	recorded := s.recordedStderr(t, request.RunID)
+	for _, want := range []string{"only through the proxy", "sandbox.reach"} {
+		if !strings.Contains(recorded, want) {
+			t.Errorf("the step says %q, want %q in it", recorded, want)
+		}
+	}
+}
+
+const findNames = `import ctypes, socket, sys
+library, port = ctypes.CDLL(None), ctypes.c_uint()
+bootstrap = ctypes.c_uint.in_dll(library, "bootstrap_port")
+try:
+    socket.getaddrinfo(sys.argv[1], None)
+    print("resolver")
+except OSError:
+    pass
+if library.bootstrap_look_up(bootstrap, b"com.apple.dnssd.service", ctypes.byref(port)) == 0:
+    print("service")
+`
+
+func TestASandboxedStepLooksUpNoNameWithoutTheProxy(t *testing.T) {
+	name, err := exec.Command("/usr/sbin/scutil", "--get", "LocalHostName").Output()
+	if err != nil {
+		t.Skipf("this machine has no name in its own network: %v", err)
+	}
+	own := strings.TrimSpace(string(name)) + ".local"
+	usual, err := exec.Command("/usr/bin/python3", "-c", findNames, own).Output()
+	if err != nil || !strings.Contains(string(usual), "service") {
+		t.Fatalf("without the sandbox, a program finds %q, %v", usual, err)
+	}
+	if !strings.Contains(string(usual), "resolver") {
+		t.Logf("the resolver does not know %s, so this run checks only the service", own)
+	}
+	s := newSandboxedRunner(t, Sandbox{}, "")
+	if found := s.mustSucceed(t, "/usr/bin/python3 -c "+quote(findNames)+" "+quote(own)+" 2> /dev/null"); found != "" {
+		t.Errorf("a step looks up names with: %q", found)
 	}
 }
 
