@@ -251,6 +251,9 @@ stderr.
   whatever scripts and build files an agent changed in the workspace. Keep pushing out of your
   agents' prompts, as the shipped ones do. Let the tripwire and the forge's branch rules hold the
   merge.
+- An `allow` pattern for a name, such as `.github`, also lets through what is below that name. This counts for later
+  changes too, for example when a folder takes the place of the link.
+- The guard does not see inside a submodule. It sees only that the commit of the submodule changed.
 - A process that an earlier step left running can have the same rights as `tsune push`. The guard does not hold
   against such a process. [The sandbox on Linux](sandbox.md#how-a-step-sees-the-sandbox-on-linux) ends each
   process of a step with the step.
