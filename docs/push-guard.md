@@ -148,8 +148,8 @@ the workspace decides the base. Only an [eval job](evals.md#try-a-factory-change
 has a fixed commit instead, `$TSUNE_BASE_SHA`.
 
 The change starts where the branch left the base branch. After some merges, a branch left it at more than one
-commit. Then the guard compares the protected paths with each of these commits. It does not hold a file that is as
-the base branch has it now. It takes the limits and the patch for the scanner from one of them.
+commit. The guard then compares the protected paths with each of these commits. Only in this case, it does not hold a
+file that is as the base branch has it now. It takes the limits and the patch for the scanner from one of them.
 
 When the forge does not give the base branch in 5 minutes, or refuses it, `tsune push` sends nothing. The step
 fails, and its last line says `pushed nothing, because the forge did not give the base branch`. The
@@ -192,11 +192,12 @@ next. The job does not show as Push held, and an allowance does not count:
 
 | The reason | What to do |
 | --- | --- |
-| The workspace is on another branch than `$TSUNE_BRANCH`, or on no branch | Put the work on the branch of the job and switch to it. Then run the job again from the step |
-| The guard cannot check the change, for example because an object is missing, is damaged or has another content than its ID | Run the job again from the start. Or apply `change.patch` in a new clone, look at it and push it |
+| The workspace is on another branch than `$TSUNE_BRANCH`, or on no branch | Change the step that leaves the branch of the job. Then run the job again from the start |
+| The guard cannot check the change, for example because an object is missing, is damaged or has another content than its ID | Run the job again from the start |
 
-The message says if `change.patch` has the work. For another branch, the patch has the commits of the branch
-that is checked out. If that one has none, the patch has those of the job's branch.
+If `change.patch` has the work, the message says so. Then you can also apply the patch in a new clone, look at it
+and push it. For another branch, the patch has the commits of the branch that is checked out. If that one has none,
+the patch has those of the job's branch.
 
 ### Pushes and failed steps
 
@@ -257,9 +258,7 @@ stderr.
 - A process that an earlier step left running can have the same rights as `tsune push`. The guard does not hold
   against such a process. [The sandbox on Linux](sandbox.md#how-a-step-sees-the-sandbox-on-linux) ends each
   process of a step with the step.
-- The search for secrets reads the text of files and the messages of commits. It does not read the names of
-  files, or the author and the other headers of a commit. It does not find a secret that is encoded, or in text
-  with another encoding than UTF-8.
+- The search for secrets reads the lines that the change adds to files, and the messages of its commits.
 - A shallow clone of a large repository can need more than 5 minutes for its history. Then `tsune push` pushes
   nothing. Clone with the whole history in `checkout`, as the shipped `checkout.sh` does.
 - A scanner that is missing from a runner holds every push of that runner's jobs.
