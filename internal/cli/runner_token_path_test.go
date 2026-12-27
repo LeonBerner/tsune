@@ -105,3 +105,12 @@ sandbox: {enabled: true, deny: ["/nothing\e[2J\r\ntsune: saved"]}
 		}
 	}
 }
+
+func TestTheFirstPartOfATokenLeavesTheOldToken(t *testing.T) {
+	path := writeConfigFile(t, newMachine(t), "state/runner.token", oldRunnerToken+"\n")
+
+	got := setToken(t, strings.NewReader(newRunnerToken[:len(newRunnerToken)-1]))
+
+	requireTextError(t, got, 2)
+	requireToken(t, path, oldRunnerToken)
+}

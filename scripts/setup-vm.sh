@@ -92,38 +92,57 @@ curl -fsSL "$service_base_url/tsune-runner.service" \
 
 # Put each download above this line, so that a failed one changes nothing about a token.
 
+# Ctrl+C does not reach the program of another account, so the script stops when that program ends.
+trap 'exit 130' INT
+
+# A program of another account gets no terminal of root, so its streams are pipes and its session is its own.
+as_account() (
+  account=$1
+  home=$(home_of "$account") || exit 1
+  shift
+  [[ ! -t 0 ]] || exec </dev/null
+  {
+    env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$home" \
+      runuser -u "$account" -- setsid --wait "$@" 2>&1 >&3 3>&- | tee >&2
+  } 3>&1 | tee
+)
+
 # Root opens no file in the home of an account. Each account reads and writes its own.
 made_config=$runtime_home/.tsune/runner.yaml
 made_token=$runtime_home/.tsune/state/runner.token
 runner_config=$runner_home/.tsune/runner.yaml
 
-runner_token() {
-  runuser -u "$runner_user" -- env HOME="$runner_home" tsune runner set-token "$@"
-}
-
 # The runner keeps a runner.yaml that it has. The new name comes only after a whole copy, and the source goes last.
 move_settings() {
-  if ! runuser -u "$runtime_user" -- test -e "$made_config"; then
+  if ! as_account "$runtime_user" test -e "$made_config"; then
     return
   fi
-  if ! runuser -u "$runner_user" -- test -e "$runner_config"; then
-    runuser -u "$runtime_user" -- cat "$made_config" |
-      runuser -u "$runner_user" -- sh -c 'umask 077 && mkdir -p "$(dirname "$1")" && cat >"$1.new"' sh "$runner_config"
-    runuser -u "$runner_user" -- mv -f "$runner_config.new" "$runner_config"
+  if ! as_account "$runner_user" test -e "$runner_config"; then
+    as_account "$runtime_user" cat "$made_config" |
+      as_account "$runner_user" sh -c 'umask 077 && mkdir -p "$(dirname "$1")" && cat >"$1.new"' sh "$runner_config"
+    as_account "$runner_user" mv -f "$runner_config.new" "$runner_config"
   fi
-  runuser -u "$runtime_user" -- rm -f "$made_config"
+  as_account "$runtime_user" rm -f "$made_config"
 }
 
 move_settings
-found=$(runner_token --check)
+found=$(as_account "$runner_user" tsune runner set-token --check)
 case $found in
-present) ;;
+present)
+  if ! as_account "$runner_user" test -e "$runner_config"; then
+    echo "$runner_user has a token and no $runner_config, so its steps would run without the sandbox. Run su -P - $runner_user, write ~/.tsune/runner.yaml with the line sandbox: {enabled: true}, and run exit. Then run this script again." >&2
+    exit 1
+  fi
+  ;;
 missing)
-  runuser -u "$runtime_user" -- env HOME="$runtime_home" bash -c 'cd && tsune init --sandbox'
+  if ! as_account "$runtime_user" bash -c 'cd && tsune init --sandbox'; then
+    echo "tsune init failed. If the token is revoked, do not run the command above. Follow https://github.com/LeonBerner/tsune/blob/main/docs/vm-deployment.md#replace-a-lost-runner-token, and run this script again." >&2
+    exit 1
+  fi
   move_settings
   ;;
 elsewhere)
-  echo "control_plane in $runner_config names another machine, so this script leaves the token of the runner as it is and does not run tsune init."
+  echo "control_plane in $runner_config is not a loopback address. So this script takes it for another machine, leaves the token of the runner as it is and does not run tsune init."
   ;;
 *)
   echo "tsune runner set-token --check gave an answer that this script does not know" >&2
@@ -132,11 +151,11 @@ elsewhere)
 esac
 
 # A token that waits here comes from init, or from a person who followed its advice about a revoked token.
-if [[ $found == missing ]] || { [[ $found == present ]] && runuser -u "$runtime_user" -- test -s "$made_token"; }; then
+if [[ $found == missing ]] || { [[ $found == present ]] && as_account "$runtime_user" test -s "$made_token"; }; then
   # A pipe from one account to the other could save the first part of a token.
-  waiting_token=$(runuser -u "$runtime_user" -- cat "$made_token")
-  printf '%s\n' "$waiting_token" | runner_token
-  runuser -u "$runtime_user" -- rm -f "$made_token"
+  waiting_token=$(as_account "$runtime_user" cat "$made_token")
+  printf '%s\n' "$waiting_token" | as_account "$runner_user" tsune runner set-token
+  as_account "$runtime_user" rm -f "$made_token"
 fi
 
 install -m 0644 "$service_tmp_dir/tsune-control-plane.service" \
@@ -160,12 +179,12 @@ Tsune is installed. On a new VM, the control plane does not run yet, because
 it needs the GitHub account that Tsune works as.
 
 Next steps:
-  1. Run `su - tsune`, then edit ~/.tsune/config.yaml and set github.handle
+  1. Run `su -P - tsune`, then edit ~/.tsune/config.yaml and set github.handle
      and github.repositories. TSUNE_GITHUB_HANDLE in
      /etc/tsune/control-plane.env can name the account too. Set up a GitHub App
      and add github.app, as in
      https://github.com/LeonBerner/tsune/blob/main/docs/github-app.md.
-  2. Run `su - tsune-runner`, then edit ~/.tsune/runner.yaml and name in
+  2. Run `su -P - tsune-runner`, then edit ~/.tsune/runner.yaml and name in
      credentials the variable each harness reads. Each step runs in a sandbox with a private
      home, where a Claude login saved in ~/.claude does not reach. Use
      ANTHROPIC_API_KEY, or run `/opt/tsune-agents/.local/bin/claude setup-token`
@@ -177,10 +196,11 @@ Next steps:
   4. Run `systemctl enable --now tsune-control-plane`. If it ran before, run
      `systemctl restart tsune-control-plane` instead.
   5. Without a GitHub App, run this command as root:
-     `(set -a; . /etc/tsune/runner.env; runuser -u tsune-runner -- env HOME=/home/tsune-runner bash -c 'cd && exec tsune runner check --repo owner/name')`
-  6. Run `systemctl enable --now tsune-runner`.
+     `env -i PATH="$PATH" bash -c 'set -a; . /etc/tsune/runner.env; HOME=/home/tsune-runner; cd / && exec runuser -P -u tsune-runner -- tsune runner check --repo owner/name'`
+  6. Run `systemctl enable --now tsune-runner`. If it ran before, run
+     `systemctl restart tsune-runner` instead.
   7. Check `systemctl status tsune-control-plane tsune-runner`.
-  8. Run `su - tsune -c 'tsune token create your-name'` and copy the token.
+  8. Run `su -P - tsune -c 'tsune token create your-name'` and copy the token.
 
 Keep the control plane on 127.0.0.1. Reach it from your computer with:
   ssh -N -L 7331:127.0.0.1:7331 tsune

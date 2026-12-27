@@ -1,6 +1,10 @@
+import os
+import pty
 import re
+import select
 import shlex
 import shutil
+import signal
 import subprocess
 import tempfile
 import textwrap
@@ -47,12 +51,30 @@ echo "${ACCOUNT-root}" >"$ROOT/cloned"
 mkdir -p "${@: -1}"
 echo "github: {handle: ours}" >"${@: -1}/config.yaml\"""",
     "install": 'words=(); while [ $# -gt 0 ]; do case $1 in -o|-g) shift ;; *) words+=("$1") ;; esac; shift; done; exec /usr/bin/install "${words[@]}"',
-    "runuser": """while [ "$1" != -- ]; do
-  [ "$1" != -u ] || export ACCOUNT=$2
+    "env": """[ "$1" = -i ] || exec /usr/bin/env "$@"
+shift
+exec /usr/bin/env -i ${ACCOUNT+ACCOUNT="$ACCOUNT"} ROOT="$ROOT" UNITS="$UNITS" BROKEN="${BROKEN-}" "${@/#PATH=/PATH=$ROOT/bin:}\"""",
+    # The program starts in a session of its own, and says what it still has of root.
+    "setsid": """[ "$1" = --wait ] || exit 1
+shift
+exec /usr/bin/perl -MPOSIX -e 'POSIX::setsid() > 0 or die "setsid: $!";
+  my @has = grep { -t $_->[1] } ["stdin", *STDIN], ["stdout", *STDOUT], ["stderr", *STDERR];
+  push @has, ["a terminal"] if open my $terminal, "+<", "/dev/tty";
+  push @has, ["the environment"] if exists $ENV{OF_ROOT};
+  open my $log, ">>", "$ENV{ROOT}/sessions";
+  print $log "$ENV{ACCOUNT} has ", (join(", ", map { $_->[0] } @has) || "nothing"), "\\n"; close $log;
+  exec @ARGV or die "$ARGV[0]: $!"' -- "$@\"""",
+    "runuser": """pty=
+while [ "$1" != -- ]; do
+  case $1 in
+  -u) export ACCOUNT=$2 ;;
+  -P) pty='-P ' ;;
+  esac
   shift
 done
 shift
-echo "$ACCOUNT $*" >>"$ROOT/runs"
+[ -z "$pty" ] || [ -z "${OF_ROOT-}" ] || pty='-P with the environment of root '
+echo "$ACCOUNT $pty$*" >>"$ROOT/runs"
 """ + AS_ACCOUNT,
     "su": """login=
 [ "$1" != - ] || { login=1; shift; }
@@ -148,17 +170,22 @@ def opened_by_root(commands):
     """The paths in the home of an account that root itself opens in these commands."""
     words = shlex.shlex(commands.replace("\\\n", " ").replace("\n", " ; "), posix=True, punctuation_chars=True)
     words.whitespace_split = True
-    opened, program, target = [], None, False
+    opened, program, before, target = [], None, None, False
     for word in words:
         if set(word) <= set("();|&"):
             program = None
         elif set(word) <= set("<>"):
             target = True
+        elif not target and program is None and (word in ("env", "-i") or re.match(r"\w+=", word)):
+            continue
         else:
             program = program or word
-            if re.search(r"/home/[^/]+/|~", word) and (target or program not in ("runuser", "su")):
+            if program == "bash" and before == "-c":
+                opened += opened_by_root(word)
+            elif re.search(r"/home/[^/]+/|~", word) and (target or program not in ("runuser", "su")):
                 opened.append(word)
             target = False
+        before = word
     return opened
 
 
@@ -549,6 +576,10 @@ class SetupVMTests(unittest.TestCase):
             ("rm ~tsune/a", 1),
             ("runuser -u tsune -- cat /home/tsune/a | su - tsune-runner -c 'cat > ~/a'", 0),
             ("chmod 0700 /home/tsune", 0),
+            ("env -i HOME=/home/tsune cat /home/tsune/a", 1),
+            ("env -i bash -c 'runuser -u tsune -- cat /home/tsune/a | tee /home/tsune-runner/a'", 1),
+            ("env -i bash -o pipefail -c 'runuser -u tsune -- cat /home/tsune/a &&\n rm /home/tsune/a'", 1),
+            ("env -i bash -c 'runuser -u tsune -- cat /home/tsune/a' </dev/null 2>&1 | cat", 0),
         ):
             self.assertEqual(len(opened_by_root(line)), opened, line)
         page = (ROOT / "docs/vm-deployment.md").read_text(encoding="utf-8")
@@ -558,21 +589,173 @@ class SetupVMTests(unittest.TestCase):
             self.assertEqual(opened_by_root(block), [], block)
 
     def test_the_page_gives_the_runner_a_new_token_in_place_of_a_lost_or_dead_one(self):
-        makes = 'case "$*" in "token create "*" --runner") echo "$ACCOUNT" >"$ROOT/made-by"; echo mch_next; exit ;; esac'
-        self.program(self.root / "bin/tsune", f"{makes}\n{FAKES['tsune']}")
+        self.makes_tokens()
         for old in (None, "mch_dead\n"):
             with self.subTest(old=old):
                 self.empty_the_homes()
-                self.write({"tsune-runner/.tsune/runner.yaml": 'token_file: "keys/token"\n'})
+                self.write({"tsune-runner/.tsune/runner.yaml": 'token_file: "keys/token"\n', "tsune/.tsune/state/runner.token": "mch_waits\n"})
                 if old:
                     self.write({"tsune-runner/.tsune/keys/token": old})
                 (self.root / "started").unlink(missing_ok=True)
                 self.set_homes(CLOSED_TO_ROOT)
                 said = "".join(self.run_as_root(block) for block in self.blocks(self.section("Replace a lost runner token")))
                 self.assertEqual(self.read("tsune-runner/.tsune/keys/token"), "mch_next\n")
+                self.assertIsNone(self.read("tsune/.tsune/state/runner.token"))
                 self.assertEqual(self.lines("made-by"), ["tsune"])
                 self.assertNotIn("mch_next", said)
                 self.assertEqual(self.lines("started"), ["tsune-runner"])
+
+    def run_in_a_terminal(self, *command):
+        """Each stream of the command is the terminal of root, and the environment holds a value of root."""
+        for name in ("sessions", "runs"):
+            (self.root / name).unlink(missing_ok=True)
+        self.set_homes(CLOSED_TO_ROOT)
+        process, terminal = pty.fork()
+        if process == 0:
+            os.chdir(self.root)
+            os.execve(command[0], command, {**self.environment(), "OF_ROOT": "1"})
+        said = b""
+        try:
+            while part := os.read(terminal, 4096):
+                said += part
+        except OSError:  # Linux gives an error at the end
+            pass
+        os.close(terminal)
+        code = os.waitstatus_to_exitcode(os.waitpid(process, 0)[1])
+        self.set_homes(OPEN)
+        return code, said.decode()
+
+    def test_the_test_sees_what_a_program_has_of_root(self):
+        self.run_in_a_terminal("/bin/bash", "-c", "runuser -u tsune -- setsid --wait true")
+        self.assertEqual(self.lines("sessions"), ["tsune has stdin, stdout, stderr, the environment"])
+
+    def assertNothingOfRoot(self, said):
+        self.assertTrue(self.lines("runs"), said)
+        in_a_session = [run for run in self.lines("runs") if re.match(r"\S+ (env HOME=\S+ )?setsid --wait ", run)]
+        with_a_terminal_of_its_own = [run for run in self.lines("runs") if re.match(r"\S+ -P (?!with the environment)", run)]
+        self.assertEqual(sorted(in_a_session + with_a_terminal_of_its_own), sorted(self.lines("runs")))
+        self.assertEqual(len(self.lines("sessions")), len(in_a_session))
+        self.assertLessEqual(set(self.lines("sessions")), {"tsune has nothing", "tsune-runner has nothing"}, said)
+
+    def test_a_program_of_another_account_gets_no_terminal_of_root(self):
+        for run in ("first", "second", "with a token that waits"):
+            with self.subTest(run=run):
+                if run == "with a token that waits":
+                    self.write({"tsune/.tsune/state/runner.token": "mch_next\n"})
+                code, said = self.run_in_a_terminal("/bin/bash", str(self.script))
+                self.assertEqual(code, 0, said)
+                self.assertNothingOfRoot(said)
+        self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), "mch_next\n")
+        self.assertIn("Next steps", said)
+
+    def test_a_program_of_another_account_gets_no_terminal_of_root_from_the_page(self):
+        printed, _ = self.set_up()
+        self.makes_tokens()
+        page = (ROOT / "docs/vm-deployment.md").read_text(encoding="utf-8")
+        for name, text in (("page", page), ("printed", printed)):
+            shells = re.findall(r"(?m)(?:^ *|[`|;&] *)(su [^`\n]*)", text)
+            self.assertTrue(shells)
+            self.assertEqual([shell for shell in shells if not shell.startswith("su -P - ")], [], name)
+        for name, text in (("page", page), ("script", (ROOT / "scripts/setup-vm.sh").read_text(encoding="utf-8"))):
+            for start in re.findall(r"runuser -.*", text):
+                self.assertRegex(start, r"^runuser (-P -u \S+ -- |-u \S+ -- (env HOME=\S+ )?setsid --wait )", name)
+        check = re.search(r"`(env -i [^`]*tsune runner check[^`]*)`", printed).group(1)
+        blocks = [block for block in self.blocks(page) if "runuser" in block and "go build" not in block]
+        self.assertEqual(len(blocks), 3)
+        build = [block for block in self.blocks(page) if "runuser" in block and "go build" in block]
+        self.assertEqual(len(build), 1)
+        blocks.append(build[0][build[0].index("env -i PATH"):build[0].index("install -d")].split("claude-install.sh'\n")[1])
+        for block in [check, *blocks]:
+            with self.subTest(block=block):
+                self.empty_the_homes()
+                code, said = self.run_in_a_terminal("/bin/bash", "-euc", self.moved(block).replace("useradd", "true"))
+                self.assertEqual(code, 0, said)
+                self.assertNothingOfRoot(said)
+                self.assertNotRegex(said, "mch_|made")
+                for run in self.lines("runs"):
+                    self.assertNotIn("mch_", run)
+
+    def test_ctrl_c_stops_the_script(self):
+        makes = f"case $* in init*) touch \"$ROOT/init-runs\"; sleep 1; touch \"$ROOT/init-ends\" ;; esac\n{FAKES['tsune']}"
+        self.program(self.root / "bin/tsune", makes)
+        self.set_homes(CLOSED_TO_ROOT)
+        process, terminal = pty.fork()
+        if process == 0:
+            os.chdir(self.root)
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
+            os.execve("/bin/bash", ["/bin/bash", str(self.script)], self.environment())
+        sent = False
+        try:
+            while True:
+                if not sent and (self.root / "init-runs").exists():
+                    os.write(terminal, b"\x03")
+                    sent = True
+                if select.select([terminal], [], [], 0.05)[0] and not os.read(terminal, 4096):
+                    break
+        except OSError:
+            pass
+        os.close(terminal)
+        code = os.waitstatus_to_exitcode(os.waitpid(process, 0)[1])
+        self.assertTrue(sent)
+        self.assertEqual(code, 130)
+        self.assertTrue((self.root / "init-ends").exists(), "the program of the account goes on after the script")
+        self.set_homes(OPEN)
+        self.assertIsNone(self.read("tsune-runner/.tsune/state/runner.token"))
+        self.assertFalse((self.root / "calls").exists(), "the script goes on after Ctrl+C")
+
+    def test_a_token_that_waits_does_not_replace_the_one_of_the_page(self):
+        self.set_up()
+        (self.root / "home/tsune-runner/.tsune/state/runner.token").unlink()
+        self.stop_when("write")
+        self.set_up(fails=True)
+        self.go_on("write")
+        self.assertEqual(self.read("tsune/.tsune/state/runner.token"), "made\n")
+        self.makes_tokens()
+        for block in self.blocks(self.section("Replace a lost runner token")):
+            self.run_as_root(block)
+        for _ in range(2):
+            self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), "mch_next\n")
+            self.assertIsNone(self.read("tsune/.tsune/state/runner.token"))
+            self.set_up()
+
+    def test_an_init_that_fails_stops_the_script_and_names_the_page(self):
+        (self.root / "local-is-revoked").touch()
+        _, started = self.set_up(fails=True)
+        self.assertEqual(started, [])
+        self.assertRegex(self.said.splitlines()[-1], r"vm-deployment\.md#replace-a-lost-runner-token.*again")
+        self.assertIn("## Replace a lost runner token\n", (ROOT / "docs/vm-deployment.md").read_text(encoding="utf-8"))
+
+    def test_a_step_of_the_page_that_fails_leaves_the_token_that_waits(self):
+        self.set_up()
+        self.write({"tsune/.tsune/state/runner.token": "mch_waits\n"})
+        self.makes_tokens()
+        self.stop_when("write")
+        block = next(block for block in self.blocks(self.section("Replace a lost runner token")) if "set-token" in block)
+        self.run_in_a_terminal("/bin/bash", "-c", self.moved(block))
+        self.assertIn("tsune-runner", " ".join(self.lines("runs")))
+        self.assertEqual(self.read("tsune/.tsune/state/runner.token"), "mch_waits\n")
+        self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), "made\n")
+
+    def test_an_empty_file_that_waits_does_not_replace_the_token(self):
+        self.set_up()
+        self.write({"tsune/.tsune/state/runner.token": ""})
+        self.set_up()
+        self.assertNoTokenChanged()
+        self.assertEqual(self.read("tsune-runner/.tsune/state/runner.token"), "made\n")
+
+    def test_a_runner_with_a_token_and_no_settings_stops_the_script(self):
+        self.write({"tsune-runner/.tsune/state/runner.token": "mch_works\n"})
+        (self.root / "active-tsune-runner").touch()
+        before = self.files()
+        _, started = self.set_up(fails=True)
+        self.assertEqual(self.files(), before)
+        self.assertNoTokenChanged()
+        self.assertEqual(started, [])
+        self.assertRegex(self.said, r"runner\.yaml.*enabled: true.*again")
+
+    def makes_tokens(self):
+        makes = 'case "$*" in "token create "*" --runner") echo "$ACCOUNT" >"$ROOT/made-by"; echo mch_next; exit ;; esac'
+        self.program(self.root / "bin/tsune", f"{makes}\n{FAKES['tsune']}")
 
     def test_the_page_makes_the_account_before_the_checkout_in_its_home(self):
         for account in ("tsune", "tsune-runner"):

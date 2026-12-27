@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	oldRunnerToken = "mch_old5e1f90"
-	newRunnerToken = "mch_new77ab31"
+	oldRunnerToken = "mch_01d5e1f901d5e1f901d5e1f901d5e1f901d5e1f901d5e1f901d5e1f901d5e1f9"
+	newRunnerToken = "mch_ae377ab3ae377ab3ae377ab3ae377ab3ae377ab3ae377ab3ae377ab3ae377ab3"
 )
 
 func setToken(t *testing.T, stdin io.Reader, flags ...string) commandRun {

@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"syscall"
 
@@ -26,8 +25,6 @@ const (
 	tokenElsewhere = "elsewhere"
 )
 
-var oneToken = regexp.MustCompile(`^` + identity.TokenPrefix + `[0-9A-Za-z]{1,1000}$`)
-
 var currentUser = os.Geteuid
 
 func newSetTokenCommand(options *commandOptions) *cobra.Command {
@@ -40,7 +37,7 @@ func newSetTokenCommand(options *commandOptions) *cobra.Command {
 			"With --check, change nothing and print one word:\n" +
 			"  present    the runner has a token\n" +
 			"  missing    the runner has no token\n" +
-			"  elsewhere  control_plane names another machine, so only a token of that machine works",
+			"  elsewhere  control_plane is not a loopback address, so only a token of that control plane works",
 		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			settings, err := loadRunnerConfig(options)
@@ -90,8 +87,8 @@ func setRunnerToken(ctx context.Context, options *commandOptions, settings agent
 		return err
 	}
 	token := strings.TrimSpace(text)
-	if !oneToken.MatchString(token) {
-		return fmt.Errorf("stdin does not hold one token, which is one word that starts with %s; the old token did not change", identity.TokenPrefix)
+	if !identity.HasTokenForm(token) {
+		return fmt.Errorf("stdin does not hold one whole token, which is %s and 64 characters from 0-9 and a-f; the old token did not change", identity.TokenPrefix)
 	}
 	if options.configPath == "" {
 		if _, err := makeDefaultFolder(); err != nil {

@@ -51,7 +51,9 @@ a request to a host that the credential is bound to
 - Only the host of a repository can get its token. The credential helper resets each broader helper
   first.
 - On a VM, root opens no file in the home of an account. In `scripts/setup-vm.sh` and in
-  `docs/vm-deployment.md`, each account reads, writes and deletes its own files. The token of the runner goes to
+  `docs/vm-deployment.md`, each account reads, writes and deletes its own files. A program of another account gets
+  no terminal of root. So start it with `as_account` in the script, and with `runuser -P`, `su -P` or
+  `setsid --wait` between pipes on the page. The token of the runner goes to
   `tsune runner set-token`, which runs as the account of the runner. No script reads
   `runner.yaml` itself.
 - No command takes a setting, an address or a token from the present folder, because a repository can bring
