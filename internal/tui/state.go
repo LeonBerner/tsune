@@ -30,9 +30,6 @@ type state struct {
 	// still is the line that the person sees while they type a number.
 	still line
 
-	// kitLeft lasts until another job opens or the window changes, so that news moves the open job at most once.
-	kitLeft bool
-
 	reads     bool
 	readAbove int
 	// chosen is the last place that a key showed, and a new size of the window goes back to it.
@@ -64,6 +61,8 @@ type jobOnScreen struct {
 	change *textView
 	// changeRead is what change shows.
 	changeRead *tsunev1.GetGateChangeResponse
+	// kitLeft lasts until another job opens or the window changes, so that news moves the open job at most once.
+	kitLeft bool
 }
 
 // questionOfJob names one question of a job. A skipped one lasts until the job asks something new.
@@ -130,7 +129,7 @@ func update(before state, message tea.Msg) (state, tea.Cmd) {
 func (s state) takesSize(size tea.WindowSizeMsg) (state, tea.Cmd) {
 	saw := s.takesYes()
 	s.width, s.height = size.Width, size.Height
-	s.kitLeft = false
+	s.kitLeft, s.browsing.left.kitLeft = false, false
 	s = s.goesBackTo(s.chosen).inWindow()
 	if !saw && s.takesYes() && !s.answer.saidYes {
 		return s.waitsForQuiet(quietBeforeAYes)
@@ -344,7 +343,7 @@ func (s state) opensNext() state {
 }
 
 func (s state) opens(job *tsunev1.Job) state {
-	s.jobOnScreen, s.reads, s.readAbove, s.kitLeft, s.output = jobOnScreen{open: job}, false, 0, false, output{}
+	s.jobOnScreen, s.reads, s.readAbove, s.output = jobOnScreen{open: job}, false, 0, output{}
 	return s.takesPage()
 }
 

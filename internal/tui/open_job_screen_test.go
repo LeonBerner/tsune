@@ -89,7 +89,7 @@ func TestTheScreenOfAFailureSaysWhereAndWhy(t *testing.T) {
 
   ─────────────────────────────────────────────
 
-  1-4 open  s skip  enter read  ? keys  q quit`)
+  1-4 open  enter read  w e lists  ? keys  q quit`)
 	person.types(t, "enter")
 	for _, text := range []string{"Failed at check", "│ exit status 1: 2 of 418 tests failed", "│     page_test.go:41", "Error 1, and this is the"} {
 		if !strings.Contains(person.sees(), text) {

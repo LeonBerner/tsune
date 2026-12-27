@@ -111,15 +111,30 @@ func (s state) placeInWords() string {
 	return place
 }
 
-// lastLine names only keys that work now. The keys of the other lists take the place of another key only if they fit then.
+// lastLine names only keys that work now. The keys of the other lists take only the place of the keys to move and to skip.
 func (s state) lastLine() string {
 	works := s.keysThatWork()
 	parts, named := s.partsThatFit(works)
-	isOfAnotherList := func(key key) bool { return key.name == keyOfWorking || key.name == keyOfEnded }
-	if slices.ContainsFunc(works, isOfAnotherList) && !slices.ContainsFunc(named, isOfAnotherList) {
-		parts, _ = s.partsThatFit(slices.DeleteFunc(works, isOfAnotherList))
+	if !hasKey(works, keyOfWorking, keyOfEnded) || hasKey(named, keyOfWorking, keyOfEnded) {
+		return margin + drawn(parts)
 	}
+	inShort := key{keyOfWorking + " " + keyOfEnded, "lists", 7, ""}
+	if at := slices.IndexFunc(works, func(key key) bool { return key.name == keyOfWorking }); hasKey(works, keyOfEnded) && at >= 0 {
+		short := withoutKeys(slices.Insert(slices.Clone(works), at, inShort), keyOfWorking, keyOfEnded, keyOfSkip)
+		if parts, named = s.partsThatFit(short); hasKey(named, inShort.name) {
+			return margin + drawn(parts)
+		}
+	}
+	parts, _ = s.partsThatFit(withoutKeys(works, keyOfWorking, keyOfEnded))
 	return margin + drawn(parts)
+}
+
+func hasKey(keys []key, names ...string) bool {
+	return slices.ContainsFunc(keys, func(key key) bool { return slices.Contains(names, key.name) })
+}
+
+func withoutKeys(keys []key, names ...string) []key {
+	return slices.DeleteFunc(slices.Clone(keys), func(key key) bool { return slices.Contains(names, key.name) })
 }
 
 // partsThatFit takes the margin at the right before a key leaves.

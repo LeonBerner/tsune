@@ -160,6 +160,34 @@ func TestNewsNeverPutsAnotherJobOrQuestionInThePlaceOfTheOneThatAPersonOpened(t 
 	person.wantSays(t, "Work 14", "started 1h ago")
 }
 
+func TestKitDoesNotComeBackWithAWayThroughAList(t *testing.T) {
+	inbox := inboxOf(letters("A")...)
+	person := sit(t, 80, 24, inbox)
+	person.gets(t, inboxOf(append(letters("A"), manyJobs(30)...)...))
+	person.gets(t, inbox)
+	before := person.sees()
+	if person.types(t, "w", "esc"); person.sees() != before {
+		t.Errorf("after a list the screen is\n%s\nwant\n%s", person.sees(), before)
+	}
+}
+
+func TestANarrowLastLineOfTheInboxStillNamesTheLists(t *testing.T) {
+	job := theGate()
+	job.PullRequest = readyPull().PullRequest
+	inbox := withSteps(job, works)
+	inbox.List = listOf(append([]*tsunev1.Job{job}, manyJobs(3)...)...)
+	for columns, want := range map[int]string{
+		80: "1-3 open  enter read  l output  o open  w works  e ended  ? keys  q quit",
+		67: "1-3 open  enter read  l output  o open  w e lists  ? keys  q quit",
+		66: "1-3 open  s skip  enter read  l output  o open  ? keys  q quit",
+	} {
+		lines := sit(t, columns, 24, inbox).lines()
+		if got := strings.TrimSpace(lines[len(lines)-1]); got != want {
+			t.Errorf("%d columns: the last line is %q, want %q", columns, got, want)
+		}
+	}
+}
+
 func TestAnEndedJobSaysHowItEnded(t *testing.T) {
 	jobs := jobsOfToday()
 	jobs[5].Gate = &tsunev1.Gate{Step: "approve", Decision: tsunev1.GateDecision_GATE_DECISION_DENIED, DecidedBy: "ana", Reason: "Not now"}

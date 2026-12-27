@@ -74,7 +74,7 @@ func (s state) goesToJobs() state {
 // goesToInbox forgets the jobs, because nobody reads them again until the person comes back.
 func (s state) goesToInbox() state {
 	s.inbox.Jobs = Jobs{}
-	s.jobOnScreen, s.browsing, s.kitLeft = s.browsing.left, browsing{}, false
+	s.jobOnScreen, s.browsing = s.browsing.left, browsing{}
 	if s.open == nil {
 		return s.opensNext()
 	}

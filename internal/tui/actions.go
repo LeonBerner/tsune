@@ -12,6 +12,7 @@ const (
 	keyOfPull    = "o"
 	keyOfWorking = "w"
 	keyOfEnded   = "e"
+	keyOfSkip    = "s"
 )
 
 type screen int
@@ -134,7 +135,7 @@ var actions = []action{
 		works: func(now situation) bool { return now.shown > 0 },
 	},
 	{
-		key: key{"s", "skip", 8, ""}, inHelp: key{name: "s", does: "skip this job, on this screen only"}, pressed: []string{"s"},
+		key: key{keyOfSkip, "skip", 8, ""}, inHelp: key{name: keyOfSkip, does: "skip this job, on this screen only"}, pressed: []string{keyOfSkip},
 		works: func(now situation) bool { return now.screen == atJob }, showsNothing: func(now situation) bool { return now.others == 0 }, acts: state.skips,
 	},
 	{
