@@ -22,8 +22,8 @@ func NewStep(token string) *Step {
 
 // WithProgram takes gh from executable, and the programs that gh starts from path.
 // A command in a step needs it, because a step can write a folder of its own PATH.
-func (s *Step) WithProgram(executable, path string) *Step {
-	s.client.WithProgram(executable, path)
+func (s *Step) WithProgram(executable, path string, missing error) *Step {
+	s.client.WithProgram(executable, path, missing)
 	return s
 }
 

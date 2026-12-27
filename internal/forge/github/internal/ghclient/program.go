@@ -8,10 +8,10 @@ import (
 )
 
 // WithProgram takes gh from executable, and the programs that gh starts, such as
-// git, from path.
-func (c *Client) WithProgram(executable, path string) *Client {
+// git, from path. A call that needs gh fails with missing, if it is not nil.
+func (c *Client) WithProgram(executable, path string, missing error) *Client {
 	c.mu.Lock()
-	c.executable, c.path = executable, path
+	c.executable, c.path, c.missing = executable, path, missing
 	c.mu.Unlock()
 	return c
 }
