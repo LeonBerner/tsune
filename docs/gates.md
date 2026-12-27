@@ -152,6 +152,7 @@ count for them. The commits that the job itself pushed before the gate do count,
 | Tsune refuses the approval, and the text does not name `origin/<branch>` | Take the commits off the branch, and approve. If the text names a step, you can also send the job back. Tsune then stops the job, and you run it again from that step |
 | The job failed, and the text names a step | Use `tsune job rerun <job> --from <step>` with that step. The job keeps its change and stops at its first gate. That gate still does not show the new commits, so use one of the two rows above there |
 | A step after the gate failed at `tsune push` | Do the same. Behind a gate, `tsune push` [adds no commit and changes none](push-guard.md#pushes-and-failed-steps) |
+| The job lost its runner after a push behind the gate, and Tsune refuses the next run | The commit on the branch can be the one that the job pushed. Run the job again from the step that the text names. If its gate has no `send_back_to`, take the commit off the branch, and approve |
 | The pull request is open, and the job says that no gate showed the commits | Read the pull request, and merge it on the forge. Tsune does not merge it, and starts no [`on_pr` job](linked-jobs.md) |
 
 Tsune compares the commits at the approval, and before each run that starts behind a gate. It does so again at the end
@@ -163,6 +164,8 @@ run, the job fails, and you can run it again.
 - Ask the agent for the merge only at a gate whose `send_back_to` is a step with an agent. If a `run` step gets no new
   commits, the gate refuses again.
 - If `checkout` gets only one branch, the agent must first fetch the job's branch.
+- Do not fetch and merge the job's branch in a step after the gate. The commits then become part of the work, and Tsune
+  does not ask again. Merge the branch in a step before the gate.
 - Tsune cannot see what somebody merges on the forge, or what the CI of the forge does.
 
 ## When the pipeline changes
