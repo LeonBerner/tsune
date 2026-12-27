@@ -27,6 +27,7 @@ var changes = [...]string{
 	13: "A held push names its run, and allow_held_push needs the run whose findings the person read.",
 	14: "GetJob says why an approval is refused and from which steps a job can run again.",
 	15: "The API no longer merges a pull request, because a person does that on the forge.",
+	16: "The server lists the events of a job.",
 }
 
 const (

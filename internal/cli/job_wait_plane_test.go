@@ -41,6 +41,8 @@ type waitedPlane struct {
 
 	whenRead    func(ctx context.Context, read int) error
 	whenWatched func(ctx context.Context, stream int) error
+	// afterList runs one time, with the lock, when the answer with the last page of ListJobEvents is ready.
+	afterList func()
 
 	interrupt context.CancelFunc
 }

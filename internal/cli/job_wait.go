@@ -45,6 +45,7 @@ func newJobWaitCommand(options *commandOptions) *cobra.Command {
 				return wrongUse(fmt.Errorf("--%s must be longer than zero, such as 30m", timeoutFlag))
 			}
 			wait := &jobWait{options: options, server: server, id: termtext.OneLine(args[0]), pace: newReadPace()}
+			wait.notes.says = wait.says
 			page, err := wait.within(command.Context(), timeout)
 			if err != nil {
 				return err
@@ -110,7 +111,7 @@ type jobWait struct {
 	pace    *readPace
 	// overtaken says that the job changed during the read, so the read can show a state that is over.
 	overtaken bool
-	lost      bool
+	notes     connectionNotes
 	last      string
 	noted     string
 }
@@ -137,7 +138,7 @@ func (w *jobWait) after(timeout time.Duration) string {
 		return fmt.Sprintf("the time is over after %s, and the control plane did not say how %s stands", shortTime(timeout), w.id)
 	}
 	said := fmt.Sprintf("the time is over after %s, and %s did not end. Its last state is: %s", shortTime(timeout), w.id, w.last)
-	if w.lost {
+	if w.notes.lost {
 		said += ". The connection is lost, so this state can be old"
 	}
 	return said
@@ -211,27 +212,17 @@ func (w *jobWait) reads(ctx context.Context) {
 
 func (w *jobWait) takes(ctx context.Context, update jobUpdate) error {
 	if update.end != nil {
-		return w.explained(update.end)
+		return anotherDatabase(w.id, update.end)
 	}
 	w.overtaken = w.overtaken || update.ReadAgain || len(update.Events) > 0
 	w.pace.hears(update.Connection, update.ReadAgain, len(update.Events)+len(update.Runs) > 0)
 	if update.Connection.Why != nil {
-		w.loses(update.Connection.Why)
+		w.notes.loses(update.Connection.Why)
 	}
-	// A proxy can stop each stream. The read comes after the try, because the try finds out if this is another database.
-	if update.Connection.State == jobclient.Lost && !w.pace.reading && time.Since(w.pace.asked) >= regularRead {
+	if w.pace.isLate(update.Connection) {
 		w.reads(ctx)
 	}
 	return nil
-}
-
-// explained is for the last seq of this watch, which only a server with another database refuses.
-func (w *jobWait) explained(err error) error {
-	known, ok := errors.AsType[*failure](err)
-	if !ok || known.kind != usage || !known.fromServer {
-		return err
-	}
-	return &failure{kind: failed, fromServer: true, err: fmt.Errorf("the control plane does not have the last change of %s that this command saw. It possibly uses another database now, such as an older copy: %w", w.id, err)}
 }
 
 func (w *jobWait) gets(answer jobAnswer) (*tsunev1.GetJobResponse, error) {
@@ -240,13 +231,10 @@ func (w *jobWait) gets(answer jobAnswer) (*tsunev1.GetJobResponse, error) {
 		if endsWatch(answer.err, true) {
 			return nil, answer.err
 		}
-		w.loses(answer.err)
+		w.notes.loses(answer.err)
 		return nil, nil
 	}
-	if w.lost && w.pace.connected {
-		w.lost = false
-		w.says("connected again")
-	}
+	w.notes.answers(w.pace.connected)
 	if w.shows(answer.page) && !w.overtaken {
 		return answer.page, nil
 	}
@@ -265,13 +253,6 @@ func (w *jobWait) shows(page *tsunev1.GetJobResponse) bool {
 		w.says(w.last)
 	}
 	return false
-}
-
-func (w *jobWait) loses(why error) {
-	if !w.lost {
-		w.lost = true
-		w.says("lost the connection, so the command tries again: " + lineOf(why.Error()))
-	}
 }
 
 func (w *jobWait) says(text string) {

@@ -178,6 +178,20 @@ service JobService {
     option (tsune.v1.forge_permission) = FORGE_PERMISSION_NOT_NEEDED;
   }
 
+  // ListJobEvents returns one page of one job's event log, oldest event first.
+  // The log is the one that WatchJob streams, so a client can read it to its end
+  // with no stream. Call it again with next_seq while has_more is true, or later
+  // to read the events that came since.
+  //
+  // It fails with NOT_FOUND when no job has that ID. It fails with
+  // INVALID_ARGUMENT when after_seq is negative or after the job's last event,
+  // or when limit is not from 0 to 200.
+  rpc ListJobEvents(ListJobEventsRequest) returns (ListJobEventsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (tsune.v1.access) = ACCESS_READ;
+    option (tsune.v1.forge_permission) = FORGE_PERMISSION_READ;
+  }
+
   // WatchJobs streams the ID of each job that changes. A change is a new job, a
   // new event in its log, a run queued, started or ended, or the job deleted.
   // A run's output is not a change here. WatchJob streams it.
@@ -1554,6 +1568,28 @@ message DeleteJobRequest {
 }
 
 message DeleteJobResponse {}
+
+// ListJobEventsRequest names the job and where to read from.
+message ListJobEventsRequest {
+  string job_id = 1;
+  // after_seq is the seq of the last event that the client has. It is 0 to read
+  // from the start.
+  int64 after_seq = 2;
+  // limit is the most events on the page. It is from 1 to 200, and 200 when it
+  // is 0.
+  int32 limit = 3;
+}
+
+// ListJobEventsResponse is one page of a job's event log.
+message ListJobEventsResponse {
+  // events are the events after after_seq, in order and with no gap.
+  repeated JobEvent events = 1;
+  // next_seq is the seq of the last event on the page, or after_seq when the
+  // page is empty. Give it as after_seq to read on.
+  int64 next_seq = 2;
+  // has_more is true when more events follow this page.
+  bool has_more = 3;
+}
 
 // WatchJobsRequest asks for every change to any job.
 message WatchJobsRequest {}

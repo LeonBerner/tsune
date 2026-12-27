@@ -116,6 +116,7 @@ func newRootCommand(options *commandOptions) *cobra.Command {
 	root.AddCommand(newEvalCommand(options))
 	root.AddCommand(newBlameCommand(options))
 	root.AddCommand(newJobCommand(options))
+	root.AddCommand(newWatchCommand(options))
 	root.AddCommand(newProjectCommand(options))
 	root.AddCommand(newAPICommand(options))
 	root.AddCommand(newRunnerCommand(options))
