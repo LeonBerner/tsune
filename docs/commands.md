@@ -551,6 +551,9 @@ answer=$(tsune job wait "$job" --json) &&
 The exit code of the wait must count first, because a pipe drops it and some versions of `jq` exit with 0 on empty
 input.
 
+While an open pull request waits for a person, the command ends at once with 8. So it cannot wait for that merge. Use it
+again, such as once a minute, until the pull request is merged.
+
 - **The command does not wait for the person.** While the job still needs one, a second `tsune job wait` ends at once
   with 8. So [answer the job](#decide-about-a-job) first, and then wait again.
 - The last line is on stdout. With `--json`, stdout has a `GetJobResponse` instead, as from `tsune job show --json`.
@@ -687,7 +690,8 @@ the gate before you.
    ```
 
    For a held push, the run is `.job.heldPush.runId`.
-2. Show the job to the person who decides.
+2. Show the job to the person who decides. `.job.gate` has the question and the details. The lines of the change are only in
+   the API, and [From start to result](#from-start-to-result) shows the call.
 3. Send the answer with this run:
 
    ```sh
@@ -765,6 +769,66 @@ A second call can do something else than the first one:
 
 If the answer of the control plane gets lost, the error names the change that is in doubt. Look at the job with
 `tsune job show` before you use the command again. For a fork, use the same command with the `--key` in the error.
+
+## From start to result
+
+This script starts a job, asks at each gate, and prints the address of the pull request. It needs `bash`, `curl` and
+`jq`. Put your own check in place of `./may-go-on`. It reads the job and the change of the gate, two JSON objects, from
+stdin. The job goes on only if it exits with 0.
+
+`curl` does not find the control plane by itself. So first set `TSUNE_URL` to the address that `tsune start` prints, and
+`TSUNE_TOKEN` to a [token](people.md).
+
+```bash
+#!/bin/bash
+started=$(tsune job start --repo acme/shop --pipeline with-spec --json "$1") || exit
+job=$(jq -r .job.id <<< "$started")
+
+while true; do
+  answer=$(tsune job wait "$job" --json)
+  code=$?
+  [ "$code" = 8 ] && [ "$(jq -r .job.state <<< "$answer")" = JOB_STATE_WAITING ] || break
+
+  change=$(curl -sSf -H @<(printf 'Authorization: Bearer %s' "$TSUNE_TOKEN") -H "Content-Type: application/json" \
+    -d "{\"jobId\": \"$job\"}" "$TSUNE_URL/api/tsune.v1.JobService/GetGateChange") || exit
+  printf '%s\n' "$answer" "$change" | ./may-go-on || exit
+  tsune job approve "$job" --run "$(jq -r .job.gate.runId <<< "$answer")" --yes > /dev/null || exit
+done
+
+case $code in
+  0 | 8) jq -r '.job.pullRequest.url // .job.state' <<< "$answer" ;;
+  9) tsune job wait "$job"; tsune job log "$job" ;;
+esac
+exit "$code"
+```
+
+The script prints and exits like this:
+
+- **0.** The job is done. The script printed the pull request, or `JOB_STATE_DONE` if there is none.
+- **8.** The pull request is open and waits for a person. The script printed its address.
+- **9.** The job failed or is cancelled. The script printed the reason in one line, and then the output of the last run.
+- **Another one.** A command or `./may-go-on` stopped the script. The [table](#exit-codes) has the codes of `tsune`.
+
+Exit code 8 has two meanings, a gate and an open pull request, and `.job.state` tells them apart.
+
+This second script prints the events of all jobs, each with the ID of its job. The order is right within one job. It keeps its place in the folder `seen`, so you
+can stop it and start it again:
+
+```bash
+#!/bin/bash
+mkdir -p seen && touch seen/before
+tsune watch --json | while IFS= read -r list; do
+  jq -r '.jobs[] | "\(.id) \(.updatedAt)"' <<< "$list" | sort > seen/now
+  comm -3 seen/before seen/now | tr -d '\t' | cut -d ' ' -f 1 | sort -u | while read -r job; do
+    tsune job events "$job" --after "$(cat "seen/$job" 2> /dev/null || echo 0)" > seen/new
+    jq -c --arg job "$job" '{job: $job} + .' seen/new
+    [ -s seen/new ] && tail -n 1 seen/new | jq -r .seq > "seen/$job"
+  done
+  mv seen/now seen/before
+done
+```
+
+It misses a job that starts and ends between two lists, and what happens to a job after it ended.
 
 ## Look up the API
 
@@ -922,7 +986,8 @@ line to other users of the machine.
 
 ## Limits
 
-- The commands that decide show the files that changed, but not their lines. A merge and a held push show no files.
+- The commands that decide show the files that changed, but not their lines. A script can [read the lines of a
+  gate](#from-start-to-result) from the API. A merge and a held push show no files.
 - A call of `tsune job start` has at most 1 MiB, with the prompt and the flags.
 - `tsune job log` does not wait for more output of a run that still goes. Run it again to see more.
 - `tsune job log` does not break long lines. A terminal does, so a part of a long line can look like a line of

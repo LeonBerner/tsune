@@ -26,9 +26,9 @@ func TestOneLineSaysWhyTsuneDoesNotGoOnWithAJob(t *testing.T) {
 		"done (ended)": {
 			Job: &tsunev1.Job{State: tsunev1.JobState_JOB_STATE_DONE, Group: ended, Gate: &tsunev1.Gate{Step: "approve", Decision: tsunev1.GateDecision_GATE_DECISION_APPROVED}},
 		},
-		"cancelled (ended), step approve denied by ana: Not now": cancelledAt(&tsunev1.Gate{Step: "approve", Decision: tsunev1.GateDecision_GATE_DECISION_DENIED, DecidedBy: "ana", Reason: "Not now"}),
-		"cancelled (ended), step approve timed out":              cancelledAt(&tsunev1.Gate{Step: "approve", Decision: tsunev1.GateDecision_GATE_DECISION_TIMED_OUT}),
-		"cancelled (ended)": cancelledAt(&tsunev1.Gate{Step: "approve", Decision: tsunev1.GateDecision_GATE_DECISION_APPROVED}),
+		"cancelled (ended), gate denied by ana: Not now": cancelledAt(&tsunev1.Gate{Decision: tsunev1.GateDecision_GATE_DECISION_DENIED, DecidedBy: "ana", Reason: "Not now"}),
+		"cancelled (ended), gate timed out":              cancelledAt(&tsunev1.Gate{Decision: tsunev1.GateDecision_GATE_DECISION_TIMED_OUT}),
+		"cancelled (ended)":                              cancelledAt(&tsunev1.Gate{Step: "approve", Decision: tsunev1.GateDecision_GATE_DECISION_APPROVED}),
 		"failed, a step stopped": {
 			Job:  &tsunev1.Job{State: tsunev1.JobState_JOB_STATE_FAILED, Group: tsunev1.JobGroup_JOB_GROUP_FAILED},
 			Runs: []*tsunev1.Run{{Report: &tsunev1.RunReport{Summary: "a step stopped"}}},
