@@ -422,6 +422,17 @@ func TestABranchWithNoWorkIsNeitherCheckedNorPushed(t *testing.T) {
 	}
 }
 
+func commitOnlyAMerge(t *testing.T, origin, name, body string) {
+	t.Helper()
+	changeBase(t, origin, "main", "person.txt", "person\n")
+	runGitCLI(t, ".", "fetch", "--quiet", origin, "refs/heads/main")
+	runGitCLI(t, ".", "merge", "--quiet", "--no-ff", "--no-commit", "FETCH_HEAD")
+	commitFile(t, ".", name, body)
+	if commits := runGitCLI(t, ".", "rev-list", "--parents", "FETCH_HEAD..HEAD"); len(strings.Fields(commits)) != 3 {
+		t.Fatalf("beyond the base are %q, want one merge", commits)
+	}
+}
+
 func TestAnyCommitBeyondTheBaseIsWork(t *testing.T) {
 	for name, change := range map[string]func(t *testing.T, origin string){
 		"an empty commit": func(t *testing.T, _ string) {
@@ -441,6 +452,12 @@ func TestAnyCommitBeyondTheBaseIsWork(t *testing.T) {
 			changeBase(t, origin, "main", "person.txt", "person\n")
 			runGitCLI(t, ".", "fetch", "--quiet", origin, "refs/heads/main")
 			runGitCLI(t, ".", "merge", "--quiet", "--no-edit", "FETCH_HEAD")
+		},
+		"only a merge that changes a file": func(t *testing.T, origin string) {
+			commitOnlyAMerge(t, origin, "state.txt", "safe\nmore\n")
+		},
+		"only a merge that changes no file": func(t *testing.T, origin string) {
+			commitOnlyAMerge(t, origin, "state.txt", "safe\n")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
