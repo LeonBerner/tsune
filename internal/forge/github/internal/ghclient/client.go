@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/LeonBerner/tsune/internal/forge"
+	"github.com/LeonBerner/tsune/internal/platform/appletools"
 	"github.com/LeonBerner/tsune/internal/platform/mask"
 )
 
@@ -133,12 +134,12 @@ var passedOn = regexp.MustCompile(`(?i)^(PATH|HOME|USER|LOGNAME|LANG|LC_\w+|TMPD
 // inherited has no other secret of this process, because a step on this machine can read the environment
 // of gh.
 func (c *Client) inherited() []string {
-	return c.withPath(slices.DeleteFunc(os.Environ(), func(entry string) bool {
+	return c.withPath(appletools.WithoutCache(slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		if c.inStep {
 			return strings.HasPrefix(entry, "GH_TOKEN=") || strings.HasPrefix(entry, "GITHUB_TOKEN=")
 		}
 		return !passedOn.MatchString(entry)
-	}))
+	})))
 }
 
 // StoredToken is the only call that reads the login that a person stored in gh.

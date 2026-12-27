@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/LeonBerner/tsune/internal/platform/appletools"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
@@ -101,7 +102,7 @@ func workspaceGitEnv(base []string) []string {
 		"SSH_ASKPASS=",
 		allowedTransports,
 	)
-	return env
+	return appletools.WithoutCache(env)
 }
 
 func gitProgram() string {
