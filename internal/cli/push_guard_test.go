@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/platform/mask"
 	"github.com/LeonBerner/tsune/internal/runner/gittest"
 	"github.com/LeonBerner/tsune/internal/ship"
 	"github.com/LeonBerner/tsune/internal/step/contract"
@@ -139,23 +140,24 @@ func TestPushAllowedByAPersonGoesThrough(t *testing.T) {
 }
 
 func TestPushRunsThePipelinesScannerWithoutTheForgeToken(t *testing.T) {
+	secret := "not-a-known-shape-0123456789"
 	for _, test := range []struct {
-		name, scanner, finding string
+		name, change, scanner, finding string
 	}{
-		{"passes", `grep -q '^+hello' && test -z "$GH_TOKEN"`, ""},
-		{"passes without reading the patch", "true", ""},
-		{"finds something", `echo "found $MY_API_KEY"; exit 1`, "exit status 1"},
-		{"is not installed", "no-such-scanner --stdin", "exit status 127"},
+		{"passes", "hello\n" + strings.Repeat("line\n", 50_000), `grep -q '^+hello' && test -z "$GH_TOKEN"`, ""},
+		{"passes without reading the patch", "hello\n", "true", ""},
+		{"finds something", "a line with " + secret + "\n", "cat; exit 1", "exit status 1"},
+		{"is not installed", "hello\n", "no-such-scanner --stdin", "exit status 127"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			pushWorkspace(t, "notes.txt", "hello\n"+strings.Repeat("line\n", 50_000))
+			pushWorkspace(t, "notes.txt", test.change)
 			setPolicy(t, func(policy *runnerv1.PushGuard) { policy.Scanner = test.scanner })
 			code, stdout, stderr := push(t)
-			if held := strings.Contains(stderr, "Push held: does not pass the scanner ("+test.finding); (code != 0) != (test.finding != "") || held != (test.finding != "") {
+			if held := strings.Contains(stderr, "does not pass the scanner ("+test.finding); (code != 0) != (test.finding != "") || held != (test.finding != "") {
 				t.Fatalf("code = %d, stdout = %s, stderr = %s", code, stdout, stderr)
 			}
-			if test.name == "finds something" && !strings.Contains(stdout, "found ***") {
-				t.Errorf("stdout = %q, want the scanner's output, masked", stdout)
+			if test.name == "finds something" && (!strings.Contains(stdout, mask.SecretMask) || strings.Contains(stdout+stderr, secret)) {
+				t.Errorf("stdout = %q, want the secret masked and never shown", stdout)
 			}
 		})
 	}
