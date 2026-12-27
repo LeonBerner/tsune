@@ -70,8 +70,8 @@ runner_home=$(home_of "$runner_user")
 # not change them. So no job can replace what a later one starts.
 agent_home=/opt/tsune-agents
 install -d -m 0755 "$agent_home"
-env HOME="$agent_home" bash -c 'umask 022 && curl -fsSL https://chatgpt.com/codex/install.sh | sh'
-env HOME="$agent_home" bash -c 'umask 022 && curl -fsSL https://claude.ai/install.sh | bash'
+env HOME="$agent_home" bash -o pipefail -c 'umask 022 && curl -fsSL https://chatgpt.com/codex/install.sh | sh'
+env HOME="$agent_home" bash -o pipefail -c 'umask 022 && curl -fsSL https://claude.ai/install.sh | bash'
 for agent_command in codex claude; do
   agent_path="$agent_home/.local/bin/$agent_command"
   if [[ ! -x "$agent_path" ]]; then
@@ -82,69 +82,6 @@ done
 curl -fsSL "https://raw.githubusercontent.com/LeonBerner/tsune/$tsune_version/install.sh" | \
   env TSUNE_VERSION="$tsune_version" sh
 
-# An account can put a link in its home, and its runner.yaml can name any path.
-# So root opens no file there, and each account reads and writes its own.
-made_config=$runtime_home/.tsune/runner.yaml
-runner_config=$runner_home/.tsune/runner.yaml
-
-# token_file_of prints the path that the runner.yaml $2 of the account $1 names. It stops at a
-# form of YAML that it does not know, because the runner would read its token elsewhere.
-token_file_of() {
-  local text line file='' last=''
-  local plain='^token_file:([[:space:]]+([A-Za-z0-9_./][^:]*|~[^:]+))?$'
-  local quoted="^token_file:[[:space:]]+(\"([^\"\\]*)\"|'([^']*)')\$"
-  text=$(runuser -u "$1" -- sed -E 's/(^|[[:space:]])#.*//; s/[[:space:]]+$//' "$2") || return
-  while IFS= read -r line; do
-    if [[ $line =~ $plain && ${BASH_REMATCH[2]-} != [Nn]ull && ${BASH_REMATCH[2]-} != NULL ]]; then
-      file=${BASH_REMATCH[2]-}
-    elif [[ $line =~ $quoted ]]; then
-      file=${BASH_REMATCH[2]-}${BASH_REMATCH[3]-}
-    elif [[ $line == *token_file* || ( $last == token_file* && $line == [[:space:]]* ) ]]; then
-      echo "cannot read token_file in $2; write it on one line, such as token_file: \"state/runner.token\"" >&2
-      return 1
-    fi
-    last=${line:-$last}
-  done <<<"$text"
-  file=${file:-state/runner.token}
-  case $file in
-  /*) ;;
-  '~/'*) file=$(home_of "$1")/${file#'~/'} ;;
-  *) file=$(dirname "$2")/$file ;;
-  esac
-  printf '%s\n' "$file"
-}
-
-# The new name comes only after a whole copy, and the source goes last.
-move_to_runner() {
-  runuser -u "$runtime_user" -- cat "$1" |
-    runuser -u "$runner_user" -- sh -c 'umask 077 && mkdir -p "$(dirname "$1")" && cat >"$1.new"' sh "$2"
-  runuser -u "$runner_user" -- mv -f "$2.new" "$2"
-  runuser -u "$runtime_user" -- rm -f "$1"
-}
-
-# init can end the token of the runner, so a runner.yaml that this script cannot read stops it before that.
-runner_token=
-if runuser -u "$runner_user" -- test -e "$runner_config"; then
-  runner_token=$(token_file_of "$runner_user" "$runner_config")
-fi
-if runuser -u "$runtime_user" -- test -e "$made_config"; then
-  token_file_of "$runtime_user" "$made_config" >/dev/null
-fi
-runuser -u "$runtime_user" -- env HOME="$runtime_home" bash -c 'cd && tsune init --sandbox'
-
-# runner.yaml moves once, so a later run of this script keeps the runner's own.
-# The token moves each time: init revokes the last one, so only the new one works.
-made_token=$(token_file_of "$runtime_user" "$made_config")
-if [[ -n $runner_token ]]; then
-  runuser -u "$runtime_user" -- rm -f "$made_config"
-else
-  move_to_runner "$made_config" "$runner_config"
-  runner_token=$(token_file_of "$runner_user" "$runner_config")
-fi
-if [[ $made_token != "$runner_token" ]]; then
-  move_to_runner "$made_token" "$runner_token"
-fi
-
 service_base_url="https://raw.githubusercontent.com/LeonBerner/tsune/$tsune_version/deploy/systemd"
 service_tmp_dir=$(mktemp -d)
 trap 'rm -rf "$service_tmp_dir"' EXIT
@@ -152,6 +89,56 @@ curl -fsSL "$service_base_url/tsune-control-plane.service" \
   -o "$service_tmp_dir/tsune-control-plane.service"
 curl -fsSL "$service_base_url/tsune-runner.service" \
   -o "$service_tmp_dir/tsune-runner.service"
+
+# Put each download above this line, so that a failed one changes nothing about a token.
+
+# Root opens no file in the home of an account. Each account reads and writes its own.
+made_config=$runtime_home/.tsune/runner.yaml
+made_token=$runtime_home/.tsune/state/runner.token
+runner_config=$runner_home/.tsune/runner.yaml
+
+runner_token() {
+  runuser -u "$runner_user" -- env HOME="$runner_home" tsune runner set-token "$@"
+}
+
+# The runner keeps a runner.yaml that it has. The new name comes only after a whole copy, and the source goes last.
+move_settings() {
+  if ! runuser -u "$runtime_user" -- test -e "$made_config"; then
+    return
+  fi
+  if ! runuser -u "$runner_user" -- test -e "$runner_config"; then
+    runuser -u "$runtime_user" -- cat "$made_config" |
+      runuser -u "$runner_user" -- sh -c 'umask 077 && mkdir -p "$(dirname "$1")" && cat >"$1.new"' sh "$runner_config"
+    runuser -u "$runner_user" -- mv -f "$runner_config.new" "$runner_config"
+  fi
+  runuser -u "$runtime_user" -- rm -f "$made_config"
+}
+
+move_settings
+found=$(runner_token --check)
+case $found in
+present) ;;
+missing)
+  runuser -u "$runtime_user" -- env HOME="$runtime_home" bash -c 'cd && tsune init --sandbox'
+  move_settings
+  ;;
+elsewhere)
+  echo "control_plane in $runner_config names another machine, so this script leaves the token of the runner as it is and does not run tsune init."
+  ;;
+*)
+  echo "tsune runner set-token --check gave an answer that this script does not know" >&2
+  exit 1
+  ;;
+esac
+
+# A token that waits here comes from init, or from a person who followed its advice about a revoked token.
+if [[ $found == missing ]] || { [[ $found == present ]] && runuser -u "$runtime_user" -- test -s "$made_token"; }; then
+  # A pipe from one account to the other could save the first part of a token.
+  waiting_token=$(runuser -u "$runtime_user" -- cat "$made_token")
+  printf '%s\n' "$waiting_token" | runner_token
+  runuser -u "$runtime_user" -- rm -f "$made_token"
+fi
+
 install -m 0644 "$service_tmp_dir/tsune-control-plane.service" \
   /etc/systemd/system/tsune-control-plane.service
 install -m 0644 "$service_tmp_dir/tsune-runner.service" \
@@ -189,7 +176,8 @@ Next steps:
      /etc/tsune/control-plane.env. Make both files readable only by root.
   4. Run `systemctl enable --now tsune-control-plane`. If it ran before, run
      `systemctl restart tsune-control-plane` instead.
-  5. Without a GitHub App, run `su - tsune-runner -c 'set -a; . /etc/tsune/runner.env; tsune runner check --repo owner/name'` as root.
+  5. Without a GitHub App, run this command as root:
+     `(set -a; . /etc/tsune/runner.env; runuser -u tsune-runner -- env HOME=/home/tsune-runner bash -c 'cd && exec tsune runner check --repo owner/name')`
   6. Run `systemctl enable --now tsune-runner`.
   7. Check `systemctl status tsune-control-plane tsune-runner`.
   8. Run `su - tsune -c 'tsune token create your-name'` and copy the token.

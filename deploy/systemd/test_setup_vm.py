@@ -1,4 +1,5 @@
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -141,6 +142,24 @@ if [ "${0##*/}" = cat ]; then
   fi
 fi
 """
+
+
+def opened_by_root(commands):
+    """The paths in the home of an account that root itself opens in these commands."""
+    words = shlex.shlex(commands.replace("\\\n", " ").replace("\n", " ; "), posix=True, punctuation_chars=True)
+    words.whitespace_split = True
+    opened, program, target = [], None, False
+    for word in words:
+        if set(word) <= set("();|&"):
+            program = None
+        elif set(word) <= set("<>"):
+            target = True
+        else:
+            program = program or word
+            if re.search(r"/home/[^/]+/|~", word) and (target or program not in ("runuser", "su")):
+                opened.append(word)
+            target = False
+    return opened
 
 
 class SetupVMTests(unittest.TestCase):
@@ -519,6 +538,41 @@ class SetupVMTests(unittest.TestCase):
                 self.assertNotIn("ghp_fixture", said + commands[0])
                 self.assertEqual(oct(secrets.stat().st_mode & 0o777), oct(0o600))
                 self.assertEqual(oct(secrets.parent.stat().st_mode & 0o777), oct(0o700))
+
+    def test_root_opens_no_file_in_the_home_of_an_account_on_the_page(self):
+        for line, opened in (
+            ("rm -f /home/tsune/.tsune/runner.yaml", 1),
+            ("cd / && install -m 0600 /home/tsune/a \\\n  /home/tsune-runner/a", 2),
+            ("runuser -u tsune -- cat /home/tsune/a >/home/tsune-runner/a", 1),
+            ("su - tsune -c 'cat a' | tee /home/tsune-runner/a", 1),
+            ("(umask 077; cat </home/tsune/a)", 1),
+            ("rm ~tsune/a", 1),
+            ("runuser -u tsune -- cat /home/tsune/a | su - tsune-runner -c 'cat > ~/a'", 0),
+            ("chmod 0700 /home/tsune", 0),
+        ):
+            self.assertEqual(len(opened_by_root(line)), opened, line)
+        page = (ROOT / "docs/vm-deployment.md").read_text(encoding="utf-8")
+        blocks = self.blocks(page)
+        self.assertTrue([block for block in blocks if "/home/tsune" in block])
+        for block in blocks:
+            self.assertEqual(opened_by_root(block), [], block)
+
+    def test_the_page_gives_the_runner_a_new_token_in_place_of_a_lost_or_dead_one(self):
+        makes = 'case "$*" in "token create "*" --runner") echo "$ACCOUNT" >"$ROOT/made-by"; echo mch_next; exit ;; esac'
+        self.program(self.root / "bin/tsune", f"{makes}\n{FAKES['tsune']}")
+        for old in (None, "mch_dead\n"):
+            with self.subTest(old=old):
+                self.empty_the_homes()
+                self.write({"tsune-runner/.tsune/runner.yaml": 'token_file: "keys/token"\n'})
+                if old:
+                    self.write({"tsune-runner/.tsune/keys/token": old})
+                (self.root / "started").unlink(missing_ok=True)
+                self.set_homes(CLOSED_TO_ROOT)
+                said = "".join(self.run_as_root(block) for block in self.blocks(self.section("Replace a lost runner token")))
+                self.assertEqual(self.read("tsune-runner/.tsune/keys/token"), "mch_next\n")
+                self.assertEqual(self.lines("made-by"), ["tsune"])
+                self.assertNotIn("mch_next", said)
+                self.assertEqual(self.lines("started"), ["tsune-runner"])
 
     def test_the_page_makes_the_account_before_the_checkout_in_its_home(self):
         for account in ("tsune", "tsune-runner"):

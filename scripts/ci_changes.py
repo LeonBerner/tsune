@@ -2,7 +2,7 @@
 
 A pull request runs the code checks unless each changed file is a doc or a file of the public site.
 Such a pull request runs the docs checks instead: the packages in
-scripts/docs-tests.txt, whose tests read the docs. The site checks run beside either of them, when
+scripts/docs-tests.txt and the tests in deploy/systemd, whose tests read the docs. The site checks run beside either of them, when
 a file that the site or its CI job reads changed.
 
 The macOS, PostgreSQL, web, image and formal checks run for a pull request only when it changes what
@@ -40,7 +40,7 @@ SITE_INPUTS = {
 
 
 def is_doc(path):
-    """A file no build or test reads, except the site checks and the tests in scripts/docs-tests.txt."""
+    """A file no build or test reads, except the site checks and the docs checks."""
     if path.startswith("docs/design-system/"):
         return False  # the web app's tests read its tokens
     if path.startswith("docs/"):
