@@ -65,6 +65,7 @@ func TestAConfirmationThatShowsAgainNeedsANewQuietMoment(t *testing.T) {
 		d.wantNotSays(t, approveAsks)
 		d.saysYes(t)
 		d.wantSent(t)
+		d.passes(t, longEnough)
 		d.gets(t, tea.WindowSizeMsg{Width: 80, Height: 24})
 		d.saysYes(t)
 		d.wantSent(t)
