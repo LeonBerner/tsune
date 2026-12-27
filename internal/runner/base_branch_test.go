@@ -23,8 +23,8 @@ func TestStepEnvironmentBaseBranchVars(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(got) != "|origin/HEAD" {
-			t.Fatalf("env output = %q, want |origin/HEAD", got)
+		if string(got) != "|refs/remotes/origin/HEAD" {
+			t.Fatalf("env output = %q, want |refs/remotes/origin/HEAD", got)
 		}
 	})
 
@@ -42,8 +42,8 @@ func TestStepEnvironmentBaseBranchVars(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(got) != "release/1.2|origin/release/1.2" {
-			t.Fatalf("env output = %q, want release/1.2|origin/release/1.2", got)
+		if string(got) != "release/1.2|refs/remotes/origin/release/1.2" {
+			t.Fatalf("env output = %q, want release/1.2|refs/remotes/origin/release/1.2", got)
 		}
 	})
 

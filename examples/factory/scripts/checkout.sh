@@ -4,6 +4,12 @@
 # merge gate run switches to $TSUNE_HEAD_SHA, the pull request's head that the
 # runs before it left. So it judges that commit and no later one.
 set -e
+# Git that asks the forge for nothing gets no token.
+without_token() (
+  for name in $(env | sed -n 's/^\(TSUNE_FORGE_READ_TOKEN_[0-9]*\)=.*/\1/p'); do unset "$name"; done
+  unset TSUNE_FORGE_TOKEN GH_TOKEN GITHUB_TOKEN TSUNE_FORGE_AGENT_TOKEN
+  "$@"
+)
 delay="${TSUNE_CLONE_RETRY_DELAY:-2}"
 attempt=1
 while true; do
@@ -30,7 +36,7 @@ if [ -n "${TSUNE_BASE_BRANCH:-}" ] && [ -z "${TSUNE_BASE_SHA:-}" ]; then
   fi
 fi
 if [ -n "${TSUNE_HEAD_SHA:-}" ]; then
-  git cat-file -e "$TSUNE_HEAD_SHA^{commit}" 2> /dev/null || git fetch --quiet origin "$TSUNE_HEAD_SHA"
+  without_token git cat-file -e "$TSUNE_HEAD_SHA^{commit}" 2> /dev/null || git fetch --quiet origin "$TSUNE_HEAD_SHA"
   git switch -c "$TSUNE_BRANCH" "$TSUNE_HEAD_SHA"
   exit 0
 fi
@@ -42,10 +48,10 @@ if [ -n "${TSUNE_BASE_SHA:-}" ]; then
   git switch -c "$TSUNE_BRANCH" "$TSUNE_BASE_SHA"
 elif [ -n "${TSUNE_START_SHA:-}" ]; then
   # A forked job starts from the commit the job it was forked from started from.
-  git cat-file -e "$TSUNE_START_SHA^{commit}" 2> /dev/null || git fetch --quiet origin "$TSUNE_START_SHA"
+  without_token git cat-file -e "$TSUNE_START_SHA^{commit}" 2> /dev/null || git fetch --quiet origin "$TSUNE_START_SHA"
   git switch -c "$TSUNE_BRANCH" "$TSUNE_START_SHA"
 elif [ -n "${TSUNE_BASE_BRANCH:-}" ]; then
-  git switch --no-track -c "$TSUNE_BRANCH" "origin/$TSUNE_BASE_BRANCH"
+  git switch --no-track -c "$TSUNE_BRANCH" "refs/remotes/origin/$TSUNE_BASE_BRANCH"
 else
   git switch -c "$TSUNE_BRANCH"
 fi

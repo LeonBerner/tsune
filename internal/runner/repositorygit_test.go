@@ -316,3 +316,52 @@ func TestARunNamesTheSettingsThatItLeavesOut(t *testing.T) {
 		})
 	}
 }
+
+func TestGitUsesNoReplacementAndNoCommitGraph(t *testing.T) {
+	openers := map[string]func(t *testing.T, directory string) func(args ...string) (string, error){
+		"the runner": func(t *testing.T, directory string) func(args ...string) (string, error) {
+			git := openGit(t, gitWorkspace(t, directory))
+			return func(args ...string) (string, error) { return git.output(t.Context(), args...) }
+		},
+		"a step": func(t *testing.T, directory string) func(args ...string) (string, error) {
+			git, remove, err := OpenStepGit(t.Context(), directory, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(remove)
+			return func(args ...string) (string, error) {
+				var output strings.Builder
+				_, err := git.Run(t.Context(), &output, args...)
+				return strings.TrimSpace(output.String()), err
+			}
+		},
+	}
+	script := func(replace string) func(t *testing.T, directory string) {
+		return func(t *testing.T, directory string) { shell(t, directory, replace) }
+	}
+	for name, change := range map[string]func(t *testing.T, directory string){
+		"a commit": script(`git replace HEAD "$(git commit-tree -p HEAD~1 -m Other 'HEAD~1^{tree}')"`),
+		"a parent": script(`git replace --graft HEAD`),
+		"a tree":   script(`git replace 'HEAD^{tree}' 'HEAD~1^{tree}'`),
+		"a file":   script(`git replace HEAD:feature.txt HEAD:README.md`),
+		"the graph": func(t *testing.T, directory string) {
+			gittest.GraphWithOtherTree(t, directory, "HEAD", "HEAD~1^{tree}")
+		},
+	} {
+		for opener, open := range openers {
+			t.Run(name+"/"+opener, func(t *testing.T) {
+				t.Parallel()
+				directory, _ := gittest.Repository(t)
+				const history = `git log --format='%H %T %s' --patch HEAD`
+				want := shell(t, directory, history)
+				change(t, directory)
+				if shell(t, directory, history) == want {
+					t.Fatal("plain git shows the same history")
+				}
+				if got, err := open(t, directory)("log", "--format=%H %T %s", "--patch", "HEAD"); err != nil || got != want {
+					t.Errorf("err = %v, git shows\n%s\nwant\n%s", err, got, want)
+				}
+			})
+		}
+	}
+}

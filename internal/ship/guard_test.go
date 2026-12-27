@@ -64,7 +64,7 @@ func guardOf(repo string, change func(*runnerv1.PushGuard)) *Guard {
 	if change != nil {
 		change(&policy)
 	}
-	return &Guard{Git: repoGit(repo), Base: "origin/main", Policy: policy}
+	return &Guard{Git: repoGitWith(repo), Base: "origin/main", Policy: policy}
 }
 
 func findings(t *testing.T, guard *Guard) []string {

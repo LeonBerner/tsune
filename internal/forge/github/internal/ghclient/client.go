@@ -80,6 +80,7 @@ type Client struct {
 	token      func(ctx context.Context, repository string) (string, error)
 	own        string
 	inStep     bool
+	path       string
 }
 
 func New() *Client { return &Client{executable: "gh", timeout: commandTimeout, sem: ghProcessSem} }
@@ -132,12 +133,12 @@ var passedOn = regexp.MustCompile(`(?i)^(PATH|HOME|USER|LOGNAME|LANG|LC_\w+|TMPD
 // inherited has no other secret of this process, because a step on this machine can read the environment
 // of gh.
 func (c *Client) inherited() []string {
-	return slices.DeleteFunc(os.Environ(), func(entry string) bool {
+	return c.withPath(slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		if c.inStep {
 			return strings.HasPrefix(entry, "GH_TOKEN=") || strings.HasPrefix(entry, "GITHUB_TOKEN=")
 		}
 		return !passedOn.MatchString(entry)
-	})
+	}))
 }
 
 // StoredToken is the only call that reads the login that a person stored in gh.
@@ -213,12 +214,17 @@ func (c *Client) execute(ctx context.Context, operation string, environment []st
 	command := exec.CommandContext(ctx, c.executable, args...)
 	command.WaitDelay = commandWaitDelay
 	command.Env = environment
+	remove, err := inEmptyFolder(command)
+	if err != nil {
+		return &Error{Kind: ErrorCommand, Operation: operation, Detail: err.Error(), Err: err}
+	}
+	defer remove()
 	if input != nil {
 		command.Stdin = bytes.NewReader(input)
 	}
 	var stderr bytes.Buffer
 	command.Stdout, command.Stderr = stdout, &stderr
-	err := command.Run()
+	err = command.Run()
 	if err == nil {
 		return nil
 	}
@@ -905,16 +911,6 @@ func (c *Client) Permission(ctx context.Context, repository, login, etag string)
 		return Permission{}, err
 	}
 	return Permission{Permission: found.Permission, Account: found.User.neutral(), ETag: header.Get("ETag")}, nil
-}
-
-// A clone may take far longer than an API call, so only ctx, such as the step's
-// own timeout, ends it.
-func (c *Client) Clone(ctx context.Context, repository, directory string) error {
-	if err := validRepository(repository); err != nil {
-		return err
-	}
-	_, err := c.runUntil(ctx, repository, "clone repository", nil, "repo", "clone", repository, directory, "--", "--quiet")
-	return err
 }
 
 type BranchPR struct {

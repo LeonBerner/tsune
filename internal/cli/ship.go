@@ -95,7 +95,8 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 		Short: "Check the change and push the job's branch to origin, inside a step",
 		Long: "Push the job's branch in these steps:\n" +
 			"  1. Name $TSUNE_STARTED_BY as co-author on the job's commits that are not on origin yet.\n" +
-			"  2. Check what the branch changes beyond $TSUNE_BASE_REF (or origin/HEAD) against the pipeline's push guard.\n" +
+			"  2. Get the job's base branch from the forge, and check what the branch changes beyond it against the pipeline's push " +
+			"guard. An eval job has a fixed base, so the command gets nothing.\n" +
 			"  3. Push HEAD to origin and track it.\n" +
 			"  4. If the branch moved on origin during the run, fetch it, rebase the job's new commits onto it, check the " +
 			"change again and push once more.\n\n" +
@@ -104,8 +105,8 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 			"The push guard holds a change that touches a protected path, is over a limit, adds what looks like a secret or " +
 			"does not pass the pipeline's scanner. Then the command pushes nothing, and the step fails with the findings. A " +
 			"person can run the job again from the step and allow the push. When the push fails, the step fails and says what " +
-			"GitHub answered.\n\n" +
-			"Either way the command saves the commits beyond $TSUNE_BASE_REF (or origin/HEAD) as " + contract.PatchFile +
+			"GitHub answered. When the forge does not give the base branch, the command pushes nothing and the step fails.\n\n" +
+			"In each case the command saves the commits beyond the base branch as " + contract.PatchFile +
 			" in the control directory, for git am. The job page links to this file. The command saves a branch with merge " +
 			"commits as one commit of everything it changed, so it keeps a merge's conflict resolution.",
 		Args: cobra.NoArgs,
@@ -113,10 +114,6 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 			control, err := controlDirectory("push")
 			if err != nil {
 				return err
-			}
-			base := os.Getenv(contract.BaseRefEnv)
-			if base == "" {
-				base = contract.DefaultBaseRef
 			}
 			if _, err := repositoryOfStep("push"); err != nil {
 				return err
@@ -127,16 +124,24 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 			}
 			defer closeGit()
 			_, _ = io.WriteString(options.stderr, git.LeftOut())
+			// Only an eval job has a commit for its base, and it must get nothing newer.
+			base, branch := os.Getenv(contract.BaseSHAEnv), os.Getenv(contract.BaseBranchEnv)
+			var fetchBase func(ctx context.Context) (string, error)
+			if base == "" {
+				base = contract.BaseRef(branch)
+				fetchBase = func(ctx context.Context) (string, error) { return git.FetchBranch(ctx, branch) }
+			}
 			guard, err := pushGuard(base, options)
 			if err != nil {
 				return err
 			}
-			guard.Git = git.Run
+			guard.Git = git.RunWith
 			return ship.Push(command.Context(), ship.PushOptions{
 				Git:       git.Run,
 				Log:       options.stdout,
 				Patch:     filepath.Join(control, contract.PatchFile),
 				Base:      base,
+				FetchBase: fetchBase,
 				Guard:     guard,
 				Held:      filepath.Join(control, contract.PushHeldFile),
 				AllowedBy: os.Getenv(contract.PushAllowedByEnv),
@@ -161,7 +166,7 @@ func pushGuard(base string, options *commandOptions) (*ship.Guard, error) {
 		fmt.Fprintln(options.stdout, "▸ Run the scanner")
 		var output bytes.Buffer
 		shell := tokenlessShell(ctx, command)
-		shell.Env = append(shell.Env, contract.BaseRefEnv+"="+base)
+		shell.Env = append(shell.Env, contract.BaseRefEnv+"="+guard.Base)
 		shell.Stdin, shell.Stdout, shell.Stderr = patch, &output, &output
 		err := shell.Run()
 		// Masked whole before it is cut, so no secret is cut into an unknown one.
@@ -258,7 +263,7 @@ func newGateCommand(options *commandOptions) *cobra.Command {
 		},
 	}
 	command.Flags().BoolVar(&tripwire, "tripwire", false, "enforce deterministic tripwire checks on the git diff")
-	command.Flags().StringVar(&base, "base", "origin/HEAD", "base ref for tripwire diff checks")
+	command.Flags().StringVar(&base, "base", contract.DefaultBaseRef, "base ref for tripwire diff checks")
 	return command
 }
 

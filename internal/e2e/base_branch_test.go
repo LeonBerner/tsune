@@ -84,8 +84,8 @@ func TestEndToEndCustomBaseBranchCheckoutPublishMergeGateAndRerun(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(string(baseEnv)) != "feature/batch|origin/feature/batch" {
-		t.Fatalf("base-env = %q, want feature/batch|origin/feature/batch", baseEnv)
+	if strings.TrimSpace(string(baseEnv)) != "feature/batch|refs/remotes/origin/feature/batch" {
+		t.Fatalf("base-env = %q, want feature/batch|refs/remotes/origin/feature/batch", baseEnv)
 	}
 
 	originHeadPolicy, err := os.ReadFile(filepath.Join(s.output, "policy-from-origin-head"))
@@ -113,8 +113,8 @@ func TestEndToEndCustomBaseBranchCheckoutPublishMergeGateAndRerun(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(mergeGateArgs), "origin/HEAD:.tsune/merge-policy.md") ||
-		!strings.Contains(string(mergeGateArgs), "${TSUNE_BASE_REF:-origin/HEAD}...HEAD") {
+	if !strings.Contains(string(mergeGateArgs), "refs/remotes/origin/HEAD:.tsune/merge-policy.md") ||
+		!strings.Contains(string(mergeGateArgs), "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...HEAD") {
 		t.Fatalf("merge-gate prompt missing expected policy/diff instructions:\n%s", mergeGateArgs)
 	}
 

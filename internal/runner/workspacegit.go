@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
@@ -63,7 +64,12 @@ var staticGitOverrides = [][2]string{
 	{"diff.ignoreSubmodules", "all"},
 	{"status.submoduleSummary", "false"},
 	{"core.alternateRefsCommand", ""},
+	// A step can write a false commit-graph or a false bitmap.
+	{"core.commitGraph", "false"},
+	{"pack.useBitmaps", "false"},
 }
+
+const gitWaitDelay = 2 * time.Second
 
 // allowedTransports are those that start no program from a setting or a URL.
 const allowedTransports = "GIT_ALLOW_PROTOCOL=file:http:https"
@@ -87,6 +93,8 @@ func workspaceGitEnv(base []string) []string {
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_TERMINAL_PROMPT=0",
+		// The forge does not get what refs/replace names for a commit.
+		"GIT_NO_REPLACE_OBJECTS=1",
 		"GIT_ASKPASS=",
 		"SSH_ASKPASS=",
 		allowedTransports,
@@ -94,15 +102,22 @@ func workspaceGitEnv(base []string) []string {
 	return env
 }
 
-// gitProgram looks for git itself, because Go takes the PATH of this process and
-// not that of the command.
 func gitProgram() string {
-	for _, folder := range filepath.SplitList(pathOutside(os.Getenv("PATH"), os.Getenv(contract.DirectoryEnv))) {
-		if program, err := exec.LookPath(filepath.Join(folder, "git")); err == nil {
-			return program
+	program, _ := StepProgram("git")
+	return program
+}
+
+// StepProgram finds a program that a command in a step starts, and gives the PATH
+// for the programs that this one starts. It looks for the program itself, because
+// Go takes the PATH of this process and not that of the command.
+func StepProgram(name string) (program, path string) {
+	path = pathOutside(os.Getenv("PATH"), os.Getenv(contract.DirectoryEnv))
+	for _, folder := range filepath.SplitList(path) {
+		if program, err := exec.LookPath(filepath.Join(folder, name)); err == nil {
+			return program, path
 		}
 	}
-	return "/usr/bin/git"
+	return filepath.Join("/usr/bin", name), path
 }
 
 // pathOutside also leaves out an entry that is empty or relative, because it names
@@ -170,6 +185,8 @@ func (g workspaceGit) command(ctx context.Context, args ...string) *exec.Cmd {
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = g.dir
+	// A program that git started can go on to hold the output, after a timeout and after a normal end.
+	cmd.WaitDelay = gitWaitDelay
 	cmd.Env = slices.Concat(g.env, g.place, configEnv(g.config))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: g.user}
 	return cmd

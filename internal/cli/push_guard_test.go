@@ -37,7 +37,7 @@ func pushWorkspace(t *testing.T, path, body string) (control, remote string) {
 	t.Chdir(work)
 	control = t.TempDir()
 	for name, value := range map[string]string{
-		"TSUNE_DIR": control, "TSUNE_BASE_REF": "origin/main", "GH_TOKEN": "forge-token-0123456789", "MY_API_KEY": "not-a-known-shape-0123456789",
+		"TSUNE_DIR": control, contract.BaseBranchEnv: "main", contract.BaseRefEnv: contract.BaseRef("main"), contract.BaseSHAEnv: "", "GH_TOKEN": "forge-token-0123456789", "MY_API_KEY": "not-a-known-shape-0123456789",
 		contract.SecretNamesEnv: "MY_API_KEY", contract.PushGuardEnv: "", contract.PushAllowedByEnv: "",
 	} {
 		t.Setenv(name, value)
@@ -142,7 +142,7 @@ func TestPushRunsThePipelinesScannerWithoutTheForgeToken(t *testing.T) {
 	for _, test := range []struct {
 		name, scanner, finding string
 	}{
-		{"passes", `grep -q '^+hello' && test -z "$GH_TOKEN" && test "$TSUNE_BASE_REF" = origin/main`, ""},
+		{"passes", `grep -q '^+hello' && test -z "$GH_TOKEN" && test "$(git rev-parse "$TSUNE_BASE_REF")" = "$(git rev-parse ` + contract.BaseRef("main") + `)"`, ""},
 		{"passes without reading the patch", "true", ""},
 		{"finds something", `echo "found $MY_API_KEY"; exit 1`, "exit status 1"},
 		{"is not installed", "no-such-scanner --stdin", "exit status 127"},

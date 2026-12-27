@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -442,5 +443,20 @@ func TestSubprocessSemaphoreCancelsCleanlyWhenFull(t *testing.T) {
 	var failure *Error
 	if !errors.As(err, &failure) || failure.Kind != ErrorTimeout {
 		t.Fatalf("expected timeout error while semaphore full, got: %v", err)
+	}
+}
+
+func TestACloneGoesIntoTheFolderThatTheCallerNames(t *testing.T) {
+	github, remote := fakegh.Install(t, "bot"), t.TempDir()
+	if output, err := exec.Command("git", "init", "--quiet", "--bare", remote).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, output)
+	}
+	github.SetRemote(remote)
+	t.Chdir(t.TempDir())
+	if err := New().Clone(t.Context(), "owner/repo", "work"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join("work", ".git")); err != nil {
+		t.Error(err)
 	}
 }

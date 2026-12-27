@@ -34,7 +34,6 @@ type cleanGit struct {
 
 var cleanGitSettings = [][2]string{
 	{"core.attributesFile", os.DevNull},
-	{"core.commitGraph", "false"},
 	// git init sets these two for the file system of the host.
 	{"core.ignoreCase", "false"},
 	{"core.precomposeUnicode", "false"},

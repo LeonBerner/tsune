@@ -7,6 +7,9 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
+
+	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
 // Git runs git with these arguments in the workspace, writes what it printed
@@ -19,7 +22,11 @@ type PushOptions struct {
 	// Patch is where a push that is rejected or held saves the change, so it is
 	// not lost with the workspace. Empty saves nothing.
 	Patch string
-	Base  string
+	// Base is the ref of the base branch in the workspace, or a commit. A step can
+	// move the ref, so FetchBase gets the commit that counts from the forge. Without
+	// FetchBase, Base counts, which is right only for a commit.
+	Base      string
+	FetchBase func(ctx context.Context) (string, error)
 	// Guard checks the change first. Nil checks nothing, which only a test of
 	// the push itself does.
 	Guard *Guard
@@ -34,6 +41,10 @@ type PushOptions struct {
 }
 
 const maxReason = 500
+
+// forgeTimeout ends a question to the forge that has no answer. It leaves time for
+// a base branch with much new work.
+var forgeTimeout = 5 * time.Minute
 
 type PushRejectedError struct{ Reason string }
 
@@ -56,29 +67,48 @@ func Push(ctx context.Context, options PushOptions) error {
 			fmt.Fprintf(log, "tsune: the commits do not name who started the job: %v\n", err)
 		}
 	}
-	if options.Guard != nil {
-		if err := guard(ctx, options, log); err != nil {
-			return err
-		}
+	base, err := currentBase(ctx, options, log)
+	if err != nil {
+		keepPatch(ctx, options, options.Base, log)
+		return fmt.Errorf("pushed nothing, because %w", err)
+	}
+	if err := guard(ctx, options, base, log); err != nil {
+		return err
 	}
 	rejected, moved := send(ctx, options, log)
 	if moved {
 		if err := rebaseOntoMoved(ctx, options, log); err != nil {
 			fmt.Fprintf(log, "tsune: the job's work was not rebased: %v\n", err)
 		} else {
-			if options.Guard != nil {
-				if err := guard(ctx, options, log); err != nil {
-					return err
-				}
+			if err := guard(ctx, options, base, log); err != nil {
+				return err
 			}
 			rejected, _ = send(ctx, options, log)
 		}
 	}
 	if rejected != nil {
-		keepPatch(ctx, options, log)
+		keepPatch(ctx, options, base, log)
 		return rejected
 	}
 	return nil
+}
+
+func currentBase(ctx context.Context, options PushOptions, log io.Writer) (string, error) {
+	if options.FetchBase == nil {
+		return options.Base, nil
+	}
+	shown := contract.ShownRef(options.Base)
+	fmt.Fprintf(log, "▸ Get %s from the forge\n", shown)
+	ctx, cancel := context.WithTimeout(ctx, forgeTimeout)
+	defer cancel()
+	base, err := options.FetchBase(ctx)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "", fmt.Errorf("the forge did not give the base branch %s in %s", shown, forgeTimeout)
+	}
+	if err != nil {
+		return "", fmt.Errorf("the forge did not give the base branch %s: %s", shown, firstLine(err.Error(), err))
+	}
+	return base, nil
 }
 
 // send returns nil when the forge took the push. moved says that it did not
@@ -96,7 +126,13 @@ func send(ctx context.Context, options PushOptions, log io.Writer) (rejected *Pu
 }
 
 // A change the guard cannot check is not pushed either.
-func guard(ctx context.Context, options PushOptions, log io.Writer) error {
+func guard(ctx context.Context, options PushOptions, base string, log io.Writer) error {
+	if options.Guard == nil {
+		return nil
+	}
+	if options.FetchBase != nil {
+		options.Guard.Base = base
+	}
 	fmt.Fprintln(log, "▸ Check the change before the push")
 	findings, err := options.Guard.Findings(ctx)
 	if err != nil {
@@ -112,7 +148,7 @@ func guard(ctx context.Context, options PushOptions, log io.Writer) error {
 		fmt.Fprintln(log, "Allowed by "+options.AllowedBy)
 		return nil
 	}
-	keepPatch(ctx, options, log)
+	keepPatch(ctx, options, base, log)
 	held := heldFindings(findings)
 	if err := writePushHeld(options.Held, held); err != nil {
 		fmt.Fprintf(log, "tsune: the findings were not saved: %v\n", err)
@@ -120,12 +156,12 @@ func guard(ctx context.Context, options PushOptions, log io.Writer) error {
 	return &PushHeldError{Findings: held}
 }
 
-func keepPatch(ctx context.Context, options PushOptions, log io.Writer) {
+func keepPatch(ctx context.Context, options PushOptions, base string, log io.Writer) {
 	if options.Patch == "" {
 		return
 	}
 	fmt.Fprintln(log, "▸ Save the change as a patch")
-	if err := savePatch(ctx, options, log); err != nil {
+	if err := savePatch(ctx, options, base, log); err != nil {
 		fmt.Fprintf(log, "tsune: the change was not saved as a patch: %v\n", err)
 	}
 }
@@ -134,15 +170,15 @@ func keepPatch(ctx context.Context, options PushOptions, log io.Writer) {
 // instead one commit of everything the branch changed since it forked from the
 // base branch. A patch that could not be made in full is removed, so a partial
 // one is never taken for the change.
-func savePatch(ctx context.Context, options PushOptions, log io.Writer) (err error) {
-	commits := options.Base + "..HEAD"
+func savePatch(ctx context.Context, options PushOptions, base string, log io.Writer) (err error) {
+	commits := base + "..HEAD"
 	merges, err := gitOutput(ctx, options.Git, "rev-list", "--merges", "--count", commits)
 	if err != nil {
 		return err
 	}
 	if merges != "0" {
-		fmt.Fprintf(log, "The branch has merge commits, so the patch is one commit of everything beyond %s.\n", options.Base)
-		if commits, err = squash(ctx, options.Git, options.Base); err != nil {
+		fmt.Fprintf(log, "The branch has merge commits, so the patch is one commit of everything beyond %s.\n", contract.ShownRef(options.Base))
+		if commits, err = squash(ctx, options.Git, base); err != nil {
 			return err
 		}
 	}
@@ -163,7 +199,7 @@ func savePatch(ctx context.Context, options PushOptions, log io.Writer) (err err
 		return errors.New(firstLine(stderr, err))
 	}
 	if info, err := file.Stat(); err != nil || info.Size() == 0 {
-		return fmt.Errorf("the branch has no commits beyond %s", options.Base)
+		return fmt.Errorf("the branch has no commits beyond %s", contract.ShownRef(options.Base))
 	}
 	return nil
 }

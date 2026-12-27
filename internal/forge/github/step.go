@@ -20,6 +20,13 @@ func NewStep(token string) *Step {
 	return &Step{client: client}
 }
 
+// WithProgram takes gh from executable, and the programs that gh starts from path.
+// A command in a step needs it, because a step can write a folder of its own PATH.
+func (s *Step) WithProgram(executable, path string) *Step {
+	s.client.WithProgram(executable, path)
+	return s
+}
+
 func (s *Step) Clone(ctx context.Context, repo forge.RepoRef, directory string) error {
 	return stepFailure(s.client.Clone(ctx, repo.Path(), directory))
 }

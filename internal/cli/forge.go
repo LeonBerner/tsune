@@ -41,7 +41,7 @@ func stepForge(command string) (forge.Step, forge.RepoRef, error) {
 	}
 	switch kind := os.Getenv(forgeauth.KindEnv); kind {
 	case forge.KindGitHub:
-		return githubforge.NewStep(token), repo, nil
+		return githubforge.NewStep(token).WithProgram(runner.StepProgram("gh")), repo, nil
 	case forge.KindForgejo:
 		api := os.Getenv(forgeauth.APIURLEnv)
 		if api == "" {
@@ -343,7 +343,7 @@ func fetchAndSwitch(ctx context.Context, git *runner.StepGit) error {
 		return errors.New("the clone is on no branch")
 	}
 	name := strings.TrimSpace(branch.String())
-	for _, args := range [][]string{{"fetch", "--quiet", "--prune", "origin"}, {"switch", "--quiet", "--force-create", name, "origin/" + name}} {
+	for _, args := range [][]string{{"fetch", "--quiet", "--prune", "origin"}, {"switch", "--quiet", "--force-create", name, contract.BaseRef(name)}} {
 		if stderr, err := git.Run(ctx, io.Discard, args...); err != nil {
 			return fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(stderr+" "+err.Error()))
 		}
@@ -462,10 +462,10 @@ func readBody(path string, options *commandOptions) (string, error) {
 
 func originDefaultBranch(ctx context.Context, git runner.StepGit) string {
 	var stdout strings.Builder
-	if _, err := git.Run(ctx, &stdout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err != nil {
+	if _, err := git.Run(ctx, &stdout, "symbolic-ref", "--quiet", contract.DefaultBaseRef); err != nil {
 		return ""
 	}
-	return strings.TrimPrefix(strings.TrimSpace(stdout.String()), "origin/")
+	return strings.TrimPrefix(contract.ShownRef(strings.TrimSpace(stdout.String())), "origin/")
 }
 
 func currentBranch(ctx context.Context, git runner.StepGit) (string, error) {

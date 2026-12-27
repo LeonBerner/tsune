@@ -6,8 +6,14 @@
 # A branch with no commits beyond the base branch needed no change, so nothing
 # is pushed.
 set -e
-base_ref="${TSUNE_BASE_REF:-origin/HEAD}"
-ahead=$(git rev-list --count "$base_ref..HEAD")
+# Git that asks the forge for nothing gets no token.
+without_token() (
+  for name in $(env | sed -n 's/^\(TSUNE_FORGE_READ_TOKEN_[0-9]*\)=.*/\1/p'); do unset "$name"; done
+  unset TSUNE_FORGE_TOKEN GH_TOKEN GITHUB_TOKEN TSUNE_FORGE_AGENT_TOKEN
+  "$@"
+)
+base_ref="${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}"
+ahead=$(without_token git rev-list --count "$base_ref..HEAD")
 if [ "$ahead" = 0 ]; then
   [ -s "$TSUNE_DIR/result.md" ] || echo "The work needed no change." > "$TSUNE_DIR/result.md"
   exit 0

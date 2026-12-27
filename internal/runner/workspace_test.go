@@ -754,7 +754,7 @@ func TestRunBaseRefPrefersTheBaseCommit(t *testing.T) {
 	if got := runBaseRef("develop", sha); got != sha {
 		t.Fatalf("runBaseRef(develop, sha) = %q, want the commit", got)
 	}
-	if got := runBaseRef("develop", ""); got != "origin/develop" {
-		t.Fatalf("runBaseRef(develop, \"\") = %q, want origin/develop", got)
+	if got := runBaseRef("develop", ""); got != "refs/remotes/origin/develop" {
+		t.Fatalf("runBaseRef(develop, \"\") = %q, want refs/remotes/origin/develop", got)
 	}
 }

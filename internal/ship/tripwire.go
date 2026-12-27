@@ -81,7 +81,7 @@ var skipOptionPattern = regexp.MustCompile("(?:^|[^\\w$.])(skip|todo)\\s*:\\s*(?
 //   - added skipped/disabled tests in test files
 func CheckTripwire(ctx context.Context, git Git, base string) ([]string, error) {
 	if base == "" {
-		base = "origin/HEAD"
+		base = contract.DefaultBaseRef
 	}
 	diffRange := base + "...HEAD"
 	// Disable rename detection. Then a protected file that moves out of its
