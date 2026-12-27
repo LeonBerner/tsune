@@ -1,13 +1,29 @@
 package e2e
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/LeonBerner/tsune/internal/identity"
 	"github.com/LeonBerner/tsune/internal/jobs"
+	"github.com/LeonBerner/tsune/internal/jobs/record"
 )
+
+func (s *system) holdForAPerson(t *testing.T) record.Job {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(s.output, "gate"), []byte(`{"decision":"human_review","risk":"high","reason":"Adds a destructive SQL database migration."}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	job := s.createJobRecord(t)
+	held := s.waitForState(t, job.ID, jobs.PRReady)
+	if held.PRNumber == 0 || len(s.github.Merged()) != 0 {
+		t.Fatalf("job = %+v, merged = %v; want its pull request held", held, s.github.Merged())
+	}
+	return held
+}
 
 func TestAReviewerSendsAJobBackToWorkFromItsPullRequest(t *testing.T) {
 	s := startWith(t, options{claude: claudeScript})

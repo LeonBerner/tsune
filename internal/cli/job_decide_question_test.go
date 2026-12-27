@@ -58,8 +58,6 @@ func TestTheQuestionComesAfterAllThatItIsAbout(t *testing.T) {
 			_, screen := askedPerson{columns: roomy, typed: "n\n"}.decides(t, url, call.args()...)
 			want := []string{"Add a retry", jobID, "owner/repo", url + "/#/jobs/" + jobID, call.read}
 			switch name {
-			case "merge":
-				want = append(want, "#7", pullURL, "High risk", "Drops a column.", "Left open: a person must look at the migration.", "files")
 			case "held push":
 				want = append(want, "publish", "changes protected path go.mod", "changes protected path .github/ci.yml")
 			default:
@@ -71,7 +69,7 @@ func TestTheQuestionComesAfterAllThatItIsAbout(t *testing.T) {
 			before, _, _ := strings.Cut(screen, asksHere)
 			question := before[strings.LastIndex(before, "\n")+1:]
 			requireSays(t, strings.TrimSuffix(before, question), want...)
-			verb := map[string]string{"approve": "approve", "deny": "deny", "send-back": "back", "merge": "merge", "held push": "allow"}[name]
+			verb := map[string]string{"approve": "approve", "deny": "deny", "send-back": "back", "held push": "allow"}[name]
 			requireSays(t, question, verb, jobID)
 
 			piped := decideAt(t, url, call.args("--yes")...)
@@ -127,11 +125,6 @@ func TestTheQuestionOfAHeldPushShowsTheNewBudget(t *testing.T) {
 	if screen := shownToAPerson(t, plane, roomy, "rerun", jobID, "--allow-held-push"); strings.Contains(screen, "New budget") {
 		t.Errorf("the question has a new budget, and nobody gave one:\n%s", screen)
 	}
-}
-
-func TestTheQuestionOfAMergeSaysThatTsuneWritesOnThePullRequest(t *testing.T) {
-	screen := shownToAPerson(t, decisionsOf(judgedJob()), 80, "merge", jobID)
-	requireLine(t, screen, "If yes", "forge allows it", "merges", "says so on #7")
 }
 
 func TestTheQuestionLeavesOutNoFileAndNoFinding(t *testing.T) {
@@ -209,14 +202,6 @@ func TestAnApprovalShowsTheWholeRequestOfEachJobThatItStarts(t *testing.T) {
 	requireSays(t, piped.stderr, "Then delete the old one.", "Drop the table.")
 }
 
-func TestAMergeSaysWhenItsRiskIsNotKnown(t *testing.T) {
-	for risk, want := range map[tsunev1.MergeRisk]string{tsunev1.MergeRisk_MERGE_RISK_UNSPECIFIED: "no risk", tsunev1.MergeRisk_MERGE_RISK_LOW: "Low risk", 99: "Unknown risk"} {
-		plane := decisionsOf(judgedJob())
-		plane.jobs[0].Job.MergeGate.Risk = risk
-		requireSays(t, shownToAPerson(t, plane, roomy, "merge", jobID), want)
-	}
-}
-
 func foreign(field string) string {
 	return "Z" + field + " Z[y/N] Zy\r\nZtsune: Zapproved Zby Zana\x1bZ[2J\u009bZ\u202eZ" + strings.Repeat("Z", 130) + "\nZRun Zrun_0000\n"
 }
@@ -237,9 +222,6 @@ func TestNoTextOfOthersCanLookLikeTheQuestionOrAnAnswer(t *testing.T) {
 			gate.Triggers = []*tsunev1.GateTrigger{
 				{Step: foreign("trigger"), From: foreign("from"), Jobs: []*tsunev1.PlannedJob{planned}}, {Step: foreign("trigger"), From: foreign("from"), Missing: true}, {Step: foreign("trigger"), From: foreign("from"), Invalid: foreign("invalid")},
 			}
-		}
-		if job.MergeGate != nil {
-			job.MergeGate.Reason, page.Hold = foreign("reason"), foreign("hold")
 		}
 		if job.HeldPush != nil {
 			job.HeldPush.Step, job.HeldPush.Findings = foreign("step"), []string{foreign("finding"), foreign("finding")}
@@ -299,22 +281,19 @@ func TestAnErrorOfADecisionStartsNoLineWithTextOfOthers(t *testing.T) {
 				page.Job.HeldPush.Step = foreign("step")
 				page.RerunSteps, page.RerunFrom = []string{page.Job.HeldPush.Step}, page.Job.HeldPush.Step
 			}
-			if page.Job.PullRequest != nil {
-				page.Job.PullRequest.Url = foreign("url")
-			}
 			return page
 		}
 		decided, running, unnamed, hidden := spoiled(), spoiled(), spoiled(), spoiled()
 		decided.Job.State, decided.Job.Gate = stateRunning, &tsunev1.Gate{Decision: tsunev1.GateDecision_GATE_DECISION_DENIED, DecidedBy: foreign("person"), Reason: foreign("reason")}
 		running.Job.State, running.Job.HeldPush = stateRunning, nil
-		unnamed.Job.MergeGate = nil
+		onTheForge := judgedJob()
+		onTheForge.Job.PullRequest.Url = foreign("url")
 		if unnamed.Job.Gate != nil {
 			unnamed.Job.Gate.RunId = ""
 		}
 		if unnamed.Job.HeldPush != nil {
 			unnamed.Job.HeldPush.RunId = ""
 		}
-		elsewhere := decisionCases()[map[bool]string{true: "merge", false: "approve"}[slices.Contains(atGate, name)]]
 		check := func(what string, got commandRun, screen string) {
 			t.Helper()
 			requireNoControls(t, got.stderr+screen)
@@ -327,11 +306,10 @@ func TestAnErrorOfADecisionStartsNoLineWithTextOfOthers(t *testing.T) {
 				t.Errorf("%s, %s: exit code = %d, want an error", name, what, got.code)
 			}
 		}
-		read := map[bool]string{true: nextCommit, false: nextRun}[name == "merge"]
-		check("another run", decideAt(t, decisionsOf(spoiled()).serve(t).URL, call.args("--yes", call.flag, read)...), "")
+		check("another run", decideAt(t, decisionsOf(spoiled()).serve(t).URL, call.args("--yes", call.flag, nextRun)...), "")
 		check("no name", decideAt(t, decisionsOf(unnamed).serve(t).URL, call.args("--yes")...), "")
 		check("not asked", decideAt(t, decisionsOf(running).serve(t).URL, call.args("--yes")...), "")
-		check("another decision", decideAt(t, decisionsOf(spoiled()).serve(t).URL, elsewhere.args("--yes")...), "")
+		check("a merge on the forge", decideAt(t, decisionsOf(onTheForge).serve(t).URL, call.args("--yes")...), "")
 		if slices.Contains(atGate, name) {
 			plane := decisionsOf(hidden)
 			plane.unread = connect.NewError(connect.CodeUnavailable, errors.New(foreign("server")))

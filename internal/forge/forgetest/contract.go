@@ -110,7 +110,7 @@ var cases = []struct {
 	{"PullCommitsNameTheirAuthors", pullCommits},
 	{"CheckOutputReadsTheLogOfAFailedCheck", checkOutput},
 	{"RerunCheckRunsAFailedCheckAgainOrSaysItCannot", rerunCheck},
-	{"UnmetRulesNameARequiredCheckThatHasNotRun", requiredChecks},
+	{"RequiredChecksAreThoseOfTheBaseBranchsRules", requiredChecks},
 	{"AccountByIDFollowsARename", accountRename},
 	{"PermissionIsTheAccountsAndNotTheLogins", permissions},
 	{"ReadsIsWhetherTheAccountMayReadAPrivateRepository", reads},
@@ -280,9 +280,6 @@ func requiredChecks(t *testing.T, h Host) {
 	if required, err := h.Forge().RequiredChecks(ctx, repo, number); err != nil || len(required) != 0 {
 		t.Fatalf("RequiredChecks with no rules = %+v, %v; want none", required, err)
 	}
-	if unmet, err := h.Forge().UnmetRules(ctx, repo, number, forge.Account{}); err != nil || len(unmet) != 0 {
-		t.Fatalf("UnmetRules with no rules = %q, %v; want none", unmet, err)
-	}
 	h.RequireChecks("build", "lint")
 	required, err := h.Forge().RequiredChecks(ctx, repo, number)
 	if err != nil {
@@ -294,9 +291,6 @@ func requiredChecks(t *testing.T, h Host) {
 	}
 	if slices.Sort(names); !slices.Equal(names, []string{"build", "lint"}) {
 		t.Fatalf("RequiredChecks = %+v, want build and lint", required)
-	}
-	if unmet, err := h.Forge().UnmetRules(ctx, repo, number, forge.Account{}); err != nil || !slices.Equal(unmet, []string{forge.NotRunRule("build")}) {
-		t.Fatalf("UnmetRules = %q, %v; want only %q", unmet, err, forge.NotRunRule("build"))
 	}
 	h.FailLookups()
 	if required, err := h.Forge().RequiredChecks(ctx, repo, number); err == nil {

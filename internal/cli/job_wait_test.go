@@ -41,8 +41,8 @@ func TestAWaitTellsWithItsExitCodeHowTheJobStands(t *testing.T) {
 		says  []string
 	}{
 		"done": {isDone(), 0, "done", nil},
-		"merged": {changed(withPull(isDone(), pullIsMerged), func(page *tsunev1.GetJobResponse) { page.Job.PullRequest.MergedBy = "ana" }), 0, "done",
-			[]string{pullURL, "merged by ana"}},
+		"merged": {changed(withPull(isDone(), pullIsMerged), func(page *tsunev1.GetJobResponse) { page.Job.PullRequest.MergedBy = "tsune" }), 0, "done",
+			[]string{pullURL, "merged by tsune"}},
 		"a person closed its pull request": {withPull(isDone(), pullIsClosed), 0, "done", []string{pullURL, "closed"}},
 		"at a gate":                        {atAGate(), 8, "waiting", []string{"needs-person", "approve-spec", "Build this spec?"}},
 		"a pull request for a person":      {judgedJob(), 8, "pr_ready", []string{"needs-person", pullURL, "a person must look at the migration"}},

@@ -266,57 +266,32 @@ func TestReadsSkipsThePermissionOnAPublicRepository(t *testing.T) {
 	}
 }
 
-func TestUnmetRulesAreARequiredReviewAndRequiredChecks(t *testing.T) {
-	check := func(name, bucket string) map[string]string { return map[string]string{"name": name, "bucket": bucket} }
-	for _, test := range []struct {
-		name string
-		set  func(*fakegh.GitHub)
-		want []string
-	}{
-		{"nothing required", func(*fakegh.GitHub) {}, nil},
-		{"all met", func(g *fakegh.GitHub) {
-			g.SetReviewDecision("APPROVED")
-			g.SetRequiredChecks([]map[string]string{check("ci", "pass"), check("docs", "skipping")})
-		}, nil},
-		{"approved by the starter alone", func(g *fakegh.GitHub) { g.SetReviewDecision("APPROVED"); g.SetApprovals(0, 0, 5) }, []string{forge.OwnApproval}},
-		{"approved by the starter and another", func(g *fakegh.GitHub) { g.SetReviewDecision("APPROVED"); g.SetApprovals(1, 0, 5, 6) }, nil},
-		{"two wanted by a protection rule", func(g *fakegh.GitHub) { g.SetReviewDecision("APPROVED"); g.SetApprovals(2, 1, 5, 6) }, []string{forge.OwnApproval}},
-		{"two wanted by a ruleset", func(g *fakegh.GitHub) { g.SetReviewDecision("APPROVED"); g.SetApprovals(0, 2, 5, 6) }, []string{forge.OwnApproval}},
-		{"two others", func(g *fakegh.GitHub) { g.SetReviewDecision("APPROVED"); g.SetApprovals(0, 2, 5, 6, 7) }, nil},
-		{"an approval by an account that is gone", func(g *fakegh.GitHub) { g.SetReviewDecision("APPROVED"); g.SetApprovals(1, 0, 5, 0) }, []string{forge.OwnApproval}},
-		{"a plan with no rulesets", func(g *fakegh.GitHub) {
-			g.SetReviewDecision("APPROVED")
-			g.SetApprovals(1, 0, 5, 6)
-			g.FailOn("rules/branches", "gh: Upgrade to GitHub Pro (HTTP 403)")
-		}, nil},
-		{"the starter's approval where none is required", func(g *fakegh.GitHub) { g.SetApprovals(0, 0, 5) }, nil},
-		{"no review yet", func(g *fakegh.GitHub) { g.SetReviewDecision("REVIEW_REQUIRED") }, []string{"it lacks a required review"}},
-		{"a decision GitHub adds later", func(g *fakegh.GitHub) { g.SetReviewDecision("SOMETHING_NEW") }, []string{"it lacks a required review"}},
-		{"changes requested and checks", func(g *fakegh.GitHub) {
-			g.SetReviewDecision("CHANGES_REQUESTED")
-			g.SetRequiredChecks([]map[string]string{check("ci", "fail"), check("lint", "pending"), check("docs", "pass")})
-		}, []string{"a reviewer requested changes", `the required check "ci" has not passed`, `the required check "lint" has not passed`}},
-		{"required checks with no run", func(g *fakegh.GitHub) {
-			g.SetChecks([]map[string]string{check("lint", "pass"), check("docs", "skipping")})
-			g.SetRequiredChecks([]map[string]string{check("lint", "pass"), check("docs", "skipping")})
-			g.SetRequiredRules([]string{"build", "lint"}, []string{"docs", "e2e", "build"})
-		}, []string{forge.NotRunRule("e2e"), forge.NotRunRule("build")}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			github := fakegh.Install(t, "tsune-bot")
-			github.SetBranchPR("tsune/one", 7, "OPEN", false)
-			test.set(github)
-			if got, err := New(nil).UnmetRules(t.Context(), repo, 7, forge.Account{ID: "5", Login: "ana"}); err != nil || !slices.Equal(got, test.want) {
-				t.Fatalf("unmet = %q, %v; want %q", got, err, test.want)
-			}
-		})
-	}
-	for _, call := range []string{"pr view", "pr checks", "repo/branches/main", "rules/branches"} {
+func TestRequiredChecksComeFromTheBranchProtectionAndTheRulesets(t *testing.T) {
+	setUp := func(t *testing.T) *fakegh.GitHub {
 		github := fakegh.Install(t, "tsune-bot")
 		github.SetBranchPR("tsune/one", 7, "OPEN", false)
-		github.FailOn(call, "gh: Server Error (HTTP 502)")
-		if unmet, err := New(nil).UnmetRules(t.Context(), repo, 7, forge.Account{}); !forge.IsTransient(err) {
-			t.Errorf("with %s failing, unmet = %q, err = %v; want a transient error", call, unmet, err)
+		github.SetRequiredRules([]string{"build", "lint"}, []string{"docs", "build"})
+		return github
+	}
+	reads := func(t *testing.T, want ...string) {
+		t.Helper()
+		required, err := New(nil).RequiredChecks(t.Context(), repo, 7)
+		var names []string
+		for _, check := range required {
+			names = append(names, check.Name)
+		}
+		if err != nil || !slices.Equal(names, want) {
+			t.Fatalf("required = %q, %v; want %q", names, err, want)
+		}
+	}
+	setUp(t)
+	reads(t, "docs", "build", "lint")
+	setUp(t).FailOn("rules/branches", "gh: Upgrade to GitHub Pro (HTTP 403)")
+	reads(t, "build", "lint")
+	for _, call := range []string{"pr view", "repo/branches/main", "rules/branches"} {
+		setUp(t).FailOn(call, "gh: Server Error (HTTP 502)")
+		if required, err := New(nil).RequiredChecks(t.Context(), repo, 7); !forge.IsTransient(err) {
+			t.Errorf("with %s failing, required = %+v, err = %v; want a transient error", call, required, err)
 		}
 	}
 }

@@ -3,7 +3,6 @@ package github
 import (
 	"fmt"
 	"hash/crc32"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -121,13 +120,6 @@ func (h *host) PassCheck(_ int, name string) {
 // a ruleset, so the case reads both.
 func (h *host) RequireChecks(names ...string) {
 	h.github.SetRequiredRules(names[:1], names[1:])
-	var ran []map[string]string
-	for _, name := range names {
-		if slices.Contains(h.passed, name) {
-			ran = append(ran, map[string]string{"name": name, "bucket": "pass", "link": "https://ci.example.test/" + name})
-		}
-	}
-	h.github.SetRequiredChecks(ran)
 }
 
 func (h *host) Reran() []string {

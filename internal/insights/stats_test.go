@@ -813,7 +813,7 @@ func TestStatsCountOnlyTsunesOwnMergeAsAutoMerged(t *testing.T) {
 	at := time.Date(2026, 6, 15, 9, 0, 0, 0, time.UTC)
 	store.SetClock(func() time.Time { return at })
 
-	for number, who := range map[int]jobs.MergedBy{1: jobs.MergedByTsune, 2: jobs.MergedByPerson, 3: ""} {
+	for number, who := range map[int]jobs.MergedBy{1: jobs.MergedByTsune, 2: ""} {
 		job := createJob(t, store, "api:merged-by-"+string(who)+"-"+string(rune('0'+number)))
 		runTo(t, store, job, jobstest.RunEnd{
 			State:      jobs.PRReady,
@@ -829,7 +829,7 @@ func TestStatsCountOnlyTsunesOwnMergeAsAutoMerged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := StatsMergeGate{Evaluated: 3, Approved: 3, AutoMerged: 1, LowRisk: 3, Agreement: Agreement{Agreed: 1}}
+	want := StatsMergeGate{Evaluated: 2, Approved: 2, AutoMerged: 1, LowRisk: 2}
 	if stats.MergeGate != want {
 		t.Fatalf("merge_gate = %+v, want %+v", stats.MergeGate, want)
 	}

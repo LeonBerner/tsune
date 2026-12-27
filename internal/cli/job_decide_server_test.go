@@ -122,49 +122,6 @@ func TestADecisionCountsOnlyForTheGateThatThePersonReadOnARealControlPlane(t *te
 	}
 }
 
-func (at decidedPlane) judge(t *testing.T, job, commit string) {
-	t.Helper()
-	at.GitHub.SetBranchPRs("tsune/"+job, []map[string]any{{"number": 7, "state": "OPEN", "isCrossRepository": false, "headRefOid": commit, "url": pullURL}})
-	at.runner.Complete(t, at.runner.Next(t).RunID, planetest.Succeeded("Opened PR #7."))
-	judged := planetest.Succeeded("Left open: merge gate requires human review (high risk): Drops a column. " + pullURL)
-	judged.Ship = &runnerv1.Ship{Verdict: runnerv1.ReviewAccepted, MergeGateDecision: "human_review", MergeGateRisk: "high", MergeGateReason: "Drops a column.", Head: commit}
-	at.runner.Complete(t, at.runner.Next(t).RunID, judged)
-	at.WaitForState(t, job, statePRReady)
-}
-
-func (at decidedPlane) merges() (sent []string) {
-	for _, call := range at.GitHub.Calls() {
-		if strings.HasPrefix(call, "pr merge ") {
-			sent = append(sent, call)
-		}
-	}
-	return sent
-}
-
-func TestAMergeCountsOnlyForTheCommitThatThePersonReadOnARealControlPlane(t *testing.T) {
-	at := planeToDecideAt(t, factory.Pipeline{MergeGateRun: "merge", Steps: []runnerv1.Step{{Name: "checkout", Run: "true"}, {Name: "build", Run: "true"}, {Name: "merge", Run: "tsune merge"}}})
-	job := at.StartJob(t, planetest.NewJob("merged")).Id
-	at.judge(t, job, judgedCommit)
-
-	got, screen := at.whileAsked(t, func() {
-		planetest.Must(t, at.Operator.Jobs.RerunJob, &tsunev1.RerunJobRequest{JobId: job})
-		at.judge(t, job, nextCommit)
-	}, "merge", job)
-
-	requireSays(t, screen, judgedCommit, "High risk", "Drops a column.", "#7", "since you read")
-	old := at.says(t, "merge", job, "--commit", judgedCommit[:12], "--yes")
-	if got.code != 4 || old.code != 4 || len(at.merges()) != 0 {
-		t.Errorf("got %+v and %+v and the merges %q, want exit code 4 and no merge", got, old, at.merges())
-	}
-
-	if last := at.says(t, "merge", job, "--commit", nextCommit[:7], "--yes"); last.code != 0 {
-		t.Errorf("the commit that the gate judged last gives %+v, want exit code 0", last)
-	}
-	if sent := at.merges(); len(sent) != 1 || !strings.Contains(sent[0], "--match-head-commit "+nextCommit) {
-		t.Errorf("merges = %q, want one at %s", sent, nextCommit)
-	}
-}
-
 func (at decidedPlane) hold(t *testing.T, job, finding string) {
 	t.Helper()
 	at.runner.Complete(t, at.runner.Next(t).RunID, runnerv1.Completion{

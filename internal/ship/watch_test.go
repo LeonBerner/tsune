@@ -13,6 +13,7 @@ import (
 )
 
 type fakeGitHub struct {
+	forge.Pull
 	views      []forge.PullRequest
 	checks     [][]forge.Check
 	refuse     []string
@@ -77,8 +78,6 @@ func (f *fakeGitHub) Read(context.Context) (forge.PullRequest, error) {
 	f.viewCount++
 	return pr, nil
 }
-
-func (*fakeGitHub) UnmetRules(context.Context, forge.Account) ([]string, error) { return nil, nil }
 
 func (f *fakeGitHub) RequiredChecks(context.Context) ([]forge.RequiredCheck, error) {
 	return f.required, f.requireErr

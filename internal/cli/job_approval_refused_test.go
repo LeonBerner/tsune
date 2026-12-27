@@ -139,16 +139,6 @@ func TestAReasonOfTheServerStartsNoLine(t *testing.T) {
 	}
 }
 
-func TestAMergeOfAFailedJobSaysThatTheJobFailed(t *testing.T) {
-	page := failedJob()
-	page.Job.PullRequest = &tsunev1.PullRequest{Number: 42, Url: "https://github.com/harbor/api/pull/42"}
-	plane := decisionsOf(page)
-	got := decideAt(t, plane.serve(t).URL, "merge", jobID, "--yes")
-	said := requireNotAsked(t, got, "", 4)
-	requireSays(t, said, "the job failed", "does not merge its pull request", "tsune job show "+jobID)
-	plane.requireNothing(t)
-}
-
 func TestAHeldPushFromBeforeAnUpdateNamesTheStepOfTheServer(t *testing.T) {
 	page := heldJob()
 	page.Job.HeldPush.RunId = ""

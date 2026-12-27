@@ -269,7 +269,7 @@ func TestStreamsShowOnlyTheJobsAPersonMayRead(t *testing.T) {
 func TestAWriteToAHiddenJobDoesNotTellItsState(t *testing.T) {
 	p := newTwoRepos(t)
 	for method, body := range map[string]map[string]any{
-		"RerunJob": {}, "ForkJob": {"key": "fork"}, "ReplyJob": {"message": "Hello"}, "ApproveGate": {}, "DenyGate": {}, "SendBackGate": {}, "MergePullRequest": {}, "CancelJob": {},
+		"RerunJob": {}, "ForkJob": {"key": "fork"}, "ReplyJob": {"message": "Hello"}, "ApproveGate": {}, "DenyGate": {}, "SendBackGate": {}, "CancelJob": {},
 	} {
 		body["jobId"] = p.secret.Id
 		if answer := p.dev.Post(t, "/api/tsune.v1.JobService/"+method, body); answer.Field("code") != "not_found" {
