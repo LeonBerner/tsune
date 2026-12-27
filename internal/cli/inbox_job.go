@@ -86,7 +86,7 @@ func (r *inboxReader) opens(job string) {
 	p.due.Stop()
 	p.job, p.outdated, p.first, p.wait = job, job != "", true, 0
 	r.inbox.Page = tui.Page{}
-	if r.connected {
+	if r.pace.connected {
 		p.readSoon()
 	}
 }
@@ -119,7 +119,7 @@ func (r *inboxReader) takesForPage(change inboxChange) {
 	if change.ReadAgain {
 		p.wait = 0
 	}
-	if r.connected {
+	if r.pace.connected {
 		p.readSoon()
 	} else {
 		p.due.Stop()
@@ -131,7 +131,7 @@ func (r *inboxReader) getsPage(answer pageAnswer) {
 	p.stop()
 	p.reading = false
 	if p.first {
-		if r.connected {
+		if r.pace.connected {
 			p.readSoon()
 		}
 		return
@@ -139,7 +139,7 @@ func (r *inboxReader) getsPage(answer pageAnswer) {
 	r.inbox.Page.Job = answer.job
 	if answer.err != nil {
 		p.outdated = true
-		if r.connected {
+		if r.pace.connected {
 			p.wait = min(max(2*p.wait, leastBetweenPages), longestReadWait)
 			p.due.Reset(p.wait + rand.N(p.wait/2))
 		}
@@ -152,7 +152,7 @@ func (r *inboxReader) getsPage(answer pageAnswer) {
 	}
 	p.wait = 0
 	r.inbox.Page.Read, r.inbox.Page.Reason = answer.page, ""
-	if r.connected {
+	if r.pace.connected {
 		p.readAfter(regularRead)
 		p.readSoon()
 	}

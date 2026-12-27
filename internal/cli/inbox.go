@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"runtime/debug"
 	"time"
 
@@ -17,16 +16,8 @@ import (
 	"github.com/LeonBerner/tsune/internal/tui"
 )
 
-const (
-	// An older server does not say since when a job waits.
-	inboxRevision int32 = 11
-
-	// The stream can miss a change that the server could not check with the forge.
-	regularRead     = time.Minute
-	leastBetween    = time.Second
-	firstReadWait   = time.Second
-	longestReadWait = 30 * time.Second
-)
+// An older server does not say since when a job waits.
+const inboxRevision int32 = 11
 
 var errBroken = errors.New("the program broke")
 
@@ -50,27 +41,20 @@ type inboxReader struct {
 	answers chan inboxAnswer
 	broken  chan error
 
-	inbox     tui.Inbox
-	jobs      tsunev1connect.JobServiceClient
-	connected bool
-	reading   bool
-	outdated  bool
-	asked     time.Time
-	due       *time.Timer
-	// wait is zero after a read that worked.
-	wait time.Duration
-	page *pageReader
+	inbox tui.Inbox
+	jobs  tsunev1connect.JobServiceClient
+	pace  *readPace
+	page  *pageReader
 }
 
 func (s *serverOfPerson) Follow(ctx context.Context, tell func(tui.Inbox)) {
 	ctx, leave := context.WithCancel(ctx)
 	defer leave()
 	r := &inboxReader{
-		server: s, tell: tell, due: time.NewTimer(regularRead), page: newPageReader(),
+		server: s, tell: tell, pace: newReadPace(), page: newPageReader(),
 		found: make(chan controlPlane), changes: make(chan inboxChange), answers: make(chan inboxAnswer), broken: make(chan error),
 	}
-	r.due.Stop()
-	defer r.due.Stop()
+	defer r.pace.due.Stop()
 	defer r.page.due.Stop()
 	go r.watch(ctx)
 	r.follow(ctx)
@@ -87,8 +71,8 @@ func (r *inboxReader) follow(ctx context.Context) {
 			r.takes(change)
 		case answer := <-r.answers:
 			r.gets(answer)
-		case <-r.due.C:
-			r.reading, r.outdated, r.asked = true, false, time.Now()
+		case <-r.pace.due.C:
+			r.pace.starts()
 			go r.read(ctx, r.jobs)
 		case job := <-r.server.jobsToOpen():
 			r.opens(job)
@@ -178,49 +162,24 @@ func (r *inboxReader) takes(change inboxChange) {
 		r.fails(change.end, true)
 		return
 	}
-	r.connected = change.Connection.State == jobclient.Connected
-	r.outdated = r.outdated || change.ReadAgain || len(change.Changed) > 0
+	r.pace.hears(change.Connection, change.ReadAgain, len(change.Changed) > 0)
 	r.takesForPage(change)
-	if !r.connected {
-		r.due.Stop()
-		if change.Connection.Why != nil {
-			r.fails(change.Connection.Why, false)
-		}
-		return
-	}
-	if change.ReadAgain {
-		r.wait = 0
-	}
-	if r.outdated && !r.reading && r.wait == 0 {
-		r.readAfter(leastBetween)
+	if change.Connection.Why != nil {
+		r.fails(change.Connection.Why, false)
 	}
 }
 
 func (r *inboxReader) gets(answer inboxAnswer) {
-	r.reading = false
+	r.pace.ends(answer.err == nil)
 	if answer.err != nil {
-		r.outdated = true
-		if r.connected {
-			r.wait = min(max(2*r.wait, firstReadWait), longestReadWait)
-			r.due.Reset(r.wait/2 + rand.N(r.wait))
-		}
 		r.fails(answer.err, endsWatch(answer.err, true))
 		return
 	}
-	r.wait = 0
-	r.inbox.List, r.inbox.ReadAt = answer.list, r.asked
-	if r.connected {
+	r.inbox.List, r.inbox.ReadAt = answer.list, r.pace.asked
+	if r.pace.connected {
 		r.inbox.LostSince, r.inbox.Reason = time.Time{}, ""
-		r.readAfter(regularRead)
-		if r.outdated {
-			r.readAfter(leastBetween)
-		}
 	}
 	r.tell(r.inbox)
-}
-
-func (r *inboxReader) readAfter(gap time.Duration) {
-	r.due.Reset(max(gap-time.Since(r.asked), 0))
 }
 
 func (r *inboxReader) fails(err error, forGood bool) {

@@ -268,7 +268,7 @@ func (readsUntilTheEnd) GetJob(ctx context.Context, _ *connect.Request[tsunev1.G
 
 func TestAPersonWhoGoesAwayAndBackDoesNotSeeTheEndOfTheFirstRead(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		reader := &inboxReader{server: &serverOfPerson{}, page: newPageReader(), connected: true, jobs: readsUntilTheEnd{}}
+		reader := &inboxReader{server: &serverOfPerson{}, page: newPageReader(), pace: &readPace{due: time.NewTimer(regularRead), connected: true}, jobs: readsUntilTheEnd{}}
 		reader.tell = func(inbox tui.Inbox) { t.Errorf("the screen gets the page %+v", inbox.Page) }
 		reader.opens("j_1")
 		<-reader.page.due.C
