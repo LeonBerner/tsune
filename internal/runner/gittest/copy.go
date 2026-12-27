@@ -1,0 +1,65 @@
+package gittest
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"testing/fstest"
+)
+
+type filled struct {
+	mu    sync.Mutex
+	files fstest.MapFS
+}
+
+var folders sync.Map
+
+// CopyOf gives a test its own copy of the folder that fill makes. The tests of a process fill it once
+// for each name, so no file in it can have the path of the folder.
+func CopyOf(t *testing.T, name string, fill func(folder string)) (folder string) {
+	t.Helper()
+	found, _ := folders.LoadOrStore(name, &filled{})
+	kept := found.(*filled)
+	kept.mu.Lock()
+	defer kept.mu.Unlock()
+	if kept.files == nil {
+		made := t.TempDir()
+		fill(made)
+		kept.files = filesOf(t, made)
+	}
+	folder = t.TempDir()
+	if err := os.CopyFS(folder, kept.files); err != nil {
+		t.Fatal(err)
+	}
+	return folder
+}
+
+func filesOf(t *testing.T, folder string) fstest.MapFS {
+	t.Helper()
+	files := fstest.MapFS{}
+	err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		name, err := filepath.Rel(folder, path)
+		if err != nil {
+			return err
+		}
+		file := &fstest.MapFile{Mode: info.Mode()}
+		if info.Mode().IsRegular() {
+			file.Data, err = os.ReadFile(path)
+		}
+		files[name] = file
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}

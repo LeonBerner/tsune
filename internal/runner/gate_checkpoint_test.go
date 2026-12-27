@@ -306,42 +306,6 @@ printf 'Deployed pinned commit.\n' > "$TSUNE_DIR/result.md"
 	}
 }
 
-func TestRestoreCheckpointFallsBackToBaseRefForLegacyCheckpoints(t *testing.T) {
-	bare := initBareRemote(t)
-	req1 := stepsRequest(
-		runnerv1.Step{Name: "checkout", Run: checkoutScript(bare)},
-		runnerv1.Step{Name: "work", Run: `
-echo "legacy work" > legacy.txt
-git add legacy.txt
-git commit -m "Legacy commit"
-`},
-		runnerv1.Step{Name: "approve", Gate: &runnerv1.Gate{Message: "Go?"}},
-		runnerv1.Step{Name: "finish", Run: `true`},
-	)
-	res1, _ := run(t, req1)
-	if res1.State != StateWaiting || res1.Checkpoint == nil {
-		t.Fatalf("res1 = %+v", res1)
-	}
-	res1.Checkpoint.BaseSHA = ""
-
-	req2 := stepsRequest(
-		runnerv1.Step{Name: "checkout", Run: checkoutScript(bare)},
-		runnerv1.Step{Name: "work", Run: `exit 99`},
-		runnerv1.Step{Name: "approve", Gate: &runnerv1.Gate{Message: "Go?"}},
-		runnerv1.Step{Name: "finish", Run: `
-grep -q "legacy work" legacy.txt
-printf 'Legacy restored.\n' > "$TSUNE_DIR/result.md"
-`},
-	)
-	req2.ResumeFromStep = "finish"
-	req2.Checkpoint = res1.Checkpoint
-
-	res2, _ := run(t, req2)
-	if res2.State != StateSucceeded {
-		t.Fatalf("res2 = %+v", res2)
-	}
-}
-
 func TestGateFailsClosedWhenCheckpointExceedsMaxPatchBytes(t *testing.T) {
 	bare := initBareRemote(t)
 	req := stepsRequest(

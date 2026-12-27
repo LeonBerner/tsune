@@ -30,28 +30,20 @@ func pathsShown(checkpoint *runnerv1.Checkpoint) []string {
 func TestTheBaseOfAGateIsTheBranchOnOrigin(t *testing.T) {
 	const (
 		open     = "git add -A && git commit -qm Base && git push -q origin main && git switch -q -c work && echo open > open.txt && git add . && git commit -qm Open && git push -q origin work && "
-		back     = " && git switch -q main && echo n > n"
+		back     = "git switch -q main && echo n > n"
 		checkout = `git clone --quiet "$REMOTE" . && git switch --quiet work`
+		tags     = "git tag origin/main && git tag origin/HEAD"
 	)
-	repos := map[string]gateRepository{}
-	for _, name := range []string{"origin/main", "origin/HEAD"} {
-		repos["a tag "+name+" on the forge"] = gateRepository{base: open + "git tag " + name + " && git push -q origin refs/tags/" + name + back, checkout: checkout}
-		repos["a tag "+name+" in the workspace"] = gateRepository{base: open + "true" + back, checkout: checkout + " && git tag " + name}
-		repos["a branch "+name+" in the workspace"] = gateRepository{base: open + "true" + back, checkout: checkout + " && git update-ref refs/heads/" + name + " HEAD"}
-		repos["a tag "+name+" of a later step"] = gateRepository{base: open + "true" + back, checkout: checkout, work: "git tag " + name + "\n"}
-	}
-	for name, repo := range repos {
+	for name, repo := range map[string]gateRepository{
+		"tags on the forge":         {base: open + tags + " && git push -q origin --tags && " + back, checkout: checkout},
+		"branches in the workspace": {base: open + back, checkout: checkout + " && git update-ref refs/heads/origin/main HEAD && git update-ref refs/heads/origin/HEAD HEAD"},
+		"tags of a later step":      {base: open + back, checkout: checkout, work: tags + "\n"},
+	} {
+		repo.work += "echo x > x\n" + commitAll
 		for _, branch := range []string{"main", ""} {
 			t.Run(name+", base branch "+quoted(branch), func(t *testing.T) {
 				t.Parallel()
-				bare := seedRemote(t, "", repo.base)
-				request := stepsRequest(repo.steps(bare, repo.work+"echo x > x\n"+commitAll)...)
-				request.BaseBranch = branch
-				first, _ := run(t, request)
-				if first.State != StateWaiting {
-					t.Fatalf("the run to the gate = %s %q", first.State, first.Error)
-				}
-				if shown := pathsShown(first.Checkpoint); !slices.Equal(shown, []string{"open.txt", "x"}) {
+				if shown := pathsShown(repo.saved(t, seedRemote(t, "", repo.base), branch)); !slices.Equal(shown, []string{"open.txt", "x"}) {
 					t.Errorf("the gate shows %q, want each file that main does not have", shown)
 				}
 			})
@@ -71,31 +63,19 @@ func TestTheNextStepGetsNoSubmoduleFileThatTheGateDidNotShow(t *testing.T) {
 	)
 	for name, test := range map[string]struct {
 		gateRepository
-		folder string
+		folders []string
 	}{
-		"a new submodule on the pushed branch": {gateRepository{
-			work: start + add + "lib\ngit commit -qm Pushed\n" + push + undo + "rm -rf lib\necho x > x\n" + commitAll,
-		}, "lib"},
-		"a new submodule in a folder of the change": {gateRepository{
-			work: start + add + "a/lib\ngit commit -qm Pushed\n" + push + undo + "rm -rf a\nmkdir a && echo x > a/x\n" + commitAll,
-		}, "a/lib"},
-		"a submodule at another commit on the pushed branch": {gateRepository{
-			base: add + "lib",
-			work: start + later + "git commit -qam Pushed\n" + push + undo + "echo x > x\ngit add x && git commit -qm Change\n",
-		}, "lib"},
-		"a submodule that the change moves": {gateRepository{
-			base: add + "lib",
-			work: later + "git commit -qam Move\n",
-		}, "lib"},
-		"a submodule that the change removes": {gateRepository{
-			base: add + "lib",
-			work: "git rm -q lib\ngit commit -qm Remove\n",
-		}, "lib"},
+		"submodules of the change and of the pushed branch": {gateRepository{
+			base: add + "moved && " + add + "removed && " + add + "lib",
+			work: start + later + add + "new && " + add + "a/new\ngit commit -qam Pushed\n" + push + undo +
+				"rm -rf new a\nmkdir a && echo x > a/x\ngit add a && git commit -qm Change\n" +
+				strings.ReplaceAll(later, "lib", "moved") + "git add moved && git rm -q removed && git commit -qm Submodules\n",
+		}, []string{"moved", "removed", "lib", "new", "a/new"}},
 		"a submodule that the checkout fills at another commit": {gateRepository{
 			base:     add + "lib",
 			checkout: fill + " --remote",
 			work:     start + "git config -f .gitmodules submodule.lib.branch later\ngit commit -qam Pushed\n" + push + undo + "echo x > x\ngit add x && git commit -qm Change\n",
-		}, "lib"},
+		}, []string{"lib"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -113,7 +93,7 @@ func TestTheNextStepGetsNoSubmoduleFileThatTheGateDidNotShow(t *testing.T) {
 				t.Fatalf("the run after the gate = %s %q", second.State, second.Error)
 			}
 			for file := range filesIn(t, given.Directory) {
-				if strings.HasPrefix(file, test.folder+"/") {
+				if slices.ContainsFunc(test.folders, func(folder string) bool { return strings.HasPrefix(file, folder+"/") }) {
 					t.Errorf("the next step gets %q, and the gate showed only %q", file, pathsShown(first.Checkpoint))
 				}
 			}

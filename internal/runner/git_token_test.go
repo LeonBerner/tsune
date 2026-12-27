@@ -9,12 +9,14 @@ import (
 )
 
 func TestTheRunnerSendsTheTokenOnlyToTheForgeOfTheJob(t *testing.T) {
+	_, later := gittest.Repository(t)
+	checkpoint := checkpointOnALaterBase(t, later)
 	for _, setting := range gittest.TokenSettings {
 		t.Run(setting.Name, func(t *testing.T) {
 			t.Parallel()
 			directory, origin := gittest.Repository(t)
+			useOrigin(t, origin, later)
 			served, stranger := gittest.NewForge(t, origin), gittest.NewStranger(t)
-			checkpoint := checkpointOnALaterBase(t, origin)
 			if output, err := gittest.Shell(t, directory, `git reset -q --hard; git clean -qfd; git remote set-url origin `+gittest.ForgeURL); err != nil {
 				t.Fatalf("%v\n%s", err, output)
 			}

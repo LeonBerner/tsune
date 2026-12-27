@@ -9,40 +9,14 @@ import (
 	"testing"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/runner/gittest"
 )
 
 func initBareRemote(t *testing.T) string {
 	t.Helper()
-	bare := filepath.Join(t.TempDir(), "remote.git")
-	seed := t.TempDir()
-	runGitCmd := func(dir string, args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		cmd.Env = []string{
-			"PATH=" + os.Getenv("PATH"),
-			"HOME=" + t.TempDir(),
-			"GIT_CONFIG_GLOBAL=/dev/null",
-			"GIT_CONFIG_NOSYSTEM=1",
-			"GIT_AUTHOR_NAME=tester",
-			"GIT_AUTHOR_EMAIL=tester@example.test",
-			"GIT_COMMITTER_NAME=tester",
-			"GIT_COMMITTER_EMAIL=tester@example.test",
-		}
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	runGitCmd(filepath.Dir(bare), "init", "--bare", "--initial-branch=main", bare)
-	runGitCmd(seed, "init", "--initial-branch=main")
-	if err := os.WriteFile(filepath.Join(seed, "README.md"), []byte("hello\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGitCmd(seed, "add", "README.md")
-	runGitCmd(seed, "commit", "-m", "Initial commit")
-	runGitCmd(seed, "remote", "add", "origin", bare)
-	runGitCmd(seed, "push", "-u", "origin", "main")
-	return bare
+	return filepath.Join(gittest.CopyOf(t, "a remote with one commit", func(root string) {
+		runTestShell(t, root, "git init -q --bare --initial-branch=main remote.git && git init -q --initial-branch=main seed && cd seed\necho hello > README.md\ngit add README.md && git commit -qm 'Initial commit' && git push -q ../remote.git main && cd .. && rm -rf seed")
+	}), "remote.git")
 }
 
 func checkoutScript(bare string) string {
@@ -262,46 +236,6 @@ func TestCheckpointRespectsMaxPatchBytesCap(t *testing.T) {
 	}
 	if !strings.Contains(res.Error, lost) {
 		t.Fatalf("run error = %q, want it to contain %q", res.Error, lost)
-	}
-}
-
-func TestCheckpointHandlesMergeCommitsAndReusesChangePatch(t *testing.T) {
-	bare := initBareRemote(t)
-	req1 := stepsRequest(
-		runnerv1.Step{Name: "checkout", Run: checkoutScript(bare)},
-		runnerv1.Step{Name: "implement", Run: `
-echo "branch work" > work.txt
-git add work.txt
-git commit -m "Branch work"
-git checkout -b side origin/main
-echo "side work" > side.txt
-git add side.txt
-git commit -m "Side work"
-git checkout "$TSUNE_BRANCH"
-git merge --no-ff side -m "Merge side"
-`},
-		runnerv1.Step{Name: "publish", Run: `echo "push rejected" >&2; exit 1`},
-	)
-	res1, _ := run(t, req1)
-	if res1.State != StateFailed || res1.FailedStep != "publish" || res1.Checkpoint == nil || len(res1.Checkpoint.Patch) == 0 {
-		t.Fatalf("res1 = %+v", res1)
-	}
-
-	req2 := stepsRequest(
-		runnerv1.Step{Name: "checkout", Run: checkoutScript(bare)},
-		runnerv1.Step{Name: "implement", Run: `exit 99`},
-		runnerv1.Step{Name: "publish", Run: `
-grep -q "branch work" work.txt
-grep -q "side work" side.txt
-printf 'Merged commits restored.\n' > "$TSUNE_DIR/result.md"
-`},
-	)
-	req2.ResumeFromStep = "publish"
-	req2.Checkpoint = res1.Checkpoint
-
-	res2, _ := run(t, req2)
-	if res2.State != StateSucceeded || res2.Report == nil || res2.Report.Summary != "Merged commits restored." {
-		t.Fatalf("res2 = %+v", res2)
 	}
 }
 

@@ -113,13 +113,14 @@ func Shell(t *testing.T, directory, script string, environment ...string) (strin
 	return string(output), err
 }
 
+const originOfCopy = "/the/origin/of/the/copy"
+
 // Repository makes a job's workspace in a temporary folder: a clone on the branch tsune/j_1, with one
 // commit that origin does not have, a changed file and a new one.
 func Repository(t *testing.T) (directory, origin string) {
 	t.Helper()
-	root := t.TempDir()
-	directory, origin = filepath.Join(root, "work"), filepath.Join(root, "origin.git")
-	if output, err := Shell(t, root, `
+	root := CopyOf(t, "the workspace of a job", func(root string) {
+		if output, err := Shell(t, root, `
 git init -q --bare --initial-branch=main origin.git
 git -C origin.git config receive.certNonceSeed seed
 git init -q --initial-branch=main seed
@@ -128,13 +129,25 @@ echo one > README.md; git add .; git commit -qm Start
 echo two > README.md; git commit -qam Second
 git push -q ../origin.git main
 cd ..
+rm -rf seed
 git clone -q "$PWD/origin.git" work
 cd work
 git switch -qc tsune/j_1
 echo feature > feature.txt; git add .; git commit -qm Feature
 echo changed > README.md; echo new > untracked.txt
+git remote set-url origin "`+originOfCopy+`"
 `); err != nil {
-		t.Fatalf("%v\n%s", err, output)
+			t.Fatalf("%v\n%s", err, output)
+		}
+	})
+	directory, origin = filepath.Join(root, "work"), filepath.Join(root, "origin.git")
+	config := filepath.Join(directory, ".git", "config")
+	settings, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, []byte(strings.Replace(string(settings), originOfCopy, origin, 1)), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	return directory, origin
 }
