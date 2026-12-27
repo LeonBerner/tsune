@@ -8,7 +8,12 @@ import (
 	"github.com/LeonBerner/tsune/internal/jobwords"
 )
 
-const keyOfPull = "o"
+const (
+	keyOfPull    = "o"
+	keyOfWorking = "w"
+	keyOfEnded   = "e"
+	keyOfSkip    = "s"
+)
 
 type screen int
 
@@ -22,6 +27,8 @@ const (
 	atAddress
 	inOutput
 	noOpenJob
+	inJobs
+	atJobOfList
 	atNotice
 	inQuestion
 	atJob
@@ -45,6 +52,8 @@ type situation struct {
 	hasOutput                   bool
 	hasAbove, hasBelow          bool
 	hasStepBefore, hasStepAfter bool
+	// list says which jobs the person looks at, and it is the inbox at first.
+	list listOfJobs
 }
 
 func (s state) situation() situation {
@@ -69,6 +78,10 @@ func (s state) situation() situation {
 		}
 	case s.typed != "":
 		return situation{screen: typesNumber}
+	case s.showsJobs():
+		return situation{screen: inJobs, list: s.browsing.list, shown: s.rowsShown(), others: len(s.line().jobs)}
+	case s.browses():
+		return situation{screen: atJobOfList, opens: s.hasPage(), hasOutput: stepToRead(s.progress()) != nil}
 	case s.open == nil:
 		return situation{screen: noOpenJob}
 	case s.answer.step == closed || s.notice() != noNotice:
@@ -104,6 +117,11 @@ func goesDown(now situation) bool {
 func goesUp(now situation) bool {
 	return scrollsQuestion(now) || now.screen == inOutput && now.hasAbove
 }
+func opensList(list listOfJobs) func(situation) bool {
+	return func(now situation) bool {
+		return now.screen == atJob || now.screen == noOpenJob || now.screen == inJobs && now.list != list
+	}
+}
 func hasFiles(now situation) bool { return scrollsQuestion(now) && now.files > 0 }
 
 func saysYesTo(decision jobwords.Decision) func(situation) bool {
@@ -117,11 +135,11 @@ var actions = []action{
 		works: func(now situation) bool { return now.shown > 0 },
 	},
 	{
-		key: key{"s", "skip", 7, ""}, inHelp: key{name: "s", does: "skip this job, on this screen only"}, pressed: []string{"s"},
+		key: key{keyOfSkip, "skip", 8, ""}, inHelp: key{name: keyOfSkip, does: "skip this job, on this screen only"}, pressed: []string{keyOfSkip},
 		works: func(now situation) bool { return now.screen == atJob }, showsNothing: func(now situation) bool { return now.others == 0 }, acts: state.skips,
 	},
 	{
-		key: key{"↑↓", "move", 8, ""}, inHelp: key{name: "↑ ↓", does: "move the lines or the text"},
+		key: key{"↑↓", "move", 9, ""}, inHelp: key{name: "↑ ↓", does: "move the lines or the text"},
 		works: func(now situation) bool { return now.shown > 0 && now.others > now.shown },
 	},
 	{
@@ -130,7 +148,7 @@ var actions = []action{
 	},
 	{
 		key: key{keyOfOutput, "output", 3, ""}, inHelp: key{name: keyOfOutput, does: "the output of a step of this job"}, pressed: []string{keyOfOutput},
-		works: func(now situation) bool { return now.screen == atJob && now.hasOutput }, acts: state.opensOutput,
+		works: func(now situation) bool { return (now.screen == atJob || now.screen == atJobOfList) && now.hasOutput }, acts: state.opensOutput,
 	},
 	{
 		key: key{keyOfPull, "open", 0, "open"}, inHelp: key{name: keyOfPull, does: "the pull request in the browser"}, pressed: []string{keyOfPull},
@@ -154,11 +172,11 @@ var actions = []action{
 	},
 	{key: key{"y", "deny", 1, ""}, pressed: []string{"y"}, works: saysYesTo(jobwords.Denial), acts: state.saysYes},
 	{
-		key: key{"space", "next page", 3, "next"}, inHelp: key{name: "space", does: "the next page of the question or the output, as Page Down does"}, pressed: []string{"space", "pgdown"},
+		key: key{"space", "next page", 3, "next"}, inHelp: key{name: "space b", does: "the next page, or the page before"}, pressed: []string{"space", "pgdown"},
 		works: goesDown, acts: func(s state) state { return s.scrolls(s.onePage()) },
 	},
 	{
-		key: key{"b", "previous page", 7, "prev"}, inHelp: key{name: "b", does: "the page before in the question or the output, as Page Up does"}, pressed: []string{"b", "pgup"},
+		key: key{"b", "previous page", 7, "prev"}, pressed: []string{"b", "pgup"},
 		works: goesUp, acts: func(s state) state { return s.scrolls(-s.onePage()) },
 	},
 	{key: key{"↑↓", "move", 8, ""}, works: func(now situation) bool { return now.scrolls || now.hasAbove || now.hasBelow }},
@@ -186,6 +204,22 @@ var actions = []action{
 	{
 		key: key{keyOfOutput, "output", 10, ""}, pressed: []string{keyOfOutput},
 		works: func(now situation) bool { return now.screen == inQuestion && now.hasOutput }, acts: state.opensOutput,
+	},
+	{
+		key: key{keyOfWorking, "working", 7, "works"}, inHelp: key{name: keyOfWorking + " " + keyOfEnded, does: "the working jobs, or the ended ones"}, pressed: []string{keyOfWorking},
+		works: opensList(workingJobs), acts: func(s state) state { return s.opensJobs(workingJobs) },
+	},
+	{
+		key: key{keyOfEnded, "ended", 7, ""}, pressed: []string{keyOfEnded},
+		works: opensList(endedJobs), acts: func(s state) state { return s.opensJobs(endedJobs) },
+	},
+	{
+		key: key{"esc", "back", 1, ""}, pressed: []string{"esc"},
+		works: func(now situation) bool { return now.screen == inJobs }, acts: state.goesToInbox,
+	},
+	{
+		key: key{"esc", "back", 1, ""}, pressed: []string{"esc"},
+		works: func(now situation) bool { return now.screen == atJobOfList }, acts: state.goesToJobs,
 	},
 	{
 		key: key{"esc", "back", 1, ""}, inHelp: key{name: "esc", does: "back, or drop a number"}, pressed: []string{"esc"},

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -37,6 +38,12 @@ func situationsWithEachAction(t *testing.T) map[string]*person {
 	all["the middle of an output"].types(t, "p")
 	all["the middle of an output"].gets(t, withOutput(all["the middle of an output"].now.inbox, "checkout", OutputComplete, printed(numbered(1, 100))))
 	all["the middle of an output"].types(t, "b")
+	all["the working jobs"] = browses(t, 120, 24, "w", manyWorking(40)...)
+	all["the working jobs"].types(t, "down")
+	all["the ended jobs"] = browses(t, 120, 24, "e", failedWithPull())
+	all["a working job"] = browses(t, 120, 24, "w", workingJob("j_w", "Docs", time.Hour))
+	all["a working job"].gets(t, withPage(all["a working job"].now.inbox, withSteps(workingJob("j_w", "Docs", time.Hour), works).Page.Read))
+	all["a working job"].types(t, "1")
 	return all
 }
 
@@ -159,7 +166,7 @@ func TestTheLastLineAndTheHelpKnowEachAction(t *testing.T) {
 	person := sit(t, 120, 40, inboxOf(letters("AB")...))
 	person.types(t, "?")
 	help := person.sees()
-	inHelp := map[string]string{"↑↓": "↑ ↓", "p": "n p", "G": "g G", "1": "1 2 3"}
+	inHelp := map[string]string{"↑↓": "↑ ↓", "p": "n p", "G": "g G", "1": "1 2 3", "space": "space b", "b": "space b", "w": "w e", "e": "w e"}
 	for _, one := range actions {
 		if one.command == nil && one.name == "" || one.works == nil {
 			t.Errorf("the action %q has no word or no condition", one.inHelp.name)
@@ -176,12 +183,13 @@ func TestTheLastLineAndTheHelpKnowEachAction(t *testing.T) {
 		}
 	}
 	for name, want := range map[string]string{
-		"nothing is known": "q quit", "a pull request": "1-2 open   s skip   enter the whole question   o open #212   ? keys   q quit", "an address": "esc back   q quit", "all done": "? keys   q quit", "the help": "esc back   q quit", "a job that left": "? keys   q quit   any other key goes on",
-		"a number": "enter go to job 1   1 and another digit   esc drop the number   q quit", "a job": "1-13 open   s skip   enter the whole question   ? keys   q quit", "one job": "enter the whole question   ? keys   q quit",
-		"no rows": "s skip   enter the whole question   ? keys   q quit", "no numbers": "enter read  q quit", "a long line": "1-7 open   s skip   ↑↓ move   enter the whole question   ? keys   q quit", "a change that fits": "a approve   d deny   esc back   ? keys   q quit",
-		"a failed step": "enter the whole question   l output   ? keys   q quit", "an output": "b previous page   ↑↓ move   g start   p previous step   esc back   ? keys   q quit",
+		"nothing is known": "q quit", "a pull request": "1-2 open   s skip   enter the whole question   o open #212   w working   e ended   ? keys   q quit", "an address": "esc back   q quit", "all done": "w working   e ended   ? keys   q quit", "the help": "esc back   q quit", "a job that left": "? keys   q quit   any other key goes on",
+		"a number": "enter go to job 1   1 and another digit   esc drop the number   q quit", "a job": "1-13 open   s skip   enter the whole question   w working   e ended   ? keys   q quit", "one job": "enter the whole question   w working   e ended   ? keys   q quit",
+		"no rows": "s skip   enter the whole question   w working   e ended   ? keys   q quit", "no numbers": "enter read  q quit", "a long line": "1-7 open   s skip   ↑↓ move   enter the whole question   w working   e ended   ? keys   q quit", "a change that fits": "a approve   d deny   esc back   ? keys   q quit",
+		"a failed step": "enter the whole question   l output   w working   e ended   ? keys   q quit", "an output": "b previous page   ↑↓ move   g start   p previous step   esc back   ? keys   q quit",
 		"the middle of an output": "space next page   b previous page   ↑↓ move   g start   G end   n next step   esc back   ? keys   q quit",
-		"a change that scrolls":   "a approve  d deny  space next  b prev  ↑↓ move  n file  p prev file  esc back  ? keys  q quit",
+		"the working jobs":        "1-17 open   ↑↓ move   e ended   esc back   ? keys   q quit", "the ended jobs": "1 open   w working   esc back   ? keys   q quit", "a working job": "l output   esc back   ? keys   q quit",
+		"a change that scrolls": "a approve  d deny  space next  b prev  ↑↓ move  n file  p prev file  esc back  ? keys  q quit",
 	} {
 		person, found := situationsWithEachAction(t)[name]
 		if !found {

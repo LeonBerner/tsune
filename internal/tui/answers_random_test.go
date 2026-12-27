@@ -91,6 +91,7 @@ func (e *evening) news() Inbox {
 	if e.random.IntN(12) == 0 {
 		inbox = lostInbox(inbox)
 	}
+	inbox = withJobs(inbox, 0, e.page("j_1").Job, e.page("j_2").Job, e.page("j_3").Job, workingJob("j_w", "Docs", 0))
 	e.old = append(e.old, inbox)
 	return inbox
 }
@@ -236,6 +237,12 @@ func (e *evening) looks() {
 	screen := joined(person.sees())
 	e.reads(screen)
 	confirmed := e.confirmation(screen)
+	if e.program.now.browses() {
+		e.counts["lists"]++
+		if confirmed != "" || e.program.now.answer.step != noAnswer {
+			e.fails("an answer starts in the other lists")
+		}
+	}
 	if confirmed != "" && confirmed != e.confirmed && !e.isResizing {
 		e.quietSince = time.Now()
 		e.counts["confirmations"]++
@@ -249,7 +256,7 @@ func (e *evening) looks() {
 		e.stopsTheYes()
 	}
 	e.confirmed = confirmed
-	if title := titleOnScreen.FindStringSubmatch(screen); title != nil && e.done[title[1]] && !resultOfSend.MatchString(screen) {
+	if title := titleOnScreen.FindStringSubmatch(screen); title != nil && !e.program.now.browses() && e.done[title[1]] && !resultOfSend.MatchString(screen) {
 		e.fails("the answered question %s is on the screen", title[1])
 	}
 	if width, height := e.program.now.width, e.program.now.height; len(person.lines()) > max(height, 1) || slices.ContainsFunc(person.lines(), func(line string) bool { return len([]rune(line)) > max(width, 1) }) {
@@ -307,7 +314,10 @@ func (e *evening) goesOneStep(t *testing.T) (what string) {
 	}
 	switch {
 	case kind < 50:
-		key := []string{"a", "a", "a", "d", "d", "y", "y", "y", "y", "enter", "enter", "enter", "esc", "n", "s", "x", "1", "2", "?", "up", "down", "pgdown", "space", "b"}[e.random.IntN(24)]
+		key := []string{"a", "a", "a", "d", "d", "y", "y", "y", "y", "enter", "enter", "enter", "esc", "n", "s", "x", "1", "2", "?", "up", "down", "pgdown", "space", "b", "w"}[e.random.IntN(25)]
+		if e.program.now.browses() && e.random.IntN(2) == 0 {
+			key = []string{"esc", "esc", "1", "w"}[e.random.IntN(4)]
+		}
 		if e.confirmed != "" && e.random.IntN(2) == 0 {
 			key = "y"
 		}
@@ -371,14 +381,14 @@ func answersForAWhile(t *testing.T, seed uint64, steps int, counts map[string]in
 
 func TestAnyOrderOfKeysNewsAndAnswersSendsOnlyWhatAPersonConfirmed(t *testing.T) {
 	t.Parallel()
-	const evenings, steps = 20, 400
+	const evenings, steps = 25, 400
 	counts := map[string]int{}
 	for seed := range uint64(evenings) {
 		if inBubble(func(t *testing.T) { answersForAWhile(t, seed, steps, counts) })(t); t.Failed() {
 			return
 		}
 	}
-	for name, least := range map[string]int{"confirmations": 25, "taken": 5, "refused": 1, "lost": 1, "early": 20, "stopped": 10, "changed": 10} {
+	for name, least := range map[string]int{"confirmations": 25, "taken": 5, "refused": 1, "lost": 1, "early": 20, "stopped": 10, "changed": 10, "lists": 50} {
 		if counts[name] < least {
 			t.Errorf("only %d %s in %d evenings, want at least %d, so the test proves too little: %v", counts[name], name, evenings, least, counts)
 		}

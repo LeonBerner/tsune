@@ -48,19 +48,21 @@ type inboxReader struct {
 	page   *pageReader
 	change *changeReader
 	output *outputReader
+	board  *jobsReader
 }
 
 func (s *serverOfPerson) Follow(ctx context.Context, tell func(tui.Inbox)) {
 	ctx, leave := context.WithCancel(ctx)
 	defer leave()
 	r := &inboxReader{
-		server: s, tell: tell, pace: newReadPace(), page: newPageReader(), change: newChangeReader(), output: newOutputReader(),
+		server: s, tell: tell, pace: newReadPace(), page: newPageReader(), change: newChangeReader(), output: newOutputReader(), board: newJobsReader(),
 		found: make(chan controlPlane), changes: make(chan inboxChange), answers: make(chan inboxAnswer), broken: make(chan error),
 	}
 	defer r.pace.due.Stop()
 	defer r.page.due.Stop()
 	defer r.change.due.Stop()
 	defer r.output.due.Stop()
+	defer r.board.pace.due.Stop()
 	go r.watch(ctx)
 	r.follow(ctx)
 }
@@ -97,6 +99,12 @@ func (r *inboxReader) follow(ctx context.Context) {
 			r.getsOutput(answer)
 		case <-r.output.due.C:
 			r.startsOutput(ctx)
+		case looks := <-r.server.looks.values():
+			r.readsJobs(looks)
+		case answer := <-r.board.answers:
+			r.getsJobs(answer)
+		case <-r.board.pace.due.C:
+			r.startsJobs(ctx)
 		case err := <-r.broken:
 			panic(err)
 		}
@@ -184,6 +192,7 @@ func (r *inboxReader) takes(change inboxChange) {
 	r.takesForPage(change)
 	r.takesForChange(change.ReadAgain)
 	r.takesForOutput(change.ReadAgain)
+	r.takesForJobs(change)
 	if change.Connection.Why != nil {
 		r.fails(change.Connection.Why, false)
 	}

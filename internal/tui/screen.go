@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/internal/jobwords"
@@ -153,6 +154,8 @@ func (s state) body(at time.Time) []string {
 		return s.addressScreen()
 	case s.help:
 		return s.keysInWords()
+	case s.showsJobs():
+		return s.jobsScreen(at)
 	case s.open == nil:
 		return s.noJob()
 	case s.answer.ending.hasWords:
@@ -162,6 +165,8 @@ func (s state) body(at time.Time) []string {
 	case s.reads:
 		head, _ := s.headOfQuestion(at)
 		return append(head, s.rowsFrom(s.readAbove, s.linesOfQuestion())...)
+	case s.browses():
+		return s.jobOfList(at)
 	}
 	return s.jobScreen(at)
 }
@@ -290,6 +295,12 @@ func (s state) partsOfWordWithJobs() []part {
 func (s state) partsOfWord() []part {
 	kind := jobwords.QuestionOf(s.open).Kind
 	parts := []part{{bold(s.toneOf(kind)), kind.Word()}}
+	if s.browses() {
+		parts = []part{{bold(s.toneInJobs(s.open)), jobwords.StateWord(s.open)}}
+		if kind != jobwords.Failed {
+			return parts
+		}
+	}
 	switch kind {
 	case jobwords.Merge:
 		return s.whatToMerge()
@@ -321,11 +332,13 @@ func (s state) about(at time.Time) string {
 	if s.open.GetPullRequest() != nil {
 		rest = append(rest, jobwords.Risk(s.open.GetMergeGate().GetRisk()))
 	}
-	switch passed := age(s.open.GetWaitingSince(), at); {
+	switch passed := age(sinceWhen(s.open), at); {
 	case passed == "" || s.movedOn():
 	case passed == "now":
 		rest = append(rest, "just now")
-	case s.open.GetGroup() == tsunev1.JobGroup_JOB_GROUP_FAILED:
+	case s.open.GetGroup() == tsunev1.JobGroup_JOB_GROUP_WORKING:
+		rest = append(rest, "started "+passed+" ago")
+	case s.open.GetGroup() != tsunev1.JobGroup_JOB_GROUP_NEEDS_PERSON:
 		rest = append(rest, passed+" ago")
 	default:
 		rest = append(rest, "waits "+passed)
@@ -341,6 +354,17 @@ func (s state) about(at time.Time) string {
 	return margin + painted(s.palette().second, cut(strings.Join(rest, between), s.columns()))
 }
 
+// sinceWhen is the time that matters in the group of the job.
+func sinceWhen(job *tsunev1.Job) *timestamppb.Timestamp {
+	switch job.GetGroup() {
+	case tsunev1.JobGroup_JOB_GROUP_WORKING:
+		return job.GetCreatedAt()
+	case tsunev1.JobGroup_JOB_GROUP_ENDED:
+		return job.GetUpdatedAt()
+	}
+	return job.GetWaitingSince()
+}
+
 func timesOut(left time.Duration) string {
 	if left <= 0 {
 		return "times out now"
@@ -348,22 +372,28 @@ func timesOut(left time.Duration) string {
 	return "times out in " + inWords(left)
 }
 
-// openJob drops the empty lines and the place of the steps only in a window that has no line for the reason with them.
+// headOfJob drops the empty lines and the place of the steps only in a window that has no room for them.
+func (s state) headOfJob(at time.Time, room int) []string {
+	for _, head := range [][]string{
+		slices.Concat([]string{"", s.title(), s.about(at), ""}, s.placeOfSteps(), []string{"", s.word()}),
+		{s.title(), s.about(at), s.word()},
+	} {
+		if len(head) <= room {
+			return head
+		}
+	}
+	return []string{s.title(), s.word()}
+}
+
 func (s state) openJob(at time.Time) []string {
 	above := s.whyEnded()
 	room := s.room() - len(above)
 	why := jobwords.WhyOf(s.open, s.page)
-	head := slices.Concat([]string{"", s.title(), s.about(at), ""}, s.placeOfSteps(), []string{"", s.word()})
 	leastReason := min(len(asked(why.Known)), 1)
 	if why.HasMore {
 		leastReason = 1
 	}
-	if room < len(head)+leastReason {
-		head = []string{s.title(), s.about(at), s.word()}
-	}
-	if room < len(head)+leastReason {
-		head = []string{s.title(), s.word()}
-	}
+	head := s.headOfJob(at, room-leastReason)
 	lines := slices.Concat(above, head, s.reason(why, room-len(head)))
 	if _, _, asks := s.gate(); !asks {
 		return lines
@@ -501,7 +531,7 @@ func (s state) reason(why jobwords.Why, room int) []string {
 
 // rowsShown is the number of rows with a number, and each of these numbers works.
 func (s state) rowsShown() int {
-	if s.open == nil || s.reads || s.tooSmall() {
+	if s.browses() == (s.open != nil) || s.reads || s.tooSmall() {
 		return 0
 	}
 	all, space := s.line(), s.linesForRows()
@@ -517,16 +547,25 @@ func (s state) rowsShown() int {
 }
 
 func (s state) linesForRows() int {
+	if s.browses() {
+		above, below := s.aroundJobs()
+		return s.room() - len(above) - len(below)
+	}
 	const emptyLineAndCount = 2
 	return s.room() - len(s.openJob(time.Time{})) - emptyLineAndCount
 }
 
 func (s state) shortLines(at time.Time) []string {
-	all, shown, second := s.line(), s.rowsShown(), s.palette().second
+	all, second := s.line(), s.palette().second
 	if all.total == 0 || s.linesForRows() < 0 {
 		return nil
 	}
 	lines := []string{"", margin + painted(bold(nil), "Then") + " " + painted(second, fmt.Sprint(all.total))}
+	return append(lines, s.shownRows(at)...)
+}
+
+func (s state) shownRows(at time.Time) (lines []string) {
+	all, shown, second := s.line(), s.rowsShown(), s.palette().second
 	for i, job := range all.jobs[s.above : s.above+shown] {
 		lines = append(lines, s.row(i+1, job, at))
 	}
@@ -541,7 +580,10 @@ func (s state) shortLines(at time.Time) []string {
 }
 
 func (s state) row(number int, job *tsunev1.Job, at time.Time) string {
-	kind := jobwords.QuestionOf(job).Kind
+	word, tone := jobwords.QuestionOf(job).Kind.Word(), s.toneOf(jobwords.QuestionOf(job).Kind)
+	if s.browses() {
+		word, tone = jobwords.StateWord(job), s.toneInJobs(job)
+	}
 	columns := s.width - numberColumns - wordColumns - len(margin)
 	const besideTime = len(margin) + timeColumns
 	hasTime := columns-besideTime >= leastTitle
@@ -549,9 +591,9 @@ func (s state) row(number int, job *tsunev1.Job, at time.Time) string {
 		columns -= besideTime
 	}
 	title := cut(named(oneLine(job.GetTitle())), columns)
-	row := painted(bold(nil), fmt.Sprintf("%3d", number)) + margin + painted(s.toneOf(kind), kind.Word()) +
-		strings.Repeat(" ", wordColumns-len(kind.Word())) + title
-	passed := cut(age(job.GetWaitingSince(), at), timeColumns)
+	row := painted(bold(nil), fmt.Sprintf("%3d", number)) + margin + painted(tone, word) +
+		strings.Repeat(" ", wordColumns-len(word)) + title
+	passed := cut(age(sinceWhen(job), at), timeColumns)
 	if !hasTime || passed == "" {
 		return row
 	}

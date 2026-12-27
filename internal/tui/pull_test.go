@@ -81,7 +81,7 @@ func TestTheFirstScreenOfAReadyPullRequestLeadsToTheForge(t *testing.T) {
 
   ────────────────────────────────────────────────────────────────────────────
 
-  1-4 open   s skip   enter the whole question   o open #212   ? keys   q quit`)
+  1-4 open  s skip  enter read  o open  w works  e ended  ? keys  q quit`)
 }
 
 func TestOOpensThePullRequestOfTheOpenJob(t *testing.T) {
