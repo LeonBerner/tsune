@@ -94,7 +94,7 @@ the buttons. It shows the error that `tsune reload` would show.
   state/               the state, with a .gitignore of its own
 ```
 
-`tsune start` and `tsune init` make `~/.tsune`, with mode `0700`. No other command makes it. Without `HOME`, or
+`tsune start`, `tsune init` and `tsune runner set-token` make `~/.tsune`, with mode `0700`. No other command makes it. Without `HOME`, or
 with a relative path in it, Tsune has no `~/.tsune`, so name the file with `--config`.
 
 A command that reads a file from `--config` stops when the file does not exist. `tsune reload`, `tsune blame`

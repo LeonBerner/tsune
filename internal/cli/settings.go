@@ -12,6 +12,7 @@ import (
 
 	"github.com/LeonBerner/tsune/internal/agentrunner"
 	"github.com/LeonBerner/tsune/internal/config"
+	"github.com/LeonBerner/tsune/internal/platform/termtext"
 	"github.com/LeonBerner/tsune/internal/runnerconfig"
 	"github.com/LeonBerner/tsune/internal/strictyaml"
 	"github.com/spf13/cobra"
@@ -65,7 +66,7 @@ func loadRunnerConfig(options *commandOptions) (agentrunner.Settings, error) {
 func warnAboutMissingDeny(stderr io.Writer, paths []string) {
 	for _, path := range paths {
 		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-			fmt.Fprintf(stderr, "tsune: warning: sandbox.deny: %s does not exist, so check its name. The runner closes this path if it appears later\n", path)
+			fmt.Fprintf(stderr, "tsune: warning: sandbox.deny: %s does not exist, so check its name. The runner closes this path if it appears later\n", termtext.OneLine(path))
 		}
 	}
 }
