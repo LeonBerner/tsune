@@ -98,3 +98,52 @@ func TestTheChecksFindTheScriptsOfTheFactory(t *testing.T) {
 		t.Errorf("the scripts ran as %q, want each check once, %s = %s", ran, contract.VerifyFile, controlFile(t, control, contract.VerifyFile))
 	}
 }
+
+func TestTheScannerGetsOnlyAShortListOfVariables(t *testing.T) {
+	_, remote := pushStep(t)
+	installed, notes := t.TempDir(), t.TempDir()
+	names := filepath.Join(notes, "names")
+	writePrograms(t, installed, `env | sed 's/=.*//' | grep -vxE 'PWD|SHLVL|_|OLDPWD' | sort > '`+names+`'; exit 1`, "team-scan")
+	passed := []string{
+		"LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "TZ", "TERM",
+		"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+		"SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO",
+	}
+	for _, name := range append(passed, "TSUNE_BASE_REF", "A_VARIABLE_OF_THE_STEP") {
+		t.Setenv(name, "a value of the step")
+	}
+	t.Setenv("PATH", installed+string(os.PathListSeparator)+os.Getenv("PATH"))
+	setPolicy(t, func(policy *runnerv1.PushGuard) { policy.Scanner = "team-scan --strict" })
+	before := forgeRefs(t, remote)
+	code, stdout, stderr := push(t)
+	requireNothingPushed(t, remote, before, code, stdout, stderr)
+	body, err := os.ReadFile(names)
+	if err != nil {
+		t.Fatalf("err = %v, the scanner wrote no names", err)
+	}
+	has := map[string]bool{}
+	for _, name := range strings.Split(strings.TrimSpace(string(body)), "\n") {
+		has[name] = true
+	}
+	for _, name := range append([]string{"PATH", "HOME", "XDG_CONFIG_HOME", "TMPDIR", "TMP", "TEMP"}, passed...) {
+		if !has[name] {
+			t.Errorf("the scanner has no %s, want it on the list", name)
+		}
+	}
+	for name := range has {
+		if !onTheScannerList(name) {
+			t.Errorf("the scanner has %s, want only the names on the list", name)
+		}
+	}
+}
+
+func onTheScannerList(name string) bool {
+	switch name {
+	case "PATH", "HOME", "XDG_CONFIG_HOME", "TMPDIR", "TMP", "TEMP",
+		"LANG", "LANGUAGE", "TZ", "TERM",
+		"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+		"SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO":
+		return true
+	}
+	return strings.HasPrefix(name, "LC_")
+}
