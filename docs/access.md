@@ -118,8 +118,8 @@ comment on a public issue names no pull request of a repository that is not publ
 
 ## Approvals
 
-An approval covers what was there. A gate's approval keeps the commit that the job's branch had,
-and a push before the next run starts cancels the approval. A label covers the issue's title and
+An approval covers what was there. A gate's approval counts only for the
+[commits that the gate showed](gates.md#new-commits-on-the-branch). A label covers the issue's title and
 description as they were when the label went on.
 
 ## People and accounts

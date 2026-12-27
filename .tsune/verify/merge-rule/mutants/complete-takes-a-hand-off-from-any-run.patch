@@ -6,7 +6,7 @@ index f1a0d92..9bdfee1 100644
 --- a/internal/engine/engine.go
 +++ b/internal/engine/engine.go
 @@ -600,7 +600,7 @@ func (e *Engine) Complete(ctx context.Context, runID string, completion runnerv1
- 	}
+ 	stepTriggers = append(stepTriggers, onPRTriggers...)
  	// Only a merge gate run hands its pull request over: a run that started
  	// fresh at the head it judged.
 -	if completion.Ship != nil && loadedRun.Head != "" {

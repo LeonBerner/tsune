@@ -293,6 +293,10 @@ Nothing that an earlier run left in its workspace or control directory reaches t
 job's overrides of harness, model, effort and advisor do not apply to its steps. Its steps get the
 head of the pull request that the earlier run left, as `TSUNE_HEAD_SHA`.
 
+After a [gate](gates.md#new-commits-on-the-branch), that head is the commit at which the approved run ended. If the
+branch has another commit, no merge gate run starts. The job is `pr_ready`, and a person merges the pull request
+on the forge.
+
 The factory checks these rules when it loads:
 
 - A pipeline with a `tsune merge` step must set `merge_gate_run`, and the merge step must come at

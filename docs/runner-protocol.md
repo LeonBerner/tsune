@@ -126,6 +126,7 @@ field.
 | `usage_limit` | See [Usage limit](#usage-limit) |
 | `triggers` | See [Triggers](#triggers) |
 | `over_budget` | See [Over budget](#over-budget) |
+| `change` | The size of the change, and in `head_sha` the commit that the workspace is on at the end. After a gate, Tsune merges only that commit. Without it, a person merges |
 | `warm` | How a run whose request had `warm` started, as [Warm workspaces](#warm-workspaces) says |
 
 #### Checkpoint
@@ -136,6 +137,7 @@ A checkpoint is the change of the job and some control files, at most 4 MiB in a
 | --- | --- |
 | `failed_step` | The step that failed, or the gate |
 | `head_sha` | The commit that the workspace is on |
+| `branch_head` | The commit of the job's branch on `origin`, as the workspace knows it. Send it only if `head_sha` contains it. Without it, Tsune can refuse an approval of a job that pushed before the gate |
 | `patch` | Each commit of the job, parents first, in base64. It has the form below |
 | `worktree` | The changes not committed, as `git diff --binary --full-index` writes them, in base64 |
 | `tree` | The Git tree of `head_sha` with `worktree` applied |
@@ -318,6 +320,10 @@ field has none.
 | `read` | | The other repositories that the run can read, as [Repositories to read](#repositories-to-read) says |
 | `unreadable` | `TSUNE_UNREADABLE_REPOS` | The projects left out of `read`, because whoever the job acts for cannot read them, or the control plane got no token for them |
 | `siblings` | `TSUNE_SIBLINGS` | The work's other linked jobs, as [Siblings](#siblings) says |
+
+If a gate comes before a step, the step also gets `TSUNE_APPROVED_GATE` with the name of the first gate. `tsune push`
+then sends exactly the commits that the person approved. No field has it, so the runner finds the gate in
+`pipeline_steps`.
 
 #### Fixing a failed check
 
