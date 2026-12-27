@@ -52,6 +52,19 @@ type Sandbox interface {
 	Watch() (stop func(explain bool) string)
 }
 
+// StepSandbox is a Sandbox that looks at this machine before each step. A step that it returns an error
+// for does not run.
+type StepSandbox interface {
+	WrapStep(command []string) ([]string, error)
+}
+
+func wrapStep(sandbox Sandbox, command []string) ([]string, error) {
+	if each, ok := sandbox.(StepSandbox); ok {
+		return each.WrapStep(command)
+	}
+	return sandbox.Wrap(command), nil
+}
+
 type Options struct {
 	Environment   []string
 	Prompt        string
@@ -185,7 +198,9 @@ func Execute(ctx context.Context, options Options) (result Result, returnErr err
 	}
 	args := append([]string{program}, options.Command.Args[1:]...)
 	if options.Sandbox != nil {
-		args = options.Sandbox.Wrap(args)
+		if args, err = wrapStep(options.Sandbox, args); err != nil {
+			return completeFailure(&result, log, runDirectory, err)
+		}
 	}
 	args = withLowerPriority(args)
 	command := exec.Command(args[0], args[1:]...)

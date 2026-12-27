@@ -28,8 +28,9 @@ var seatbelt = backend{
 		// The xcrun behind /usr/bin/git caches tool paths in this file.
 		return map[string]string{"xcrun_db": filepath.Join(temporary, "xcrun_db")}
 	},
-	wrap:  seatbeltCommand,
-	watch: watchUnifiedLog,
+	wrap:          seatbeltCommand,
+	watch:         watchUnifiedLog,
+	closesNetwork: true,
 }
 
 func seatbeltSystemPaths() []string {
@@ -87,8 +88,8 @@ func (p Policy) lists() []pathList {
 	}
 }
 
-// profile is the base profile and one rule per list. The text depends only on
-// how many paths each list has, never on what they are.
+// profile is the base profile, one rule per list and the rules for ports. Of the paths, the text has only
+// how many each list has.
 func (p Policy) profile() string {
 	var profile strings.Builder
 	profile.WriteString(baseProfile)
@@ -106,6 +107,7 @@ func (p Policy) profile() string {
 		}
 		profile.WriteString(")\n")
 	}
+	profile.WriteString(p.Network.rules())
 	return profile.String()
 }
 

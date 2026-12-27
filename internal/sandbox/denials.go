@@ -136,7 +136,7 @@ func (w *watch) stop(explain bool) string {
 		return ""
 	}
 	if w.failure != "" {
-		return fmt.Sprintf("tsune: could not read what the sandbox denied (%s); to see it, run the step again while this runs: log stream --style compact --predicate '%s'\n", w.failure, w.policy.predicate())
+		return fmt.Sprintf("tsune: could not read what the sandbox denied (%s); to see it, run the step again while this runs: log stream --style compact --predicate '%s'. %s\n", w.failure, w.policy.predicate(), networkHint)
 	}
 	return w.block()
 }
@@ -168,7 +168,26 @@ func (w *watch) block() string {
 	return block.String()
 }
 
+const networkHint = "A step gets out only through the proxy. sandbox.reach in runner.yaml opens an address that the proxy refuses or a port of this machine, but never the control plane."
+
+// The path is the socket of the resolver.
+func (d denial) isNetwork() bool {
+	return strings.HasPrefix(d.operation, "network-") && !strings.HasPrefix(d.target, "/") ||
+		d.target == "/private/var/run/mDNSResponder" || d.target == "com.apple.dnssd.service"
+}
+
 func (p Policy) hint(denied []denial) string {
+	local := slices.DeleteFunc(slices.Clone(denied), denial.isNetwork)
+	switch len(local) {
+	case 0:
+		return networkHint
+	case len(denied):
+		return p.localHint(local)
+	}
+	return p.localHint(local) + "\n" + networkHint
+}
+
+func (p Policy) localHint(denied []denial) string {
 	closed := 0
 	for _, key := range denied {
 		kept := key.operation == "file-write-unlink" && slices.Contains(p.Kept, key.target)
