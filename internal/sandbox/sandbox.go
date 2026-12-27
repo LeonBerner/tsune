@@ -51,6 +51,7 @@ type Policy struct {
 
 	backend  *backend
 	launcher string
+	scratch  string
 	user     *syscall.Credential
 }
 
@@ -58,8 +59,8 @@ func (p Policy) Wrap(command []string) []string {
 	return p.backend.wrap(p.launcher, p, command)
 }
 
-// WrapStep is Wrap for a step, which also gets the free ports of this machine. It returns an error if the
-// runner cannot see which ports are free.
+// WrapStep is Wrap for a step, which also gets the free ports of this machine and variables of its own. It
+// returns an error if the runner cannot see which ports are free.
 func (p Policy) WrapStep(ctx context.Context, command []string) ([]string, error) {
 	if p.backend.closesNetwork {
 		var err error
@@ -67,7 +68,11 @@ func (p Policy) WrapStep(ctx context.Context, command []string) ([]string, error
 			return nil, err
 		}
 	}
-	return p.Wrap(command), nil
+	command = p.Wrap(command)
+	if p.backend.stepPrefix != nil {
+		command = append(p.backend.stepPrefix(p.scratch), command...)
+	}
+	return command, nil
 }
 
 func (p Policy) Protecting(root string, paths []string) Policy {
@@ -91,8 +96,10 @@ type backend struct {
 	hostEngines []string
 	shims       map[string][]byte
 	environment func(temporary string) map[string]string
-	wrap        func(launcher string, policy Policy, command []string) []string
-	watch       func(policy Policy) (stop func(explain bool) string)
+	// stepPrefix gives a step what no other step of the run gets, because Prepare runs once for all of them.
+	stepPrefix func(temporary string) []string
+	wrap       func(launcher string, policy Policy, command []string) []string
+	watch      func(policy Policy) (stop func(explain bool) string)
 	// closesNetwork says that wrap follows the Network of the policy.
 	closesNetwork bool
 }
@@ -240,6 +247,7 @@ func (s *Sandbox) Prepare(root string, readOnly, environment []string) (Policy, 
 		Tag:      "tsune-" + hex.EncodeToString(tag),
 		backend:  s.backend,
 		launcher: s.launcher,
+		scratch:  temporary,
 		user:     s.user,
 	}
 	return policy, environment, nil

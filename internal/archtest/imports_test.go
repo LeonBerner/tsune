@@ -18,6 +18,7 @@ var shared = []string{
 	"internal/githubapp",
 	"internal/ship",
 	"internal/database/dsn",
+	"internal/platform/appletools",
 	"internal/platform/mask",
 	"internal/platform/redirect",
 	"internal/step/contract",

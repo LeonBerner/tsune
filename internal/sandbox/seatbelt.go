@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"crypto/rand"
 	_ "embed"
 	"fmt"
 	"os/exec"
@@ -27,6 +28,11 @@ var seatbelt = backend{
 	environment: func(temporary string) map[string]string {
 		// The xcrun behind /usr/bin/git caches tool paths in this file.
 		return map[string]string{"xcrun_db": filepath.Join(temporary, "xcrun_db")}
+	},
+	// A new name, so that no step finds a cache that an earlier step wrote. It goes before the launcher, because
+	// env takes a program with "=" in its path for a variable.
+	stepPrefix: func(temporary string) []string {
+		return []string{"/usr/bin/env", "xcrun_db=" + filepath.Join(temporary, "xcrun_db-"+rand.Text())}
 	},
 	wrap:          seatbeltCommand,
 	watch:         watchUnifiedLog,
