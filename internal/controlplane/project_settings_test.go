@@ -145,7 +145,7 @@ func TestAJobSaysItWaitsForItsProjectsCap(t *testing.T) {
 	}
 }
 
-func TestAProjectsAutoMergeComesFromTheFileThatListsItOrFromSettings(t *testing.T) {
+func TestAProjectsAutoMergeAndCapComeFromTheFileThatListsItOrFromSettings(t *testing.T) {
 	files := newFactoryFiles(t)
 	files.configure(t, onDisk([]string{"owner/repo"}, "projects:\n  owner/repo:\n    auto_merge: true\n"))
 	p := files.start(t, planetest.Options{})
@@ -155,6 +155,11 @@ func TestAProjectsAutoMergeComesFromTheFileThatListsItOrFromSettings(t *testing.
 			if _, err := setAutoMerge(t, p.Operator, repository, true); err != nil {
 				t.Fatal(err)
 			}
+		}
+	}
+	for _, repository := range []string{"Owner/Listed", "owner/app"} {
+		if _, err := setCap(t, p, repository, new(int32(1))); err != nil {
+			t.Fatal(err)
 		}
 	}
 	files.configure(t, onDisk([]string{"owner/repo", "owner/listed"}, "projects:\n  owner/repo:\n    auto_merge: true\n"))
@@ -168,6 +173,19 @@ func TestAProjectsAutoMergeComesFromTheFileThatListsItOrFromSettings(t *testing.
 		}
 	}
 
+	for repository, capped := range map[string]bool{"owner/listed": false, "owner/app": true} {
+		second := startIn(t, p, repository, "second in "+repository)
+		p.Queued(t, second.Id)
+		if got := projectCapOn(p.Job(t, second.Id)) != nil; got != capped {
+			t.Errorf("a second job of %s waits for the project's cap = %t, want %t", repository, got, capped)
+		}
+		if _, err := cancel(t, p, second.Id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := setCap(t, p, "owner/app", nil); err != nil {
+		t.Fatal(err)
+	}
 	startIn(t, p, "owner/app", "a job of a project that goes")
 	planetest.Must(t, p.Operator.Setup.RemoveProject, &tsunev1.RemoveProjectRequest{Repository: "owner/app"})
 	if got := runner.Next(t).Vars["auto_merge"]; got != "false" {

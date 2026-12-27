@@ -282,6 +282,9 @@ func TestGetJobReturnsTheWholeJobPage(t *testing.T) {
 		got.Steps[0].Duration.AsDuration() != time.Second || got.Steps[2].State != tsunev1.StepState_STEP_STATE_FAILED || got.Steps[2].Error != "rejected" {
 		t.Fatalf("steps = %v", got.Steps)
 	}
+	if len(detail.Progress) != 3 || detail.Progress[2].State != tsunev1.StepState_STEP_STATE_FAILED || detail.Progress[2].Error != "rejected" {
+		t.Fatalf("progress = %v", detail.Progress)
+	}
 	wantRoute := &tsunev1.RunRoute{
 		Playbook: "bug-fix", PlaybookTitle: "Bug fix", Reason: "The handler returned 500.",
 		Principles: []*tsunev1.RoutePrinciple{{Name: "fix-root-causes", Title: "Fix root causes"}},

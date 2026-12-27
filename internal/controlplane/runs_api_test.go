@@ -170,6 +170,11 @@ func TestGetRunOutputReplacesAByteThatIsNotTextAndListRunEventsKeepsIt(t *testin
 	if len(page.Events) != 5 || page.Events[1].Message != "name=build\uFFFD" || string(page.Events[2].Data) != "before \xff after\n" {
 		t.Fatalf("events = %v", page.Events)
 	}
+	sendEvents(t, runner, run, outputEvent(6, "stdout", "raw \xff \xc3"))
+	page = planetest.Must(t, p.Operator.Runs.ListRunEvents, &tsunev1.ListRunEventsRequest{RunId: run})
+	if len(page.Events) != 6 || string(page.Events[5].Data) != "raw \xff \xc3" {
+		t.Fatalf("events = %v", page.Events)
+	}
 }
 
 func TestGetRunOutputKeepsACharacterWholeThatEventsSplit(t *testing.T) {
@@ -368,7 +373,9 @@ func printsInChunks(t *testing.T, runner *planetest.Runner, run, printed string)
 func TestGetRunOutputLosesNoTextOnPagesOfTheDefaultSize(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
 	for name, test := range map[string]struct{ printed, want string }{
+		"characters of three bytes": {strings.Repeat("€", 40_000), strings.Repeat("€", 40_000)},
 		"characters of four bytes":  {strings.Repeat("😀\n", 24_000), strings.Repeat("😀\n", 24_000)},
+		"Latin-1":                   {strings.Repeat("caf\xe9 ", 24_000), strings.Repeat("caf\uFFFD ", 24_000)},
 		"each second byte not text": {strings.Repeat("\xffa", 60_000), strings.Repeat("\uFFFDa", 60_000)},
 	} {
 		t.Run(name, func(t *testing.T) {

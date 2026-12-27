@@ -112,9 +112,11 @@ func TestJobShowsWhatItsRunsUsed(t *testing.T) {
 	rerun()
 	finish(&first)
 	rerun()
+	finish(nil)
+	rerun()
 	done := finish(&second)
-	if figures := done.Figures; figures.CostUsd == nil || *figures.CostUsd != first+second || figures.Tokens != 300 {
-		t.Fatalf("figures = %v, want 300 tokens and $%v", figures, first+second)
+	if figures := done.Figures; figures.CostUsd == nil || *figures.CostUsd != first+second || figures.Tokens != 400 {
+		t.Fatalf("figures = %v, want 400 tokens and $%v", figures, first+second)
 	}
 	if got := done.Runs[1]; got.GetTokens() != 100 || got.CostUsd == nil || *got.CostUsd != first || got.Report.GetSummary() != "Done" {
 		t.Fatalf("done = %v", done)

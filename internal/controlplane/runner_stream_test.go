@@ -246,4 +246,8 @@ func TestAStreamClaimsARunForEachWaitingReadyAtOnce(t *testing.T) {
 		delete(jobs, run.JobID)
 	}
 	stream.Quiet(2 * aMoment)
+	stream.Ready()
+	if run := stream.Receive(soon).Run; run == nil || !jobs[run.JobID] {
+		t.Fatalf("run = %+v, want the one of %v", run, jobs)
+	}
 }

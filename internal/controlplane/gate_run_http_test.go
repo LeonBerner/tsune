@@ -134,7 +134,7 @@ func TestADecisionThatNamesNoRunCountsAtTheGateWhereTheJobWaits(t *testing.T) {
 	at := newGatedJobs(t)
 	for _, decision := range gateDecisions {
 		t.Run(decision.name, func(t *testing.T) {
-			job, _ := at.atTheFirstGate(t, decision.name)
+			job, _, _ := at.atTheSecondGate(t, decision.name)
 			answer := at.Member.Post(t, "/api/tsune.v1.JobService/"+decision.procedure, map[string]string{"jobId": job})
 			if answer.Status != http.StatusOK {
 				t.Fatalf("answer = %d: %s, want 200", answer.Status, answer.Body)

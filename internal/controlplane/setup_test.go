@@ -233,7 +233,7 @@ func TestSetupListsTheOptionalPartsThatAreOff(t *testing.T) {
 	if ghIssues.Ok || ghIssues.Required || !strings.Contains(ghIssues.Detail, "Off") || !strings.Contains(ghIssues.Fix, "github_issues") || !strings.HasSuffix(ghIssues.Link, "/docs/github-issues.md#set-it-up") {
 		t.Fatalf("github issues off check = %+v", ghIssues)
 	}
-	if traces := check(setup, "OpenTelemetry"); traces.Ok || traces.Required || traces.Warning || !strings.Contains(traces.Fix, "telemetry.otlp_endpoint") {
+	if traces := check(setup, "OpenTelemetry"); traces.Ok || traces.Required || traces.Warning || !strings.Contains(traces.Fix, "telemetry.otlp_endpoint") || !strings.HasSuffix(traces.Link, "/docs/monitoring.md#turn-on-job-traces") {
 		t.Fatalf("traces off check = %+v", traces)
 	}
 

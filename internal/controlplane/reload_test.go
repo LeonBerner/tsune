@@ -543,14 +543,17 @@ func TestReloadDetectsEachChangeOfAPipelineAndAnAutomation(t *testing.T) {
 	r.changes(t, "automation added: nightly")
 	nightly("release", "linux")
 	r.changes(t, "automation updated: nightly")
-	nightly("release", "gpu")
+	nightly("release", "gpu, vpc")
 	r.files.write(t, "pipelines/default.yaml", "description: Default v1.\nruns_on: [macos]\nsteps:\n  - name: work\n    run: echo old-step\n")
 	r.changes(t, "pipeline updated: default", "automation updated: nightly")
 	if pipeline := r.pipeline(t, "default"); !slices.Equal(pipeline.RunsOn, []string{"macos"}) {
 		t.Fatalf("pipeline = %v", pipeline)
 	}
-	if automation := automationNamed(t, r.Plane, "nightly"); !slices.Equal(automation.Spec.RunsOn, []string{"gpu"}) {
+	if automation := automationNamed(t, r.Plane, "nightly"); !slices.Equal(automation.Spec.RunsOn, []string{"gpu", "vpc"}) {
 		t.Fatalf("automation = %v", automation)
+	}
+	if reloaded := r.reload(t); len(reloaded.Changed) != 0 {
+		t.Fatalf("no-op reload after the last change = %v", reloaded)
 	}
 
 	r.files.write(t, "pipelines/default.yaml", "description: Broken default.\ninputs:\n  target:\n    description: Required\nsteps:\n  - name: work\n    run: echo ok\n")

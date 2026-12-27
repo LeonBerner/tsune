@@ -329,7 +329,7 @@ func TestAWatchAsksForItsOwnPersonAsTheyAreNow(t *testing.T) {
 }
 
 func TestAWatchThatIsNeverQuietStillNamesALeftOutJob(t *testing.T) {
-	for _, pause := range []time.Duration{time.Second, 20 * time.Second} {
+	for _, pause := range []time.Duration{100 * time.Millisecond, time.Second, 20 * time.Second} {
 		t.Run("a change every "+pause.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWatchedJobs(t)

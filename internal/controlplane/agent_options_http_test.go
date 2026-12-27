@@ -65,8 +65,10 @@ func TestARunOfAnAutomationChangesOnlyTheOptionsThatItSends(t *testing.T) {
 		{"nothing", sentOptions{}, saved},
 		{"another model", sentOptions{model: new("haiku")}, gotOptions{"claude", "haiku", "high", "opus"}},
 		{"no model", sentOptions{model: new("")}, gotOptions{"claude", "", "high", "opus"}},
+		{"no advisor", sentOptions{advisor: new("")}, gotOptions{"claude", "sonnet", "high", ""}},
 		{"an effort of spaces", sentOptions{effort: new("  ")}, gotOptions{"claude", "sonnet", "", "opus"}},
 		{"the saved harness", sentOptions{harness: new("claude")}, saved},
+		{"the saved harness with spaces", sentOptions{harness: new(" claude ")}, saved},
 		{"the saved harness and another effort", sentOptions{harness: new("claude"), effort: new("low")}, gotOptions{"claude", "sonnet", "low", "opus"}},
 		{"another harness", sentOptions{harness: new("codex")}, gotOptions{harness: "codex"}},
 		{"another harness and an effort", sentOptions{harness: new("codex"), effort: new("ultra")}, gotOptions{harness: "codex", effort: "ultra"}},
@@ -111,6 +113,7 @@ func TestAForkKeepsTheOptionsThatItDoesNotName(t *testing.T) {
 	}{
 		{"nothing", gotOptions{}, saved},
 		{"another model", gotOptions{model: "haiku"}, gotOptions{"claude", "haiku", "high", "opus"}},
+		{"another effort", gotOptions{effort: " low "}, gotOptions{"claude", "sonnet", "low", "opus"}},
 		{"another advisor", gotOptions{advisor: "fable"}, gotOptions{"claude", "sonnet", "high", "fable"}},
 		{"the same harness", gotOptions{harness: "claude"}, saved},
 		{"another harness and an effort", gotOptions{harness: "codex", effort: "ultra"}, gotOptions{harness: "codex", effort: "ultra"}},

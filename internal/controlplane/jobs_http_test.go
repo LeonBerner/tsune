@@ -49,7 +49,10 @@ func reply(t *testing.T, p *planetest.Plane, id, message string) (*tsunev1.Job, 
 
 func TestListJobsPaginationAndBoardView(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
-	active := p.StartJob(t, planetest.NewJob("active"))
+	active := map[string]bool{}
+	for i := range 3 {
+		active[p.StartJob(t, planetest.NewJob(fmt.Sprintf("active-%d", i))).Id] = true
+	}
 	var finished []string
 	for i := range 5 {
 		job := p.StartJob(t, planetest.NewJob(fmt.Sprintf("finished-%d", i)))
@@ -60,14 +63,14 @@ func TestListJobsPaginationAndBoardView(t *testing.T) {
 	}
 
 	def := listed(t, p, &tsunev1.ListJobsRequest{})
-	if len(def.Jobs) != 6 || def.Total != 6 || def.Limit != 200 || def.Offset != 0 || def.HasMore || def.DoneTotal != nil || def.DoneLimit != nil {
+	if len(def.Jobs) != 8 || def.Total != 8 || def.Limit != 200 || def.Offset != 0 || def.HasMore || def.DoneTotal != nil || def.DoneLimit != nil {
 		t.Fatalf("default = %v", def)
 	}
-	if counts := def.Counts; counts.Queued != 1 || counts.Cancelled != 5 || counts.Running != 0 {
+	if counts := def.Counts; counts.Queued != 3 || counts.Cancelled != 5 || counts.Running != 0 {
 		t.Fatalf("counts = %v", counts)
 	}
-	last := listed(t, p, &tsunev1.ListJobsRequest{Limit: 4, Offset: 4})
-	if len(last.Jobs) != 2 || last.Total != 6 || last.Limit != 4 || last.Offset != 4 || last.HasMore {
+	last := listed(t, p, &tsunev1.ListJobsRequest{Limit: 5, Offset: 5})
+	if len(last.Jobs) != 3 || last.Total != 8 || last.Limit != 5 || last.Offset != 5 || last.HasMore {
 		t.Fatalf("last page = %v", last)
 	}
 	cancelled := listed(t, p, &tsunev1.ListJobsRequest{States: []tsunev1.JobState{tsunev1.JobState_JOB_STATE_CANCELLED, tsunev1.JobState_JOB_STATE_PR_READY}, Limit: 3})
@@ -75,16 +78,22 @@ func TestListJobsPaginationAndBoardView(t *testing.T) {
 		t.Fatalf("cancelled = %v", cancelled)
 	}
 
-	if all := listed(t, p, board()); all.GetDoneTotal() != 5 || all.GetDoneLimit() != 20 || len(all.Jobs) != 6 || all.HasMore {
+	if all := listed(t, p, board()); all.GetDoneTotal() != 5 || all.GetDoneLimit() != 20 || len(all.Jobs) != 8 || all.HasMore {
 		t.Fatalf("board = %v", all)
 	}
 	shown := board()
 	shown.DoneLimit = 2
 	latest := listed(t, p, shown)
-	if len(latest.Jobs) != 3 || latest.Jobs[0].Id != active.Id || latest.Total != 6 || latest.GetDoneTotal() != 5 || latest.GetDoneLimit() != 2 || !latest.HasMore {
+	if len(latest.Jobs) != 5 || latest.Total != 8 || latest.GetDoneTotal() != 5 || latest.GetDoneLimit() != 2 || !latest.HasMore {
 		t.Fatalf("board = %v", latest)
 	}
-	for _, job := range latest.Jobs[1:] {
+	for i, job := range latest.Jobs {
+		if i < len(active) {
+			if !active[job.Id] {
+				t.Fatalf("board job %d = %v, want the active ones first", i, job)
+			}
+			continue
+		}
 		if job.State != tsunev1.JobState_JOB_STATE_CANCELLED || !slices.Contains(finished[3:], job.Id) {
 			t.Fatalf("board job = %v, want one of the two that ended last", job)
 		}
@@ -132,7 +141,7 @@ func TestARunsSavedPatchDownloads(t *testing.T) {
 	if _, err := patchOf(run.RunID); planetest.CodeOf(err) != connect.CodeNotFound {
 		t.Fatalf("before completion: err = %v", err)
 	}
-	patch := []byte("Subject: [PATCH] Use Postgres\n" + strings.Repeat("+x\n", 1<<19))
+	patch := []byte("Subject: [PATCH] Use Postgres\n" + strings.Repeat("+x\n", 1<<20))
 	runner.Complete(t, run.RunID, runnerv1.Completion{State: string(runs.Failed), Error: "step publish: GitHub rejected the push", Patch: patch})
 	got, err := patchOf(run.RunID)
 	if err != nil || !bytes.Equal(got.Patch, patch) || got.FileName != job.Id+".patch" {
