@@ -82,6 +82,11 @@ These rules keep the order cheap:
 - To queue a run, a transaction takes a shared lock on the row of its factory snapshot. A prune locks
   the stale rows first and only then asks which snapshots are in use. It never deletes a snapshot that
   a run needs.
+- The files of a repository are rows of the same table, and `KeepRepositoryFiles` takes the same lock
+  after the job's row. To create an eval job, a transaction locks the row of the replayed job first. So
+  that job cannot let its files go before the eval job holds them.
+- No transaction except a prune locks two of these rows, because a second lock in another order can
+  make a deadlock with the prune.
 - Retention locks the jobs of a batch, in the order of their IDs, before it deletes anything of their
   runs. A delete of a job deletes the same rows in another order.
 - A change of a home repository and the removal of a project both lock every row of `projects`.
@@ -159,6 +164,14 @@ guard. Two more places ask the same rule:
   is in the queue.
 
 `Engine.configForJob` says which factory is the one of now. For an eval job, it is the candidate.
+
+The agents, skills and pipelines in the `.tsune/` of a repository stay apart from the factory of a run. No job
+reads them yet. A job holds their hash in `Job.RepositoryFiles`, and an empty hash says that nobody read them. No files
+have a hash too. `runAgain` in `internal/jobs` has the one rule for when a job lets the hash go
+([ADR 0041](../adr/0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md#when-tsune-reads-the-files-of-a-repository)).
+
+A prune keeps the files for as long as a job holds their hash. `factory.ForRepository` refuses files that
+have more than 4 MiB together, names included.
 
 The engine finds the step that a gate goes on to, or back to, and checks the step of a rerun. A caller
 of `Signal` names no step for a gate, so it cannot jump over one. The store refuses when the job moved

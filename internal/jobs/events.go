@@ -217,6 +217,9 @@ type StewardRequeue struct {
 	Busy   bool
 }
 
+// FilesRead gives a job that has none the files of its repository at Commit. Hash is never empty, also for no files.
+type FilesRead struct{ Hash, Commit string }
+
 func (RunStarted) String() string     { return "run started" }
 func (RunEnded) String() string       { return "run ended" }
 func (CannotRun) String() string      { return "cannot run" }
@@ -232,3 +235,4 @@ func (PRSeen) String() string         { return "pull request seen" }
 func (ChecksSeen) String() string     { return "checks seen" }
 func (PRComments) String() string     { return "pull request comments" }
 func (StewardRequeue) String() string { return "steward requeue" }
+func (FilesRead) String() string      { return "repository files read" }

@@ -246,6 +246,10 @@ working | pull request comments, a person's retry | illegal: the job changed sin
 working | pull request comments, a person's retry while a run is going | illegal: the job changed since it was listed
 working | pull request comments, a bot's fix | illegal: the job changed since it was listed
 working | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+working | repository files read | -> working
+    set RepositoryFiles = "hash-2"
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
 
 ## working (automation)
 working (automation) | run started | -> working
@@ -493,6 +497,10 @@ working (automation) | pull request comments, a person's retry | illegal: the jo
 working (automation) | pull request comments, a person's retry while a run is going | illegal: the job changed since it was listed
 working (automation) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 working (automation) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+working (automation) | repository files read | -> working
+    set RepositoryFiles = "hash-2"
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
 
 ## working (retries used up)
 working (retries used up) | run started | -> working
@@ -786,6 +794,10 @@ working (retries used up) | pull request comments, a person's retry | illegal: t
 working (retries used up) | pull request comments, a person's retry while a run is going | illegal: the job changed since it was listed
 working (retries used up) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 working (retries used up) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+working (retries used up) | repository files read | -> working
+    set RepositoryFiles = "hash-2"
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
 
 ## working (replied)
 working (replied) | run started | -> working
@@ -1031,6 +1043,10 @@ working (replied) | pull request comments, a person's retry | illegal: the job c
 working (replied) | pull request comments, a person's retry while a run is going | illegal: the job changed since it was listed
 working (replied) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 working (replied) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+working (replied) | repository files read | -> working
+    set RepositoryFiles = "hash-2"
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
 
 ## working (replied, merge gate run next)
 working (replied, merge gate run next) | run started | -> working
@@ -1266,6 +1282,10 @@ working (replied, merge gate run next) | pull request comments, a person's retry
 working (replied, merge gate run next) | pull request comments, a person's retry while a run is going | illegal: the job changed since it was listed
 working (replied, merge gate run next) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 working (replied, merge gate run next) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+working (replied, merge gate run next) | repository files read | -> working
+    set RepositoryFiles = "hash-2"
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
 
 ## waiting
 waiting | run started | illegal: the job is not working
@@ -1404,6 +1424,7 @@ waiting | pull request comments, a person's retry | illegal: the job changed sin
 waiting | pull request comments, a person's retry while a run is going | illegal: the job changed since it was listed
 waiting | pull request comments, a bot's fix | illegal: the job changed since it was listed
 waiting | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+waiting | repository files read | illegal: the job is not working
 
 ## pr_ready
 pr_ready | run started | illegal: the job is not working
@@ -1661,6 +1682,7 @@ pr_ready | pull request comments, a bot's fix with its retries used up | -> pr_r
     do  prompt "A bot found this."
     do  post "Review rounds used up (0 of 0). Left for a person."
     do  notify pr_ready
+pr_ready | repository files read | illegal: the job is not working
 
 ## pr_ready (verdict allows)
 pr_ready (verdict allows) | run started | illegal: the job is not working
@@ -1945,6 +1967,7 @@ pr_ready (verdict allows) | pull request comments, a bot's fix with its retries 
     do  prompt "A bot found this."
     do  post "Review rounds used up (0 of 0). Left for a person."
     do  notify pr_ready
+pr_ready (verdict allows) | repository files read | illegal: the job is not working
 
 ## pr_ready (verdict holds)
 pr_ready (verdict holds) | run started | illegal: the job is not working
@@ -2229,6 +2252,7 @@ pr_ready (verdict holds) | pull request comments, a bot's fix with its retries u
     do  prompt "A bot found this."
     do  post "Review rounds used up (0 of 0). Left for a person."
     do  notify pr_ready
+pr_ready (verdict holds) | repository files read | illegal: the job is not working
 
 ## pr_ready (merge awaits another job)
 pr_ready (merge awaits another job) | run started | illegal: the job is not working
@@ -2508,6 +2532,7 @@ pr_ready (merge awaits another job) | pull request comments, a bot's fix with it
     do  prompt "A bot found this."
     do  post "Review rounds used up (0 of 0). Left for a person."
     do  notify pr_ready
+pr_ready (merge awaits another job) | repository files read | illegal: the job is not working
 
 ## done
 done | run started | illegal: the job is not working
@@ -2628,6 +2653,7 @@ done | pull request comments, a person's retry | illegal: the job changed since 
 done | pull request comments, a person's retry while a run is going | illegal: the job changed since it was listed
 done | pull request comments, a bot's fix | illegal: the job changed since it was listed
 done | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+done | repository files read | illegal: the job is not working
 
 ## failed
 failed | run started | illegal: the job is not working
@@ -2783,6 +2809,7 @@ failed | pull request comments, a person's retry | -> working
 failed | pull request comments, a person's retry while a run is going | illegal: the job is still running
 failed | pull request comments, a bot's fix | illegal: the job changed since it was listed
 failed | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+failed | repository files read | illegal: the job is not working
 
 ## failed (over budget)
 failed (over budget) | run started | illegal: the job is not working
@@ -2951,6 +2978,7 @@ failed (over budget) | pull request comments, a person's retry | -> working
 failed (over budget) | pull request comments, a person's retry while a run is going | illegal: the job is still running
 failed (over budget) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 failed (over budget) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+failed (over budget) | repository files read | illegal: the job is not working
 
 ## failed (push held)
 failed (push held) | run started | illegal: the job is not working
@@ -3122,6 +3150,7 @@ failed (push held) | pull request comments, a person's retry | -> working
 failed (push held) | pull request comments, a person's retry while a run is going | illegal: the job is still running
 failed (push held) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 failed (push held) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+failed (push held) | repository files read | illegal: the job is not working
 
 ## working (push allowed)
 working (push allowed) | run started | -> working
@@ -3442,6 +3471,168 @@ working (push allowed) | pull request comments, a person's retry | illegal: the 
 working (push allowed) | pull request comments, a person's retry while a run is going | illegal: the job changed since it was listed
 working (push allowed) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 working (push allowed) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+working (push allowed) | repository files read | -> working
+    set RepositoryFiles = "hash-2"
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
+
+## failed (with repository files)
+failed (with repository files) | run started | illegal: the job is not working
+failed (with repository files) | run ended: runner lost | illegal: the job is not working
+failed (with repository files) | run ended: waiting at a gate with a timeout | illegal: the job is not working
+failed (with repository files) | run ended: waiting at a gate without a timeout | illegal: the job is not working
+failed (with repository files) | run ended: pull request ready and open | illegal: the job is not working
+failed (with repository files) | run ended: pull request for the merge gate run | illegal: the job is not working
+failed (with repository files) | run ended: pull request ready but none open | illegal: the job is not working
+failed (with repository files) | run ended: no change | illegal: the job is not working
+failed (with repository files) | run ended: no change, pull request left open | illegal: the job is not working
+failed (with repository files) | run ended: no change, pull request merged | illegal: the job is not working
+failed (with repository files) | run ended: reported failed, patch saved | illegal: the job is not working
+failed (with repository files) | run ended: no report | illegal: the job is not working
+failed (with repository files) | run ended: step failed | illegal: the job is not working
+failed (with repository files) | run ended: push held, patch saved | illegal: the job is not working
+failed (with repository files) | run ended: usage limit | illegal: the job is not working
+failed (with repository files) | run ended: timed out | illegal: the job is not working
+failed (with repository files) | run ended: over its step's budget | illegal: the job is not working
+failed (with repository files) | run ended: over the job's budget | illegal: the job is not working
+failed (with repository files) | run ended: refused, budget spent | illegal: the job is not working
+failed (with repository files) | run ended: refused | illegal: the job is not working
+failed (with repository files) | cannot run | illegal: the job is not working
+failed (with repository files) | queue timed out | illegal: the job is not working
+failed (with repository files) | reply | -> working
+    set RepositoryFiles = ""
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append job.run_again by ana {"from":"failed","to":"working","touch":"reply"}
+    do  note from ana "Also fix the docs."
+    do  record reply by ana
+    do  tell started
+failed (with repository files) | reply, still busy | illegal: the job is still running
+failed (with repository files) | gate approved | illegal: the job is not waiting at a gate
+failed (with repository files) | gate approved, no checkpoint | illegal: the job is not waiting at a gate
+failed (with repository files) | gate approved, by someone who read it | illegal: the job is not waiting at a gate
+failed (with repository files) | gate approved, by someone who read another run's gate | illegal: the job is not waiting at a gate
+failed (with repository files) | gate denied | illegal: the job is not waiting at a gate
+failed (with repository files) | gate denied, by someone who read it | illegal: the job is not waiting at a gate
+failed (with repository files) | gate denied, by someone who read another run's gate | illegal: the job is not waiting at a gate
+failed (with repository files) | gate sent back | illegal: the job is not waiting at a gate
+failed (with repository files) | gate sent back, no message | illegal: the job is not waiting at a gate
+failed (with repository files) | gate sent back, no checkpoint | illegal: the job is not waiting at a gate
+failed (with repository files) | gate timed out | illegal: the job is not waiting at a gate
+failed (with repository files) | cancel | illegal: the job has ended
+failed (with repository files) | run again | -> working
+    set RepositoryFiles = ""
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append job.run_again by ana {"from":"failed","to":"working","touch":"rerun"}
+    do  note from ana "Run the job again."
+    do  record rerun by ana
+    do  tell started
+failed (with repository files) | run again from a step | -> working
+    set ResumeFromStep = "test"
+    set ResumeCheckpointRun = "run_1"
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append job.run_again by ana {"from":"failed","to":"working","touch":"rerun","from_step":"test"}
+    do  note from ana "Retry from step test."
+    do  record rerun by ana
+    do  tell started
+failed (with repository files) | run again from a step, no checkpoint | illegal: no saved checkpoint is available to resume from
+failed (with repository files) | run again from a step, allowing the held push with no run | illegal: no push was held at that step, so there is none to allow
+failed (with repository files) | run again from a step, allowing the held push that the person read | illegal: no push was held at that step, so there is none to allow
+failed (with repository files) | run again from a step, allowing the held push of another run | illegal: no push was held at that step, so there is none to allow
+failed (with repository files) | run again from a step, allowing the held push with the change of another run | illegal: no push was held at that step, so there is none to allow
+failed (with repository files) | run again from another step, allowing the held push | illegal: no push was held at that step, so there is none to allow
+failed (with repository files) | run again from a step with a higher budget | -> working
+    set ResumeFromStep = "implement"
+    set ResumeCheckpointRun = "run_1"
+    set Budget = "4M tokens"
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append job.run_again by ana {"from":"failed","to":"working","touch":"rerun","from_step":"implement","budget":{"tokens":4000000}}
+    do  record rerun by ana
+    do  tell started
+failed (with repository files) | run again, still busy | illegal: the job is still running
+failed (with repository files) | pull request seen open | -> failed
+    set PRNumber = "8"
+    set PRState = "open"
+    set PRStateAt = 2026-01-02T12:00:00Z
+    set PROpenedAt = 2026-01-02T10:01:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append pr.seen by tsune {"from":"failed","to":"failed","number":8,"state":"open"}
+    do  tell pr
+failed (with repository files) | pull request seen merged | -> done
+    set PRNumber = "7"
+    set PRState = "merged"
+    set PRStateAt = 2026-01-02T12:00:00Z
+    set MergedAt = 2026-01-02T12:00:00Z
+    set Reviews = {Count:2 First:nil}
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append pr.seen by tsune {"from":"failed","to":"done","number":7,"state":"merged"}
+    do  drop checkpoints
+    do  start on_merge jobs
+    do  tell pr
+    do  tell merged
+failed (with repository files) | pull request seen merged, with no person's commit | -> done
+    set PRNumber = "7"
+    set PRState = "merged"
+    set PRStateAt = 2026-01-02T12:00:00Z
+    set MergedAt = 2026-01-02T12:00:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append pr.seen by tsune {"from":"failed","to":"done","number":7,"state":"merged"}
+    do  drop checkpoints
+    do  tell pr
+    do  tell merged
+failed (with repository files) | pull request seen merged, with a person's commit | -> done
+    set PRNumber = "7"
+    set PRState = "merged"
+    set PRStateAt = 2026-01-02T12:00:00Z
+    set MergedAt = 2026-01-02T12:00:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append pr.seen by tsune {"from":"failed","to":"done","number":7,"state":"merged"}
+    do  drop checkpoints
+    do  tell pr
+    do  tell merged
+failed (with repository files) | pull request seen closed | -> failed
+    set PRNumber = "7"
+    set PRState = "closed"
+    set PRStateAt = 2026-01-02T12:00:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append pr.seen by tsune {"from":"failed","to":"failed","number":7,"state":"closed"}
+    do  tell pr
+    do  tell closed
+failed (with repository files) | pull request seen, job changed since listed | illegal: the job changed since it was listed
+failed (with repository files) | checks seen merged | illegal: the job changed since it was listed
+failed (with repository files) | checks seen failed | illegal: the job changed since it was listed
+failed (with repository files) | checks seen still running | illegal: the job changed since it was listed
+failed (with repository files) | checks seen unchanged | illegal: the job changed since it was listed
+failed (with repository files) | checks seen passed, merge awaits another job | illegal: the job changed since it was listed
+failed (with repository files) | checks seen, the awaited job merged | illegal: the job changed since it was listed
+failed (with repository files) | steward requeue | illegal: the job changed since it was listed
+failed (with repository files) | steward requeue, retries used up | illegal: the job changed since it was listed
+failed (with repository files) | pull request comments, a person's fix | -> working
+    set PRReadThrough = 2026-01-02T12:00:00Z
+    set RepositoryFiles = ""
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append pr.commented by ana {"from":"failed","to":"working","act":"fix","through":"2026-01-02T12:00:00Z","comments":1}
+    do  note from ana "Rename it."
+    do  prompt "A bot found this."
+    do  record reply by ana
+    do  comment on the pull request "Working on it."
+    do  tell started
+failed (with repository files) | pull request comments, a person's stop | -> failed
+    set PRReadThrough = 2026-01-02T12:00:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append pr.commented by ana {"from":"failed","to":"failed","act":"stop","through":"2026-01-02T12:00:00Z","comments":1}
+    do  note from ana "/tsune stop"
+failed (with repository files) | pull request comments, a person's retry | -> working
+    set PRReadThrough = 2026-01-02T12:00:00Z
+    set RepositoryFiles = ""
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append pr.commented by ana {"from":"failed","to":"working","act":"retry","through":"2026-01-02T12:00:00Z"}
+    do  record rerun by ana
+    do  comment on the pull request "Running again."
+    do  tell started
+failed (with repository files) | pull request comments, a person's retry while a run is going | illegal: the job is still running
+failed (with repository files) | pull request comments, a bot's fix | illegal: the job changed since it was listed
+failed (with repository files) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+failed (with repository files) | repository files read | illegal: the job is not working
 
 ## cancelled
 cancelled | run started | illegal: the job is not working
@@ -3593,6 +3784,7 @@ cancelled | pull request comments, a person's retry | -> working
 cancelled | pull request comments, a person's retry while a run is going | illegal: the job is still running
 cancelled | pull request comments, a bot's fix | illegal: the job changed since it was listed
 cancelled | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+cancelled | repository files read | illegal: the job is not working
 
 ## working (traced)
 working (traced) | run started | -> working
@@ -3871,6 +4063,10 @@ working (traced) | pull request comments, a person's retry | illegal: the job ch
 working (traced) | pull request comments, a person's retry while a run is going | illegal: the job changed since it was listed
 working (traced) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 working (traced) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+working (traced) | repository files read | -> working
+    set RepositoryFiles = "hash-2"
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
 
 ## pr_ready (traced)
 pr_ready (traced) | run started | illegal: the job is not working
@@ -4113,6 +4309,7 @@ pr_ready (traced) | pull request comments, a bot's fix with its retries used up 
     do  prompt "A bot found this."
     do  post "Review rounds used up (0 of 0). Left for a person."
     do  notify pr_ready
+pr_ready (traced) | repository files read | illegal: the job is not working
 
 ## failed (traced)
 failed (traced) | run started | illegal: the job is not working
@@ -4271,3 +4468,4 @@ failed (traced) | pull request comments, a person's retry | -> working
 failed (traced) | pull request comments, a person's retry while a run is going | illegal: the job is still running
 failed (traced) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 failed (traced) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+failed (traced) | repository files read | illegal: the job is not working

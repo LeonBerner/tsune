@@ -164,6 +164,11 @@ The exact factory and run settings that Tsune queued a run with. Tsune keeps it 
 never changes a run already queued. An eval job keeps its candidate's snapshot for every run.
 _Avoid_: pin, version
 
+**Repository files**:
+The agents, skills and pipelines in the `.tsune/` of a repository, as they were at one commit of its
+default branch. A job that has them keeps them apart from its factory snapshot. No job reads them yet.
+_Avoid_: overlay, repository snapshot
+
 ## Skills
 
 **Skill**:

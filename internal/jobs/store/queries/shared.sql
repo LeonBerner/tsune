@@ -1,6 +1,6 @@
 -- name: InsertJob :exec
-INSERT INTO jobs(id, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, agent_options, runs_on, vars, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, trial, fork_of, created_by, acts_for, later_jobs, budget, created_at, updated_at)
-VALUES(sqlc.arg(id), sqlc.arg(source), sqlc.arg(origin), sqlc.arg(source_url), sqlc.arg(repo), sqlc.arg(base_branch), sqlc.arg(issue_number), sqlc.arg(title), sqlc.arg(state), sqlc.arg(agent), sqlc.arg(agent_options), sqlc.arg(runs_on), sqlc.arg(vars), sqlc.arg(parent_job_id), sqlc.arg(merge_sha), sqlc.arg(trace_id), sqlc.arg(factory_snapshot), sqlc.arg(base_sha), sqlc.arg(replay_of), sqlc.arg(trial), sqlc.arg(fork_of), sqlc.arg(created_by), sqlc.arg(acts_for), sqlc.arg(later_jobs), sqlc.arg(budget), sqlc.arg(created_at), sqlc.arg(created_at));
+INSERT INTO jobs(id, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, agent_options, runs_on, vars, parent_job_id, merge_sha, trace_id, factory_snapshot, repository_files, base_sha, replay_of, trial, fork_of, created_by, acts_for, later_jobs, budget, created_at, updated_at)
+VALUES(sqlc.arg(id), sqlc.arg(source), sqlc.arg(origin), sqlc.arg(source_url), sqlc.arg(repo), sqlc.arg(base_branch), sqlc.arg(issue_number), sqlc.arg(title), sqlc.arg(state), sqlc.arg(agent), sqlc.arg(agent_options), sqlc.arg(runs_on), sqlc.arg(vars), sqlc.arg(parent_job_id), sqlc.arg(merge_sha), sqlc.arg(trace_id), sqlc.arg(factory_snapshot), sqlc.arg(repository_files), sqlc.arg(base_sha), sqlc.arg(replay_of), sqlc.arg(trial), sqlc.arg(fork_of), sqlc.arg(created_by), sqlc.arg(acts_for), sqlc.arg(later_jobs), sqlc.arg(budget), sqlc.arg(created_at), sqlc.arg(created_at));
 
 -- name: SaveJob :exec
 -- Writes the lifecycle of a job, which is every column jobs.Decide decides.
@@ -16,7 +16,7 @@ UPDATE jobs SET state = sqlc.arg(state), pr_number = sqlc.arg(pr_number), previo
   remaining_timeout_ms = sqlc.arg(remaining_timeout_ms), resume_from_step = sqlc.arg(resume_from_step), resume_checkpoint_run = sqlc.arg(resume_checkpoint_run), merge_gate_head = sqlc.arg(merge_gate_head),
   push_held = sqlc.arg(push_held), push_allowed_by = sqlc.arg(push_allowed_by), push_allowed = sqlc.arg(push_allowed), fixing_check = sqlc.arg(fixing_check), awaits_merge = sqlc.arg(awaits_merge),
   spent_tokens = sqlc.arg(spent_tokens), spent_usd = sqlc.arg(spent_usd), budget = sqlc.arg(budget), over_budget = sqlc.arg(over_budget),
-  holds_place = sqlc.arg(holds_place), replied = sqlc.arg(replied), acts_for = sqlc.arg(acts_for), updated_at = sqlc.arg(updated_at)
+  holds_place = sqlc.arg(holds_place), replied = sqlc.arg(replied), acts_for = sqlc.arg(acts_for), repository_files = sqlc.arg(repository_files), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id);
 
 -- name: GetJob :one
@@ -194,8 +194,10 @@ SELECT * FROM outbox WHERE job_id = sqlc.arg(job_id) ORDER BY id;
 DELETE FROM outbox WHERE job_id = sqlc.arg(job_id);
 
 -- name: ListKeptSnapshots :many
--- The factory snapshots that jobs keep for every run, which eval jobs do.
-SELECT DISTINCT factory_snapshot FROM jobs WHERE factory_snapshot <> '';
+-- The factory snapshots that eval jobs keep for every run, and the files of a repository that jobs hold.
+SELECT factory_snapshot FROM jobs WHERE factory_snapshot <> ''
+UNION
+SELECT repository_files FROM jobs WHERE repository_files <> '';
 
 -- name: ListEvals :many
 -- An eval is the eval jobs that keep one snapshot, and it is as new as the first of them.

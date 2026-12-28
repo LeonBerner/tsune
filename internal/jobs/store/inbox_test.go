@@ -298,12 +298,12 @@ func TestTheInboxReadsEachStateThatTheRuleLetsIn(t *testing.T) {
 	requireNames(t, "the inbox", names, slices.Sorted(maps.Keys(want)))
 }
 
-func (s *inboxStore) addEval(t *testing.T, name string, ago time.Duration, event jobs.Event) record.Job {
+func (s *inboxStore) addEval(t *testing.T, replayOf, name string, ago time.Duration, event jobs.Event) record.Job {
 	t.Helper()
 	s.at(ago)
 	defer s.at(0)
 	snapshot := factory.NewStore(s.db, s.Store).ForRun("hash-1", []byte("candidate factory"))
-	job, _, err := s.CreateJob(t.Context(), evalRequest("eval:"+name, "j_replayed", snapshot))
+	job, _, err := s.CreateJob(t.Context(), evalRequest("eval:"+name, replayOf, snapshot))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,14 +316,14 @@ func (s *inboxStore) addEval(t *testing.T, name string, ago time.Duration, event
 
 func TestAnEvalJobWithAPullRequestAsksNobody(t *testing.T) {
 	store := openInbox(t)
-	store.add(t, "job of a person", 3*day, review(1, ""))
-	replay := store.addEval(t, "eval with a pull request", 2*day, review(2, ""))
+	original := store.add(t, "job of a person", 3*day, review(1, "")).ID
+	replay := store.addEval(t, original, "eval with a pull request", 2*day, review(2, ""))
 	if replay.State != jobs.PRReady || !replay.Eval {
 		t.Fatalf("the eval job is %s, eval = %v, want one with its pull request ready", replay.State, replay.Eval)
 	}
-	store.addEval(t, "eval at a gate", day, moveTo(jobs.Waiting))
-	store.addEval(t, "eval that failed", time.Hour, moveTo(jobs.Failed))
-	store.addEval(t, "eval that is done", time.Hour, moveTo(jobs.Done))
+	store.addEval(t, original, "eval at a gate", day, moveTo(jobs.Waiting))
+	store.addEval(t, original, "eval that failed", time.Hour, moveTo(jobs.Failed))
+	store.addEval(t, original, "eval that is done", time.Hour, moveTo(jobs.Done))
 
 	for origin, want := range map[string]struct {
 		inbox       []string

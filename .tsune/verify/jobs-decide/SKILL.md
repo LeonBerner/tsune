@@ -12,15 +12,15 @@ covers:
   - internal/jobs/effects.go
   - internal/jobs/retry.go
   - internal/jobs/usage_limit.go
-sync_commit: 13b5046a52626402a3d989a9d3c0fe4fe1fef0a6
+sync_commit: 68c11937036fceafb0e20365e7a052f4a5713a2a
 ---
 
 # jobs.Decide
 
-This check holds ten properties of `jobs.Decide` on every sequence of events that a job can
+This check holds eleven properties of `jobs.Decide` on every sequence of events that a job can
 take. `TestDecideHoldsOnEveryBoundedSequence` in `internal/jobs/search_test.go` searches the
 sequences breadth first from a new job. At each step it calls the real `jobs.Decide` and checks
-the ten properties. The test calls the code that it checks, so a change to `Decide` that breaks a
+the eleven properties. The test calls the code that it checks, so a change to `Decide` that breaks a
 property fails here.
 
 ## Properties
@@ -38,6 +38,8 @@ An approval or a denial can name the run whose gate the person read. If another 
 where the job waits, `Decide` refuses the event. A person who allows a held push must name the run whose
 findings they read. If the push guard held no push, or held the push of another run, `Decide` refuses the
 event. It also refuses when the checkpoint is not of the run whose push was held.
+
+`Decide` refuses the files of a repository for a job that has files already, and files with no hash.
 
 Every move reaches a well-formed job:
 
@@ -62,9 +64,9 @@ resumes from the step after the gate, from that checkpoint. Once a person sends 
 resumes from the step that the gate goes back to, from the same checkpoint. It never starts from an
 empty workspace.
 
-The job keeps the step and the checkpoint when a runner starts and when a reply arrives. It keeps them through each retry after a
-lost runner or a failed run. It keeps them until a run settles the turn. No step on the way drops
-a checkpoint.
+The job keeps the step and the checkpoint when a runner starts, when a reply arrives and when Tsune
+reads the files of the repository. It keeps them through each retry after a lost runner or a failed run.
+It keeps them until a run settles the turn. No step on the way drops a checkpoint.
 
 A usage limit can stop a run that saved a checkpoint. Then the job moves to the step that hit the
 limit, from that run's checkpoint, which holds the work since the gate.
@@ -184,17 +186,32 @@ runner.
 Harm if broken: a pull request merges before the change that it uses is on the base branch of the
 other repository. Or a job keeps a wait that nothing ends, and its pull request never merges.
 
+### A job keeps the files of its repository until its work starts over
+
+Only a read of the files (`FilesRead`) gives a job the hash of the files of its repository
+(`Job.RepositoryFiles`). The job lets the hash go only when its work starts over. This happens when a
+person runs the job again and names no step. It also happens when a run ends and no later run would read
+a waiting reply. Each other event keeps the hash, such as a rerun by PR Steward or for a review bot. An
+eval job keeps it through each event.
+
+A job of any state can have a hash or none, so the hash adds nothing to the list of a well-formed job.
+Apart from the read itself, a job with a hash and a job with none take each event in the same way.
+
+Harm if broken: the agents and skills of a job change while a person reviews it. Or new work runs with
+old files. Or an eval compares two factories with different files of the repository.
+
 ## Bounds
 
 The search starts from three jobs: a new job, a new automation's job and a new eval job. It tries
-69 events at every step:
+71 events at every step:
 
 - each way a run can end
 - each person's action
 - each look at the pull request and its checks, with stale and busy variants
+- a read of the files of the repository, with a hash and with none
 
-The search runs to a fixed point. It reaches about 59,900 states and 4,075,000 steps in about
-ten seconds.
+The search runs to a fixed point. It reaches about 59,900 states and 4,195,000 steps in about
+16 seconds.
 
 Every run in the search spends nothing, so what a job has spent stays zero, and the states stay
 few. For the same reason, `decide_test.go` covers a person who raises the budget, and the search
@@ -205,6 +222,10 @@ reads the clock only to time out a gate and to measure the wait for a usage limi
 events picks its own time. The comparison leaves out the agreement counts, because they only grow
 and `Decide` never reads them. It also leaves out how a gate was decided, by whom and why, because
 `Decide` only copies that.
+
+The comparison leaves out the hash of the files of the repository too, because it would double the states.
+So no job in the search has a hash. Instead, the property about the files gives each step to `Decide` again,
+for the same job with a hash. It checks the hash, and that all else is as in the step with no hash.
 
 The retry policies are small, and they still reach each cause of a retry without a larger state
 space. In the search, a usage limit stops only a run with a checkpoint. So the search does not check
@@ -234,4 +255,4 @@ The search does not cover these things:
 - what the engine says about the commits on the job's branch (`Ending.ApprovalOutdated`,
   `Ending.UnshownCommits` and `Ending.EndUnknown`). `Decide` only keeps it as a flag of the gate and in the text of the job
 - events that arrive at once (the store takes the job's row for each, so they never do)
-- inputs outside the 69 events, such as other gate timeouts or retry policies
+- inputs outside the 71 events, such as other gate timeouts or retry policies

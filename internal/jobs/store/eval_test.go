@@ -68,7 +68,8 @@ func TestAnEvalJobKeepsItsSnapshotAndBaseCommit(t *testing.T) {
 
 func TestAPruneKeepsTheSnapshotAnEvalJobKeepsUntilTheJobIsGone(t *testing.T) {
 	store, saved := openStoreWithFactory(t)
-	job, _, err := store.CreateJob(t.Context(), evalRequest("eval:prune", "j_replayed", saved.ForRun("hash-eval", []byte("x"))))
+	original := createJob(t, store, "original")
+	job, _, err := store.CreateJob(t.Context(), evalRequest("eval:prune", original.ID, saved.ForRun("hash-eval", []byte("x"))))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +89,8 @@ func TestAPruneKeepsTheSnapshotAnEvalJobKeepsUntilTheJobIsGone(t *testing.T) {
 
 func TestOnlyAnEvalJobKeepsASnapshot(t *testing.T) {
 	store, saved := openStoreWithFactory(t)
-	withoutSnapshot := evalRequest("eval:none", "j_replayed", nil)
+	original := createJob(t, store, "original")
+	withoutSnapshot := evalRequest("eval:none", original.ID, nil)
 	if _, _, err := store.CreateJob(t.Context(), withoutSnapshot); err == nil {
 		t.Fatal("an eval job without a snapshot was created")
 	}
@@ -101,7 +103,7 @@ func TestOnlyAnEvalJobKeepsASnapshot(t *testing.T) {
 	if _, _, err := store.CreateJob(t.Context(), replaysNothing); err == nil {
 		t.Fatal("an eval job that replays no job was created")
 	}
-	noTrial := evalRequest("eval:no-trial", "j_replayed", saved.ForRun("hash-7", []byte("x")))
+	noTrial := evalRequest("eval:no-trial", original.ID, saved.ForRun("hash-7", []byte("x")))
 	noTrial.Trial = 0
 	if _, _, err := store.CreateJob(t.Context(), noTrial); err == nil {
 		t.Fatal("an eval job that is no trial was created")
@@ -111,7 +113,7 @@ func TestOnlyAnEvalJobKeepsASnapshot(t *testing.T) {
 	if _, _, err := store.CreateJob(t.Context(), trialNotEval); err == nil {
 		t.Fatal("a job that is not an eval job was made a trial")
 	}
-	withoutBase := evalRequest("eval:no-base", "j_replayed", saved.ForRun("hash-5", []byte("x")))
+	withoutBase := evalRequest("eval:no-base", original.ID, saved.ForRun("hash-5", []byte("x")))
 	withoutBase.BaseSHA = ""
 	if _, _, err := store.CreateJob(t.Context(), withoutBase); err == nil {
 		t.Fatal("an eval job without a base commit was created")
@@ -121,12 +123,12 @@ func TestOnlyAnEvalJobKeepsASnapshot(t *testing.T) {
 	if _, _, err := store.CreateJob(t.Context(), baseNotEval); err == nil {
 		t.Fatal("a job that is not an eval job kept a base commit")
 	}
-	withIssue := evalRequest("eval:issue", "j_replayed", saved.ForRun("hash-4", []byte("x")))
+	withIssue := evalRequest("eval:issue", original.ID, saved.ForRun("hash-4", []byte("x")))
 	withIssue.IssueNumber = 7
 	if _, _, err := store.CreateJob(t.Context(), withIssue); err == nil {
 		t.Fatal("an eval job with an issue was created")
 	}
-	badBase := evalRequest("eval:bad-base", "j_replayed", saved.ForRun("hash-3", []byte("x")))
+	badBase := evalRequest("eval:bad-base", original.ID, saved.ForRun("hash-3", []byte("x")))
 	badBase.BaseSHA = "main"
 	if _, _, err := store.CreateJob(t.Context(), badBase); err == nil {
 		t.Fatal("an eval job with a base commit that is not a SHA was created")
@@ -163,12 +165,13 @@ func TestAForkedJobKeepsTheJobItWasForkedFrom(t *testing.T) {
 
 func TestAForkedJobTakesNothingThatBelongsToTheFirst(t *testing.T) {
 	store, saved := openStoreWithFactory(t)
+	original := createJob(t, store, "original")
 	for name, change := range map[string]func(*record.NewJob){
 		"without a base commit": func(job *record.NewJob) { job.BaseSHA = "" },
 		"with an issue":         func(job *record.NewJob) { job.IssueNumber = 7 },
 		"with a parent":         func(job *record.NewJob) { job.ParentJobID = "j_parent" },
 		"that is also an eval job": func(job *record.NewJob) {
-			*job = evalRequest("eval:fork", "j_first", saved.ForRun("hash-8", []byte("x")))
+			*job = evalRequest("eval:fork", original.ID, saved.ForRun("hash-8", []byte("x")))
 			job.ForkOf = "j_first"
 		},
 	} {

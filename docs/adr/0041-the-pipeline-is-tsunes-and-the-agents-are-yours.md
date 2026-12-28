@@ -162,7 +162,8 @@ a job do not change while a person reviews it.
 
 One rule says when Tsune reads the files. The job holds the hash of its files, and a job with no hash reads them at its
 next run. A new job has no hash. When a person starts a job again and names no step, `runAgain` in `internal/jobs`
-clears the hash, because the work is then new. Nothing else clears it.
+clears the hash, because the work is then new. Nothing else clears it. An eval job never clears it, because only the
+candidate factory can differ from the job that it replays.
 
 So the first step alone does not decide. A fix run that PR Steward starts also begins there, and it keeps the files.
 
@@ -219,7 +220,7 @@ The program of today differs from the decision in these points. A row goes when 
 | The template | It does not exist |
 | The folder of the person | It is `~/.tsune/factory` |
 | `work:` in a pipeline | The loader refuses the key |
-| Agents, skills and pipelines in `.tsune/` | Tsune does not read them |
+| Agents, skills and pipelines in `.tsune/` | Tsune does not read them. The store can keep them with a job |
 
 ## Alternatives
 
