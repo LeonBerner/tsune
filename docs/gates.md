@@ -203,7 +203,6 @@ If the command still has no `--from`, run the job from the start.
 - It checks again when a runner takes the run from the queue. If a step up to the last gate is new, gone,
   moved or has a new name, the run does not start. This is also true for a run that starts at the first step.
 - A step that you removed before an approved gate can also stop a job. Approve the gate again.
-- A run that Tsune queued before it kept lists has no list. Tsune then counts no gate before it as approved.
 
 ## When a job fails at a gate
 
@@ -238,7 +237,7 @@ stops the job.
 | Field | Value |
 | --- | --- |
 | `message` | Required. A string that is not empty, valid UTF-8, with no NUL bytes and at most `1024` bytes. Tsune trims it |
-| `timeout` | Optional. A Go duration of `1s` or more, such as `24h` or `72h`. Without it, a job from the web app, the Run API, GitHub Issues or Linear waits until a person approves, denies or cancels it |
+| `timeout` | Optional. A Go duration of `1s` or more, such as `24h` or `72h`. Without it, each job that no automation started waits until a person approves, denies or cancels it |
 | `details` | Optional. One file name in `$TSUNE_DIR` that matches `^[A-Za-z0-9][A-Za-z0-9_.-]*$`, with no `/`, no `..` and no symlink |
 | `send_back_to` | Optional. The step that a job goes back to when a person sends it back. Without it, that is the last `agent:` step before the gate. If Tsune refuses an approval, the job can go back to [another step](#when-the-pipeline-changes) |
 
@@ -264,7 +263,7 @@ stops the job.
 - **Fail before the approval.** The runner restores the change once for itself before it pauses. So a
   change that cannot be restored fails at the gate, and not after a person approved it.
 - **Show the details.** The job page shows the `details` file as plain text, never as HTML.
-- **Tell people.** The waiting count on the Dashboard goes up. If `notify.webhook` is set, Tsune
+- **Tell people.** The waiting count on Home goes up, and `tsune` shows the job. If `notify.webhook` is set, Tsune
   posts an alert with the fixed `gate.message` and the URL of the job, never `details`. A job from
   [GitHub Issues](github-issues.md) or [Linear](linear.md) also comments on its issue.
 - **Approve.** The job is `working` again, and a run resumes at the step after the gate. Any online

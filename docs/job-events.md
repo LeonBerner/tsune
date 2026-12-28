@@ -43,7 +43,7 @@ Each `body` has `to`, and each one except that of `job.created` has `from`. The 
 | `job.cannot_run` | Tsune could not go on with the job | `reason` |
 | `queue.timed_out` | No runner took the run within its [queue timeout](pipelines.md#timeouts) | `run`, `reason` |
 | `input.added` | A person replied, and the next run reads it | `kind` |
-| `gate.approved` | A person approved a [gate](gates.md) | `step`, `reason`, `next_step`, `head` |
+| `gate.approved` | A person approved a [gate](gates.md) | `step`, `reason`, `next_step` |
 | `gate.denied` | A person denied a gate | `step`, `reason` |
 | `gate.sent_back` | A person sent the job back from a gate | `step`, `message`, `to_step`, `comments` |
 | `gate.timed_out` | The timeout of a gate passed | `step`, `timeout_at` |
@@ -77,7 +77,6 @@ Tsune leaves out most fields that have no value. So a script must work without e
 | `from_step` | The step that the job goes on from. Not there when it starts at its first step |
 | `gate` | The gate where the run stopped |
 | `gate.step`, `gate.message`, `gate.timeout_at` | Its step, its question and when it times out |
-| `head` | The commit of the branch on the forge that the approval holds for |
 | `issue_number` | The issue that the job works on |
 | `kind` | What the input is: `reply` |
 | `merge_gate` | The judgment of the [merge gate](merging.md#merge-gate) |
