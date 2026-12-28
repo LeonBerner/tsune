@@ -33,7 +33,7 @@ func TestLoadConfigAppliesDefaults(t *testing.T) {
 	if server.Listen != "127.0.0.1:7331" || server.DefaultPipeline != "default" || server.RunDeadline() != time.Hour || server.QueueDeadline() != 0 {
 		t.Fatalf("server = %+v", server)
 	}
-	if server.Database != filepath.Join(directory, "state", "jobs.db") || server.Factory != filepath.Join(directory, "factory") {
+	if server.Database != filepath.Join(directory, "state", "jobs.db") || server.Factory != directory {
 		t.Fatalf("paths = %q, %q", server.Database, server.Factory)
 	}
 	if loaded.Path() != path {
@@ -55,8 +55,8 @@ func TestLoadConfigAppliesDefaults(t *testing.T) {
 
 func TestAFactoryFolderIsNamedWhenTheConfigHasTheSetting(t *testing.T) {
 	for body, want := range map[string]factory.Folder{
-		"":                                   {Path: "factory"},
-		"server:\n  listen: 127.0.0.1:0\n":   {Path: "factory"},
+		"":                                   {},
+		"server:\n  listen: 127.0.0.1:0\n":   {},
 		"server:\n  factory: factory\n":      {Path: "factory", NamedBy: "server.factory"},
 		"server:\n  factory: ./factory/\n":   {Path: "factory", NamedBy: "server.factory"},
 		"server:\n  factory: ours/factory\n": {Path: "ours/factory", NamedBy: "server.factory"},
@@ -69,7 +69,7 @@ func TestAFactoryFolderIsNamedWhenTheConfigHasTheSetting(t *testing.T) {
 			t.Fatal(err)
 		}
 		want.Path = filepath.Join(directory, filepath.FromSlash(want.Path))
-		if got := loaded.Server.FactoryFolder(); got != want {
+		if got := loaded.Server.FactoryFolder(); got.Path != want.Path || got.NamedBy != want.NamedBy {
 			t.Errorf("with %q, the folder = %+v, want %+v", body, got, want)
 		}
 	}

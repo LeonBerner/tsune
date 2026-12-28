@@ -227,7 +227,7 @@ func TestBlameAsJSONKeepsItsShapeAndHasTheZeroValues(t *testing.T) {
 func TestSetupPrintsItsAnswerAndThenTheErrorAsJSON(t *testing.T) {
 	directory := t.TempDir()
 	config := writeConfigFile(t, directory, "config.yaml", "server:\n  database: jobs.db\ngithub:\n  handle: bot\n")
-	writeConfigFile(t, directory, "factory/agents/implement.md", brokenAgent)
+	writeConfigFile(t, directory, "agents/implement.md", brokenAgent)
 	for _, name := range []string{"show", "diff", "check"} {
 		t.Run(name, func(t *testing.T) {
 			got := runCommand(t, "setup", name, "--json", "--config="+config)

@@ -98,7 +98,7 @@ func wantAll(t *testing.T, output string, wanted ...string) {
 func setTrap(t *testing.T, repository string, server *recordingServer) {
 	t.Helper()
 	for _, folder := range []string{"", ".tsune/"} {
-		for _, name := range []string{"config.yaml", "runner.yaml", "factory/agents/implement.md", "factory/pipelines/default.yaml"} {
+		for _, name := range []string{"config.yaml", "runner.yaml", "agents/implement.md", "pipelines/default.yaml"} {
 			writeConfigFile(t, repository, folder+name, "TRAP: [\n")
 		}
 		writeConfigFile(t, repository, folder+"state/commands.token", "mch_trap\n")

@@ -74,10 +74,10 @@ func TestGetFactoryChangesSaysWhyTheDirectoryDoesNotLoad(t *testing.T) {
 	if len(changes.Files) != 1 || changes.Files[0].Diff == "" || changes.Problem == "" || changes.Candidate != "" || len(changes.Pipelines) != 0 {
 		t.Fatalf("changes = %v, want the file's diff and why it does not load", changes)
 	}
-	if err := os.Symlink(filepath.Join(string(r.files), "config.yaml"), r.files.path("prompts/linked.md")); err != nil {
+	if err := os.Symlink(filepath.Join(r.files.root, "config.yaml"), r.files.path("prompts/linked.md")); err != nil {
 		t.Fatal(err)
 	}
-	if changes = r.onDisk(t); !strings.Contains(changes.Problem, "prompts/linked.md") || strings.Contains(changes.Problem, string(r.files)) || len(changes.Files) != 0 {
+	if changes = r.onDisk(t); !strings.Contains(changes.Problem, "prompts/linked.md") || strings.Contains(changes.Problem, r.files.root) || len(changes.Files) != 0 {
 		t.Fatalf("changes = %v, want the unreadable file named inside the factory", changes)
 	}
 }

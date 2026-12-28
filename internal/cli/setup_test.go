@@ -64,21 +64,18 @@ func standInFolder(t *testing.T) string {
 	return folder
 }
 
-func configured(t *testing.T) (directory, folder string) {
+func configured(t *testing.T) (folder string) {
 	t.Helper()
-	directory = standInFolder(t)
-	writeConfigFile(t, directory, "config.yaml", "server:\n  listen: 127.0.0.1:0\n  database: jobs.db\n\ngithub:\n  handle: tsune-bot\n")
-	return directory, filepath.Join(directory, "factory")
+	folder = standInFolder(t)
+	writeConfigFile(t, folder, "config.yaml", "server:\n  listen: 127.0.0.1:0\n  database: jobs.db\n\ngithub:\n  handle: tsune-bot\n")
+	return folder
 }
 
 func folderWith(t *testing.T, files map[string]string) string {
 	t.Helper()
-	directory, folder := configured(t)
-	if err := os.Mkdir(folder, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	folder := configured(t)
 	for path, body := range files {
-		writeConfigFile(t, directory, "factory/"+path, body)
+		writeConfigFile(t, folder, path, body)
 	}
 	return folder
 }
@@ -148,11 +145,8 @@ func TestSetupShowNamesTheOriginOfEachFileInEffect(t *testing.T) {
 		marks  map[string]string
 		footer string
 	}{
-		{"no folder", func(t *testing.T) string {
-			_, folder := configured(t)
-			return folder
-		}, nil, "%d files in effect. The folder %s does not exist.\n"},
-		{"an empty folder", func(t *testing.T) string {
+		{"no folder", newMachine, nil, "%d files in effect. The folder %s does not exist.\n"},
+		{"a folder with only the settings", func(t *testing.T) string {
 			return folderWith(t, nil)
 		}, nil, "%d files in effect. The folder is %s.\n"},
 		{"changed, equal and new files", func(t *testing.T) string {
@@ -301,13 +295,13 @@ func TestSetupDiffWithOneKindOfChangeStartsWithIt(t *testing.T) {
 
 func TestSetupDiffSaysThatTheFolderChangesNothing(t *testing.T) {
 	const want = "Each file in effect comes from the program.\n"
-	configured(t)
+	newMachine(t)
 	if got := requireSetup(t, "diff"); got != want {
 		t.Errorf("with no folder, setup diff prints %q, want %q", got, want)
 	}
 	folderWith(t, nil)
 	if got := requireSetup(t, "diff"); got != want {
-		t.Errorf("with an empty folder, setup diff prints %q, want %q", got, want)
+		t.Errorf("with only the settings, setup diff prints %q, want %q", got, want)
 	}
 }
 
@@ -403,7 +397,7 @@ func requireLoads(t *testing.T, want string, args ...string) {
 }
 
 func TestSetupCheckHasNoWarningForAFolderWithNothingToFix(t *testing.T) {
-	configured(t)
+	newMachine(t)
 	requireLoads(t, allLoaded)
 	folderWith(t, nil)
 	requireLoads(t, allLoaded)
@@ -433,8 +427,8 @@ func TestSetupCheckWarnsAboutEqualCopies(t *testing.T) {
 }
 
 func TestSetupCheckChecksTheFolderAgainstTheConfig(t *testing.T) {
-	directory, folder := configured(t)
-	writeConfigFile(t, directory, "config.yaml", "server:\n  default_pipeline: ghost\n\ngithub:\n  handle: tsune-bot\n")
+	folder := configured(t)
+	writeConfigFile(t, folder, "config.yaml", "server:\n  default_pipeline: ghost\n\ngithub:\n  handle: tsune-bot\n")
 	const problem = `default_pipeline "ghost" is not in the factory`
 	requireRefusal(t, 1, []string{"check"}, "tsune: the factory does not load:\n"+problem+"\n")
 	exitCode, stdout, _ := setup(t, "check", "--json")
@@ -466,6 +460,7 @@ func TestSetupCheckNamesEveryBadFileOnALineOfItsOwn(t *testing.T) {
 
 func TestSetupReadsAnotherFolderWithDir(t *testing.T) {
 	folderWith(t, map[string]string{"agents/security.md": ourAgent})
+	t.Chdir(t.TempDir())
 	writeConfigFile(t, ".", "candidate/agents/review.md", brokenAgent)
 	requireLoads(t, "factory loads: 1 pipeline, 7 agents, 0 automations\n")
 	requireRefusal(t, 1, []string{"check", "--dir", "candidate"}, "\nagents/review.md: must start with ---")
@@ -487,18 +482,15 @@ func TestSetupEjectCopiesABuiltInFileIntoTheFolder(t *testing.T) {
 		mode       fs.FileMode
 		folder     func(t *testing.T) string
 	}{
-		{"a prompt, with no folder", "prompts/rules.md", 0o600, func(t *testing.T) string {
-			_, folder := configured(t)
-			return folder
-		}},
-		{"a script, with an empty folder", "scripts/check.sh", 0o700, func(t *testing.T) string {
-			return folderWith(t, nil)
+		{"a prompt", "prompts/rules.md", 0o600, configured},
+		{"a script, into a folder that is there", "scripts/check.sh", 0o700, func(t *testing.T) string {
+			return folderWith(t, map[string]string{"scripts/ours.sh": "true\n"})
 		}},
 		{"a file of a skill, beside a wrong file", "skills/core/playbooks/feature.md", 0o600, func(t *testing.T) string {
 			return folderWith(t, map[string]string{"agents/review.md": brokenAgent})
 		}},
 		{"an agent, through a folder that is a link", "agents/review.md", 0o600, func(t *testing.T) string {
-			_, folder := configured(t)
+			folder := newMachine(t)
 			shared := filepath.Join(t.TempDir(), "shared")
 			if err := os.Mkdir(shared, 0o700); err != nil {
 				t.Fatal(err)
@@ -549,18 +541,18 @@ func TestSetupEjectNeverReplacesAFile(t *testing.T) {
 }
 
 func TestSetupEjectRefusesANameWithNoBuiltInFileAndMakesNothing(t *testing.T) {
-	directory, _ := configured(t)
+	directory := configured(t)
 	for _, name := range []string{
 		"", ".", "agents", "agents/gone.md", "pipelines/default.yml", "factory/prompts/rules.md",
-		"../config.yaml", "prompts/../prompts/rules.md", "./prompts/rules.md", "../factory/prompts/rules.md",
-		filepath.Join(directory, "factory", "prompts", "rules.md"),
+		"../config.yaml", "prompts/../prompts/rules.md", "./prompts/rules.md", "../.tsune/prompts/rules.md",
+		filepath.Join(directory, "prompts", "rules.md"),
 	} {
 		requireRefusal(t, 2, []string{"eject", name}, "no built-in file", name, "tsune setup show")
 	}
 	if files := regularFiles(t, directory); !slices.Equal(files, []string{"config.yaml"}) {
 		t.Errorf("a refused eject left %q", files)
 	}
-	if _, err := os.Lstat("factory"); err == nil {
+	if _, err := os.Lstat("prompts"); err == nil {
 		t.Error("a refused eject made the folder")
 	}
 }
@@ -570,17 +562,16 @@ func TestSetupEjectNeverWritesThroughALink(t *testing.T) {
 		{"the file is a link to a file", "prompts/rules.md", "mine.md"},
 		{"the file is a link to nothing", "prompts/rules.md", "gone.md"},
 		{"its folder is a link out of the factory", "prompts", ""},
-		{"its folder is a link to a folder in the factory", "prompts", "factory/agents"},
+		{"its folder is a link to a folder in the factory", "prompts", "agents"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			folder := folderWith(t, map[string]string{"agents/security.md": ourAgent})
-			directory := filepath.Dir(folder)
 			outside := t.TempDir()
 			target := outside
 			if test.target != "" {
-				target = filepath.Join(directory, test.target)
+				target = filepath.Join(folder, test.target)
 			}
-			writeConfigFile(t, directory, "mine.md", "Mine.\n")
+			writeConfigFile(t, folder, "mine.md", "Mine.\n")
 			link := filepath.Join(folder, filepath.FromSlash(test.link))
 			if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
 				t.Fatal(err)
@@ -588,15 +579,15 @@ func TestSetupEjectNeverWritesThroughALink(t *testing.T) {
 			if err := os.Symlink(target, link); err != nil {
 				t.Fatal(err)
 			}
-			before := regularFiles(t, directory)
+			before := regularFiles(t, folder)
 			requireRefusal(t, 2, []string{"eject", "prompts/rules.md"}, test.link)
-			if after := regularFiles(t, directory); !slices.Equal(after, before) {
+			if after := regularFiles(t, folder); !slices.Equal(after, before) {
 				t.Errorf("a refused eject changed the files from %q to %q", before, after)
 			}
 			if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
 				t.Errorf("eject wrote %v out of the folder (%v)", entries, err)
 			}
-			if body, _ := os.ReadFile(filepath.Join(directory, "mine.md")); string(body) != "Mine.\n" {
+			if body, _ := os.ReadFile(filepath.Join(folder, "mine.md")); string(body) != "Mine.\n" {
 				t.Errorf("eject wrote %q through the link", body)
 			}
 			if info, err := os.Lstat(link); err != nil || info.Mode()&fs.ModeSymlink == 0 {
@@ -607,7 +598,7 @@ func TestSetupEjectNeverWritesThroughALink(t *testing.T) {
 }
 
 func TestSetupRefusesAFolderThatIsNamedAndMissing(t *testing.T) {
-	directory, _ := configured(t)
+	directory := configured(t)
 	commands := [][]string{{"show"}, {"diff"}, {"check"}, {"eject", "prompts/rules.md"}}
 	for _, args := range commands {
 		requireRefusal(t, 2, append(args, "--dir", "misspelled"), "misspelled does not exist")

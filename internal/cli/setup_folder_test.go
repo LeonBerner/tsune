@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,11 +26,7 @@ func TestSetupNeverSaysThatFilesAreInEffectWhenTheFactoryDoesNotLoad(t *testing.
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			folder := folderWith(t, map[string]string{"agents/implement.md": ourAgent})
-			target := "factory/" + test.path
-			if test.path == "config.yaml" {
-				target = test.path
-			}
-			writeConfigFile(t, filepath.Dir(folder), target, test.body)
+			writeConfigFile(t, folder, test.path, test.body)
 			requireRefusal(t, 1, []string{"check"}, test.problem)
 			_, _, checked := setup(t, "check")
 			for _, args := range [][]string{{"show"}, {"diff"}, {"show", "agents/implement.md"}, {"diff", "agents/implement.md"}, {"show", "scripts/check.sh"}, {"diff", "scripts/check.sh"}} {
@@ -141,7 +136,7 @@ func TestSetupWithDirNeedsNoConfig(t *testing.T) {
 }
 
 func TestSetupWithDirReadsTheFolderAgainstAConfigThatIsThere(t *testing.T) {
-	directory, _ := configured(t)
+	directory := configured(t)
 	writeConfigFile(t, directory, "config.yaml", "server:\n  default_pipeline: ours\n\ngithub:\n  handle: tsune-bot\n")
 	writeConfigFile(t, directory, "candidate/pipelines/ours.yaml", ourPipeline)
 	writeConfigFile(t, directory, "other/prompts/rules.md", "Our rules.\n")
@@ -154,10 +149,9 @@ func TestSetupWithDirReadsTheFolderAgainstAConfigThatIsThere(t *testing.T) {
 }
 
 func TestSetupExitsWith1WhenTheFolderIsAFile(t *testing.T) {
-	_, folder := configured(t)
-	if err := os.WriteFile(folder, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	directory := configured(t)
+	writeConfigFile(t, directory, "config.yaml", "server:\n  factory: ours\n\ngithub:\n  handle: tsune-bot\n")
+	folder := writeConfigFile(t, directory, "ours", "x")
 	for _, args := range [][]string{{"show"}, {"diff"}, {"check"}, {"eject", "prompts/rules.md"}} {
 		requireRefusal(t, 1, args, filepath.Base(folder))
 	}
@@ -212,7 +206,7 @@ func TestSetupShowAndDiffFindTheProblemThatOnlyALoadFinds(t *testing.T) {
 }
 
 func TestSetupAsJSONHasTheAbsolutePathOfTheFolder(t *testing.T) {
-	directory, _ := configured(t)
+	directory := configured(t)
 	writeConfigFile(t, directory, "ours/prompts/rules.md", "Our rules.\n")
 	for _, command := range []string{"show", "diff", "check"} {
 		var answer struct{ Folder string }
@@ -230,8 +224,7 @@ func TestSetupDiffOfABuiltInFileAsJSON(t *testing.T) {
 }
 
 func TestSetupCheckOfWhatInitWrites(t *testing.T) {
-	folder := filepath.Join(initFactory(t), "factory")
-	want := allLoaded + "only the built-in files are in effect: " + folder + " does not exist\n"
+	want := allLoaded + "only the built-in files are in effect: " + initFactory(t) + " has no factory files\n"
 	if got := requireSetup(t, "check"); got != want {
 		t.Errorf("setup check prints %q, want %q", got, want)
 	}

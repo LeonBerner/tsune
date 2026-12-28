@@ -142,7 +142,7 @@ func TestAReloadAppliesAHomeRepositoryAndRefusesOneThatBreaksSettings(t *testing
 			}
 			sameHomes(t, planetest.Must(t, p.Operator.Setup.GetSetup, &tsunev1.GetSetupRequest{}).Setup, want)
 
-			next, err := config.LoadConfig(filepath.Join(string(files), "config.yaml"))
+			next, err := config.LoadConfig(filepath.Join(files.root, "config.yaml"))
 			if err != nil {
 				t.Fatal(err)
 			}

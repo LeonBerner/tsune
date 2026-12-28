@@ -98,8 +98,8 @@ func TestAReloadAddsNoPathThatTheBuiltInRunnerDidNotCloseAtItsStart(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	put(t, filepath.Join(string(r.files), "app.pem"), string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(made)})))
-	put(t, filepath.Join(string(r.files), "other", "pipelines", "elsewhere.yaml"), "description: Elsewhere.\nsteps:\n  - name: work\n    run: echo elsewhere\n")
+	put(t, filepath.Join(r.files.root, "app.pem"), string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(made)})))
+	put(t, filepath.Join(r.files.root, "other", "pipelines", "elsewhere.yaml"), "description: Elsewhere.\nsteps:\n  - name: work\n    run: echo elsewhere\n")
 	withApp := func(handle, key string) string {
 		return "github:\n  handle: " + handle + "\n  repositories: [owner/alpha]\n  app:\n    id: 7\n    " + key + "\n"
 	}
@@ -110,7 +110,7 @@ func TestAReloadAddsNoPathThatTheBuiltInRunnerDidNotCloseAtItsStart(t *testing.T
 	if github := githubSettings(t, r.Plane, true); github.App != nil || github.Handle != "tsune-bot" {
 		t.Errorf("github = %v, want the old account before a restart", github)
 	}
-	r.configure(t, withApp("tsune-bot", "private_key_command: [sh, "+filepath.Join(string(r.files), "key.sh")+"]"))
+	r.configure(t, withApp("tsune-bot", "private_key_command: [sh, "+filepath.Join(r.files.root, "key.sh")+"]"))
 	r.needsARestart(t, "github.app")
 	r.configure(t, withApp("app[bot]", "private_key_file: app.pem\n  review_bots: [tsune-bot]"))
 	r.refuses(t, "Tsune's own account")
@@ -124,7 +124,7 @@ func TestAReloadAddsNoPathThatTheBuiltInRunnerDidNotCloseAtItsStart(t *testing.T
 		t.Errorf("restart_needed = %v, want none for a key that no file of the settings holds", reloaded.RestartNeeded)
 	}
 
-	folder := filepath.Join(string(r.files), "factory")
+	folder := filepath.Join(r.files.root, "factory")
 	if err := errors.Join(os.Rename(folder, folder+"-1"), os.Symlink("other", folder)); err != nil {
 		t.Fatal(err)
 	}
