@@ -38,6 +38,25 @@ name keys of one Secret, as [What steps can use](runners.md#add-a-kubernetes-run
 
 [Credential settings](#credential-settings) describes each key.
 
+## Keys that you exported
+
+`tsune start` uses a key of a coding agent that is in its environment, with no `runner.yaml`:
+
+| Variable | The only hosts that get the key |
+| --- | --- |
+| `CLAUDE_CODE_OAUTH_TOKEN` | `api.anthropic.com` |
+| `ANTHROPIC_API_KEY` | `api.anthropic.com` |
+| `OPENAI_API_KEY` | `api.openai.com`, `chatgpt.com` |
+
+It works as an entry in `credentials`, so steps hold a placeholder. Each start prints one line for each key.
+Tsune does not use an exported key in these cases:
+
+- `runner.yaml` has `credentials`. An empty list, `credentials: []`, turns the exported keys off.
+- `runner.yaml` has `login: true`.
+- `env` in `runner.yaml` names the variable. Then each step gets the key itself.
+- The runner is a Kubernetes runner.
+- You start the runner on its own, with `tsune runner start`.
+
 ## Create the Claude token
 
 A step in the sandbox does not find your login of Claude Code, so it needs this token or an API key. With
@@ -142,18 +161,20 @@ use the login of the GitHub CLI (`gh`)? It calls `gh` only after a yes. Enter al
 before the question is no answer.
 
 **Warning:** With the login, the control plane reads, comments, changes issues and pull requests, and merges on
-GitHub as you. The login can often do more, such as write to each repository that you can write to. To limit
-this, export a fine-grained token as `GH_TOKEN`, or set up a [GitHub App](github-app.md).
+GitHub as you. The steps of your jobs and their agents use the login too, and can push with it. The login can
+often do more, such as write to each repository that you can write to. To limit this, export a fine-grained token as `GH_TOKEN`, or set up a [GitHub App](github-app.md).
 
 Tsune keeps the answer in `state/gh-login`, for that folder only. To change it, or to answer without a
-terminal, start with `--gh-login=yes` or `--gh-login=no`. The answer does not count when another user owns the file
+terminal, start with `--gh-login=yes` or `--gh-login=no`. A yes with `--no-runner` is only for the control
+plane, so a later start that also runs steps asks again. The answer does not count when another user owns the file
 or its folder, or can write to one of them. Then `tsune start` says so and asks again.
 
 Tsune reads the login once, with `gh auth token`, and keeps it in memory. After you sign in to `gh` again or
 sign out, start Tsune again. A `GH_TOKEN` in the environment wins over the login.
 
-Only the control plane uses the login. Agents do not get it. `tsune runner start` and `tsune runner check` never
-use it, so give a runner its own token. For the same login, start it like this:
+The login itself stays in the memory of Tsune, and a step holds a placeholder for it. With `--no-runner`, only
+the control plane uses the login. `tsune runner start` and `tsune runner check` never use it, so give such a
+runner its own token. For the same login, start it like this:
 
 ```sh
 GH_TOKEN=$(gh auth token) tsune runner start
@@ -166,9 +187,9 @@ GH_TOKEN=$(gh auth token) tsune runner start
 With a [GitHub App](github-app.md), each run gets its own token for its repository, which lasts an
 hour. The token scopes below then do not apply.
 
-Without an app, steps use the runner's `GH_TOKEN`, so `gh` and `git` can clone, push and open pull
-requests. On a local, Docker or Kubernetes runner, steps hold a placeholder for it. Use a token
-limited to the repositories that the bot works on.
+Without an app, steps use the runner's `GH_TOKEN`, or the login of the GitHub CLI after a yes. So `gh`
+and `git` can clone, push and open pull requests. On a local, Docker or Kubernetes runner, steps hold a
+placeholder for it. Use a token limited to the repositories that the bot works on.
 
 `tsune runner check` and `tsune runner start` check a classic token's scopes and print a warning
 in these cases:

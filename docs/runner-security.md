@@ -60,6 +60,43 @@ plane, an agent can read and change its database. It can also read
 [the token for the commands](../SECURITY.md#the-token-for-the-commands). The [VM setup](vm-deployment.md) runs the
 runner as `tsune-runner`, apart from the control plane's `tsune`, and installs what the sandbox needs.
 
+## The control plane and the steps on one machine
+
+With SQLite, `tsune start` runs the control plane and [a runner](runners.md#the-runner-of-tsune-start) in one
+process, as one OS user. The process that starts the steps then holds the secrets of the control plane in its
+memory. These protections are always on:
+
+- The token of this runner is new at each start, and stays in memory. It works only for the runner protocol.
+- The runner reaches the control plane at a port of its own on `127.0.0.1`. That port answers only the runner
+  protocol, and refuses a call from a web page.
+- A step inherits no open file and no token of the process. It gets only the variables that `env` in
+  `runner.yaml` names, and placeholders.
+
+What else a step can reach depends on the sandbox:
+
+| | The sandbox is off, which is the default | The sandbox is on |
+| --- | --- | --- |
+| The files of the control plane: `state/`, the settings, the database, the keys of the GitHub App and TLS | A step can read and change them | Closed to each step, wherever `config.yaml` puts them |
+| The address of the control plane | A step can connect, and it can take a token from the files | The proxy refuses each address of it. On macOS, the direct way is closed too. On Linux, a step can connect without the proxy, but it finds no token |
+| The memory of the process | A step runs as the same OS user, so it can read the memory where the operating system lets it | A step cannot read it |
+| The login of the GitHub CLI and your other logins | A step can use them itself, also after a no to Tsune | Closed, but see the gaps of [the local sandbox](#the-local-sandbox) |
+
+So without the sandbox, treat each step as a program that you run yourself. To keep the steps away from the
+control plane, do one of these things:
+
+- Turn on the [sandbox](sandbox.md).
+- Use a [Docker runner](runners.md#add-a-docker-runner) in `runner.yaml`.
+- Start the control plane with `--no-runner`, and run the runner as another OS user.
+
+Do not run `tsune start` as root without `--no-runner`, because its steps then run as root too.
+
+On macOS, a step can also read the environment that `gh` or the command in `private_key_command` starts with,
+while that program runs. The first holds the GitHub token of Tsune. The second holds each variable of the
+control plane.
+
+One process also means that one crash ends both parts. The next start
+[takes up the lost runs](runners.md#the-data-directory).
+
 ## Warm workspaces
 
 A project's setup runs at its default branch, without secrets. A runner that keeps warm workspaces
@@ -113,7 +150,7 @@ The sandbox has these gaps:
   they take it through a pipe and start over without it. The shell, the service manager or another
   program that started them with a secret in its environment still shows it. On macOS, name a
   file with `file:` in `credentials` instead of exporting the key. Run the control plane as another
-  user.
+  user, with `--no-runner`.
 - **Sockets on Linux.** A step can reach a Unix socket at any path that it can see, the paths in
   `sandbox.read` included. A program behind such a socket can connect to other machines for the step.
 - **Sockets in `sandbox.write`.** A step can use each socket below a path in `sandbox.write`, apart from the SSH
@@ -123,9 +160,10 @@ The sandbox has these gaps:
 - **Other names of a protected path.** The sandbox closes a protected path by its name. A hard link that
   already exists elsewhere stays open. [Limits](sandbox.md#limits) gives this gap, and those on Linux with
   their remedies.
-- **Files of the control plane in other places.** The runner does not read `config.yaml`. Name a database, a
-  key of a GitHub App or a TLS key outside `state/` in [`sandbox.deny`](sandbox.md#close-a-path-to-every-step).
-  Keep a `server.factory` elsewhere out of `sandbox.write`.
+- **Files of the control plane in other places.** The runner of `tsune start` protects them. A runner that
+  starts on its own does not read `config.yaml`. For it, name a database, a key of a GitHub App or a TLS key
+  outside `state/` in [`sandbox.deny`](sandbox.md#close-a-path-to-every-step). Keep its `server.factory` elsewhere
+  out of `sandbox.write`.
 - **Keychain on macOS.** The sandbox does not close off the keychain. The profile allows the macOS
   security services that TLS needs, and a step's keychain queries reach them. Do not rely on the
   sandbox to hide keychain items from a step.

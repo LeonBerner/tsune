@@ -76,8 +76,8 @@ A local runner uses the sandbox without any setting. If the machine cannot run i
    profiles do not nest.
 5. Run `tsune runner check`. If the check fails, read
    [The startup check](#the-startup-check).
-6. Run `tsune runner start`. The Runners page shows the runner as `local (seatbelt)` on macOS and
-   as `local (bubblewrap)` on Linux.
+6. Run `tsune start`, or `tsune runner start` for a runner on its own. The Runners page shows the runner as
+   `local (seatbelt)` on macOS and as `local (bubblewrap)` on Linux.
 
 ## Run steps without the sandbox
 

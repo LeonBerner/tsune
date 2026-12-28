@@ -42,7 +42,7 @@ a bot account.
 
 3. Set `github.repositories` in `../tsune-dev/config.yaml`. Set `github.handle` too, if Tsune must
    not work as the account of `GH_TOKEN`.
-4. Run `just local`. It starts the control plane and a runner from that directory.
+4. Run `just local`. It runs `tsune start` with that directory, so it starts the control plane and a runner.
 
 If you do not need the web app, run `go build ./cmd/tsune`. This needs no Node.js. The binary serves a
 page that says how to build the web app, and everything else works.

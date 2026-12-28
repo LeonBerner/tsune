@@ -77,10 +77,10 @@ an older release unless you pass `--allow-downgrade`.
 
 ## Quick start
 
-These steps run the control plane and one local runner on your machine. You need Git, the GitHub
-CLI, signed in with `gh auth login`, and a supported coding agent CLI on your `PATH`: `claude`,
-`codex`, `pi` or `agy`. On Linux, [prepare the host](docs/sandbox.md#prepare-a-linux-host-for-the-sandbox)
-for the sandbox first.
+These steps run Tsune on your machine. One command starts the control plane and a runner for the steps
+of your jobs. You need Git, the GitHub CLI, signed in with `gh auth login`, and a supported coding agent
+CLI on your `PATH`: `claude`, `codex`, `pi` or `agy`. On Linux,
+[prepare the host](docs/sandbox.md#prepare-a-linux-host-for-the-sandbox) for the sandbox first.
 
 Each step runs in a [sandbox](docs/sandbox.md) that keeps the agents out of your home folder. They get a copy
 of your logins of Codex and Pi, and Claude Code needs a token.
@@ -93,30 +93,14 @@ of your logins of Codex and Pi, and Claude Code needs a token.
    tsune init --repo owner/name --handle "$(gh api user --jq .login)" --login
    ```
 
-2. Print a token, and start the control plane.
+2. Print a token, and start Tsune.
 
    ```sh
    tsune token create "$USER"
    GH_TOKEN=$(gh auth token) tsune start
    ```
 
-3. For Claude Code, which the built-in agents use, run `claude setup-token`. Then put this in
-   `~/.tsune/runner.yaml` in place of `credentials: []`:
-
-   ```yaml
-   credentials:
-     - name: CLAUDE_CODE_OAUTH_TOKEN
-       hosts: [api.anthropic.com]
-   ```
-
-4. Start the local runner in another terminal. For Claude Code, run
-   `export CLAUDE_CODE_OAUTH_TOKEN=<the token>` there first.
-
-   ```sh
-   GH_TOKEN=$(gh auth token) tsune runner start
-   ```
-
-5. Open `http://127.0.0.1:7331`, sign in with the token, and select **New job**.
+3. Open `http://127.0.0.1:7331`, sign in with the token, and select **New job**.
 
 The [quick start](docs/quick-start.md) explains each step. It also says what `tsune init` writes,
 how to use API keys, and what to set up for a team.
