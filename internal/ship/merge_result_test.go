@@ -68,9 +68,9 @@ func (p *gitPull) Checks(context.Context) ([]forge.Check, error) { return passed
 
 func (p *gitPull) RequiredChecks(context.Context) ([]forge.RequiredCheck, error) { return nil, nil }
 
-func (p *gitPull) Diff(context.Context) (string, error) {
-	common, _, _ := strings.Cut(run(p.t, p.repo, "merge-base", "main", "tsune/j_1"), "\n")
-	return run(p.t, p.repo, "diff", common, "tsune/j_1") + "\n", nil
+func (p *gitPull) Diff(_ context.Context, base, head string) (string, error) {
+	common, _, _ := strings.Cut(run(p.t, p.repo, "merge-base", base, head), "\n")
+	return run(p.t, p.repo, "diff", common, head) + "\n", nil
 }
 
 func (p *gitPull) Compare(_ context.Context, head string) (forge.Comparison, error) {

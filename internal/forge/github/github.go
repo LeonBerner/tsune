@@ -179,12 +179,13 @@ func (f *Forge) OnBase(ctx context.Context, repo forge.RepoRef, number int, sha 
 	return on, classify(err)
 }
 
-func (f *Forge) Compare(context.Context, forge.RepoRef, int, string) (forge.Comparison, error) {
-	return forge.Comparison{}, forge.Classify(forge.Permanent, errors.New("Tsune does not read this comparison from GitHub yet"))
+func (f *Forge) Compare(ctx context.Context, repo forge.RepoRef, number int, head string) (forge.Comparison, error) {
+	found, err := f.client.Compare(ctx, repo.Path(), number, head)
+	return found, classify(err)
 }
 
-func (f *Forge) PullDiff(ctx context.Context, repo forge.RepoRef, number int) (string, error) {
-	diff, err := f.client.PullDiff(ctx, repo.Path(), number)
+func (f *Forge) PullDiff(ctx context.Context, repo forge.RepoRef, _ int, base, head string) (string, error) {
+	diff, err := f.client.Diff(ctx, repo.Path(), base, head)
 	return diff, classify(err)
 }
 

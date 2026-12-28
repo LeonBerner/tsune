@@ -26,7 +26,7 @@ covers:
   - internal/engine/diagnosis.go#diagnose
   - internal/factory/merge.go
   - internal/jobs/decide.go#outcome
-sync_commit: 13b5046a52626402a3d989a9d3c0fe4fe1fef0a6
+sync_commit: c39c9bd6d58aaf2d6bb250080de7f45a61671579
 ---
 
 # Merge rule
@@ -65,6 +65,9 @@ Each property names the harm that a change does if it breaks the property.
 - A review accepted the change, or the pipeline merges without a review.
 - Every check on the head passed, and every check seen before a branch update came back on it.
 - The tripwire found nothing in the forge's diff.
+- The forge compared the head with the base branch, and the comparison shows that the result of the merge is
+  certain. The search takes the comparison as one answer. `merge_result_test.go` checks with Git itself which
+  comparisons count.
 - A linked job that another job started `on_pr` waits until that job merged. `lookAt` reads the
   order from the job's request key and its parent, never from a run.
 
@@ -164,6 +167,8 @@ Between two looks, the search tries each change that a forge can show:
 
 Within a look, the search tries every answer to each call that the look makes:
 
+- a comparison with the base branch that makes the result certain, one that does not, or one that it cannot
+  read
 - the head's diff, a tripwire hit, or a diff that it cannot read
 - a merge, or a refusal followed by each merge state or a person's push
 - a branch update, a conflict, a conflict after a person's push, or another refusal
@@ -172,7 +177,7 @@ The search compares states with each wait reduced to the time since it started. 
 `StartGrace`, the longest that such a wait lasts. For a pending check it compares only whether the
 check has a clock, because one event passes all of `PendingLimit`. Branch updates stop at three, as `LookOnce` stops
 them. A person pushes twice at most, because a watch that names a head leaves the pull request
-open after one push. The search takes about 37,200 looks in under a tenth of a second.
+open after one push. The search takes about 47,400 looks in under a tenth of a second.
 
 ### The engine tests
 
@@ -219,7 +224,8 @@ the merge gate run's head in every watch that it starts, and the engine test che
 The search takes the forge's word for each head's parents, and for which commits are on the base
 branch. `Parents` and `OnBase` read these, and the adapters' tests check them against real
 commits. The search also takes the pull request's diff, which `Diff` reads, as the diff at the
-head that the forge reports.
+head that the forge reports. It takes the comparison, which `Compare` reads, in the same way.
+`CompareContract` checks each adapter against real commits.
 
 A person's push takes one of two forms:
 

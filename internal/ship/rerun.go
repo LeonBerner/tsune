@@ -53,7 +53,11 @@ func askRerun(ctx context.Context, pull forge.Pull, pr forge.PullRequest, watch 
 		return leaveOpen(pr, said+fmt.Sprintf("checks already ran again %d times at this head", watch.Reruns)), nil
 	}
 	if rerun.Flaky {
-		diff, err := pull.Diff(ctx)
+		compared, err := pull.Compare(ctx, pr.HeadSHA)
+		diff := ""
+		if err == nil {
+			diff, err = pull.Diff(ctx, compared.Base, pr.HeadSHA)
+		}
 		if err != nil {
 			if isTransient(ctx, err) {
 				return waiting(watch), err

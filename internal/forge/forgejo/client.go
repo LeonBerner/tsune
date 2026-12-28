@@ -384,6 +384,27 @@ func (c *client) repository(ctx context.Context, repo forge.RepoRef) (repository
 	return found, err
 }
 
+// commitsAhead counts the commits that only head has, and says if one of them is a merge commit.
+func (c *client) commitsAhead(ctx context.Context, repo forge.RepoRef, base, head string) (count int, merges bool, err error) {
+	var found struct {
+		Total   *int `json:"total_commits"`
+		Commits []struct {
+			Parents []struct{} `json:"parents"`
+		} `json:"commits"`
+	}
+	path := repoPath(repo) + "/compare/" + escapePath(base) + "..." + url.PathEscape(head)
+	if err := c.do(ctx, http.MethodGet, path, url.Values{"verification": {"false"}, "files": {"false"}}, nil, &found); err != nil {
+		return 0, false, err
+	}
+	if found.Total == nil {
+		return 0, false, fmt.Errorf("forgejo's comparison of %s with %s has no total_commits", base, head)
+	}
+	for _, commit := range found.Commits {
+		merges = merges || len(commit.Parents) > 1
+	}
+	return *found.Total, merges, nil
+}
+
 // commitOf returns the full SHA of the commit that ref names.
 func (c *client) commitOf(ctx context.Context, repo forge.RepoRef, ref string) (string, error) {
 	var found struct {

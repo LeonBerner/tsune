@@ -192,17 +192,17 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 			}
 			return waiting(watch), nil
 		}
-		updated, err := fromUpdate(ctx, pull, pr.HeadSHA, watch.OldHead)
+		base, err := baseOfUpdate(ctx, pull, pr.HeadSHA, watch.OldHead)
 		if err != nil {
 			if isTransient(ctx, err) {
 				return waiting(watch), err
 			}
 			return leaveOpen(pr, "the commit the branch update made could not be read: "+err.Error()), nil
 		}
-		if !updated {
+		if base == "" {
 			return leaveOpen(pr, "the branch has commits pushed after Tsune updated it"), nil
 		}
-		diff, err := pull.Diff(ctx)
+		diff, err := pull.Diff(ctx, base, pr.HeadSHA)
 		if err != nil {
 			if isTransient(ctx, err) {
 				return waiting(watch), err
@@ -312,9 +312,16 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 	}
 	// The tripwire in the run looked at the workspace its agents had in hand.
 	// This one reads the forge's own diff, before a merge or a branch update.
-	// The merge names watch.Head, so a head that moves after the read never
-	// merges.
-	diff, err := pull.Diff(ctx)
+	// The diff and the comparison are of the same two commits. The merge names
+	// watch.Head, so a head that moves after the read never merges.
+	compared, err := pull.Compare(ctx, watch.Head)
+	if err != nil {
+		if isTransient(ctx, err) {
+			return waiting(watch), err
+		}
+		return leaveOpen(pr, "the branch could not be compared with its base branch: "+err.Error()), nil
+	}
+	diff, err := pull.Diff(ctx, compared.Base, watch.Head)
 	if err != nil {
 		if isTransient(ctx, err) {
 			return waiting(watch), err
@@ -329,7 +336,7 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		watch.Queued = pr.HeadSHA
 		return Look{Outcome: Waiting, Watch: watch, Log: "waits in the merge queue"}, nil
 	}
-	if pr.MergeState != forge.MergeBehind {
+	if diffShowsMerge(compared) && pr.MergeState != forge.MergeBehind {
 		merged, err := pull.Merge(ctx, watch.Head)
 		if err == nil && merged.Queued {
 			watch.Queued = watch.Head
@@ -364,6 +371,9 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		if pr.MergeState != forge.MergeBehind {
 			return leaveOpen(pr, refused), nil
 		}
+	}
+	if compared.RebaseOnly {
+		return leaveOpen(pr, "the repository allows only a rebase, and Tsune cannot do it safely for this branch"), nil
 	}
 	if watch.Updates == maxBranchUpdates {
 		return leaveOpen(pr, baseBehindMessage(watch.BaseBranch)), nil
@@ -427,18 +437,34 @@ func baseBehindMessage(baseBranch string) string {
 	return "the branch fell behind the base branch three times"
 }
 
-// The parents of a branch update's merge commit are old and a commit on the
+// diffShowsMerge says whether the diff of the branch names each file that the
+// merge changes. Git changes another file only for two reasons. The branch and
+// the base have more than one merge base, or a side removed a file that Git can
+// take for one that moved. A rebase replays each commit alone.
+func diffShowsMerge(compared forge.Comparison) bool {
+	if compared.RebaseOnly && (compared.Ahead != 1 || compared.Merges) {
+		return false
+	}
+	return compared.Behind == 0 || !compared.Merges && !compared.Removed && !compared.Incomplete
+}
+
+// baseOfUpdate gives the commit of the base branch that a branch update merged
+// into old. It is empty when the parents of head are not old and a commit on the
 // base branch, and nothing else.
-func fromUpdate(ctx context.Context, pull forge.Pull, head, old string) (bool, error) {
+func baseOfUpdate(ctx context.Context, pull forge.Pull, head, old string) (string, error) {
 	parents, err := pull.Parents(ctx, head)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	at := slices.Index(parents, old)
 	if len(parents) != 2 || at < 0 {
-		return false, nil
+		return "", nil
 	}
-	return pull.OnBase(ctx, parents[1-at])
+	base := parents[1-at]
+	if on, err := pull.OnBase(ctx, base); err != nil || !on {
+		return "", err
+	}
+	return base, nil
 }
 
 // editsOf is a digest of the edits that a pull request's diff makes. For each

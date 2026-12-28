@@ -201,6 +201,11 @@ An approval of a push covers the push of one step. The push guard reads every co
 not only the net change. Its protected paths and those of the tripwire are two lists on purpose. The
 push guard decides what can leave the workspace, and the tripwire decides who merges.
 
+The tripwire reads the diff of a branch, and Git can merge a change into a file with another path. So `LookOnce`
+merges only when `diffShowsMerge` says that the diff names each file that the merge changes. Read the comparison
+and the diff of the same two commits. `Compare` gives the commit of the base branch, and `Diff` takes it. An
+answer that an adapter cannot give in full is `Incomplete`, and never a guess.
+
 ### The tests of each boundary
 
 The placeholders of a run are bound in two places. A local and a Docker runner use `runner.Credentials`,
@@ -236,6 +241,7 @@ the other.
 | An approval counts only for commits that its gate showed, and Tsune reads the branch by its full name | `TestAnApprovalReadsTheBranchByItsFullName` and `TestAnApprovalOfACommitOnTheForgeNeedsTheBaseBranch` in `internal/engine`, `TestAJobMergesTheCommitsOfAPersonAndPushesWhatItsGateShowed` and `TestNothingIsPushedWhenTheGateDoesNotKnowTheBaseBranch` in `internal/e2e` |
 | A gate stops each secret that no person saw in the findings of a held push | `TestAPersonAllowsOnlyTheSecretsThatTheySaw` and `TestAGateStopsASecretThatCameAfterTheAllowedPush` in `internal/runner` |
 | A pull request whose diff changes a file in `.tsune/` waits for a person | `TestEachChangeOfTheTsuneFolderWaitsForAPerson` in `internal/ship` |
+| A person sees each merge that changes a protected path, also when Git moves the change to that path | `TestAPersonSeesEachMergeThatChangesAProtectedPath` and `TestTheLastLookReadsTheDiffSinceTheBaseBranchOfNow` in `internal/ship`, `CompareContract` in `internal/forge/forgetest` |
 | Both lists of protected paths read a name as a Mac does | `TestTheTripwireReadsANameAsAMacDoes` and `TestThePushGuardReadsANameAsAMacDoes` in `internal/ship` |
 | A person approves only a change that is on the page | “nobody approves a change that is not on the page” in `web/src/features/job/page.test.ts` |
 | What a step left running ends before the merge step starts, and no step inherits the file that says a push was held | `TestTheEffectsOfARunKeepTheirOrder` in `internal/runner` |

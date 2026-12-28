@@ -183,8 +183,8 @@ func (m measuredForge) Compare(ctx context.Context, repo forge.RepoRef, number i
 	return timed(ctx, m.calls, m.service, "compare", func() (forge.Comparison, error) { return m.next.Compare(ctx, repo, number, head) })
 }
 
-func (m measuredForge) PullDiff(ctx context.Context, repo forge.RepoRef, number int) (string, error) {
-	return timed(ctx, m.calls, m.service, "pull_diff", func() (string, error) { return m.next.PullDiff(ctx, repo, number) })
+func (m measuredForge) PullDiff(ctx context.Context, repo forge.RepoRef, number int, base, head string) (string, error) {
+	return timed(ctx, m.calls, m.service, "pull_diff", func() (string, error) { return m.next.PullDiff(ctx, repo, number, base, head) })
 }
 
 func (m measuredForge) Reviews(ctx context.Context, repo forge.RepoRef, number int) ([]forge.Review, error) {

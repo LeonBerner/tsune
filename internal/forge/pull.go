@@ -17,7 +17,7 @@ type Pull interface {
 	Merge(ctx context.Context, head string) (MergeResult, error)
 	DeleteBranch(ctx context.Context) error
 	UpdateBranch(ctx context.Context) error
-	Diff(ctx context.Context) (string, error)
+	Diff(ctx context.Context, base, head string) (string, error)
 	Parents(ctx context.Context, sha string) ([]string, error)
 	OnBase(ctx context.Context, sha string) (bool, error)
 	Compare(ctx context.Context, head string) (Comparison, error)
@@ -80,8 +80,8 @@ func (p boundPull) UpdateBranch(ctx context.Context) error {
 	return p.forge.UpdateBranch(ctx, p.repo, p.number)
 }
 
-func (p boundPull) Diff(ctx context.Context) (string, error) {
-	return p.forge.PullDiff(ctx, p.repo, p.number)
+func (p boundPull) Diff(ctx context.Context, base, head string) (string, error) {
+	return p.forge.PullDiff(ctx, p.repo, p.number, base, head)
 }
 
 func (p boundPull) Parents(ctx context.Context, sha string) ([]string, error) {

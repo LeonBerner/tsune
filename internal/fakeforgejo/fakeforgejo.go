@@ -909,8 +909,9 @@ func (repo *Repo) baseSHA(pull *Pull) string {
 	return repo.revParse(pull.Base)
 }
 
+// Forgejo keeps the merge base with the pull request, so it can be of an older base branch.
 func (repo *Repo) mergeBase(pull *Pull) string {
-	if repo.Remote == "" {
+	if repo.Remote == "" || pull.MergeBase != "" {
 		return pull.MergeBase
 	}
 	return repo.git("merge-base", "refs/heads/"+pull.Head, "refs/heads/"+pull.Base)

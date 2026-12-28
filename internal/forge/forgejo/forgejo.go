@@ -153,10 +153,19 @@ var mergeStyles = []struct {
 	allowed func(repository) bool
 }{
 	{"merge", func(r repository) bool { return r.AllowMerge }},
+	{"squash", func(r repository) bool { return r.AllowSquash }},
 	{"rebase", func(r repository) bool { return r.AllowRebase }},
 	{"rebase-merge", func(r repository) bool { return r.AllowRebaseMerge }},
-	{"squash", func(r repository) bool { return r.AllowSquash }},
 	{"fast-forward-only", func(r repository) bool { return r.AllowFastForward }},
+}
+
+func mergeStyle(settings repository) string {
+	for _, style := range mergeStyles {
+		if style.allowed(settings) {
+			return style.name
+		}
+	}
+	return ""
 }
 
 // Forgejo merges before it deletes the branch. It refuses the request when the
@@ -172,13 +181,7 @@ func (f *Forge) merge(ctx context.Context, repo forge.RepoRef, number int, head 
 	if err != nil {
 		return "", err
 	}
-	style := ""
-	for _, candidate := range mergeStyles {
-		if candidate.allowed(settings) {
-			style = candidate.name
-			break
-		}
-	}
+	style := mergeStyle(settings)
 	if style == "" {
 		return "", forge.Classify(forge.Permanent, fmt.Errorf("%s allows no merge style Tsune can use", repo.Path()))
 	}
@@ -291,24 +294,41 @@ func (f *Forge) OnBase(ctx context.Context, repo forge.RepoRef, number int, sha 
 	if err != nil {
 		return false, err
 	}
-	var comparison struct {
-		TotalCommits *int `json:"total_commits"`
-	}
-	path := repoPath(repo) + "/compare/" + escapePath(found.Base.Ref) + "..." + url.PathEscape(sha)
-	if err := f.client.do(ctx, http.MethodGet, path, url.Values{"verification": {"false"}, "files": {"false"}}, nil, &comparison); err != nil {
-		return false, err
-	}
-	if comparison.TotalCommits == nil {
-		return false, fmt.Errorf("forgejo's comparison of %s with %s has no total_commits", found.Base.Ref, sha)
-	}
-	return *comparison.TotalCommits == 0, nil
+	ahead, _, err := f.client.commitsAhead(ctx, repo, found.Base.Ref, sha)
+	return err == nil && ahead == 0, err
 }
 
-func (f *Forge) Compare(context.Context, forge.RepoRef, int, string) (forge.Comparison, error) {
-	return forge.Comparison{}, forge.Classify(forge.Permanent, errors.New("Tsune does not read this comparison from Forgejo yet"))
+// Compare is Incomplete for each branch that is behind, because Forgejo lists the files of each commit
+// and not those of the whole change.
+func (f *Forge) Compare(ctx context.Context, repo forge.RepoRef, number int, head string) (forge.Comparison, error) {
+	found, err := f.client.pull(ctx, repo, number)
+	if err != nil {
+		return forge.Comparison{}, err
+	}
+	base := found.Base.SHA
+	ahead, merges, err := f.client.commitsAhead(ctx, repo, base, head)
+	if err != nil {
+		return forge.Comparison{}, err
+	}
+	behind, _, err := f.client.commitsAhead(ctx, repo, head, base)
+	if err != nil {
+		return forge.Comparison{}, err
+	}
+	if behind == 0 && found.MergeBase != base {
+		return forge.Comparison{}, forge.Classify(forge.Transient, errors.New("the diff of Forgejo is of an older base branch"))
+	}
+	settings, err := f.client.repository(ctx, repo)
+	if err != nil {
+		return forge.Comparison{}, err
+	}
+	style := mergeStyle(settings)
+	return forge.Comparison{
+		Base: base, Ahead: ahead, Behind: behind, Merges: merges, Incomplete: behind > 0,
+		RebaseOnly: style == "rebase" || style == "rebase-merge",
+	}, nil
 }
 
-func (f *Forge) PullDiff(ctx context.Context, repo forge.RepoRef, number int) (string, error) {
+func (f *Forge) PullDiff(ctx context.Context, repo forge.RepoRef, number int, _, _ string) (string, error) {
 	diff, err := f.client.send(ctx, http.MethodGet, fmt.Sprintf("%s/pulls/%d.diff", repoPath(repo), number), nil, nil, "text/plain")
 	return string(diff), err
 }

@@ -159,14 +159,14 @@ func TestOutputOverTheLimitIsAnErrorThatNamesIt(t *testing.T) {
 		}
 	}
 	prints(maxOutputBytes, "exec")
-	if diff, err := client.PullDiff(t.Context(), "owner/repo", 7); err != nil || len(diff) != maxOutputBytes {
+	if diff, err := client.Diff(t.Context(), "owner/repo", "base", "head"); err != nil || len(diff) != maxOutputBytes {
 		t.Fatalf("at the limit: %d bytes, err = %v", len(diff), err)
 	}
 	// With exec the broken pipe kills the command itself, as it does gh.
 	// Without it the shell may still exit 0.
 	for _, then := range []string{"exec", "trap 'exit 0' EXIT;"} {
 		prints(20<<20, then)
-		diff, err := client.PullDiff(t.Context(), "owner/repo", 7)
+		diff, err := client.Diff(t.Context(), "owner/repo", "base", "head")
 		var failure *Error
 		if !errors.As(err, &failure) || failure.Kind != ErrorTooLarge || !strings.Contains(err.Error(), "gh output exceeds 8 MiB") || diff != "" {
 			t.Fatalf("%s: %d bytes, err = %v", then, len(diff), err)

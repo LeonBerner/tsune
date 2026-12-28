@@ -19,6 +19,10 @@ type CompareHost interface {
 	AllowOnlyRebase()
 }
 
+// HostWithNoFiles is a forge that does not list the files of a comparison. It may answer Incomplete for a
+// branch that is behind.
+type HostWithNoFiles interface{ ListsNoComparedFiles() }
+
 // CompareContract is a part of Contract. The forge of this package keeps it too.
 func CompareContract(t *testing.T, newHost func(t *testing.T) CompareHost) {
 	t.Helper()
@@ -40,12 +44,13 @@ func Compare(t *testing.T, directory, base, head string) forge.Comparison {
 		return number
 	}
 	found := forge.Comparison{
+		Base:  Git(t, directory, "rev-parse", base+"^{commit}"),
 		Ahead: count(base + ".." + head), Behind: count(head + ".." + base),
 		Merges: count("--merges", base+".."+head) > 0,
 	}
 	for _, common := range strings.Fields(Git(t, directory, "merge-base", "--all", base, head)) {
 		for _, side := range []string{base, head} {
-			if Git(t, directory, "diff-tree", "-r", "--no-renames", "--diff-filter=D", "--name-only", common, side) != "" {
+			if Git(t, directory, "diff-tree", "-r", "--ignore-submodules=none", "--no-renames", "--diff-filter=D", "--name-only", common, side) != "" {
 				found.Removed = true
 			}
 		}
@@ -92,6 +97,7 @@ func compareCases(t *testing.T, h CompareHost) {
 		base, head := fmt.Sprintf("base-%d", i), fmt.Sprintf("tsune/j_%d", i)
 		compareScript(t, work, "base="+base+"; git switch --quiet --discard-changes --force-create job start; git switch --quiet --create $base start\n"+test.script+"\ngit branch "+head+" job")
 		heads[i] = Git(t, work, "rev-parse", head)
+		cases[i].want.Base = Git(t, work, "rev-parse", base)
 	}
 	Git(t, work, "push", "--quiet", remote, "--all")
 	h.SetRemote(remote)
@@ -102,6 +108,9 @@ func compareCases(t *testing.T, h CompareHost) {
 		got, err := h.Forge().Compare(t.Context(), h.Repo(), numbers[i], heads[i])
 		if got.Behind == 0 {
 			got.Merges, got.Removed, got.Incomplete = false, false, false
+		}
+		if _, ok := h.(HostWithNoFiles); ok && got.Behind > 0 && got.Incomplete {
+			got.Merges, got.Removed, got.Incomplete = test.want.Merges, test.want.Removed, false
 		}
 		if err != nil || got != test.want {
 			t.Errorf("%s: Compare = %+v, %v; want %+v", test.name, got, err, test.want)
@@ -139,15 +148,15 @@ git switch --quiet main; commit Base`)
 
 func compareMethods(t *testing.T, h CompareHost) {
 	repo := newRepository(t)
-	repo.push("main")
+	base := repo.push("main")
 	head := repo.push("tsune/j_1")
 	h.SetRemote(repo.remote)
 	number := h.AddPullInto("tsune/j_1", "main", forge.PROpen)
-	if got, err := h.Forge().Compare(t.Context(), h.Repo(), number, head); err != nil || got != (forge.Comparison{Ahead: 1}) {
+	if got, err := h.Forge().Compare(t.Context(), h.Repo(), number, head); err != nil || got != (forge.Comparison{Base: base, Ahead: 1}) {
 		t.Errorf("Compare = %+v, %v; want 1 commit ahead", got, err)
 	}
 	h.AllowOnlyRebase()
-	if got, err := h.Forge().Compare(t.Context(), h.Repo(), number, head); err != nil || got != (forge.Comparison{Ahead: 1, RebaseOnly: true}) {
+	if got, err := h.Forge().Compare(t.Context(), h.Repo(), number, head); err != nil || got != (forge.Comparison{Base: base, Ahead: 1, RebaseOnly: true}) {
 		t.Errorf("Compare where only a rebase is allowed = %+v, %v; want 1 commit ahead and RebaseOnly", got, err)
 	}
 }

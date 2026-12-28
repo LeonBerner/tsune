@@ -246,7 +246,7 @@ func (f *fakePull) Parents(_ context.Context, sha string) ([]string, error) {
 
 func (f *fakePull) OnBase(_ context.Context, sha string) (bool, error) { return sha == baseHead, nil }
 
-func (f *fakePull) Diff(context.Context) (string, error) {
+func (f *fakePull) Diff(context.Context, string, string) (string, error) {
 	f.diff = f.answer(diffAnswers, false)
 	switch f.diff {
 	case "a tripwire hit":

@@ -444,7 +444,9 @@ case "$method $endpoint" in
   if grep -qxF "$branch" "$dir/deleted-branches" 2>/dev/null || { [ -n "$remote" ] && ! git -C "$remote" show-ref --verify --quiet "refs/heads/$branch"; }; then
     echo 'gh: Not Found (HTTP 404)' >&2; exit 1
   fi
-  printf '{"ref":"refs/heads/%s"}\n' "$branch";;
+  commit=base
+  if [ -n "$remote" ]; then commit=$(git -C "$remote" rev-parse "refs/heads/$branch"); fi
+  printf '{"ref":"refs/heads/%s","object":{"type":"commit","sha":"%s"}}\n' "$branch" "$commit";;
 "GET repos/"*"/branches/"*) show "$dir/branch" '{"protected":true}';;
 "GET repos/"*"/git/commits/"*)
   # Commits come from the test's remote, as on GitHub.
@@ -457,6 +459,7 @@ case "$method $endpoint" in
   # on the first page. With no remote, each head is one commit ahead.
   remote=$(cat "$dir/remote" 2>/dev/null)
   if [ -z "$remote" ]; then
+    case "$header" in *.diff) exit 0;; esac
     echo '{"status":"ahead","ahead_by":1,"behind_by":0,"total_commits":1,"merge_base_commit":{"sha":"base"},"commits":[{"sha":"fakehead","parents":[{"sha":"base"}]}],"files":[]}'
     exit 0
   fi
@@ -473,6 +476,7 @@ case "$method $endpoint" in
   if ! base=$(tip "${basehead%%...*}") || ! head=$(tip "${basehead##*...}") || ! fork=$(repo merge-base "$base" "$head"); then
     echo 'gh: Not Found (HTTP 404)' >&2; exit 1
   fi
+  case "$header" in *.diff) repo diff --no-color "$fork" "$head"; exit 0;; esac
   ahead=$(repo rev-list --count "$base..$head")
   behind=$(repo rev-list --count "$head..$base")
   status=diverged

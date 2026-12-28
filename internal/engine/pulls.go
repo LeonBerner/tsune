@@ -120,8 +120,8 @@ func (g *guardedPull) UpdateBranch(ctx context.Context) error {
 	return g.inner.UpdateBranch(ctx)
 }
 
-func (g *guardedPull) Diff(ctx context.Context) (string, error) {
-	return g.inner.Diff(ctx)
+func (g *guardedPull) Diff(ctx context.Context, base, head string) (string, error) {
+	return g.inner.Diff(ctx, base, head)
 }
 
 func (g *guardedPull) Parents(ctx context.Context, sha string) ([]string, error) {

@@ -66,10 +66,11 @@ type Forge interface {
 	// Compare compares head, a commit of a pull request, with the tip that the
 	// base branch has now.
 	Compare(ctx context.Context, repo RepoRef, number int, head string) (Comparison, error)
-	// PullDiff is a pull request's change as a unified diff, as the forge
-	// computes it against the base. A diff too large to read whole is an
-	// error, never a truncated diff.
-	PullDiff(ctx context.Context, repo RepoRef, number int) (string, error)
+	// PullDiff is the change of head, a commit of a pull request, since the last
+	// commit that it shares with base, as a unified diff. Forgejo can only give
+	// the change of the pull request as it stands. A diff too large to read
+	// whole is an error, never a truncated diff.
+	PullDiff(ctx context.Context, repo RepoRef, number int, base, head string) (string, error)
 	// Reviews lists the submitted reviews, oldest first.
 	Reviews(ctx context.Context, repo RepoRef, number int) ([]Review, error)
 	// ReviewComments lists what was written on a pull request, oldest first.
@@ -261,9 +262,12 @@ type MergeResult struct {
 }
 
 // Comparison says how a commit and the base branch differ since the last commit
-// that both have. With Behind at 0, an adapter may leave Merges, Removed and
-// Incomplete out.
+// that both have. With Behind at 0, an adapter may leave Removed and Incomplete
+// out.
 type Comparison struct {
+	// Base is the commit at the tip of the base branch that head is compared
+	// with.
+	Base string
 	// Ahead counts the commits that only head has, and Behind those that only
 	// the base branch has.
 	Ahead, Behind int

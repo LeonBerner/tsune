@@ -115,7 +115,7 @@ func (f *fakeGitHub) DeleteBranch(context.Context) error { return nil }
 
 func (f *fakeGitHub) Name() string { return "GitHub" }
 
-func (f *fakeGitHub) Diff(context.Context) (string, error) {
+func (f *fakeGitHub) Diff(context.Context, string, string) (string, error) {
 	if f.viewCount > 0 {
 		if diff, ok := f.diffs[f.views[min(f.viewCount, len(f.views))-1].HeadSHA]; ok {
 			return diff, f.diffErr

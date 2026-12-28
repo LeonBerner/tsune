@@ -414,7 +414,7 @@ func (f *Forge) Compare(ctx context.Context, repo forge.RepoRef, number int, hea
 	return pull.Comparison, pull.CompareErr
 }
 
-func (f *Forge) PullDiff(_ context.Context, repo forge.RepoRef, number int) (string, error) {
+func (f *Forge) PullDiff(_ context.Context, repo forge.RepoRef, number int, _, _ string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	pull, err := f.pull(repo, number)
