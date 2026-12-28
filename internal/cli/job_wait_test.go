@@ -543,7 +543,7 @@ func TestATerminalAndAPipeGetTheSameLinesOfAWait(t *testing.T) {
 		if err := terminal.Close(); err != nil {
 			t.Fatal(err)
 		}
-		seen := strings.ReplaceAll(<-read, "\r\n", "\n")
+		seen := terminaltest.PlainLines(<-read)
 		var piped bytes.Buffer
 		wait(t, &piped, &piped)
 		same := func(text string) string { return whyItIsLost.ReplaceAllString(text, isLostNow) }

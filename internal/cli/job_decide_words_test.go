@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
+	"github.com/LeonBerner/tsune/internal/terminaltest"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -22,7 +23,7 @@ type sayings struct {
 
 func (s *sayings) add(what, url, terminal string, got commandRun) {
 	text := fmt.Sprintf("exit code %d\n", got.code)
-	for _, stream := range [][2]string{{"terminal", strings.ReplaceAll(terminal, "\r\n", "\n")}, {"stdout", got.stdout}, {"stderr", got.stderr}} {
+	for _, stream := range [][2]string{{"terminal", terminaltest.PlainLines(terminal)}, {"stdout", got.stdout}, {"stderr", got.stderr}} {
 		for line := range strings.Lines(strings.ReplaceAll(stream[1], url, "http://plane")) {
 			text += fmt.Sprintf("%s: %q\n", stream[0], line)
 		}

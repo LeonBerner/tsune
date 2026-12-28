@@ -655,7 +655,7 @@ func setupOnTerminal(t *testing.T, args ...string) (exitCode int, seen string) {
 	if err := terminal.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return exitCode, strings.ReplaceAll(<-read, "\r\n", "\n")
+	return exitCode, terminaltest.PlainLines(<-read)
 }
 
 func requireNoControls(t *testing.T, text string) {

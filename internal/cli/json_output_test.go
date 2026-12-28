@@ -94,7 +94,7 @@ func TestATerminalAndAPipeGetTheSameAnswer(t *testing.T) {
 		if err := terminal.Close(); err != nil {
 			t.Fatal(err)
 		}
-		seen := strings.ReplaceAll(<-read, "\r\n", "\n")
+		seen := terminaltest.PlainLines(<-read)
 		piped := runCommand(t, call.at(server.URL, form...)...)
 		if code != 0 || piped.code != 0 || seen != piped.stdout {
 			t.Errorf("%q: a terminal gets %q (exit %d) and a pipe gets %q (exit %d)", form, seen, code, piped.stdout, piped.code)
