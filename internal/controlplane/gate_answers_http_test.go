@@ -59,13 +59,13 @@ func (at gatePlane) next(t *testing.T, job string) string {
 
 func (at gatePlane) waits(t *testing.T, job, gate string) {
 	t.Helper()
-	at.runner.Complete(t, at.next(t, job), runnerv1.Completion{State: string(runs.Waiting), GateStep: gate, Checkpoint: &runnerv1.Checkpoint{FailedStep: gate, HeadSHA: "1111111"}})
+	at.runner.Complete(t, at.next(t, job), runnerv1.Completion{State: string(runs.Waiting), GateStep: gate, Checkpoint: planetest.Saved(gate, "1111111", "")})
 	at.WaitForState(t, job, tsunev1.JobState_JOB_STATE_WAITING)
 }
 
 func (at gatePlane) fails(t *testing.T, job, step string) {
 	t.Helper()
-	at.runner.Complete(t, at.next(t, job), runnerv1.Completion{State: string(runs.Failed), Error: "exit 1", FailedStep: step, Checkpoint: &runnerv1.Checkpoint{FailedStep: step, HeadSHA: "1111111"}})
+	at.runner.Complete(t, at.next(t, job), runnerv1.Completion{State: string(runs.Failed), Error: "exit 1", FailedStep: step, Checkpoint: planetest.Saved(step, "1111111", "")})
 	at.WaitForState(t, job, tsunev1.JobState_JOB_STATE_FAILED)
 }
 

@@ -26,7 +26,7 @@ func TestAPersonAllowsAHeldPushFromTheStepThatHeldIt(t *testing.T) {
 		t.Helper()
 		runner.Complete(t, request.RunID, runnerv1.Completion{
 			State: string(runs.Failed), Error: "step publish: exit 1", FailedStep: "publish", PushHeld: held,
-			Checkpoint: &runnerv1.Checkpoint{FailedStep: "publish", HeadSHA: "1111111", Patch: []byte("patch")},
+			Checkpoint: planetest.Saved("publish", "1111111", "patch"),
 		})
 	}
 

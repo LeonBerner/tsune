@@ -59,7 +59,7 @@ func (at waysPlane) with(t *testing.T, pipeline string) *planetest.Plane {
 
 func (at waysPlane) ends(t *testing.T, job string, state runs.State, step string, held *runnerv1.PushHeld) {
 	t.Helper()
-	ended := runnerv1.Completion{State: string(state), PushHeld: held, Checkpoint: &runnerv1.Checkpoint{FailedStep: step, HeadSHA: judgedCommit, Patch: []byte(patchOfTheGate)}}
+	ended := runnerv1.Completion{State: string(state), PushHeld: held, Checkpoint: planetest.Saved(step, judgedCommit, patchOfTheGate)}
 	want := stateFailed
 	if state == runs.Waiting {
 		ended.GateStep, want = step, stateWaiting

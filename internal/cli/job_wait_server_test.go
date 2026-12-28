@@ -73,7 +73,7 @@ func TestAScriptWaitsForAGateApprovesItAndWaitsForTheEndOnARealControlPlane(t *t
 	taken := runner.Next(t)
 	runner.SendEvents(t, taken.RunID, runnerEvent(1, runnerv1.RunEvent{Type: "step.started", Message: "name=work"}))
 	first.says(t, job+": running step work")
-	runner.Complete(t, taken.RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: "approve", Checkpoint: &runnerv1.Checkpoint{FailedStep: "approve", HeadSHA: judgedCommit}})
+	runner.Complete(t, taken.RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: "approve", Checkpoint: planetest.Saved("approve", judgedCommit, "")})
 	if code, said := first.end(), first.stdout.String(); code != 8 || !strings.HasPrefix(said, job+": waiting") || !strings.Contains(said, "Is it good?") {
 		t.Fatalf("exit code = %d, stdout = %q, stderr = %q; want 8 and what the gate asks", code, said, first.stderr.String())
 	}

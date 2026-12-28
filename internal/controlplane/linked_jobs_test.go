@@ -272,7 +272,7 @@ steps:
 		job := p.StartJob(t, request)
 		runner.Complete(t, runner.Next(t).RunID, runnerv1.Completion{
 			State: string(runs.Waiting), GateStep: "approve",
-			Checkpoint: &runnerv1.Checkpoint{FailedStep: "approve", HeadSHA: "111", Patch: []byte("p"), ControlFiles: map[string]string{"jobs.json": file}},
+			Checkpoint: &runnerv1.Checkpoint{FailedStep: "approve", HeadSHA: "111", BaseRef: "refs/remotes/origin/HEAD", Patch: []byte("p"), ControlFiles: map[string]string{"jobs.json": file}},
 		})
 		p.WaitForState(t, job.Id, tsunev1.JobState_JOB_STATE_WAITING)
 		read := planetest.Must(t, dev.Jobs.GetJob, &tsunev1.GetJobRequest{JobId: job.Id}).Job
