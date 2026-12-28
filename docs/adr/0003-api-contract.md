@@ -6,7 +6,7 @@
 
 ## Context
 
-[ADR 0001](0001-modular-monolith.md) says "one contract": `api/` defines the runner protocol
+[ADR 0032](0032-modules-around-one-job-core.md) says "one contract": `api/` defines the runner protocol
 and the public API once. A generator writes the handlers, MCP tools and the TypeScript client
 from it. Today that is only true of the runner protocol.
 

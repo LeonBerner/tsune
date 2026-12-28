@@ -21,7 +21,7 @@ place of the new landing page ([ADR 0036](../docs/adr/0036-the-public-site-is-a-
 ## Invariants
 
 - The site is only static files. It keeps the
-  [rules for a static site](../docs/adr/0030-the-public-site-is-static-files.md#rules-for-a-static-site),
+  [rules for a static site](../docs/adr/0036-the-public-site-is-a-placeholder.md#rules-for-a-static-site),
   and the build checks each of them. Do not weaken a check to make a page pass. Change the page, or
   write a new record first.
 - In `site/`, only `astro.config.js` names the address. If the address changes, search the repository

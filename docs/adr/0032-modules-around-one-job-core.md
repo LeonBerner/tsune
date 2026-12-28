@@ -3,11 +3,10 @@
 *   **Status:** Accepted
 *   **Date:** 2026-12-23
 *   **Epic:** [#671](https://github.com/LeonBerner/jidoka/issues/671)
-*   **Supersedes:** [ADR 0001](0001-modular-monolith.md)
 
 ## Context
 
-ADR 0001 expected that most changes touch one module and the contract. That did not happen.
+The first layout expected that most changes touch one module and the contract. That did not happen.
 `scripts/measure_spread.py` counts what each merged feature touched. The table shows the 103 features
 from 2026-12-10 to 2026-12-23. The second layout is the one below, replayed on the same commits.
 
@@ -76,16 +75,23 @@ On top, `workflow` calls the other three, and none of them calls it. 17 of the 3
 a setting or a forge. They end when `factory` owns the live settings. The two calls that then still
 point up wake linked jobs. `shipping` will return its answer instead, and `workflow` will wake them.
 
-### What stays from ADR 0001
+### What stays from the first layout
 
+- **One binary and one database.** The control plane stores jobs and runs no step. Runners dial out for work.
 - **A pure core.** A lifecycle is a function from a state and an event to a state and effects. The
   store records what it returned.
 - **Ports only at the edges.** An interface exists for an outside system, or for something that varies.
-  Stores are concrete and know their transactions.
+  A store knows its transactions, because a claim of a run and an answer at a gate depend on them. So no
+  store hides behind a general port with `Save` and `Find`.
 - **No folders by layer.** No folder with a name such as `domain/` or `adapters/` holds every feature.
 
 ## Alternatives considered
 
+- **Separate services.** The API, the scheduler and the runners would each be a service. This costs every
+  person who hosts Tsune a distributed system before there is load that needs one. The roles of one binary
+  ([ADR 0016](0016-control-plane-roles.md)) keep it possible.
+- **Clean or onion architecture.** It is the same idea with more layers. It adds code that maps between the
+  layers, and separates nothing more.
 - **A rewrite from an empty repository.** Many security rules live in small details, such as how a
   token is handled or a process is stopped. Few tests work from outside their package, so few would
   carry over.

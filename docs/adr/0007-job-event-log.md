@@ -41,9 +41,7 @@ In the job log, it would drown the decisions and tie two retention policies toge
 
 ### Versioning
 
-- Nothing updates or deletes a row, except when Jidoka deletes its whole job. (Amended by
-  [ADR 0012](0012-retention-by-kind-of-data.md): its facts never change, and retention can empty
-  its snapshot, which ADR 0009 added as the store's cache.)
+- Nothing updates or deletes a row, except when Jidoka deletes its whole job.
 - A new optional field keeps the version. If you remove or rename a field, or change its
   meaning, bump the version. A reader must decode every version that it can meet. While
   [ADR 0002](0002-no-backward-compatibility.md) holds, a database may start fresh instead.

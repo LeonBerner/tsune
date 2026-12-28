@@ -9,8 +9,7 @@
 ## Context
 
 [ADR 0032](0032-modules-around-one-job-core.md) names 15 modules and says which may import which. It
-does not say what a module owns. [ADR 0001](0001-modular-monolith.md) said that each module owns its
-tables and its state machine, and ADR 0032 superseded it without that rule.
+does not say what a module owns.
 
 Domain-driven design and hexagonal architecture ask for these limits. Seven of them are open in the
 code of today:
@@ -153,9 +152,8 @@ uses them.
 
 - **Concrete stores in the core, as ADR 0032 said.** This saves the ports. But then each rule of the
   engine needs a database in its tests, and a change of a row reaches the workflow.
-- **Folders by layer, such as `domain/` and `adapters/`.** ADR 0001 and ADR 0032 refused them, and
-  this record agrees. The import rules hold the layers. A folder is a module of the domain.
-- **Wire types in the rules.** This saves a few conversions, and ADR 0001 allowed it. But a field of
+- **Folders by layer, such as `domain/` and `adapters/`.** ADR 0032 refuses them too. The import rules hold the layers. A folder is a module of the domain.
+- **Wire types in the rules.** This saves a few conversions, and the first layout allowed it. But a field of
   the protocol then changes for the runner and for the rules at the same time.
 - **A table of its own for the watch.** The watch and the state of the job change in one
   transaction, so a second table adds a lock and gives nothing.

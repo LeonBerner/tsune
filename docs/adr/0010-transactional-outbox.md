@@ -48,7 +48,6 @@ show failed deliveries.
 ## Consequences
 
 - `pending_triggers`, `job_entries.posted_at` and the webhook goroutines are gone.
-  ADR 0009 calls `pending_triggers` an outbox, and that table is now this one.
 - A person can see and retry every delivery: the row stores `attempts`, `last_error` and
   `next_attempt_at`.
 - When a shutdown cuts off a send, the worker sends it again once its claim runs out, after at

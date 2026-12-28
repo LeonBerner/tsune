@@ -27,7 +27,7 @@ function report(problems) {
   if (process.env.GITHUB_ACTIONS) {
     for (const problem of problems) console.log(`::error title=Site checks::${escape(problem)}`);
   }
-  throw new Error(`The site has a broken link or breaks a rule of docs/adr/0030-the-public-site-is-static-files.md:\n${problems.map((problem) => `  ${problem}`).join("\n")}`);
+  throw new Error(`The site has a broken link or breaks a rule of docs/adr/0036-the-public-site-is-a-placeholder.md:\n${problems.map((problem) => `  ${problem}`).join("\n")}`);
 }
 
 function escape(message) {

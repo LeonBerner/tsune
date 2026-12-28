@@ -52,7 +52,7 @@ flowchart LR
 - **Terminal interface.** `tsune` with no command starts it. [`internal/tui`](internal/tui) has the screens
   and a port for the server. `internal/cli` fills that port through the public API.
 - **Public site.** `site/` holds a static page, apart from the binary and the web app
-  ([ADR 0030](docs/adr/0030-the-public-site-is-static-files.md)). GitHub Pages serves it at
+  ([ADR 0036](docs/adr/0036-the-public-site-is-a-placeholder.md)). GitHub Pages serves it at
   <https://tsune.dev/>.
 - **Live changes.** Edits to `config.yaml` or `factory/` apply live with `tsune reload`.
 

@@ -74,9 +74,9 @@ DBOS Transact Go is Jidoka's durable execution engine. It becomes the adapter be
   Jidoka's database. On SQLite, DBOS keeps them in Jidoka's database file through
   `Config.SQLiteSystemDB`. Their names do not clash with Jidoka's tables. A backup of the
   database holds both.
-- **The event log is still the truth.** A workflow holds no job state. Each step that changes
+- **The `jobs` row is still the truth.** A workflow holds no job state. Each step that changes
   a job applies an event through the jobs store and `jobs.Decide`, as the engine does today
-  ([ADR 0007](0007-job-event-log.md), [ADR 0009](0009-projections-from-the-event-log.md)). DBOS
+  ([ADR 0034](0034-the-jobs-row-is-the-truth.md)). DBOS
   decides when a step runs. The jobs store decides what the step does to the job.
 - **A fixed application version.** Jidoka sets `ApplicationVersion` to a constant in code and
   changes workflow code with `dbos.Patch`. It never uses DBOS's default, because the default

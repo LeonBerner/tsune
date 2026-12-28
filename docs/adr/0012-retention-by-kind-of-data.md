@@ -6,11 +6,8 @@
 
 ## Context
 
-The job event log ([ADR 0007](0007-job-event-log.md)) is append-only, and each event holds a
-snapshot of its job ([ADR 0009](0009-projections-from-the-event-log.md)), so it grows without limit.
-In every event of a job that waits at a gate, a snapshot repeats the whole job row. The row includes
-up to 64 KiB of gate details. The store only ever reads the newest snapshot of a job. The facts in
-an event's body are a few hundred bytes.
+The job event log ([ADR 0007](0007-job-event-log.md)) is append-only, so it grows without limit. But an
+event holds only facts, and they are a few hundred bytes.
 
 Runs grow faster. A run records up to 32 MiB of process output, in events of up to 128 KiB.
 Retention deleted a finished run's activity, patch and progress after `server.retention_days`,

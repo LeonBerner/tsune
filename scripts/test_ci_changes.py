@@ -75,7 +75,7 @@ class ChangesSiteTest(unittest.TestCase):
     def test_no_site(self):
         for paths in (
             ["internal/engine/engine.go"],
-            ["docs/adr/0001-modular-monolith.md"],
+            ["docs/adr/0002-no-backward-compatibility.md"],
             ["docs/pipelines.md", "GLOSSARY.md"],
             ["docs/screenshots/home.png"],
             ["AGENTS.md"],
@@ -115,7 +115,7 @@ class PullRequestTest(unittest.TestCase):
             (["internal/jobs/search_test.go"], code | {"postgres"}, ["jobs-decide"]),
             (["internal/ship/merge_rule_test.go"], code, ["merge-rule"]),
             (["Justfile"], code, list(formal_checks())),
-            (["docs/adr/0001-modular-monolith.md"], set(), []),
+            (["docs/adr/0002-no-backward-compatibility.md"], set(), []),
         ):
             with self.subTest(paths=paths):
                 self.assertEqual(self.started(*paths), (started, formal))
@@ -206,7 +206,7 @@ class PullRequestTest(unittest.TestCase):
         ):
             with self.subTest(old=old, new=new):
                 self.assertEqual(pull_request([old, new], [old]), full_run() | {"macos": macos, "formal": formal})
-        self.assertEqual(self.started("docs/adr/0001-modular-monolith.md", deleted=["docs/adr/0001-modular-monolith.md"]), (set(), []))
+        self.assertEqual(self.started("docs/adr/0002-no-backward-compatibility.md", deleted=["docs/adr/0002-no-backward-compatibility.md"]), (set(), []))
         self.assertEqual(self.started("scripts/old.py", deleted=["scripts/old.py"]), ({"code"}, []))
 
     def test_a_folder_that_a_formal_check_covers_stands_for_its_files(self):
