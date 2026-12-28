@@ -61,7 +61,8 @@ type FileChange struct {
 	Path string
 	// OldPath is set only for a renamed file.
 	OldPath string
-	// OldMode and NewMode are Git modes, such as 100644.
+	// OldMode and NewMode are Git modes, such as 100644. An added file has no old mode, a deleted file has no new
+	// one, and a file that only moved has none, because Git does not print it.
 	OldMode, NewMode string
 	Kind             FileChangeKind
 	Binary           bool
@@ -264,9 +265,18 @@ func readFileHeader(file *FileChange, line string) {
 		old, added := HunkStarts(line)
 		file.Hunks = append(file.Hunks, Hunk{OldStart: old, NewStart: added})
 	case strings.HasPrefix(line, "new file mode "):
-		file.Kind = FileAdded
+		file.Kind, file.NewMode = FileAdded, strings.TrimPrefix(line, "new file mode ")
 	case strings.HasPrefix(line, "deleted file mode "):
-		file.Kind = FileDeleted
+		file.Kind, file.OldMode = FileDeleted, strings.TrimPrefix(line, "deleted file mode ")
+	case strings.HasPrefix(line, "old mode "):
+		file.OldMode = strings.TrimPrefix(line, "old mode ")
+	case strings.HasPrefix(line, "new mode "):
+		file.NewMode = strings.TrimPrefix(line, "new mode ")
+	case strings.HasPrefix(line, "index "):
+		// Git ends this line with the mode only when the mode stays the same.
+		if fields := strings.Fields(line); len(fields) == 3 {
+			file.OldMode, file.NewMode = fields[2], fields[2]
+		}
 	case strings.HasPrefix(line, "rename from "):
 		file.Kind, file.OldPath = FileRenamed, DiffPath(strings.TrimPrefix(line, "rename from "))
 	case strings.HasPrefix(line, "rename to "):
