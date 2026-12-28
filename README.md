@@ -25,8 +25,8 @@ Read the [guides](docs/README.md).
 - **Code that you can trace.** `tsune blame` says which job each line of a file came from, and why
   that job ran.
 - **Changes you can measure.** `tsune eval` replays past jobs with a changed prompt, model or pipeline before
-  you use the change. **Insights** in the web app compares harnesses and models by success rate, time to
-  merge and cost. Tsune can send each job to your OpenTelemetry collector as one trace.
+  you use the change. **Insights** in the web app compares harnesses and models by success rate, cost
+  per run and step time. Tsune can send each job to your OpenTelemetry collector as one trace.
 
 **Supported harnesses:** <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/harness-claude-dark.svg"><img src=".github/assets/harness-claude-light.svg" alt="Claude logo" height="20" align="top"></picture> Claude Code by Anthropic, <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/harness-openai-dark.svg"><img src=".github/assets/harness-openai-light.svg" alt="OpenAI logo" height="20" align="top"></picture> Codex by OpenAI, <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/harness-google-dark.svg"><img src=".github/assets/harness-google-light.svg" alt="Google logo" height="20" align="top"></picture> Antigravity by Google, and Pi. Logos belong to their owners. Tsune is not made by or tied to these companies.
 
