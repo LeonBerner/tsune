@@ -20,7 +20,7 @@ To use other numbers, set the [harness variables](#harness-variables).
 
 ## Run it in CI with other numbers
 
-1. Open the [Load workflow](../.github/workflows/load.yml) in the Actions tab.
+1. Open the [Load workflow](../../.github/workflows/load.yml) in the Actions tab.
 2. Start it by hand with the numbers that you want.
 
 ## Objectives
@@ -43,7 +43,7 @@ To use other numbers, set the [harness variables](#harness-variables).
 
 ## Where Tsune stands
 
-The [Load workflow](../.github/workflows/load.yml) measured these figures on a GitHub-hosted
+The [Load workflow](../../.github/workflows/load.yml) measured these figures on a GitHub-hosted
 `ubuntu-24.04` runner. The setup was 1,000 runs on 50 runners of 20 slots, three API replicas, a
 one-minute hold and PostgreSQL 16 in a service container.
 
@@ -60,12 +60,12 @@ moves a burst, not a day of steady work. 10,000 jobs a day is one job every 8.6 
 
 ### The load harness
 
-`TestLoad` in [`internal/e2e/load_test.go`](../internal/e2e/load_test.go) runs one scheduler and
+`TestLoad` in [`internal/e2e/load_test.go`](../../internal/e2e/load_test.go) runs one scheduler and
 three API replicas on a fresh PostgreSQL database. Each replica has its own database handle. A
 round-robin HTTP/2 load balancer stands in front of them. Runners and clients reach the plane only
 through the balancer.
 
-- **Fake runners.** 50 runners built on the [runner SDK](runner-protocol.md) share one slot for each
+- **Fake runners.** 50 runners built on the [runner SDK](../runner-protocol.md) share one slot for each
   run. Each run writes a marker event after 3 seconds. It ends with no change after the hold, a
   minute by default. No step runs, so the harness measures the control plane alone.
 - **Production intervals.** The plane checks schedules, trackers and pull requests once a minute,
@@ -95,11 +95,11 @@ PostgreSQL 16. It puts the report in the run's summary. It uploads the report wi
 
 ### Objectives and metrics
 
-A deployment that serves [metrics](monitoring.md#metrics) reports `tsune_run_claim_seconds`, from
+A deployment that serves [metrics](../monitoring.md#metrics) reports `tsune_run_claim_seconds`, from
 `queued_at` to the committed claim. This metric is not the claim latency objective. It counts the
 wait for a free slot, which the load harness never has. It also ends before the runner's executor
 gets the run. The example alert rules in
-[`deploy/monitoring/alerts.yaml`](../deploy/monitoring/alerts.yaml) alert on its p95 over 2 s. They
+[`deploy/monitoring/alerts.yaml`](../../deploy/monitoring/alerts.yaml) alert on its p95 over 2 s. They
 fire when runners are full as well as when the control plane is slow.
 
 The runner SDK sends a run's events once a second by default. Event delivery therefore includes up
@@ -116,34 +116,3 @@ A deployment that serves metrics reports `tsune_run_event_batch_seconds` instead
 when the process takes a batch of events from its runner's stream to when the process stored it.
 That is the one hop whose two ends are on one clock. It leaves out the time that a batch waits on
 the network and in the stream before the process reads it.
-
-### Past fixes
-
-Before [#270](https://github.com/LeonBerner/tsune/issues/270), the nightly run missed the delivery
-objective every night that it ran, from 2026-12-09 to 2026-12-17. Delivery p95 was 3.7 s to 14.7 s,
-while claim p95 stayed between 0.2 s and 1.4 s. The figures that this page gave then, 1.3 s and
-1.4 s, came from an Apple Silicon Mac. That Mac is several times faster than the hosted runner.
-
-To match the hosted runner, a timing of each hop of an event then ran on two cores of that Mac. It
-put almost all of the delay in one hop: 7 to 8 s at p95. That hop ran from the runner sending a
-batch of events to the control plane reading it. Every hop after it took under 0.3 s, the `NOTIFY`
-to the other replicas included.
-
-The cause was a loop in the runner's stream. It read the runner's messages and also looked for a run
-to give the runner, after each change to any job. While the harness created 1,000 jobs, the loop
-looked without a break, and the events of runs already going waited behind it.
-
-A stream now hands out runs and Cancels from a loop of its own. On the same two cores, delivery p95
-went from 8.5 s and 9.3 s to 1.5 s, and the batch waits under 30 ms.
-
-A claim locks the first job of a page of queued runs that no other claim holds
-(`FOR UPDATE SKIP LOCKED`). Runners that claim at once therefore take different runs, and do not
-wait on the row of one job ([#180](https://github.com/LeonBerner/tsune/issues/180)). Before that
-change, the 1,000-run case had a claim p95 of 26 s on an Apple Silicon Mac.
-
-Before [#181](https://github.com/LeonBerner/tsune/issues/181), every runner's stream and every
-watched job's stream reset about 30 s after its last message, in the middle of the hold. The control
-plane gave each message a 30 s write deadline, and left it set after it wrote the message. On
-HTTP/2, a deadline that passes resets the stream even while the stream sends nothing. The harness
-missed the reset then, because a runner opened a new stream and a watching client stopped at the
-marker.

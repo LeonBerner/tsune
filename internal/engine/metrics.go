@@ -7,7 +7,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/metrics"
 )
 
-// claimBuckets reach from the claim objective in docs/slo.md, 2 s, to the
+// claimBuckets reach from the claim objective in docs/dev/slo.md, 2 s, to the
 // hours a run can wait for a free slot.
 var claimBuckets = []float64{0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 300, 900, 3600, 4 * 3600}
 

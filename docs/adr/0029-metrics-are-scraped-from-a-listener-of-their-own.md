@@ -14,7 +14,7 @@ figures, only in the web app. Nobody can tell from outside whether work flows. N
 - how full the runners are
 - how many runs are lost.
 
-[docs/slo.md](../slo.md) sets an objective for claim latency that only the load harness measures.
+[docs/dev/slo.md](../dev/slo.md) sets an objective for claim latency that only the load harness measures.
 
 The control plane runs as several processes ([ADR 0016](0016-control-plane-roles.md)). Each keeps
 its own counters, and only the leader can speak for the whole database.
@@ -76,7 +76,7 @@ its own counters, and only the leader can speak for the whole database.
   `deploy/kubernetes/control-plane-metrics` adds the port, and a NetworkPolicy rule that admits
   only pods labelled as scrapers.
 - `jidoka_run_claim_seconds` runs from `queued_at` to the committed claim, so it counts the wait
-  for a free slot. The objective in docs/slo.md ends when the runner's executor receives the run.
+  for a free slot. The objective in docs/dev/slo.md ends when the runner's executor receives the run.
   The load harness always has a free slot, so the two differ in a real deployment.
 - After a leader change, the gauges move to the new leader within one look, and the old leader
   reports none.

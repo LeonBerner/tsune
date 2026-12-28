@@ -85,10 +85,11 @@ then how it works. Choose your path:
 | [Architecture](../ARCHITECTURE.md) | See the parts of Tsune and the life of a job |
 | [Glossary](../GLOSSARY.md) | Look up the words that Tsune uses |
 | [Vision](../VISION.md) | See what Tsune is for, and where it goes |
-| [Change paths](dev/change-paths.md) | Find each file to touch for a job field, a setting, a harness, a merge rule or the API |
+| [Change paths](dev/change-paths.md) | Find each file to touch for a job field, an option of an agent, a setting, a harness, a merge rule, a command or the API |
 | [Jobs and runs](dev/jobs-and-runs.md) | Keep the lock order, the leases, the outbox and the workflow correct |
 | [Security in the code](dev/security.md) | Keep the rules on access, credentials and what Tsune does not trust |
-| [Service level objectives](slo.md) | See how fast the control plane works at scale, and run the load harness |
+| [Service level objectives](dev/slo.md) | See how fast the control plane works at scale, and run the load harness |
+| [Measure the router](dev/router.md) | Compare the `core` router skill with a factory without it |
 | [Web app](dev/web.md) | Change the web app, and check its screens |
 | [Design system](design-system.md) | Build web app screens with the tokens, the components and the mark |
 | [Public site](public-site.md) | Change and publish the public site, and keep its look |

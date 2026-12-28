@@ -54,7 +54,7 @@ groups:
           description: "Look at tsune_outbox_attempts_total by outcome and at the call metrics of the service the kind sends to."
 
       - alert: TsuneClaimLatencyOverObjective
-        # The objective in docs/slo.md is a p95 of 2 seconds. This metric also
+        # The objective in docs/dev/slo.md is a p95 of 2 seconds. This metric also
         # counts the wait for a free slot, so it fires when runners are full as
         # well as when the control plane is slow.
         expr: |

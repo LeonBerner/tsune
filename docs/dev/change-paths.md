@@ -1,8 +1,7 @@
 # Change paths
 
-Six changes touch many files: a job field, an option of an agent, a setting, a harness, a merge rule
-and the API. This page lists the files of each, in the order that works best. Skip a line that your change
-does not need. After each path, run `just check` and [the formal checks](setup.md#formal-checks) that
+Seven changes touch many files: a job field, an option of an agent, a setting, a harness, a merge rule,
+a command and the API. Take the files of each in the order below. Skip a line that your change does not need. After each path, run `just check` and [the formal checks](setup.md#formal-checks) that
 cover the files.
 
 ## Add a job field
@@ -66,8 +65,10 @@ Do this only if a caller must see the field:
    `components/new-job/` and `features/new-job/`. `draftFrom` in `features/new-job/draft.ts` copies the
    fields for **Start one like this**, and drops a field that it does not name.
 5. If a change of the field makes another read stale, add that read to `web/src/api/live.ts`.
-6. If `tsune blame` shows it, change `internal/cli/blame.go`.
-7. Document it in `docs/run-api.md`.
+6. If a person must see it in the terminal, put its words in `internal/jobwords`. `tsune job show` and the
+   terminal interface in `internal/tui` both take them from there.
+7. If `tsune blame` shows it, change `internal/cli/blame.go`.
+8. Document it in `docs/run-api.md`.
 
 ### Give it to a step
 
@@ -114,8 +115,8 @@ Three places show only some of the options. Decide if the new one belongs there:
    `settings.go` of `internal/agentrunner`, `dockerrunner` or `kuberunner`. A secret comes from the
    environment or a file, so its field is `yaml:"-"`.
 2. Add it to `examples/config.yaml` or `examples/runner.yaml`, and to `docs/configuration.md`.
-3. Decide if `tsune reload` can apply it. `internal/controlplane/reload.go` lists each live setting in
-   `diffReload` and each other one in `restartSettingsDiff`. If it needs a restart, add it to
+3. Decide if `tsune reload` can apply it. `internal/controlplane/reload_fields.go` lists each live setting in
+   `liveSections` and each other one in `restartFields`. If it needs a restart, add it to
    [the one list](../configuration.md#settings-that-need-a-restart).
 4. Use it. `internal/controlplane` builds the modules and gives them their settings.
 
@@ -131,7 +132,7 @@ A test fails until you decide this for each new setting.
 A setting of a project also needs these files, because an admin can change it in the web app:
 
 - `internal/factory/projects.go`, which has the type and the check, with its queries and a migration
-- `api/tsune/v1/setup.proto`, and `setup_api.go` and `project_*.go` in `internal/controlplane`
+- `api/tsune/v1/setup.proto`, and `setup_api.go` and `projects.go` in `internal/controlplane`
 - `web/src/features/settings/projects.tsx`
 
 ## Add a harness
@@ -207,8 +208,9 @@ The kinds in `failure.go` and the table of [exit codes](../commands.md#exit-code
 ## Change the API
 
 A server and its clients can come from different versions of Tsune. `tsune project`, `tsune job`,
-`tsune watch`, `tsune reload`, `tsune blame` and `tsune eval` ask the server for its [API revision](../../GLOSSARY.md) before they do their
-work. If one side is too old, the command stops and names the side to update.
+`tsune watch`, `tsune reload`, `tsune blame`, `tsune eval` and the terminal interface ask the server for its
+[API revision](../../GLOSSARY.md) before they do their work. If one side is too old, the command stops and
+names the side to update.
 
 1. Change the `.proto` file and generate the code, as [Set up and contribute](setup.md#change-the-api) says.
    Then change the code that answers, in `internal/controlplane`.

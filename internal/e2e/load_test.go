@@ -26,7 +26,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/identity"
 )
 
-// The service level objectives docs/slo.md publishes. TestLoad fails when a
+// The service level objectives docs/dev/slo.md publishes. TestLoad fails when a
 // run of the harness misses one.
 const (
 	// sloClaim is the most time 95% of runs wait from being queued until a

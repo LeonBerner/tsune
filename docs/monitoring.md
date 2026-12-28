@@ -287,7 +287,7 @@ them when it loses the lease. Sum them across processes, or take `max`, because 
 has them at a time.
 
 `tsune_run_claim_seconds` counts the time that a run waits for a free slot. The claim latency
-objective in [docs/slo.md](slo.md) ends when the runner's executor receives the run. The load
+objective in [docs/dev/slo.md](dev/slo.md) ends when the runner's executor receives the run. The load
 harness always has a free slot, so in a busy deployment the metric is higher than the objective
 measures.
 
