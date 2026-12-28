@@ -48,6 +48,8 @@ type Ending struct {
 	ApprovalOutdated bool
 	// UnshownCommits says that the branch of the pull request has commits that no gate showed, or can have them.
 	UnshownCommits bool
+	// EndUnknown says that UnshownCommits is set only because the runner did not report the commit at which the run ended.
+	EndUnknown bool
 }
 
 // With Watch, Tsune watches the pull request again, which runs the check

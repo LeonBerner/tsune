@@ -451,6 +451,7 @@ func (e *Engine) Complete(ctx context.Context, runID string, completion runnerv1
 			return err
 		case !shown:
 			ending.MergeGateHead, onPRTriggers, ending.UnshownCommits = "", nil, true
+			ending.EndUnknown = completion.Change == nil || completion.Change.HeadSHA == ""
 		case ending.MergeGateHead != "":
 			ending.MergeGateHead = completion.Change.HeadSHA
 		}

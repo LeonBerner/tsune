@@ -337,8 +337,12 @@ func TestAMergeGateRunJudgesOnlyTheCommitThatTheRunBehindTheGateEndedAt(t *testi
 			if got := reloaded(t, e, job); got.State != jobs.PRReady || got.MergeGateHead != "" {
 				t.Errorf("the job is %s with a merge gate run at %q, want it to wait for a person", got.State, got.MergeGateHead)
 			}
-			if said := lastMessage(t, e, job.ID); !strings.Contains(said, "merge it on the forge") {
+			said := lastMessage(t, e, job.ID)
+			if !strings.Contains(said, "merge it on the forge") {
 				t.Errorf("the job says %q, want it to name the way to merge", said)
+			}
+			if known := test.change != nil && test.change.HeadSHA != ""; strings.Contains(said, "no gate showed") != known {
+				t.Errorf("the job says %q, want the reason why Tsune does not merge", said)
 			}
 		})
 	}
