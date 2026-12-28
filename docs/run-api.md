@@ -678,7 +678,8 @@ returns the same forked job.
 
 The call fails with `failed_precondition` for an eval job. It also fails so while Tsune does not
 know the commit that the job started from. Tsune knows it after the first run that got past its
-checkout ends. `GetJob` then gives it as `startCommit`.
+checkout ends. `GetJob` then gives it as `startCommit`. The `checkout` step must get
+[the base branch](gates.md#new-commits-on-the-branch) for this.
 
 <!-- tsune.v1.JobService/ForkJob request -->
 ```json
