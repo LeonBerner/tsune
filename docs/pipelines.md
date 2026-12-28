@@ -74,7 +74,7 @@ The job then opens the pull request. `tsune` with no command shows the same job 
 | --- | --- |
 | `tsune setup check` prints a problem | Correct the file. The problem names it |
 | `tsune job wait` says that the job is queued | Read the reason in the same line, such as that no runner is online |
-| `whitespace` fails, because the agent left a space | Tell the agent: `tsune job reply <job> "Remove the spaces at the ends of lines"` |
+| `whitespace` fails, because the agent left a space | Tell the agent: `tsune job reply <job> "Leave no spaces at the ends of lines"`. The agent then does the work again from the start |
 | A step fails, because its command is wrong | Correct the file, then use `tsune setup check` and `tsune reload`. Go on from that step with `tsune job rerun <job> --from <step>`, which keeps the change |
 
 If a command gets long, save it as `~/.tsune/factory/scripts/<name>`, and write only the name after `run:`. The

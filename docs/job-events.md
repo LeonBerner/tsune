@@ -14,7 +14,8 @@ tsune job events "$job" | jq -r 'select(.type == "run.ended") | .body | fromjson
 
 - [Commands](commands.md#follow-the-events-of-a-job) says how to follow the events of a job that works.
 - The [run API](run-api.md#read-a-jobs-events) gives the same events, in pages or as a stream.
-- `tsune admin export-events` reads them [from the database](monitoring.md#export-a-jobs-events).
+- `tsune admin export-events` reads them [from the database](monitoring.md#export-a-jobs-events). There, `body` is an object
+  and `seq` is a number, so leave out `fromjson`.
 
 ## Fields of an event
 
@@ -119,8 +120,9 @@ Tsune leaves out most fields that have no value. So a script must work without e
 ## Versions
 
 - A new field that can be missing does not change the `version`. So ignore a field that you do not know.
-- When a field goes, gets another name or another meaning, the `version` of the type goes up. Old events keep the
-  version that they have, so a script can meet more than one version.
+- Before the first release of Tsune, a field can go or change, and the `version` stays the same.
+- After that, the `version` of a type goes up when a field goes, gets another name or gets another meaning. Old events
+  keep the version that they have, so a script can meet more than one version.
 - A new version of Tsune can have new types. Ignore a type that you do not know. A name never comes back for another
   kind of event.
 

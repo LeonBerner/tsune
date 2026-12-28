@@ -64,8 +64,8 @@ on each pull request, and a person merges.
 
 ## Run a pipeline without the merge gate
 
-A pipeline can merge with no judgment of the merge gate. An inherited step cannot be removed, so this pipeline has all
-its steps, and no `extends`:
+A pipeline can merge with no judgment of the merge gate. Tsune still merges only when the project's `auto_merge` is on. An
+inherited step cannot be removed, so this pipeline has all its steps, and no `extends`:
 
 ```yaml
 # pipelines/no-merge-gate.yaml
@@ -86,7 +86,7 @@ steps:
 ```
 
 - `merge_gate_run` must name the `merge` step or a step before it. Without it, the factory does not load.
-- `tsune merge` has no `--require-gate`.
+- Leave out `--require-gate`.
 - If the pipeline has a `review` step in its merge gate run, leave out `--without-review` too.
 
 ## Starter policies

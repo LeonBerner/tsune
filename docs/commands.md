@@ -471,9 +471,9 @@ Turn it [off](merging.md#roll-out-auto-merge) if a person must read each change.
 3. Save the check as `may-go-on`. It reads the job and the change of the gate, two JSON objects, from stdin. The job
    goes on only if it exits with 0.
 
-   This one is only an example, so write a rule of your own. It says yes when each changed file is in `docs/`, no file
-   becomes a program, a link or a submodule, and the work starts from the newest commit of the base branch. It does not
-   read the lines of the change:
+   This one is only an example, so write a rule of your own. It says yes when each changed file is in `docs/`, and no
+   file becomes a program, a link or a submodule. The work must also start from the newest commit of the base branch.
+   The rule does not read the lines of the change:
 
    ```sh
    #!/bin/sh
