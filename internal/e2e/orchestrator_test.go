@@ -1,8 +1,11 @@
 package e2e
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -44,20 +47,49 @@ steps:
 	}
 }
 
-func TestAnApprovedGateRunsTheRestOfThePipeline(t *testing.T) {
+func TestAScriptTakesAJobFromItsStartThroughItsGateToItsEnd(t *testing.T) {
 	output := t.TempDir()
 	s := startWith(t, options{factory: gatedFactory(output)})
 	s.output = output
-	job := s.startJob(t, "api:gated", "gated")
-	s.waitForState(t, job.ID, jobs.Waiting)
-	if _, err := s.jobClient().ApproveGate(t.Context(), withToken(connect.NewRequest(&tsunev1.ApproveGateRequest{JobId: job.ID}), s.token)); err != nil {
-		t.Fatal(err)
+	tsune := func(wantCode int, args ...string) []byte {
+		t.Helper()
+		ctx, cancel := context.WithDeadline(t.Context(), waitDeadline(t))
+		defer cancel()
+		command := exec.CommandContext(ctx, filepath.Join(tsuneBin, "tsune"), append(args, "--url", "http://"+s.address, "--token", s.token)...)
+		var stderr strings.Builder
+		command.Stderr = &stderr
+		stdout, err := command.Output()
+		if code := command.ProcessState.ExitCode(); code != wantCode {
+			t.Fatalf("tsune %s: exit code %d (%v), want %d\nstdout: %s\nstderr: %s", strings.Join(args, " "), code, err, wantCode, stdout, &stderr)
+		}
+		return stdout
 	}
-	s.waitForState(t, job.ID, jobs.Done)
+	var job struct {
+		Job struct {
+			ID, State string
+			Gate      struct{ RunID string }
+		}
+	}
+	read := func(answer []byte) {
+		t.Helper()
+		if err := json.Unmarshal(answer, &job); err != nil {
+			t.Fatalf("%v in %s", err, answer)
+		}
+	}
+	read(tsune(0, "job", "start", "--repo", "owner/repo", "--pipeline", "gated", "--json", "Add a thing"))
+	read(tsune(8, "job", "wait", job.Job.ID, "--json"))
+	if job.Job.State != "JOB_STATE_WAITING" {
+		t.Fatalf("job = %+v, want it at its gate", job.Job)
+	}
+	tsune(0, "job", "approve", job.Job.ID, "--run", job.Job.Gate.RunID, "--yes")
+	read(tsune(0, "job", "wait", job.Job.ID, "--json"))
+	if log := string(tsune(0, "job", "log", job.Job.ID)); !strings.Contains(log, "== step after ==") {
+		t.Errorf("log = %q, want the step after the gate", log)
+	}
 	if steps := s.read(t, "steps"); steps != "before\nafter\n" {
 		t.Fatalf("steps = %q", steps)
 	}
-	history, err := s.store.RunsOf(t.Context(), job.ID)
+	history, err := s.store.RunsOf(t.Context(), job.Job.ID)
 	if err != nil || len(history) != 2 || history[0].Status != runs.Waiting || history[1].Status != runs.Succeeded || history[1].ResumeFromStep != "after" {
 		t.Fatalf("runs = %+v, err = %v", history, err)
 	}

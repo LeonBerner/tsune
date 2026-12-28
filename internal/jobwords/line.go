@@ -55,7 +55,7 @@ func reasonOf(page *tsunev1.GetJobResponse) string {
 	case waitsAtGate(job):
 		return joined(": ", "step "+gate.GetStep(), gate.GetMessage())
 	case job.GetState() == tsunev1.JobState_JOB_STATE_CANCELLED && refused:
-		return joined(": ", "step "+decisionText(gate), gate.GetReason())
+		return joined(": ", "gate "+decisionText(gate), gate.GetReason())
 	case job.GetState() != tsunev1.JobState_JOB_STATE_FAILED:
 		return ""
 	case job.GetOverBudget() != nil:

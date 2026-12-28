@@ -111,7 +111,7 @@ func (f *facts) gate(job *tsunev1.Job) {
 }
 
 func decisionText(gate *tsunev1.Gate) string {
-	decided := gate.GetStep() + " " + strings.ReplaceAll(Enum(gate.GetDecision(), "GATE_DECISION_"), "_", " ")
+	decided := strings.ReplaceAll(Enum(gate.GetDecision(), "GATE_DECISION_"), "_", " ")
 	if gate.GetDecidedBy() != "" {
 		decided += " by " + gate.GetDecidedBy()
 	}

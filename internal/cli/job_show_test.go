@@ -157,9 +157,9 @@ func TestShowStartsAFailedJobWithTheReason(t *testing.T) {
 func TestShowDoesNotAskForADecisionThatIsMade(t *testing.T) {
 	page := atAGate()
 	page.Job.State, page.Job.Group = stateRunning, inWorking
-	page.Job.Gate.RunId, page.Job.Gate.Decision, page.Job.Gate.DecidedBy = "", tsunev1.GateDecision_GATE_DECISION_APPROVED, "ana"
+	page.Job.Gate = &tsunev1.Gate{Decision: tsunev1.GateDecision_GATE_DECISION_APPROVED, DecidedBy: "ana"}
 	text := requireAnswer(t, planeWith(page).run(t, "show", jobID))
-	requireSays(t, text, "approve-spec", "approved")
+	requireSays(t, text, "approved by ana")
 }
 
 func TestTextOfAnAgentCannotLookLikeALineOfShow(t *testing.T) {
