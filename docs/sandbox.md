@@ -1,11 +1,10 @@
 # Sandbox and isolation
 
 **Isolation** is how strongly a runner keeps a run from the machine that it runs on and from other
-runs. A local runner runs each step as a process of its own OS user, with nothing in between. Two
-options make a local runner stronger:
+runs. A local runner has two ways to keep them apart:
 
-- **The sandbox**: the runner runs every step under a Seatbelt profile on macOS, or under
-  bubblewrap on Linux. A sandboxed step can write only its own run and the paths that you allow.
+- **The sandbox**, which is on by default: the runner runs every step under a Seatbelt profile on macOS, or
+  under bubblewrap on Linux. A sandboxed step can write only its own run and the paths that you allow.
 - **Step users**: on Linux, a runner that runs as root runs each run's steps as an OS user of its
   own. A step cannot read another run's workspace or environment, or signal its processes.
 
@@ -48,10 +47,12 @@ each step.
 bwrap cannot mount `/proc` when parts of the runner's own `/proc` are covered. An unprivileged
 container covers them, and so does each of the three systemd settings.
 
-## Turn on the sandbox
+## Run steps in the sandbox
+
+A local runner uses the sandbox without any setting. If the machine cannot run it, the runner does not start.
 
 1. On Linux, [prepare the host](#prepare-a-linux-host-for-the-sandbox).
-2. Add a `sandbox:` block to `runner.yaml`:
+2. If steps need more than the sandbox opens, add a `sandbox:` block to `runner.yaml`:
 
    ```yaml
    control_plane: http://10.0.0.5:7331
@@ -63,7 +64,6 @@ container covers them, and so does each of the three systemd settings.
        hosts: [api.anthropic.com]
 
    sandbox:
-     enabled: true
      read: []    # extra paths steps may read
      write: []   # extra paths steps may read and write
      reach: []   # private addresses and services of this machine that steps may reach
@@ -79,7 +79,30 @@ container covers them, and so does each of the three systemd settings.
 6. Run `tsune runner start`. The Runners page shows the runner as `local (seatbelt)` on macOS and
    as `local (bubblewrap)` on Linux.
 
-The sandbox is off by default. To run steps without it, set `sandbox.enabled: false`.
+## Run steps without the sandbox
+
+**Warning:** Without the sandbox, a step can read and write everything that the runner's OS user can, such as
+your SSH keys and your logins. The runner warns about this when it starts.
+
+1. Set this in `runner.yaml`:
+
+   ```yaml
+   sandbox:
+     enabled: false
+   ```
+
+2. Restart the runner.
+
+## Turn the sandbox on for a runner that ran without it
+
+The first contact of a runner sets the strongest isolation that its token can claim. So the control plane
+refuses a runner that ran without the sandbox and comes back with it.
+
+1. Stop the runner.
+2. When the Runners page shows the runner as not responding, remove it there as an admin. Its token stays the
+   same.
+3. Remove `enabled: false` from `runner.yaml`.
+4. Start the runner.
 
 ## Let steps read or write a path
 
@@ -107,7 +130,6 @@ The runner protects its own files by itself. Other files need an entry, such as 
 
    ```yaml
    sandbox:
-     enabled: true
      read: [~/projects]
      deny: [~/projects/secrets]
    ```
@@ -134,7 +156,6 @@ A tool that does not use the proxy cannot connect:
 
    ```yaml
    sandbox:
-     enabled: true
      reach: [forge.home:3000, localhost:11434]
    ```
 
@@ -193,7 +214,6 @@ instead, so no run can change what a later run builds with.
    env: [GOMODCACHE, npm_config_cache, XDG_CACHE_HOME]
 
    sandbox:
-     enabled: true
      write: [~/go/pkg/mod, ~/.npm, ~/.cache]
    ```
 
@@ -256,8 +276,8 @@ weakest first:
 
 | Level | Runner | What stands between a run and the host |
 | --- | --- | --- |
-| `none` | Local without the sandbox | Nothing: steps run as processes of the runner's user |
-| `process` | Local with `sandbox.enabled: true` | The Seatbelt profile on macOS, or bubblewrap's namespaces on Linux, around each step |
+| `none` | Local with `sandbox.enabled: false` | Nothing: steps run as processes of the runner's user |
+| `process` | Local, with the sandbox on by default | The Seatbelt profile on macOS, or bubblewrap's namespaces on Linux, around each step |
 | `container` | Docker with the default runtime, or any `runtime` but `runsc` | A hardened container on the host's kernel |
 | `gvisor` | Docker with `runtime: runsc`, and every Kubernetes runner | A container under gVisor, whose own kernel handles the run's system calls |
 | `microvm` | None of Tsune's own. A [runner of your own](runner-protocol.md) may report it | A virtual machine for each run |
@@ -269,7 +289,7 @@ weakest first:
 
 | Key | Meaning |
 | --- | --- |
-| `sandbox.enabled` | Run every step in the sandbox. Default `false` |
+| `sandbox.enabled` | Run every step in the sandbox. Default `true` for a local runner |
 | `sandbox.read` | More paths that steps can read |
 | `sandbox.write` | More paths that steps can read and write |
 | `sandbox.reach` | The private addresses that the runner's proxy opens, each as `host:port`. An entry for `localhost` also opens that port directly |
@@ -504,7 +524,7 @@ what a token refresh inside a run costs.
 ### The agents' own sandboxes
 
 Tsune starts Claude Code, Codex and Antigravity with their own permission checks and sandboxes
-off. With `sandbox.enabled: true`, the Tsune sandbox is the one sandbox around the agent. On macOS
+off. The Tsune sandbox is the one sandbox around the agent. On macOS
 an agent's own sandbox could not run inside it anyway, because Seatbelt profiles do not nest.
 
 ### The startup check

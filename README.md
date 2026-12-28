@@ -18,7 +18,7 @@ Read the [guides](docs/README.md).
   it restarts or deploys. A lost runner, a failed run and failed checks start a new run, as the
   pipeline's `retry:` block says.
 - **Runs anywhere.** A runner is a small daemon that dials out to the control plane, so it needs no
-  inbound route. Start one on a Mac or a Linux VM (in a sandbox if you like), Docker or Kubernetes.
+  inbound route. Start one on a Mac or a Linux VM (each step in a sandbox), Docker or Kubernetes.
 - **Any trigger.** A job starts from the web app, a schedule, an issue tracker, or `curl`
   against the run API.
 - **Code that you can trace.** `tsune blame` says which job each line of a file came from, and why
@@ -79,10 +79,11 @@ an older release unless you pass `--allow-downgrade`.
 
 These steps run the control plane and one local runner on your machine. You need Git, the GitHub
 CLI, signed in with `gh auth login`, and a supported coding agent CLI on your `PATH`: `claude`,
-`codex`, `pi` or `agy`.
+`codex`, `pi` or `agy`. On Linux, [prepare the host](docs/sandbox.md#prepare-a-linux-host-for-the-sandbox)
+for the sandbox first.
 
-The agents run with your own logins. To keep them away from your home folder, run Tsune in one
-container instead, as [Docker](docs/docker.md) says.
+Each step runs in a [sandbox](docs/sandbox.md) that keeps the agents out of your home folder. They get a copy
+of your logins of Codex and Pi, and Claude Code needs a token.
 
 1. Run `tsune init`. It writes Tsune's configuration to `~/.tsune`. Replace `owner/name` with a
    repository that you control.
@@ -99,13 +100,23 @@ container instead, as [Docker](docs/docker.md) says.
    GH_TOKEN=$(gh auth token) tsune start
    ```
 
-3. Start the local runner in another terminal.
+3. For Claude Code, which the built-in agents use, run `claude setup-token`. Then put this in
+   `~/.tsune/runner.yaml` in place of `credentials: []`:
+
+   ```yaml
+   credentials:
+     - name: CLAUDE_CODE_OAUTH_TOKEN
+       hosts: [api.anthropic.com]
+   ```
+
+4. Start the local runner in another terminal. For Claude Code, run
+   `export CLAUDE_CODE_OAUTH_TOKEN=<the token>` there first.
 
    ```sh
    GH_TOKEN=$(gh auth token) tsune runner start
    ```
 
-4. Open `http://127.0.0.1:7331`, sign in with the token, and select **New job**.
+5. Open `http://127.0.0.1:7331`, sign in with the token, and select **New job**.
 
 The [quick start](docs/quick-start.md) explains each step. It also says what `tsune init` writes,
 how to use API keys, and what to set up for a team.

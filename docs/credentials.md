@@ -40,7 +40,8 @@ name keys of one Secret, as [What steps can use](runners.md#add-a-kubernetes-run
 
 ## Create the Claude token
 
-Only a sandboxed login run needs this token. Without the sandbox, Claude Code uses your own login.
+A step in the sandbox does not find your login of Claude Code, so it needs this token or an API key. With
+`login: true` and `sandbox.enabled: false`, Claude Code uses your own login instead.
 The token needs a Pro, Max, Ultra, Team or Enterprise plan.
 
 1. On the machine that has your Claude subscription, run `claude setup-token`.
@@ -58,9 +59,6 @@ The token needs a Pro, Max, Ultra, Team or Enterprise plan.
    credentials:
      - name: CLAUDE_CODE_OAUTH_TOKEN
        hosts: [api.anthropic.com]
-   login: true
-   sandbox:
-     enabled: true
    ```
 
 5. Create a new token before the year ends. The token lasts one year.
@@ -69,7 +67,7 @@ Claude Code sends the token as `Authorization: Bearer` from a private `HOME`.
 
 ## Copy more login files
 
-With the sandbox, `login.copy` lists more paths below your home, as a block in place of `true`.
+`login.copy` lists more paths below your home, as a block in place of `true`.
 
 `settings.json` and `~/.claude.json` hold hooks and MCP servers that run as the step. Copy them
 only when you wrote every line in them.
@@ -79,8 +77,6 @@ only when you wrote every line in them.
    ```yaml
    login:
      copy: [.claude/skills, .claude/CLAUDE.md]
-   sandbox:
-     enabled: true
    ```
 
 2. Restart the runner.
@@ -93,7 +89,7 @@ only when you wrote every line in them.
 | `hosts` | The HTTPS hosts that can receive the value, each with an optional port. No wildcards |
 | `file` | A file that holds the value, which is one line. The runner reads it at each use, so a new key applies to the next request. Without `file`, the value is the runner's own variable `name`. A Kubernetes runner has no `file`: the value is the Secret's key `name` |
 | `login` | `true` lets a local runner's steps use the logins made on that machine. See [Login mode](#login-mode) |
-| `login.copy` | With the sandbox, the paths below your home that the runner copies into the run's private home. The default is an empty list. Without the sandbox, `runner.yaml` is rejected when it sets `login.copy` |
+| `login.copy` | The paths below your home that the runner copies into the run's private home. The default is an empty list. With `sandbox.enabled: false`, `runner.yaml` is rejected when it sets `login.copy` |
 
 A path in `login.copy` is a file or a directory. If a path does not exist, or has a symbolic link
 anywhere in it, the run fails before its first step and names the path. A skill linked to another
@@ -106,10 +102,10 @@ folder is such a link. One run copies at most 64 MiB. The runner copies nothing 
 | Anthropic API key, `ANTHROPIC_API_KEY` | Yes | Yes | Billed to the key owner |
 | Bedrock, Google Cloud or Foundry variables | Yes | Yes | Billed through the provider |
 | OpenAI API key, `OPENAI_API_KEY` | Yes | Yes | `codex exec` ignores it, so the runner pipes it to `codex login --with-api-key` in the run's private home before the first step |
-| Claude login, `login: true` | No | Yes | Local runners without the sandbox only: the step uses your real home and keychain. With the sandbox, use the token below |
-| Claude `setup-token`, `CLAUDE_CODE_OAUTH_TOKEN` | No | Yes | Lasts one year, so a run never refreshes it. Local or Kubernetes. Needed for Claude Code in a sandboxed login run |
-| ChatGPT login, `login: true` | No | Yes | Local runners only, with `slots: 1`. With the sandbox, a refresh in a run can break your own login. See [When a login refreshes inside a run](#when-a-login-refreshes-inside-a-run) |
-| Pi login, `login: true` | No | Yes | Local runners only. With the sandbox, it has the same risk as the ChatGPT login |
+| Claude login, `login: true` | No | Yes | Only with `sandbox.enabled: false`: the step uses your real home and keychain. In the sandbox, use the token below |
+| Claude `setup-token`, `CLAUDE_CODE_OAUTH_TOKEN` | No | Yes | Lasts one year, so a run never refreshes it. Local or Kubernetes. Needed for a Claude subscription in the sandbox |
+| ChatGPT login, `login: true` | No | Yes | Local runners only, with `slots: 1`. A refresh in a run can break your own login. See [When a login refreshes inside a run](#when-a-login-refreshes-inside-a-run) |
+| Pi login, `login: true` | No | Yes | Local runners only. It has the same risk as the ChatGPT login |
 
 This table is a reading of the vendor pages below, not legal advice. Check your own agreement with
 each provider.
@@ -270,13 +266,13 @@ open the pull request, so the shipped `publish.sh` opens it from what `agents/pu
 `login: true` in `runner.yaml` lets a local runner's steps use the logins made on that machine.
 What a step gets depends on the [sandbox](sandbox.md).
 
-- **Without the sandbox**, a step runs as the OS user and can already read and write the whole
-  home. It gets the real `HOME`, `USER` and `LOGNAME`, so git, `gh`, `ssh` and Claude Code's
-  keychain login work as they do in your terminal. Nothing is copied, and `login.copy` is an error.
-- **With `sandbox.enabled: true`**, the sandbox hides your real home. Steps get a private `HOME`,
+- **In the sandbox, which is the default**, your real home is hidden. Steps get a private `HOME`,
   as in every other mode, and the runner seeds it. Before the first step, the runner copies the
   files in the table into it, outside the sandbox. A step that edits a copy changes only its own
   run.
+- **With `sandbox.enabled: false`**, a step runs as the OS user and can already read and write the whole
+  home. It gets the real `HOME`, `USER` and `LOGNAME`, so git, `gh`, `ssh` and Claude Code's
+  keychain login work as they do in your terminal. Nothing is copied, and `login.copy` is an error.
 
 The runner copies contents only. It refuses a source that is a symbolic link or not a regular
 file. A link in your home therefore never leads a copy somewhere else. It never copies anything back to
@@ -292,6 +288,10 @@ your home.
 Codex keeps its login in `auth.json` only when `cli_auth_credentials_store` is `file`, which is its
 default. If you set it to `keyring` or `auto`, the login may be in the keychain, and the runner
 copies nothing. The runner skips a login file that is missing.
+
+On Linux, Claude Code keeps its login in `~/.claude/.credentials.json`. The runner copies this file only if
+`login.copy` names it. A copy has the risk of
+[a login that refreshes inside a run](#when-a-login-refreshes-inside-a-run), so prefer the token.
 
 With `OPENAI_API_KEY` in `credentials` as well, a login with the key replaces the run's copy of
 `auth.json`, because `codex exec` reads no key from its environment. A login run without the

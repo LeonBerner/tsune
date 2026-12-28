@@ -14,7 +14,7 @@ A runner is one of three kinds, which its `runner.yaml` chooses:
   Kubernetes.
 - **Kubernetes runner**: a process in the cluster that starts one gVisor Job for each run.
 
-The [sandbox](sandbox.md) can confine each step of a local runner to its own run. A local or Docker
+The [sandbox](sandbox.md) confines each step of a local runner to its own run, unless you turn it off. A local or Docker
 runner can keep [warm workspaces](warm-workspaces.md), so that runs start with the clone and
 dependencies in place.
 
@@ -35,7 +35,9 @@ dependencies in place.
 
    The command makes `~/.tsune` and saves the token in `~/.tsune/state/runner.token`. If `runner.yaml` exists
    and names another `token_file`, the command saves the token there.
-3. Write `~/.tsune/runner.yaml`:
+3. On Linux, [prepare the host](sandbox.md#prepare-a-linux-host-for-the-sandbox) for the sandbox. The runner
+   does not start without it.
+4. Write `~/.tsune/runner.yaml`:
 
    ```yaml
    control_plane: http://10.0.0.5:7331
@@ -48,18 +50,18 @@ dependencies in place.
        hosts: [api.anthropic.com]
    ```
 
-4. Set `GH_TOKEN` to a token for the bot.
-5. If the control plane has no [GitHub App](github-app.md), set `TSUNE_READ_TOKEN` to a second
+5. Set `GH_TOKEN` to a token for the bot.
+6. If the control plane has no [GitHub App](github-app.md), set `TSUNE_READ_TOKEN` to a second
    token that only reads the same repositories. The runs' agents get it in place of `GH_TOKEN`
    ([Which token an agent gets](credentials.md#which-token-an-agent-gets)).
-6. Check the runner:
+7. Check the runner:
 
    ```sh
    tsune runner check --repo owner/name
    ```
 
    The check runs one step that reaches the repository with the runner's token.
-7. Start the runner:
+8. Start the runner:
 
    ```sh
    tsune runner start
@@ -69,8 +71,7 @@ On Linux, start the runner with `deploy/systemd/tsune-runner.service`, so that t
 runner that crashed stop with it.
 
 Run a local runner under a dedicated OS account. You can also run the control plane and a runner
-in [one container](docker.md), where steps never see your home folder or your logins. To confine
-each step to its own run, turn on the [sandbox](sandbox.md#turn-on-the-sandbox).
+in [one container](docker.md).
 
 ## Add a Docker runner
 
@@ -554,8 +555,8 @@ then also sets these variables:
 **Caution:** Without the sandbox, do not put a password in the runner's `HTTP_PROXY`. Each step gets
 that variable as it is, unless its forge uses plain HTTP.
 
-`HOME` is a private directory that the runner removes after the job. With `login: true` and no
-sandbox, steps get the OS user's own `HOME`, `USER` and `LOGNAME` instead. A tool such as Claude
+`HOME` is a private directory that the runner removes after the job. With `login: true` and
+`sandbox.enabled: false`, steps get the OS user's own `HOME`, `USER` and `LOGNAME` instead. A tool such as Claude
 Code can then use a login made on that machine. A step without the sandbox can read that home
 anyway. With the sandbox, `login: true` works as
 [Logins in the sandbox](sandbox.md#logins-in-the-sandbox) says.

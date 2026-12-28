@@ -344,8 +344,8 @@ also needs a restart.
 | `env` | list of variable names | none | Variables that the runner passes from its environment to every step, which can read them. On Kubernetes, each names a key of the Secret. See [Runners](runners.md#reference) |
 | `acp` | list of program names | none | The programs that speak the Agent Client Protocol that this runner offers, such as `[opencode, gemini]`. Each is a plain name that the runner finds on `PATH`, or in the image of a Docker runner. Not allowed with `kubernetes` or `docker.harnesses`. See [Which jobs a runner takes](runners.md#which-jobs-a-runner-takes) |
 | `login` | boolean | `false` | `true` lets steps use the logins on this machine. Local runners only. See [Login mode](#login-mode) |
-| `login.copy` | list of paths | none | A block form, `login: {copy: [.claude/skills]}`, that also copies these paths below the user's home into a sandboxed run's private home. It copies contents only, never a symbolic link. An error without `sandbox.enabled`, and for a path that contains a [protected path](sandbox.md#protected-paths) or is in one |
-| `sandbox.enabled` | boolean | `false` | Run every step of a local runner in a sandbox: Seatbelt on macOS, bubblewrap on Linux. macOS and Linux only. Not allowed with `docker` or `kubernetes`. See [Sandboxing local runs](sandbox.md) |
+| `login.copy` | list of paths | none | A block form, `login: {copy: [.claude/skills]}`, that also copies these paths below the user's home into a sandboxed run's private home. It copies contents only, never a symbolic link. An error with `sandbox.enabled: false`, and for a path that contains a [protected path](sandbox.md#protected-paths) or is in one |
+| `sandbox.enabled` | boolean | `true` for a local runner | Run every step of a local runner in a sandbox: Seatbelt on macOS, bubblewrap on Linux. A runner that cannot run the sandbox does not start. `false` runs the steps without it. `true` is not allowed with `docker` or `kubernetes`. See [Sandboxing local runs](sandbox.md) |
 | `sandbox.read` | list of paths | none | More paths that sandboxed steps can read. It accepts `~` and paths relative to `runner.yaml`. A [protected path](sandbox.md#protected-paths) stays closed, and the runner prints a warning |
 | `sandbox.write` | list of paths | none | More paths that sandboxed steps can read and write. Every run shares them. A path that contains a [protected path](sandbox.md#protected-paths) or is in one is an error. So is one around or in [the factory or the `tsune` program](sandbox.md#paths-that-a-step-can-read-but-not-write) |
 | `sandbox.deny` | list of paths | none | More [protected paths](sandbox.md#protected-paths), which no sandboxed step can read or write. The runner protects its own files without an entry. It prints a warning for a path that does not exist |
@@ -565,9 +565,9 @@ A gate alert includes the pipeline's static `gate.message` and the job URL. Tsun
 
 ### Login mode
 
-With `login: true` and no `sandbox.enabled`, steps get the real `HOME`, `USER` and `LOGNAME`.
-With `sandbox.enabled`, steps keep a private home. The runner copies the Codex and Pi login files
-into it, and never copies anything back. [Login mode](credentials.md#login-mode) describes it.
+With `login: true`, steps keep a private home. The runner copies the Codex and Pi login files into it,
+and never copies anything back. Claude Code and Antigravity need a token or a key in `credentials`. With
+`sandbox.enabled: false`, steps get the real `HOME`, `USER` and `LOGNAME` instead. [Login mode](credentials.md#login-mode) describes it.
 
 ### Step users
 

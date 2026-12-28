@@ -3,14 +3,19 @@
 Run the control plane and one local runner on your machine, and give Tsune its first job. The
 result is a pull request in your repository.
 
-To build from source instead, see [Set up and contribute](dev/setup.md). To keep agents away from your home
-folder and logins, run both in one container instead, as [Docker](docker.md) says.
+To build from source instead, see [Set up and contribute](dev/setup.md). To run both in one container
+instead, see [Docker](docker.md).
+
+The runner runs each step in a [sandbox](sandbox.md), which keeps the agents out of your home folder. If your
+machine cannot run the sandbox, the runner does not start and says why.
 
 You need these:
 
 - Git
 - the GitHub CLI, signed in with `gh auth login`
 - a supported coding agent CLI on your `PATH`: `claude`, `codex`, `pi` or `agy`
+- on Linux, bubblewrap and what it needs, as
+  [Prepare a Linux host for the sandbox](sandbox.md#prepare-a-linux-host-for-the-sandbox) says
 
 ## Install Tsune
 
@@ -38,9 +43,19 @@ curl -fsSL https://raw.githubusercontent.com/LeonBerner/tsune/main/install.sh | 
    ```
 
    `tsune init` writes the files in [What `tsune init` writes](#what-tsune-init-writes).
-2. If you want a history of the files, run `git init` in `~/.tsune`, and commit them. Each later
+2. Run `claude setup-token` to make a token for Claude Code. The built-in agents use Claude Code, and a step
+   in the sandbox does not find your login. Then put this in `~/.tsune/runner.yaml` in place of `credentials: []`:
+
+   ```yaml
+   credentials:
+     - name: CLAUDE_CODE_OAUTH_TOKEN
+       hosts: [api.anthropic.com]
+   ```
+
+   If all your agents use Codex or Pi, leave this step out. The runner copies their logins into each run.
+3. If you want a history of the files, run `git init` in `~/.tsune`, and commit them. Each later
    command finds `~/.tsune` by itself, whatever directory you are in.
-3. Create an operator token and print it. You use it to sign in to the web app, and as `$TOKEN`
+4. Create an operator token and print it. You use it to sign in to the web app, and as `$TOKEN`
    in the shell.
 
    ```sh
@@ -48,26 +63,28 @@ curl -fsSL https://raw.githubusercontent.com/LeonBerner/tsune/main/install.sh | 
    echo "$TOKEN"
    ```
 
-4. Start the control plane in one terminal. It prints its URL, `http://127.0.0.1:7331`.
+5. Start the control plane in one terminal. It prints its URL, `http://127.0.0.1:7331`.
 
    ```sh
    GH_TOKEN=$(gh auth token) tsune start
    ```
 
-5. Start the local runner in another terminal. It logs the harnesses that it found on `PATH`.
+6. Start the local runner in another terminal. It logs the harnesses that it found on `PATH`. Leave out the
+   first line if you made no token for Claude Code.
 
    ```sh
+   export CLAUDE_CODE_OAUTH_TOKEN=<the token>
    GH_TOKEN=$(gh auth token) tsune runner start
    ```
 
-6. In another terminal, start a job. The agent does the work, opens a pull request, and merges it
+7. In another terminal, start a job. The agent does the work, opens a pull request, and merges it
    once its checks pass:
 
    ```sh
    tsune job start --repo owner/name "Fix the toast position"
    ```
 
-7. See how the job stands, with the command that the answer names:
+8. See how the job stands, with the command that the answer names:
 
    ```sh
    tsune job show <job>
@@ -121,13 +138,12 @@ its own. If you named a directory, pass its `config.yaml` or `runner.yaml` to ea
 
 | Flag | What it does |
 | --- | --- |
-| `--login` | Sets `credentials: []` and `login: true` in `runner.yaml`, so that steps reuse the CLI logins in your real home directory. See [Login mode](credentials.md#login-mode) |
-| `--sandbox` | Sets `sandbox.enabled: true` in `runner.yaml`. Each step then runs in Seatbelt on macOS or bubblewrap on Linux, and can write only its own run. See [Sandbox](sandbox.md) |
+| `--login` | Sets `credentials: []` and `login: true` in `runner.yaml`, so that each run gets a copy of your Codex and Pi logins. See [Login mode](credentials.md#login-mode) |
 | No flags | Writes starter templates, where you set `github.repositories` and `credentials` by hand. See [Credentials](credentials.md) |
 
-- **Logins in the sandbox.** With `--login` and the sandbox, steps get a private home that holds a
-  copy of your Codex and Pi logins. Claude Code then needs `CLAUDE_CODE_OAUTH_TOKEN`, from
-  `claude setup-token`, in `credentials`.
+- **Logins.** The copy of a login is in the private home of the run. Claude Code and Antigravity have
+  their logins in the keychain, so they need a token or a key in `credentials`.
+  [Login mode](credentials.md#login-mode) has the details.
 - **API keys.** To use API keys such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` instead of logins,
   leave out `--login`. List each key with its hosts under `credentials:` in `runner.yaml`, which
   starts with `ANTHROPIC_API_KEY`. Export the keys where the runner starts. Steps never hold the

@@ -91,8 +91,10 @@ end up owned by UID 7331, so edit them through `docker exec` too.
 
 ## Turn on the sandbox
 
-On Linux, a local runner can run each step under bubblewrap, which hides everything but the
-step's own run. In a container, bubblewrap needs three `docker run` options. The options turn off
+In this container, the sandbox is off by default. Other local runners on Linux run each step under
+bubblewrap, which hides everything but the step's own run.
+
+In a container, bubblewrap needs three `docker run` options. The options turn off
 the system call filter of Docker, its AppArmor profile and its masked `/proc` for the whole
 container. A step then has more of your machine's kernel to attack. In return, each run inside
 the container gets a wall around it. [Why the sandbox is off](#why-the-sandbox-is-off) gives the
@@ -187,7 +189,7 @@ runner's `runner.yaml` from the container's environment, so there is no `runner.
 | `TSUNE_RUNNER_ENV` | Steps, which can read them | More variables for steps, named and separated by commas, such as `LINEAR_API_KEY,NPM_TOKEN`. Each one must be set. If one is not set, the container stops at start and names it |
 | `TSUNE_RUNNER_ACP` | The runner | The programs that speak the Agent Client Protocol that the runner offers, separated by commas, such as `opencode,gemini`. This image has none, so build an image on it that installs them. See [Any agent that speaks ACP](agents-and-skills.md#run-any-agent-that-speaks-acp) |
 | `TSUNE_SLOTS` | The runner | How many runs at once. The default is 2. See [Slots](#slots) |
-| `TSUNE_SANDBOX` | The runner | `true` also runs each step under bubblewrap. It needs three more Docker options. See [Turn on the sandbox](#turn-on-the-sandbox) |
+| `TSUNE_SANDBOX` | The runner | The default is `false`. `true` also runs each step under bubblewrap. It needs three more Docker options. See [Turn on the sandbox](#turn-on-the-sandbox) |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` | The control plane | [Start jobs from Linear](linear.md) |
 | `TSUNE_PUBLIC_URL`, `TSUNE_TRUSTED_PROXIES`, `TSUNE_LISTEN`, `TSUNE_GITHUB_SIGNIN`, `TSUNE_ALLOW_TOKEN_ONLY_PUBLIC` | The control plane | How people reach the control plane through what runs in front of it, and how they sign in. They take the place of `server.public_url`, `server.trusted_proxies`, `server.listen`, `auth.github.enabled` and `auth.allow_token_only_public`. See [Reach Tsune from another device](remote-access.md) |
 | `TSUNE_PROXY_HEADER`, `TSUNE_PROXY_MATCH`, `TSUNE_PROXY_SECRET` | The control plane | Sign people in from a header that the proxy in front sets, with the secret that the proxy sends. They take the place of `auth.proxy.header` and `auth.proxy.match`. See [Sign people in at the proxy](remote-access.md#sign-people-in-at-the-proxy) |
@@ -293,7 +295,7 @@ UID 1000.
 | `--cap-add SYS_ADMIN --security-opt apparmor=unconfined --security-opt systempaths=unconfined` | `pivot_root: Operation not permitted` |
 | `--privileged` | Works |
 
-Steps therefore run without the sandbox unless you turn it on. The separate users still keep them
+So the container writes `sandbox.enabled: false` for its runner unless you turn the sandbox on. The separate users still keep them
 away from `/data` and the runner's token.
 
 A runner's first contact sets the strongest isolation that its token can claim. The control
@@ -320,6 +322,6 @@ container stops. `docker logs tsune` says why.
 
 | Compared with | One container gains | One container gives up |
 | --- | --- | --- |
-| A runner on your machine | Agents cannot read your home folder or files, and Docker is the only thing to install | `login: true`, and the macOS Seatbelt sandbox does not apply |
+| A runner on your machine | Docker is the only thing to install, and a step finds none of the programs and files of your machine | `login: true`, and the macOS Seatbelt sandbox does not apply |
 | A Docker runner on the host | No Docker socket, and one command starts it | A fresh container for each run. Here steps share one container while they run |
 | A Kubernetes runner | No cluster to run | A pod for each run, network policies and the egress proxy |

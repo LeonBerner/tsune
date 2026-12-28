@@ -42,14 +42,14 @@ Until the first release, [build from source](#build-from-source-instead).
 
 ## Build from source instead
 
-To run code from `main` that is not in a release yet, build Tsune on the VM. These commands do
-not turn on the [sandbox](#the-sandbox-on-a-vm), which the script turns on.
+To run code from `main` that is not in a release yet, build Tsune on the VM. The runner does not start if
+the VM cannot run the [sandbox](#the-sandbox-on-a-vm).
 
 1. As root, with Go and Node.js installed at the versions in
    [`.tool-versions`](../.tool-versions), run these commands one at a time. If a command fails, stop there:
 
    ```sh
-   apt-get install -y ca-certificates curl git gh
+   apt-get install -y bubblewrap ca-certificates curl git gh
    git clone https://github.com/LeonBerner/tsune.git /usr/local/src/tsune
    cd /usr/local/src/tsune
    (cd web && npm ci && npm run build)
@@ -74,7 +74,10 @@ not turn on the [sandbox](#the-sandbox-on-a-vm), which the script turns on.
    systemctl daemon-reload
    ```
 
-2. Continue with [Configure Tsune](#configure-tsune).
+2. On Ubuntu 23.10 and later, add the AppArmor profile for bubblewrap, as
+   [Prepare a Linux host for the sandbox](sandbox.md#prepare-a-linux-host-for-the-sandbox) says. The script
+   does this, and these commands do not.
+3. Continue with [Configure Tsune](#configure-tsune).
 
 ## Configure Tsune
 
@@ -315,7 +318,7 @@ download changes no token. For the token of the runner, it asks `tsune runner se
 | --- | --- |
 | Has no token | Runs `tsune init`, and moves the new token to the runner |
 | Has a token | Keeps it, and does not run `tsune init`. The script cannot see if the token still works |
-| Has no `runner.yaml`, also after `tsune init` | Stops and says what to do, because the steps would run without the sandbox |
+| Has no `runner.yaml`, also after `tsune init` | Stops and says what to do, because the runner would start without your `credentials` and your `sandbox.deny` |
 | Has a `control_plane` in `runner.yaml` that is not a loopback address | Leaves the token alone, does not run `tsune init`, and says so. For a control plane on this VM too, run `tsune init` as `tsune` |
 
 If a token waits in `/home/tsune/.tsune/state/runner.token`, the script moves it to the runner, also when the
@@ -323,13 +326,11 @@ runner has one. It does not do this for a `control_plane` on another machine.
 
 ### The sandbox on a VM
 
-The setup script turns the sandbox on, so each step runs under bubblewrap and can write only its
-own run. [Sandboxing local runs](sandbox.md) lists what a step can read and write. The script:
+Each step runs under bubblewrap and can write only its own run. [Sandboxing local runs](sandbox.md) lists what a step can read and write. The script:
 
 - installs bubblewrap
 - on Ubuntu 23.10 and later, installs the AppArmor profile that lets bwrap create user
   namespaces ([What bubblewrap needs on Linux](sandbox.md#prepare-a-linux-host-for-the-sandbox))
-- runs `tsune init --sandbox`, which sets `sandbox.enabled: true` in `runner.yaml`
 - installs Claude Code and Codex as root under `/opt/tsune-agents`, where the runner's user can
   run them but not change them. No job can then replace what a later job runs.
 

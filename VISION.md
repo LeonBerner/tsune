@@ -39,9 +39,9 @@ Nothing in this list exists yet. [What comes next](#what-comes-next) gives the o
   else. A new workflow is then a pipeline or a recipe, and not a feature of the engine.
 - **Only your changes in your folder.** The defaults move into the program. Your folder then holds
   only the files that you change, and a command shows what is in effect and where it comes from.
-- **Safe by default.** A step will run in a sandbox by default, and it will not reach the controls
-  of Tsune. Today the sandbox is off by default, as [Security](SECURITY.md#runners) says. Safety
-  is the one place where Tsune has a firm opinion. You can still change each default.
+- **Safe by default.** On a local runner, a step runs in a sandbox by default, and it does not reach the
+  controls of Tsune. [Security](SECURITY.md#runners) says what each runner stops. Safety is the one place
+  where Tsune has a firm opinion. You can still change each default.
 - **The same program on each machine.** Later each machine runs the same program, and one of them
   has the main role. The first version targets one machine, and its design keeps more possible.
 
