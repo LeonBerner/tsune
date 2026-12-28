@@ -148,8 +148,8 @@ func (r *stepsRun) restore(ctx context.Context) bool {
 	r.restored = true
 	if checkpoint := r.request.Checkpoint; r.base != nil && checkpoint != nil && checkpoint.HeadSHA != "" {
 		change := contract.ReadCheckpoint(checkpoint)
-		// The earlier gate checked what this change builds on, but only if it knew the base branch.
-		checked := checkpoint.BaseRef != "" || r.base.ref == ""
+		// The earlier gate checked what this change builds on, but only against its own base.
+		checked := checkpoint.BaseRef == r.base.ref
 		if outside, err := builtOn(change, checkpoint); err == nil && checked {
 			r.base.commits = append(r.base.commits, outside...)
 		}

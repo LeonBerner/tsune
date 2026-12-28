@@ -68,6 +68,7 @@ func TestACheckpointIsAnErrorWhenOneOfItsGitCommandsDoesNotStart(t *testing.T) {
 			directory, _ := gittest.Repository(t)
 			shell(t, directory, script)
 			workspace := gitWorkspace(t, directory)
+			workspace.Branch = "tsune/j_1"
 			return func(sandbox Sandbox) error {
 				workspace := workspace
 				workspace.Sandbox = sandbox
@@ -78,7 +79,7 @@ func TestACheckpointIsAnErrorWhenOneOfItsGitCommandsDoesNotStart(t *testing.T) {
 	}
 	for name, prepare := range map[string]func(t *testing.T) func(sandbox Sandbox) error{
 		"save":                       saves("main", ""),
-		"save without a base branch": saves("", ""),
+		"save without a base branch": saves("", "git update-ref refs/remotes/origin/tsune/j_1 HEAD"),
 		"save a merge of an older commit of the base": saves("main", `git reset -q --hard "$(git commit-tree -p HEAD -p origin/main~1 -m Merge "HEAD^{tree}")"`),
 		"empty the submodules": func(t *testing.T) func(sandbox Sandbox) error {
 			directory, _ := gittest.Repository(t)

@@ -293,9 +293,9 @@ func (c cleanGit) branchHead(ctx context.Context, workspace workspaceGit, branch
 	if branch == "" {
 		return "", nil
 	}
-	sha, err := workspace.output(ctx, "rev-parse", "--verify", "--quiet", originBranches+branch+"^{commit}")
-	if err != nil {
-		return "", nil
+	found, sha, err := workspace.answer(ctx, "rev-parse", "--verify", "--quiet", originBranches+branch+"^{commit}")
+	if err != nil || !found {
+		return "", err
 	}
 	err = c.onBase(ctx, sha, []string{head})
 	if unknown := (*unknownParentError)(nil); errors.As(err, &unknown) {

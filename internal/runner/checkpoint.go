@@ -519,7 +519,8 @@ func resolveCheckpointBase(ctx context.Context, git workspaceGit, baseBranch, ex
 	if err != nil {
 		return "", fmt.Errorf("read the name of %s: %w", base, err)
 	}
-	if except != "" && name == except {
+	// A plain ref in place of a symbolic one names no branch, so it can be the branch in except.
+	if except != "" && (name == "" || name == except) {
 		return "", nil
 	}
 	return base, nil
