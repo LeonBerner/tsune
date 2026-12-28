@@ -43,6 +43,7 @@ const (
 	ChecksSeen      Type = "checks.seen"
 	StewardRequeued Type = "steward.requeued"
 	PRCommented     Type = "pr.commented"
+	RepoFilesRead   Type = "repository_files.read"
 )
 
 // Version is the body's current version, which is stored beside it.
@@ -85,6 +86,8 @@ type Created struct {
 	// forked job starts from.
 	FactorySnapshot string `json:"factory_snapshot,omitempty"`
 	BaseSHA         string `json:"base_sha,omitempty"`
+	// RepositoryFiles is the hash of the files that an eval job takes from the job it replays.
+	RepositoryFiles string `json:"repository_files,omitempty"`
 	// ReplayOf is the job an eval job replays, and Trial which of its eval's
 	// replays of that job it is, from 1.
 	ReplayOf string `json:"replay_of,omitempty"`
@@ -294,8 +297,17 @@ type Commented struct {
 	RetryAt *time.Time `json:"retry_at,omitempty"`
 }
 
+// FilesRead is the files of the repository that the job uses from now on, as they were at Commit.
+type FilesRead struct {
+	Move
+	Hash   string `json:"hash"`
+	Commit string `json:"commit"`
+}
+
 func (Commented) Type() Type   { return PRCommented }
+func (FilesRead) Type() Type   { return RepoFilesRead }
 func (Commented) Version() int { return 1 }
+func (FilesRead) Version() int { return 1 }
 
 func (Created) Type() Type     { return JobCreated }
 func (Started) Type() Type     { return RunStarted }
