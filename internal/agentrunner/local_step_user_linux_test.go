@@ -144,6 +144,31 @@ func TestStepsRunAsTheStepUserAndWriteTheirOwnRun(t *testing.T) {
 	}
 }
 
+func TestTheProxyIsTheOnlyWayOutOfAStepUsersStep(t *testing.T) {
+	opened, closed := newNeighbour(t), newNeighbour(t)
+	s := newStepUserRunner(t, Sandbox{Enabled: true, Reach: []string{opened.address}}, "nobody")
+	if err := ask(nil, closed.address); err != nil {
+		t.Fatalf("the service does not answer without the sandbox: %v", err)
+	}
+	request := sandboxedRequest(`id -un
+echo "through the proxy: $(curl -sS --max-time 5 --noproxy none.invalid http://` + opened.address + `/ 2>&1)"
+echo "directly: $(curl -sS --max-time 5 --noproxy '*' http://` + opened.address + `/ 2>&1)"
+echo "closed: $(curl -sS --max-time 5 --noproxy '*' http://` + closed.address + `/ 2>&1)"`)
+	showStepsOfAFailure(t, s.data, request.RunID)
+	if result := s.local.Execute(t.Context(), request); result.State != runner.StateSucceeded {
+		t.Fatalf("result = %+v", result)
+	}
+	output := printedBySteps(t, s.data, request.RunID)["probe"]
+	for _, want := range []string{"nobody\n", "through the proxy: reached\n", "directly: reached\n", "closed: curl: "} {
+		if !strings.Contains(output, want) {
+			t.Errorf("the step printed no %q", want)
+		}
+	}
+	if asked := closed.asked.Load(); asked != 1 {
+		t.Errorf("a service that sandbox.reach does not name got %d requests, want only the one from outside the sandbox", asked)
+	}
+}
+
 func TestAStepAsTheStepUserCannotReadTheRunnersTokenOrData(t *testing.T) {
 	s := newStepUserRunner(t, Sandbox{}, "nobody")
 	for _, script := range []string{

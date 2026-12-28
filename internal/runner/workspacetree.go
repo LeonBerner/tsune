@@ -94,7 +94,11 @@ func emptySubmodules(ctx context.Context, git workspaceGit, tree string) error {
 		// With dirty, git compares only the commit, and runs nothing in the submodule.
 		{"diff-files", "--ignore-submodules=dirty"},
 	}
-	if git.run(ctx, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}") == nil {
+	hasCommit, _, err := git.answer(ctx, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	if err != nil {
+		return fmt.Errorf("read git HEAD: %w", err)
+	}
+	if hasCommit {
 		compare = append(compare, []string{"diff-tree", "--ignore-submodules=none", "-r", "HEAD", tree})
 	}
 	root, err := os.OpenRoot(git.dir)

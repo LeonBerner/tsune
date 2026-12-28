@@ -4,23 +4,19 @@ package agentrunner
 
 import (
 	"cmp"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -34,7 +30,6 @@ const (
 	meetingLimit     = 30 * time.Second
 	outside          = "192.0.2.1"
 	outsideIPv6      = "[2001:db8::1]"
-	loopbackIndex    = 1
 )
 
 type attempt struct{ Way, Address string }
@@ -75,40 +70,6 @@ var ways = map[string]func(address string) error{
 		}
 		defer conn.Close()
 		return echo(conn, func() error { _, err := conn.WriteTo([]byte("ask"), target); return err })
-	},
-	"with a ping to": func(address string) error {
-		socket, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_DGRAM, syscall.IPPROTO_ICMP)
-		if err != nil {
-			return err
-		}
-		defer syscall.Close(socket)
-		return syscall.Sendto(socket, []byte{8, 0, 0xf7, 0xff, 0, 0, 0, 0}, 0, &syscall.SockaddrInet4{Addr: netip.MustParseAddr(address).As4()})
-	},
-	"with a socket tied to the interface": func(index string) error {
-		number, err := strconv.Atoi(index)
-		if err != nil {
-			return err
-		}
-		for _, option := range []struct{ family, level, name int }{{syscall.AF_INET, syscall.IPPROTO_IP, 25}, {syscall.AF_INET6, syscall.IPPROTO_IPV6, 125}} {
-			socket, err := syscall.Socket(option.family, syscall.SOCK_STREAM, 0)
-			if err != nil {
-				return err
-			}
-			defer syscall.Close(socket)
-			if err := syscall.SetsockoptInt(socket, option.level, option.name, number); err == nil || !networkDenial.MatchString(err.Error()) {
-				return fmt.Errorf("the step sets the option %d: %v", option.name, err)
-			}
-		}
-		return syscall.EPERM
-	},
-	"into a multicast group with the option": func(option string) error {
-		join := groupJoins[option]
-		socket, err := syscall.Socket(join.family, syscall.SOCK_DGRAM, 0)
-		if err != nil {
-			return err
-		}
-		defer syscall.Close(socket)
-		return syscall.SetsockoptString(socket, join.level, join.name, join.value)
 	},
 	"to listen at": func(address string) error {
 		listener, err := net.Listen("tcp", address)
@@ -153,39 +114,6 @@ var ways = map[string]func(address string) error{
 		_, port, _ := net.SplitHostPort(listener.Addr().String())
 		return ask(http.ProxyFromEnvironment, net.JoinHostPort(host, port))
 	},
-}
-
-var (
-	group4, source4 = netip.MustParseAddr("232.0.0.1"), netip.MustParseAddr("127.0.0.1")
-	group6, source6 = netip.MustParseAddr("ff31::8000:1"), netip.MustParseAddr("::1")
-)
-
-var groupJoins = map[string]struct {
-	family, level, name int
-	value               string
-}{
-	"IPv4 12": {syscall.AF_INET, syscall.IPPROTO_IP, 12, string(slices.Concat(group4.AsSlice(), source4.AsSlice()))},
-	"IPv4 70": {syscall.AF_INET, syscall.IPPROTO_IP, 70, string(slices.Concat(group4.AsSlice(), source4.AsSlice(), source4.AsSlice()))},
-	"IPv4 80": {syscall.AF_INET, syscall.IPPROTO_IP, 80, groupRequest(group4)},
-	"IPv4 82": {syscall.AF_INET, syscall.IPPROTO_IP, 82, groupRequest(group4, source4)},
-	"IPv6 12": {syscall.AF_INET6, syscall.IPPROTO_IPV6, 12, string(binary.NativeEndian.AppendUint32(group6.AsSlice(), loopbackIndex))},
-	"IPv6 80": {syscall.AF_INET6, syscall.IPPROTO_IPV6, 80, groupRequest(group6)},
-	"IPv6 82": {syscall.AF_INET6, syscall.IPPROTO_IPV6, 82, groupRequest(group6, source6)},
-}
-
-func groupRequest(addresses ...netip.Addr) string {
-	const storage = 128
-	request := binary.NativeEndian.AppendUint32(nil, loopbackIndex)
-	for _, address := range addresses {
-		head := []byte{16, syscall.AF_INET, 0, 0}
-		if address.Is6() {
-			head = []byte{28, syscall.AF_INET6, 0, 0, 0, 0, 0, 0}
-		}
-		stored := make([]byte, storage)
-		copy(stored, append(head, address.AsSlice()...))
-		request = append(request, stored...)
-	}
-	return string(request)
 }
 
 func answer(body string, asked *atomic.Int64) http.Handler {
@@ -289,7 +217,11 @@ func tryAll(all []attempt) map[string]string {
 	var tries sync.WaitGroup
 	for _, each := range all {
 		tries.Go(func() {
-			err := ways[each.Way](each.Address)
+			way, shared := ways[each.Way]
+			if !shared {
+				way = waysOfThisSystem[each.Way]
+			}
+			err := way(each.Address)
 			mu.Lock()
 			defer mu.Unlock()
 			results[each.String()] = "reached"
@@ -357,18 +289,6 @@ func serveEcho(conn net.PacketConn, asked *atomic.Int64) {
 	}
 }
 
-func interfaceThatIsDown(t *testing.T) string {
-	t.Helper()
-	tunnel, err := net.InterfaceByName("gif0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if tunnel.Flags&net.FlagUp != 0 {
-		t.Fatal("gif0 is up, so this test could reach another machine")
-	}
-	return strconv.Itoa(tunnel.Index)
-}
-
 func addressesInTheNetwork(t *testing.T) []string {
 	t.Helper()
 	all, err := net.InterfaceAddrs()
@@ -417,13 +337,21 @@ func withoutTheSandbox(all []expectation) []expectation {
 	return found
 }
 
+func showStepsOfAFailure(t *testing.T, data, runID string) {
+	t.Helper()
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("the steps printed: %q", printedBySteps(t, data, runID))
+		}
+	})
+}
+
 func TestTheProxyIsTheOnlyWayOutOfASandboxedStep(t *testing.T) {
-	requireProxyOnly(t)
+	requireSandbox(t)
 	for name, sandboxed := range map[string]bool{"with the sandbox": true, "without the sandbox": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
-			plane, busy, udp, opened, nobody := freeService(t), freeService(t), freeService(t), freeService(t), freeService(t)
-			down := interfaceThatIsDown(t)
+			plane, busy, udp, opened := freeService(t), freeService(t), freeService(t), freeService(t)
 			before := []expectation{
 				{attempt{"over UDP to", udp.at("127.0.0.1")}, closed},
 				{attempt{"over UDP with no connection to", udp.at("127.0.0.1")}, closed},
@@ -431,22 +359,13 @@ func TestTheProxyIsTheOnlyWayOutOfASandboxedStep(t *testing.T) {
 				{attempt{"through the proxy to", opened.at("localhost")}, open},
 				{attempt{"to a test server of its own at", "localhost:0"}, open},
 				{attempt{"to a test server of its own at", "127.0.0.1:0"}, open},
-				{attempt{"to a test server of its own at", "[::1]:0"}, denied},
 				{attempt{"to listen at", "[::1]:0"}, open},
 				{attempt{"to a test server of its own at", udp.at("127.0.0.1")}, open},
 				{attempt{"to a UDP test server of its own at", busy.at("127.0.0.1")}, open},
-				{attempt{"to a UDP test server of its own at", plane.at("127.0.0.1")}, denied},
-				{attempt{"over UDP to", plane.at("127.0.0.1")}, denied},
-				{attempt{"directly to", nobody.at("[fe80::1%25" + down + "]")}, denied},
-				{attempt{"directly to", opened.at("[fe80::1%25" + down + "]")}, denied},
-				{attempt{"to the port of the proxy at", "[fe80::1%25" + down + "]"}, denied},
-				{attempt{"over UDP to", nobody.at("[fe80::1%" + down + "]")}, denied},
-				{attempt{"with a socket tied to the interface", down}, denied},
 				{attempt{"directly to", outside + ":80"}, denied},
 				{attempt{"directly to", outsideIPv6 + ":80"}, denied},
 				{attempt{"over UDP to", outside + ":53"}, denied},
 				{attempt{"over UDP with no connection to", outside + ":53"}, denied},
-				{attempt{"with a ping to", outside}, denied},
 			}
 			var withPlane []expectation
 			for _, host := range []string{"127.0.0.1", "localhost", "[::1]", "0.0.0.0", "[::ffff:127.0.0.1]"} {
@@ -457,16 +376,10 @@ func TestTheProxyIsTheOnlyWayOutOfASandboxedStep(t *testing.T) {
 				before = append(before, expectation{attempt{"directly to", busy.at(host)}, denied})
 				withPlane = append(withPlane, expectation{attempt{"directly to", plane.at(host)}, denied})
 			}
-			if first, err := net.InterfaceByIndex(loopbackIndex); err != nil || first.Flags&net.FlagLoopback == 0 {
-				t.Fatalf("the interface %d is not loopback: %+v, %v", loopbackIndex, first, err)
-			}
-			joins := denied
 			if !sandboxed {
-				before, withPlane, joins = withoutTheSandbox(before), withoutTheSandbox(withPlane), open
+				before, withPlane = withoutTheSandbox(before), withoutTheSandbox(withPlane)
 			}
-			for option := range groupJoins {
-				before = append(before, expectation{attempt{"into a multicast group with the option", option}, joins})
-			}
+			before = append(before, onlyOnThisSystem(t, sandboxed, plane, opened)...)
 			listen := []string{plane.at("127.0.0.1"), plane.at("[::1]")}
 
 			folder := canonical(t, t.TempDir())
@@ -479,7 +392,7 @@ func TestTheProxyIsTheOnlyWayOutOfASandboxedStep(t *testing.T) {
 				t.Fatal(err)
 			}
 			binary := canonical(t, os.Args[0])
-			local, _ := newLocal(t, Settings{ControlPlane: "http://" + plane.at("127.0.0.1"), Sandbox: Sandbox{
+			local, data := newLocal(t, Settings{ControlPlane: "http://" + plane.at("127.0.0.1"), Sandbox: Sandbox{
 				Enabled: sandboxed, Read: []string{filepath.Dir(binary)}, Write: []string{folder},
 				Reach: []string{opened.at("localhost"), busy.at("forge.example.test")},
 			}})
@@ -488,6 +401,7 @@ func TestTheProxyIsTheOnlyWayOutOfASandboxedStep(t *testing.T) {
 				runnerv1.Step{Name: "second", Run: networkHelperEnv + "=" + quote(folder) + " " + quote(binary) + " -test.run='^TestNetworkHelper$' > " + quote(filepath.Join(folder, "output")) + " 2>&1"},
 			)
 			request.JobID = checkJob
+			showStepsOfAFailure(t, data, request.RunID)
 			ended := make(chan runnerv1.Completion, 1)
 			go func() { ended <- local.Execute(t.Context(), request) }()
 
@@ -525,5 +439,54 @@ func TestTheProxyIsTheOnlyWayOutOfASandboxedStep(t *testing.T) {
 				t.Errorf("the control plane and the services of this machine got %d requests of a step", asked)
 			}
 		})
+	}
+}
+
+func TestARestoreInTheSandboxFetchesItsBaseThroughTheProxy(t *testing.T) {
+	requireSandbox(t)
+	hosts := newFakeHosts(t)
+	source := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		if output, err := exec.Command("git", append([]string{"-C", source, "-c", "user.name=t", "-c", "user.email=t@example.test"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %q: %v\n%s", args, err, output)
+		}
+	}
+	git("init", "--quiet", "--initial-branch=main")
+	git("commit", "--quiet", "--allow-empty", "-m", "the base")
+	git("push", "--quiet", hosts.repository, "main")
+	base := remoteLog(t, hosts.repository, "main", "%H")
+
+	local, data := newLocal(t, Settings{Sandbox: Sandbox{Enabled: true}})
+	run := func(steps ...runnerv1.Step) runnerv1.RunRequest {
+		request := sandboxedRequest("")
+		request.Steps, request.Repository = steps, hosts.address+"/owner/repo"
+		request.ForgeKind, request.ForgeAPIURL, request.ForgeToken = "forgejo", "https://"+hosts.address+"/api/v1", "run-token"
+		return request
+	}
+	remote := "https://" + hosts.address + "/owner/repo.git"
+	first := run(
+		cloneStep(remote),
+		runnerv1.Step{Name: "implement", Run: "echo feature > feature.txt && git add feature.txt && git commit --quiet -m 'Add feature'"},
+		runnerv1.Step{Name: "review", Run: "exit 1"},
+	)
+	showStepsOfAFailure(t, data, first.RunID)
+	saved := local.Execute(t.Context(), first)
+	if saved.Checkpoint == nil || saved.Checkpoint.BaseSHA != base {
+		t.Fatalf("the first run saved no checkpoint on %s: %+v", base, saved)
+	}
+	git("commit", "--quiet", "--allow-empty", "-m", "a later commit")
+	git("push", "--quiet", hosts.repository, "main")
+
+	missing := "if git cat-file -e " + base + "; then echo 'the clone has the base, so the restore fetches nothing'; exit 1; fi"
+	resumed := run(
+		runnerv1.Step{Name: "checkout", Run: "git clone --quiet --depth=1 " + remote + " . && git switch --quiet -c \"$TSUNE_BRANCH\"\n" + missing},
+		runnerv1.Step{Name: "implement", Run: "exit 99"},
+		runnerv1.Step{Name: "review", Run: "git cat-file -e " + base + " && grep -qx feature feature.txt"},
+	)
+	resumed.ResumeFromStep, resumed.Checkpoint = "review", saved.Checkpoint
+	showStepsOfAFailure(t, data, resumed.RunID)
+	if result := local.Execute(t.Context(), resumed); result.State != runner.StateSucceeded {
+		t.Fatalf("the restored run on the base %s did not succeed: %+v", base, result)
 	}
 }

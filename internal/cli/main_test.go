@@ -15,6 +15,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/fakegh"
 	"github.com/LeonBerner/tsune/internal/porttest"
 	"github.com/LeonBerner/tsune/internal/runner/gittest"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 	"github.com/LeonBerner/tsune/internal/splittest"
 )
 
@@ -28,6 +29,7 @@ const (
 var errDefaultPort = porttest.ErrDefaultPort
 
 func TestMain(m *testing.M) {
+	sandbox.BecomeStep(os.Args)
 	if os.Getenv(asTsuneEnv) != "" {
 		porttest.RefuseIn(os.Getenv(refusedEnv))
 		os.Exit(Execute(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr, "test"))

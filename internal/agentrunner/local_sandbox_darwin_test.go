@@ -23,8 +23,6 @@ var sandboxDenial = regexp.MustCompile(`Operation not permitted`)
 
 var networkDenial = regexp.MustCompile(`operation not permitted`)
 
-func requireProxyOnly(*testing.T) {}
-
 // Every Mac has Seatbelt, so the sandbox tests fail where it cannot run.
 func requireSandbox(*testing.T) {}
 

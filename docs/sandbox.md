@@ -16,7 +16,8 @@ gives that level. [Runner security](runner-security.md) says what each level doe
 ## Prepare a Linux host for the sandbox
 
 On Linux the sandbox uses bubblewrap, the `bwrap` that the runner finds on its `PATH` when it
-starts. bwrap needs unprivileged user namespaces, and it mounts a fresh `/proc` for each step.
+starts. bwrap needs unprivileged user namespaces and network namespaces, and it mounts a fresh `/proc` for
+each step.
 
 1. Install the `bubblewrap` package, for example with `apt-get install bubblewrap`.
 2. On Debian, if `kernel.unprivileged_userns_clone` is `0`, set it to `1`.
@@ -36,7 +37,11 @@ starts. bwrap needs unprivileged user namespaces, and it mounts a fresh `/proc` 
    namespaces only to a program whose AppArmor profile permits them, and Ubuntu 24.04 ships no
    such profile for bwrap.
 4. On Ubuntu, load the profile with `apparmor_parser -r /etc/apparmor.d/bwrap`.
-5. If you run the runner under a systemd unit of your own, leave out `ProtectKernelTunables`,
+5. If `sysctl user.max_net_namespaces` shows a low number such as `0`, set a higher one. Each step and each
+   Git command of the runner uses one network namespace while it runs.
+6. If you use [step users](#run-steps-as-another-user), install `tsune` in a folder that each of them can open,
+   such as `/usr/local/bin`. Each sandboxed step starts through `tsune`.
+7. If you run the runner under a systemd unit of your own, leave out `ProtectKernelTunables`,
    `ProtectKernelLogs` and `ProtectHostname`. `deploy/systemd/tsune-runner.service` leaves all
    three out.
 
@@ -112,18 +117,18 @@ The runner protects its own files by itself. Other files need an entry, such as 
 ## Let steps reach a private address
 
 With the sandbox on, the runner's proxy refuses each address that is not public, such as `localhost`
-or a machine on your network. On macOS, the proxy is also the only way out of a step. A refused step gets a
+or a machine on your network. The proxy is also the only way out of a step. A refused step gets a
 message like this one, and the runner's log has it too:
 
 ```text
 a step cannot reach "forge.home:3000", because its address is not public. The setting sandbox.reach can open this host and port
 ```
 
-On macOS, a tool that does not use the proxy cannot connect. Some tools say `Operation not permitted`. If the
-step fails, its log says that the way out is only through the proxy.
+A tool that does not use the proxy cannot connect:
 
-**Caution:** On Linux, do not rely on the proxy alone to protect a service on your network. A step there
-can connect without it.
+- **On macOS**, some tools say `Operation not permitted`. If the step fails, its log says that the way out is
+  only through the proxy.
+- **On Linux**, a tool says `Network is unreachable` for another machine and `Connection refused` for this one.
 
 1. Add the host and the port to `sandbox.reach`:
 
@@ -135,8 +140,8 @@ can connect without it.
 
 2. Restart the runner.
 
-The forge of a job and the hosts in `credentials` need no entry. On macOS, a service on this machine, such
-as a database on `localhost`, needs one.
+The forge of a job and the hosts in `credentials` need no entry. A service on this machine, such as a database
+on `localhost`, needs one. On Linux, its port must be 1024 or higher.
 [What the proxy opens](#what-the-proxy-opens) gives the rules.
 
 ## Read what the sandbox denied on macOS
@@ -267,7 +272,7 @@ weakest first:
 | `sandbox.enabled` | Run every step in the sandbox. Default `false` |
 | `sandbox.read` | More paths that steps can read |
 | `sandbox.write` | More paths that steps can read and write |
-| `sandbox.reach` | The private addresses that the runner's proxy opens, each as `host:port`. On macOS, an entry for `localhost` also opens that port directly |
+| `sandbox.reach` | The private addresses that the runner's proxy opens, each as `host:port`. An entry for `localhost` also opens that port directly |
 | `sandbox.deny` | More paths that no step can read or write, whatever the other settings say |
 | `step_users` | One OS user for each slot. Linux only, and the runner must run as root |
 
@@ -335,7 +340,8 @@ If an entry of `sandbox.deny` does not exist, the runner prints a warning, becau
 closes the path if it appears later.
 
 Do not install a program in a protected folder such as `~/.tsune`, because a step cannot run it from there.
-If `tsune` itself is in such a folder, the runner prints a warning. Install it in another folder.
+If `tsune` itself is in such a folder, no step can run it. On Linux, each sandboxed step starts through `tsune`,
+so the runner does not start. On macOS, the runner prints a warning. Install `tsune` in another folder.
 
 The socket in the runner's `SSH_AUTH_SOCK` is closed too, but it does not stop the runner. For example,
 `sandbox.write: [/tmp/my-cache]` and an SSH agent in `/tmp` work together. A step cannot use the socket, also
@@ -358,22 +364,22 @@ folder in `sandbox.write`, such as `~/work/cache` in place of `~/work`. You can 
 
 ### What a sandboxed step can reach
 
-- **IP on macOS**: other machines only through the runner's proxy, which
-  [refuses private addresses](#what-the-proxy-opens). On this machine, a step reaches the
-  [free ports](#the-ports-of-this-machine-on-macos).
-- **IP on Linux**: any host, including services that listen on the host's `localhost`. The runner's proxy
-  refuses private addresses, but a step can connect without the proxy.
-- **Names on macOS**: a step itself finds `localhost` and `broadcasthost`, which macOS has in `/etc/hosts`. On
-  some versions of macOS, it also finds the name of its own machine. Nobody tried a line that a person adds to
-  `/etc/hosts`. The proxy looks up every other name.
+- **Other machines**: only through the runner's proxy, which
+  [refuses private addresses](#what-the-proxy-opens).
+- **This machine on macOS**: the [free ports](#the-ports-of-this-machine-on-macos).
+- **This machine on Linux**: only the ports that `sandbox.reach` names. A step has
+  [a network of its own](#the-network-of-a-step-on-linux).
+- **Names**: a step itself finds only names in `/etc/hosts`, such as `localhost`. On some versions of macOS, it
+  also finds the name of its own machine. Nobody tried a line that a person adds to `/etc/hosts`. The proxy looks
+  up every other name.
 - **Unix sockets on macOS**: no socket outside its run and its `sandbox.write` paths. A local tmux server or
   gpg agent stays out of reach only while no path in `sandbox.write` has its socket. Do not name `/tmp` there.
 - **Unix sockets on Linux**: a socket at any path that the step can see, the paths in
   `sandbox.read` included. Keep the socket of a gpg agent or a tmux server out of them.
 - **The SSH agent**: never the socket in the runner's `SSH_AUTH_SOCK`, in any path. The runner does not
   know the socket of another agent.
-- **Abstract Unix sockets on Linux**: a Linux step shares the host's network. So it can
-  reach an abstract Unix socket, which has no path, such as an X server's.
+- **Abstract Unix sockets on Linux**: none of the host's. Such a socket has no path and belongs to a network,
+  and a step has its own.
 
 ### The ports of this machine on macOS
 
@@ -408,6 +414,30 @@ its own server on `::1`.
 - **An entry for a closed port.** The runner does not start when an entry names a loopback host with 7331 or
   the port in `control_plane`. Give the service another port.
 
+### The network of a step on Linux
+
+Each step has an empty network of its own, with only loopback addresses. So `localhost` in a step is not
+`localhost` of this machine. A test can start a server on `127.0.0.1` or `::1` and call it, and nothing outside
+of the step reaches that server.
+
+| Port of `localhost` in a step | Connect | Listen |
+| --- | --- | --- |
+| The port of the runner's proxy | Goes to the proxy | Closed |
+| A port that `sandbox.reach` names with a loopback host | Goes to the same port of this machine | Closed |
+| Each other port from 1024 | Reaches only the step itself | Open |
+| Each other port below 1024 | Reaches nothing | Closed |
+
+- **How a connection gets out.** `tsune` starts inside the sandbox, opens these ports, passes them to the
+  runner, and then becomes the command of the step. The command starts only after the runner has the ports.
+  If that fails, the step fails.
+- **A loopback host.** That is `localhost`, a name below it, or an address such as `127.0.0.1` or `::1`. The
+  entry opens the port at each loopback address of this machine. An entry with another host opens the address
+  only through the proxy.
+- **Many connections.** One command has at most 256 open connections to the proxy and to the services in
+  `sandbox.reach` together. The next one waits until another one closes.
+- **An entry that the runner refuses.** The runner does not start when an entry names a loopback host with a
+  port below 1024, with 7331 or with the port in `control_plane`. Give the service another port.
+
 ### What the proxy opens
 
 The runner sets the variables that send tools to its proxy
@@ -423,9 +453,8 @@ looks up each host. It connects only to an address that it checked:
 
 - **One name.** An entry opens the name or the address that it gives, and no other name for the same
   machine. `localhost:11434` does not open `127.0.0.1:11434`.
-- **`localhost`.** Most tools go to `localhost` without the proxy. On macOS, an entry such as
-  `localhost:11434` opens the port for them too, over IPv4. On Linux, the entry is only for the tools that ask
-  the proxy anyway.
+- **`localhost`.** Most tools go to `localhost` without the proxy. An entry such as `localhost:11434` opens the
+  port for them too. On macOS, that is only over IPv4.
 - **The control plane.** The runner does not start when an entry shows the address in `control_plane`.
   For a name, the proxy compares the addresses at each connection. It takes all addresses of this
   machine as one.
@@ -456,6 +485,8 @@ A step under bubblewrap starts on an empty root that holds only what it can read
 The step has its own process namespace. It sees only its own processes. When the runner stops it,
 every process in the namespace stops too, including one that detached.
 
+It also has [a network of its own](#the-network-of-a-step-on-linux).
+
 ### Logins in the sandbox
 
 The sandbox is the same with and without `login: true`. With `login: true` and the sandbox, the
@@ -485,10 +516,10 @@ steps without the sandbox instead.
 | Host | The check fails when |
 | --- | --- |
 | macOS | The runner already runs inside another sandbox, because Seatbelt profiles do not nest. Start the runner from an ordinary terminal |
-| Linux | `bwrap` is not on the runner's `PATH`, user namespaces are blocked, or bwrap cannot mount `/proc`. The message includes bwrap's own error. See [Prepare a Linux host for the sandbox](#prepare-a-linux-host-for-the-sandbox) |
+| Linux | `bwrap` is not on the runner's `PATH`, user or network namespaces are blocked, bwrap cannot mount `/proc`, or `tsune` cannot open the ports of a step. The message includes bwrap's own error. See [Prepare a Linux host for the sandbox](#prepare-a-linux-host-for-the-sandbox) |
 
 With `step_users`, the check runs bwrap as each step user. It then fails when one of them cannot
-make user namespaces, even where root can.
+make user namespaces, even where root can. It also fails when one of them cannot start `tsune`.
 
 ### Step users
 
@@ -570,13 +601,19 @@ runner that gives the level, or lower the pipeline's `isolation:`.
   the folders of container engines, they check only the arguments of `bwrap`.
 - **Reported levels**: the control plane takes the level that a runner reports on trust, as it
   takes its labels. Give runner tokens only to runners whose configuration you control.
-- **Network on Linux**: a sandboxed step can reach any host over IP and some Unix sockets, as
-  [What a sandboxed step can reach](#what-a-sandboxed-step-can-reach) says. The proxy stops only the
-  tools that use it.
 - **`localhost` in a step**: tools do not use the proxy for `localhost`, the names below it,
-  `127.0.0.1`, `0.0.0.0` and `::1`. So a test can call its own server. On Linux, `sandbox.reach` does not
-  close these addresses.
-- **Tools that do not use a proxy, on macOS**: they cannot leave the machine. Examples are a database client,
+  `127.0.0.1`, `0.0.0.0` and `::1`. So a test can call its own server.
+- **Ports in `sandbox.reach`, on Linux**: a step cannot listen on a port that `sandbox.reach` names on this
+  machine. Give the server of the test another port.
+- **Ports below 1024, on Linux**: a step can neither listen on one nor reach a service of this machine there. Let
+  the service or the server of the test use a port from 1024.
+- **A service that is off, on Linux**: with an entry in `sandbox.reach`, a step connects, and then the connection
+  closes at once. Without the sandbox, the tool gets `Connection refused` instead.
+- **A service that stops sending, on Linux**: the step can go on to send for 10 seconds. Then the
+  connection closes.
+- **UDP services on this machine, on Linux**: `sandbox.reach` opens a port only for TCP.
+- **The test server of a step, on Linux**: you cannot open it in a browser of this machine.
+- **Tools that do not use a proxy**: they cannot leave the machine. Examples are a database client,
   `git` over SSH and `ping`. `sandbox.reach` helps such a tool only for a service on this machine. If the tool
   must reach another machine, use a tool that knows `HTTPS_PROXY`.
 - **`::1` on macOS**: a step does not reach a server that listens only on `::1`. Some tools, such as Node,
@@ -588,8 +625,7 @@ runner that gives the level, or lower the pipeline's `isolation:`.
 - **Java and its own server, on macOS**: by default, Java opens an IPv6 socket also for `127.0.0.1`, so it does
   not reach its own server. Set `JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true` in the step. .NET and
   gRPC in C possibly have the same problem. Nobody tried them in a step.
-- **Java and the proxy, on macOS**: that option does not send Java through the proxy, because Java does not read
-  `HTTPS_PROXY`. Gradle and Maven need the host, the port, the user and the password of the proxy in their own
+- **Java and the proxy**: Java does not read `HTTPS_PROXY`, so it does not go through the proxy. Gradle and Maven need the host, the port, the user and the password of the proxy in their own
   settings. The password is new for each run, so the step must write these settings from `HTTPS_PROXY`. Nobody
   tried Gradle or Maven in a step. A program that uses Java's own client also sends no user and password to a
   proxy for HTTPS, until `jdk.http.auth.tunneling.disabledSchemes` allows it.
@@ -631,7 +667,7 @@ runner that gives the level, or lower the pipeline's `isolation:`.
 - **A control plane behind another address**: the runner knows only the address in `control_plane`. If
   that is the name of a proxy in front of the server, the runner does not know where the server itself
   listens. Do not put that address in `sandbox.reach`. On macOS, the port of that server is closed to a step
-  only if the server runs when the step starts.
+  only if the server runs when the step starts. On Linux, it is always closed.
 - **Sites beside the control plane**: when `control_plane` leads to this machine, the proxy refuses each
   site on this machine at the same port, such as a second site behind the same HTTPS proxy. When it leads
   to another machine, `sandbox.reach` cannot open another site at that same address and port. Give that
@@ -655,7 +691,7 @@ runner that gives the level, or lower the pipeline's `isolation:`.
   macOS or Linux.
 - **Step users and logins**: `step_users` cannot be combined with `login`, because a step that runs
   as another user cannot use the runner user's logins.
-- **What step users do not stop**: a step shares the machine's network with every other run. It
+- **What step users do not stop**: without the sandbox, a step shares the machine's network with every other run. It
   can reach any service that listens on the machine, such as a control plane's API on `127.0.0.1`,
   which still asks for a token. It can read whatever its user can read on the machine, and the
   command line of every process.

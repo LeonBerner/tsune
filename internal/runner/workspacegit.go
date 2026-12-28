@@ -74,6 +74,9 @@ var staticGitOverrides = [][2]string{
 
 const gitWaitDelay = 2 * time.Second
 
+// gitFatal is the exit code of a git that started and cannot do what it is asked.
+const gitFatal = 128
+
 // allowedTransports are those that start no program from a setting or a URL.
 const allowedTransports = "GIT_ALLOW_PROTOCOL=file:http:https"
 
@@ -89,7 +92,8 @@ func workspaceGitEnv(base []string) []string {
 			"GIT_TERMINAL_PROMPT", "GIT_ALLOW_PROTOCOL", "GIT_PROTOCOL_FROM_USER":
 			return true
 		}
-		return isRepositoryGitEnvironment(name)
+		// A trace on stderr would make each no of git look like a failed start.
+		return strings.HasPrefix(name, "GIT_TRACE") || isRepositoryGitEnvironment(name)
 	})
 	env = append(env,
 		"PATH="+pathOutside(os.Getenv("PATH"), runFolders()),
@@ -268,6 +272,16 @@ func (g workspaceGit) withPaths(ctx context.Context, paths []string, args ...str
 	return g.run(ctx, joinPaths(paths), args...)
 }
 
+// answer gives what git says to a question that it answers no with exit code 1.
+func (g workspaceGit) answer(ctx context.Context, args ...string) (yes bool, said string, err error) {
+	code, said, err := g.exitCode(ctx, args...)
+	if code == 0 || code == 1 {
+		return code == 0, said, nil
+	}
+	return false, "", err
+}
+
+// exitCode gives -1 for a git that did not start. bwrap ends with 1 too, but only git does that without a word.
 func (g workspaceGit) exitCode(ctx context.Context, args ...string) (int, string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd, cleanup := g.command(ctx, args...)
@@ -279,6 +293,8 @@ func (g workspaceGit) exitCode(ctx context.Context, args ...string) (int, string
 	switch {
 	case err == nil:
 		return 0, strings.TrimSpace(stdout.String()), nil
+	case cmd.ProcessState == nil || cmd.ProcessState.ExitCode() == 1 && stderr.Len() > 0:
+		return -1, "", gitError(&stderr, err)
 	case errors.As(err, &exitErr) && exitErr.ExitCode() > 0:
 		return exitErr.ExitCode(), strings.TrimSpace(stdout.String()), gitError(&stderr, err)
 	default:

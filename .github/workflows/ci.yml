@@ -228,17 +228,20 @@ jobs:
           # AppArmor profile that allows them, and bwrap has none there.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           # The sandbox tests skip where bwrap cannot run, so fail here instead.
-          bwrap --unshare-all --share-net --ro-bind / / --proc /proc --dev /dev true
+          bwrap --unshare-all --ro-bind / / --proc /proc --dev /dev true
       - name: Run Go tests with the race detector
         run: go test -count=1 -race ./...
       - name: Run the tests that start steps as another user, as root
         shell: bash
         run: |
-          # Built as this job's user, so the run as root leaves nothing in the Go caches.
-          go test -c -race -o "$RUNNER_TEMP/agentrunner.test" ./internal/agentrunner
+          # Built as this job's user, so the run as root leaves nothing in the Go caches. Each step starts
+          # through this program, so its folder must be open to the step users.
+          folder=$(mktemp -d)
+          chmod 0755 "$folder"
+          go test -c -race -o "$folder/agentrunner.test" ./internal/agentrunner
           cd internal/agentrunner
           # They all run steps as nobody and daemon, so they run one at a time.
-          sudo GORACE="$GORACE" TSUNE_TEST_PROCESSES=1 "$RUNNER_TEMP/agentrunner.test" -test.run StepUser -test.v | tee "$RUNNER_TEMP/step-user.log"
+          sudo GORACE="$GORACE" TSUNE_TEST_PROCESSES=1 "$folder/agentrunner.test" -test.run StepUser -test.v | tee "$RUNNER_TEMP/step-user.log"
           # They skip without root, nobody or bwrap, so fail here instead.
           ! grep -- '--- SKIP' "$RUNNER_TEMP/step-user.log"
       - name: Keep the compiled code for later pull requests

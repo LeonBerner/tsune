@@ -93,15 +93,27 @@ type ClosedRead struct{ Path, Protected string }
 func (o Options) ClosedReads() []ClosedRead {
 	var closed []ClosedRead
 	for _, read := range follow(o.Read) {
-		if protected := o.ClosedBy(read); protected != "" {
+		if protected := o.closedBy(read); protected != "" {
 			closed = append(closed, ClosedRead{Path: read, Protected: protected})
 		}
 	}
 	return closed
 }
 
-// ClosedBy gives the protected path that keeps each step from path, or nothing.
-func (o Options) ClosedBy(path string) string {
+// ClosedBecause says why no step can use path, or nothing if a step can.
+func (o Options) ClosedBecause(path string) string {
+	path, _, _ = Follow(path)
+	switch protected := o.closedBy(path); protected {
+	case "":
+		return ""
+	case path:
+		return "the runner closes it to every step"
+	default:
+		return "it is in " + protected + ", which the runner closes to every step"
+	}
+}
+
+func (o Options) closedBy(path string) string {
 	path, _, _ = Follow(path)
 	for _, protected := range follow(append(slices.Clone(o.Protect), o.Agent)) {
 		if holds(protected, path) {

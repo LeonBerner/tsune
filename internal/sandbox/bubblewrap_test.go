@@ -69,8 +69,11 @@ func TestBubblewrapMountsWritesThenPinsThenReadOnlyPathsThenDenials(t *testing.T
 	if !slices.Equal(got, command) {
 		t.Fatalf("command = %q, want %q", got, command)
 	}
+	if position(options, "--share-net") >= 0 {
+		t.Error("a step shares the network of the machine, want one of its own")
+	}
 	order := [][]string{
-		{"--unshare-all"}, {"--share-net"}, {"--cap-drop", "ALL"},
+		{"--unshare-all"}, {"--cap-drop", "ALL"},
 		{"--ro-bind-try", read, read},
 		{"--bind-try", root, root},
 		{"--bind", root, root},

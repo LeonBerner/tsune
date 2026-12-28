@@ -216,9 +216,8 @@ What a step can reach depends on its runner. On a local runner with neither the 
 `step_users`, a step can do anything that the runner's OS user can. The sandbox is off by default.
 
 With the sandbox on, the runner's proxy refuses private addresses, also the one in
-`control_plane`. On macOS, the proxy is the only way out of a step. A step there can neither
-connect to the port of the control plane nor listen on it. On Linux, a step can still connect without the
-proxy. On both, a step can send what it reads to any public host.
+`control_plane`. The proxy is the only way out of a step. A step can neither connect to the port of
+the control plane on this machine nor take it. But it can send what it reads to any public host.
 [What the proxy opens](docs/sandbox.md#what-the-proxy-opens) gives the rules.
 
 [Runner security](docs/runner-security.md) says what each kind of runner stops, and lists its gaps,

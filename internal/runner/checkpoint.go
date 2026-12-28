@@ -119,11 +119,17 @@ func noteBase(workspace Workspace, baseBranch, repository string) (*gateBase, er
 		return nil, err
 	}
 	if base.ref != "" {
-		base.branch = branchName(ctx, git, base.ref)
+		if base.branch, err = branchName(ctx, git, base.ref); err != nil {
+			return nil, fmt.Errorf("read the name of the base branch: %w", err)
+		}
 	}
 	start := cmp.Or(base.ref, "HEAD")
 	// A repository without a commit has no base, so a gate shows all of it.
-	if commit, err := git.output(ctx, "rev-parse", "--verify", "--quiet", start+"^{commit}"); err == nil {
+	found, commit, err := git.answer(ctx, "rev-parse", "--verify", "--quiet", start+"^{commit}")
+	if err != nil {
+		return nil, fmt.Errorf("read the commit of %s: %w", start, err)
+	}
+	if found {
 		base.commits = []string{commit}
 	}
 	return base, nil
@@ -147,12 +153,14 @@ func refuseRepositoryInFolder(ctx context.Context, directory string) error {
 	})
 }
 
-func branchName(ctx context.Context, git workspaceGit, ref string) string {
+func branchName(ctx context.Context, git workspaceGit, ref string) (name string, err error) {
 	if ref == originHead {
-		ref, _ = git.output(ctx, "symbolic-ref", "--quiet", originHead)
+		if _, ref, err = git.answer(ctx, "symbolic-ref", "--quiet", originHead); err != nil {
+			return "", err
+		}
 	}
-	name, _ := strings.CutPrefix(ref, originBranches)
-	return name
+	name, _ = strings.CutPrefix(ref, originBranches)
+	return name, nil
 }
 
 func saveCheckpoint(workspace Workspace, base *gateBase, failedStep string, extraControlFiles ...string) (*runnerv1.Checkpoint, error) {
@@ -217,9 +225,14 @@ func saveChange(ctx context.Context, git workspaceGit, base *gateBase, cp *runne
 	if err != nil {
 		return err
 	}
-	if cp.BaseSHA = head; len(commits) > 0 {
+	switch {
+	case len(commits) == 0:
+		cp.BaseSHA = head
+	case len(base.commits) > 0:
 		// Commits with no common history have no merge base.
-		_, cp.BaseSHA, _ = clean.exitCode(ctx, append([]string{"merge-base", head}, base.commits...)...)
+		if _, cp.BaseSHA, err = clean.answer(ctx, append([]string{"merge-base", head}, base.commits...)...); err != nil {
+			return fmt.Errorf("find where the work starts: %w", err)
+		}
 	}
 	if cp.Start, err = clean.workStart(ctx, commits, head, base); err != nil {
 		return fmt.Errorf("compare the work with its base branch: %w", err)
@@ -498,7 +511,11 @@ func resolveCheckpointBase(ctx context.Context, git workspaceGit, baseBranch str
 		candidates = append([]string{originBranches + baseBranch}, candidates...)
 	}
 	for _, candidate := range candidates {
-		if git.run(ctx, nil, "show-ref", "--verify", "--quiet", candidate) == nil {
+		found, _, err := git.answer(ctx, "show-ref", "--verify", "--quiet", candidate)
+		if err != nil {
+			return "", fmt.Errorf("look for %s: %w", candidate, err)
+		}
+		if found {
 			return candidate, nil
 		}
 	}
@@ -526,12 +543,8 @@ func ensureCommit(ctx context.Context, git workspaceGit, baseSHA string) error {
 }
 
 func resolveCheckpointBaseSHA(ctx context.Context, git workspaceGit, base string) (string, error) {
-	code, sha, err := git.exitCode(ctx, "merge-base", base, "HEAD")
-	if code == 0 && sha != "" {
-		return sha, nil
-	}
-	if code != 0 && code != 1 {
-		return "", err
+	if found, sha, err := git.answer(ctx, "merge-base", base, "HEAD"); err != nil || found && sha != "" {
+		return sha, err
 	}
 	return git.output(ctx, "rev-parse", "--verify", base+"^{commit}")
 }

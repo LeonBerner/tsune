@@ -73,7 +73,7 @@ func TestSettingsRefuseTheControlPlaneInReach(t *testing.T) {
 
 func TestSettingsTakeWhatIsBesideTheControlPlaneInReach(t *testing.T) {
 	for controlPlane, reach := range map[string][]string{
-		"http://127.0.0.1:4711":      {"localhost:4712", "127.0.0.1:80", "192.0.2.9:4711", "forge.home:4711"},
+		"http://127.0.0.1:4711":      {"localhost:4712", "127.0.0.1:4710", "192.0.2.9:4711", "forge.home:4711"},
 		"http://192.0.2.5:4711":      {"192.0.2.5:4712", "localhost:4711", "192.0.2.6:4711"},
 		"https://tsune.example.test": {"tsune.example.test:8443", "tsune.example.test:80", "forge.example.test:443"},
 	} {

@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/LeonBerner/tsune/internal/cli"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 )
 
 // The release, the Dockerfiles and CI set version with -ldflags "-X main.version=...", which does
@@ -17,6 +18,7 @@ import (
 var version = "dev"
 
 func main() {
+	sandbox.BecomeStep(os.Args)
 	os.Exit(run())
 }
 
