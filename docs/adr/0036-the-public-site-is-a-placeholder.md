@@ -6,9 +6,9 @@
 
 ## Context
 
-Jidoka gets the name Tsune and a new look ([#913](https://github.com/LeonBerner/tsune/issues/913)). The
-public site at <https://tsune.dev/> still had the old name, the old mark and the old look on each page. The
-new landing page is not ready.
+The product has a new name ([ADR 0039](0039-the-product-is-tsune.md)) and gets a new look
+([#913](https://github.com/LeonBerner/tsune/issues/913)). The public site at <https://tsune.dev/> had the old
+name, the old mark and the old look on each page. The new landing page is not ready.
 
 A public site is also something to attack. Its visitors can copy a command that installs a program on their
 machines.
@@ -82,8 +82,7 @@ Some checks are stricter than the rule, because a program can then decide them:
   them. They allow only those exact scripts.
 - The Astro dev server sends no policy and runs no check of the pages. `just site-build` does both.
 - A feature that needs a server, a form or another host needs a decision first.
-- An old link to `https://tsune.dev/docs/` shows the 404 page. An installed version of Jidoka still has such
-  links, until it is updated.
+- An old link to `https://tsune.dev/docs/` shows the 404 page.
 - A link to a guide on GitHub shows the guide of `main`, as the site did.
 - The guides have no search of their own until they come back. GitHub can search the files.
 - The old code of the site is in the history, up to commit `c46b7510`. It is the start for the guides in

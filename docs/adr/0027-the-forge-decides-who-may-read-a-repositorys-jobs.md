@@ -1,13 +1,13 @@
 # 0027: The forge decides who may read a repository's jobs
 
-*   **Status:** Accepted, amended by [0037](0037-no-mcp-server.md)
+*   **Status:** Accepted
 *   **Date:** 2026-12-17
 
 ## Context
 
-A job's prompt, output, patch and screenshots hold its repository's code. Every signed-in person
-could read every job, so Jidoka showed a private repository to people that the forge keeps out of
-it. [ADR 0024](0024-the-forge-decides-who-may-have-jidoka-write.md) settled the same question for
+A job's prompt, output, patch and screenshots hold its repository's code. Before this decision, every
+signed-in person could read every job, so Tsune showed a private repository to people that the forge keeps
+out of it. [ADR 0024](0024-the-forge-decides-who-may-have-jidoka-write.md) settled the same question for
 writes, and linked people to their forge accounts.
 
 Jidoka asks about reading far more often than about writing. Take 30 people and 40 projects, with
@@ -34,19 +34,16 @@ and a GitHub installation token has 5,000.
 - **A write to a job or an automation that the caller cannot read gets the same refusal**, before
   anything that depends on its state. The audit log has the refusal, with the repository. Jidoka
   tells someone who can read the repository why they cannot write.
-- **To move an automation, a person needs two kinds of access.** The person needs read access to
-  the repository that it leaves, and write access to the one that it is saved to. Jidoka
- does less in the repository that it leaves,
-  as when someone deletes the automation or cancels a job. Those actions need read access too. To
-  run an automation in another repository, a person needs the same.
+- **To move an automation, a person needs two kinds of access.** The person needs read access to the
+  repository that it leaves, and write access to the one that it is saved to. Jidoka does less in the
+  repository that it leaves, as when someone deletes the automation or cancels a job. Those actions need
+  read access too. To run an automation in another repository, a person needs the same.
 - **Each RPC that shows something of a repository declares `FORGE_PERMISSION_READ`**. A test calls
   each RPC as four members:
   - one who can read
   - one who cannot
   - one who has no linked account
   - one about whom the forge does not answer.
-
-  MCP runs the same procedures.
 - **An answer stands for an hour, and so does a no.** That rule bounds the calls, whatever the
   forge supports:
 
@@ -80,6 +77,5 @@ and a GitHub installation token has 5,000.
 - A member or viewer with no linked account sees an empty Jidoka. The empty jobs list says why.
 - Lists hide a repository whose forge gives no answer, without an error. The control plane's log
   says so once an hour.
-
 - The first screen someone opens asks about every project, eight at a time.
 - A new query that lists jobs must take a `jobs.Repos`, and a new RPC must declare what it reads.

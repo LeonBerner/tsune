@@ -1,15 +1,14 @@
 # 0028: A Kubernetes runner registers each run with the cluster's proxy
 
-*   **Status:** Accepted, amended by [0033](0033-kubernetes-runners-keep-no-warm-workspaces.md)
+*   **Status:** Accepted
 *   **Date:** 2026-12-19
 
 ## Context
 
-[ADR 0022](0022-credentials-stay-in-the-runners-proxy.md) kept the model keys of a Kubernetes
-runner in the cluster's egress proxy, `jidoka-egress`. That proxy asked for no password and could
-not tell runs apart. Each run has a forge token of its own, so the proxy could not hold it. A step
-on Kubernetes still held its token, which a step on a local or Docker runner no longer does. Any
-Pod that reached the proxy could also use every key it held.
+[ADR 0022](0022-credentials-stay-in-the-runners-proxy.md) keeps the credentials of a Kubernetes
+runner in the cluster's egress proxy, `tsune-egress`. At first, that proxy asked for no password and could
+not tell runs apart. Each run has a forge token of its own, so the proxy could not hold it, and a step on
+Kubernetes held its token. Any Pod that reached the proxy could also use every key it held.
 
 ## Options
 
@@ -23,18 +22,17 @@ Pod that reached the proxy could also use every key it held.
 
 ## Decision
 
-- **The runner registers each run, and each build of a warm workspace, with the proxy** before its
-  Job starts. It registers a random password, and each credential with a random placeholder, its
-  hosts and its value. The run's forge token and the token of each repository that it reads go
-  with their values. A token that the run came without is the Secret's `GH_TOKEN`, and a key in
-  `credentials` is one of the Secret's keys. The proxy mounts both and the runner names them, so
-  the runner still never reads the Secret.
+- **The runner registers each run with the proxy** before its Job starts. It registers a random password,
+  and each credential with a random placeholder, its hosts and its value. The run's forge token and the
+  token of its agents, which can only read, go with their values. So does the token of each repository that
+  the run reads. A token that the run came without is the Secret's `GH_TOKEN`, and a key in `credentials` is
+  one of the Secret's keys. The proxy mounts both and the runner names them, so the runner still never reads
+  the Secret.
 - **Only the runner registers.** The proxy takes registrations on `127.0.0.1:3129` in its own Pod,
   which the runner reaches with `kubectl exec deploy/jidoka-egress -- jidoka kubernetes register`.
   A step reaches only port 3128.
 - **The Pod gets the password and placeholders with its request**, never in the Job's spec and
-  never a value. A build's clone gets a password of its own, which picks the token. The build's
-  setup gets one that picks nothing.
+  never a value.
 - **The runner removes the run once its Job is gone.** Each registration also has a lifetime,
   the Job's deadline. If the runner never removes the registration, the proxy ends it after that
   deadline.
@@ -51,7 +49,6 @@ Pod that reached the proxy could also use every key it held.
   can use nothing.
 - The runner's role needs `pods/exec` on the proxy's Pod, which it has for its Jobs already. That
   Pod mounts the Secret, which the role could read anyway.
-- A run still keeps the GitHub App token that it started with. The runner could now refresh the
-  token in the proxy during the run. The limit that refuses a run longer than its token could then
-  go.
+- A run keeps the GitHub App token that it started with, and the runner refuses a run that could last longer
+  than the token. The runner could refresh the token in the proxy during the run, and nobody built that.
 

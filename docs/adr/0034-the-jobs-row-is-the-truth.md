@@ -7,8 +7,8 @@
 ## Context
 
 Before this decision, the `jobs` table was a projection of the event log
-([ADR 0007](0007-job-event-log.md)). Each event held a full copy of the job's row and its human touches. Two commands read the
-copies: `jidoka admin rebuild-projections` and `import-events`. No screen, API method, metric or
+([ADR 0007](0007-job-event-log.md)). Each event held a full copy of the job's row and its human touches. Two
+commands read the copies, to write the rows again and to import a job. No screen, API method, metric or
 workflow read them.
 
 The copies had a price:
@@ -31,8 +31,9 @@ transaction, from the same values. A wrong decision or a lost database file ther
   one of these events, because it was once the only
   change that skipped the log. `TestEveryChangeToAJobAppendsAnEvent` drives a job
   through every kind of event and fails on a change that skips the log.
-- **`rebuild-projections` and `import-events` go away.** `export-events` stays, as an audit log.
-- **Retention changes no event.** Its other rules stay as ADR 0012 has them.
+- **No command writes a job from its events.** `tsune admin export-events` writes the log to a file, as an
+  audit log.
+- **Retention changes no event.** [ADR 0012](0012-retention-by-kind-of-data.md) has its rules.
 
 ## Alternatives
 

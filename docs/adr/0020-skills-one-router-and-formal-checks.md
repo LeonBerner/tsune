@@ -1,6 +1,6 @@
 # 0020: Skills, one router and formal checks
 
-*   **Status:** Accepted, amended by [0038](0038-first-a-tool-for-one-person.md)
+*   **Status:** Accepted
 *   **Date:** 2026-12-10
 *   **Epic:** [#208](https://github.com/LeonBerner/jidoka/issues/208), issues
     [#202](https://github.com/LeonBerner/jidoka/issues/202) to
@@ -17,13 +17,11 @@ enforces instead of prompt text.
 
 What shipped:
 
-- **`skills/`.** A folder of skills that people can install as a Claude Code or Cursor plugin
-  (#226). `skills/embed.go` puts it in the `jidoka` binary, and every factory carries it as
-  factory files (#231). The runner keeps `skills/` read-only in the sandbox.
-  `internal/archtest/skills.go` rejects `JIDOKA_` and `factory/` anywhere under `skills/`, so the
-  skills work in any harness. Jidoka removed the plugin packaging on 2026-12-17, because nothing
-  in Jidoka used it.
-- **The router.** The `core` skill, with seven playbooks and nine principles (#226, #227, #239).
+- **`skills/`.** A folder of skills. `skills/embed.go` puts it in the `tsune` binary, and it is in effect in
+  every factory that does not replace it. The runner keeps `skills/` read-only in the sandbox.
+  `internal/archtest/skills.go` rejects `TSUNE_` and `factory/` anywhere under `skills/`, so the
+  skills work in any harness.
+- **The router.** The `core` skill, with eight playbooks and nine principles (#226, #227, #239).
   The implement agent writes its route to `route.json`, and `jidoka pr open` adds it to the pull
   request.
 - **Formal checks.** `jidoka verify` runs the checks under `.jidoka/verify/` that a change
@@ -32,7 +30,7 @@ What shipped:
 
 The epic set four defaults before the work started. This record says what the epic decided and
 shipped for each. Two differ from the defaults: there are nine principles, not eight, and the
-verify step is not in `default` yet.
+verify step stays out of `default`.
 
 [ADR 0014](0014-pipelines-stay-a-straight-list.md) keeps pipelines a straight list of steps. The
 router is a skill that an agent reads inside a step, so it adds no control flow to a pipeline.
@@ -61,26 +59,17 @@ trigger.
 principle goes in only when the eval in #207 shows it helps. It adds its file, its line in the
 router and its name in `route.go` in one change.
 
-### 2. The verify step stays opt-in in `formal-verify` until it moves into `default`
+### 2. The verify step is opt-in, in the recipe `formal-verify`
 
-`examples/factory/pipelines/formal-verify.yaml` is `default` plus a `verify` step in the merge
-gate run, after `merge-gate` and last before `merge`. `jidoka init` installs it beside `default`.
-A factory runs it by naming it in a job or by setting `default_pipeline: formal-verify`.
-`jidoka merge` reads `verify.json` only when the run wrote one, so `default` holds no merge for a
-formal check. In a repository with no formal checks, `formal-verify` merges as `default` does.
+The recipe `examples/pipelines/formal-verify.yaml` is `default` plus a `verify` step in the merge gate run,
+after `merge-gate` and last before `merge`. A person copies it into the factory. A job then names it, or
+`default_pipeline: formal-verify` sets it for each job. `jidoka merge` reads `verify.json` only when the run
+wrote one, so `default` holds no merge for a formal check. In a repository with no formal checks,
+`formal-verify` merges as `default` does.
 
-The epic moves the step into `default` after S4 (#206), and that condition holds:
-
-- Four checks of Jidoka's own code pass in CI.
-- Each check fails on every mutant in its `mutants/` folder.
-- `jidoka verify` drifted, passed and failed on probe changes as intended (#243).
-
-The step is not in `default` yet. The move is a change of its own. It adds `verify` to `default`,
-and updates `docs/factory.md` and the tests that list the shipped pipelines. Until that change
-lands, a factory opts in.
-
-The move does not close the limits listed under [Consequences](#consequences). They hold for
-`formal-verify` today in the same way.
+The epic planned to move the step into `default` after four checks of Tsune's own code passed, and failed on
+each of their mutants. That condition holds, but the step does not move.
+[ADR 0038](0038-first-a-tool-for-one-person.md) builds in one pipeline and makes `formal-verify` a recipe.
 
 ### 3. `jobs.Decide` is checked in Go by bounded search, and concurrent parts in TLA+
 
@@ -92,10 +81,12 @@ processes run at once.
 
 | Check | Tool | What it searches |
 | --- | --- | --- |
-| `jobs-decide` | Go, `TestDecideHoldsOnEveryBoundedSequence` in `internal/jobs/search_test.go` | Every sequence of events a job can take, trying 40 events at each step, to a fixed point of about 7,800 states, against the real `jobs.Decide` |
-| `merge-rule` | Go, `internal/ship/merge_rule_test.go` and `internal/engine/merge_rule_test.go` | 448 hand-offs and the pull request histories they reach through the real `NewWatch` and `LookOnce`, and 153 job histories through `Complete` and `lookAt` |
+| `jobs-decide` | Go, `TestDecideHoldsOnEveryBoundedSequence` in `internal/jobs/search_test.go` | Every sequence of events a job can take, to a fixed point, against the real `jobs.Decide` |
+| `merge-rule` | Go, `internal/ship/merge_rule_test.go` and `internal/engine/merge_rule_test.go` | Every hand-off and the pull request histories that it reaches through the real `NewWatch` and `LookOnce`, and job histories through `Complete` and `lookAt` |
 | `outbox-delivery` | TLA+, `OutboxDelivery.tla` | Two outbox workers at once, as in a leader handover, with crashes between send and mark |
 | `run-leases` | TLA+, `RunLeases.tla` | Runners that take and report on any run at any step, the leader's sweep, and a person who cancels or starts a new turn |
+
+The `SKILL.md` of each check in `.tsune/verify/` has its bounds and its numbers.
 
 The merge rule was not in the epic's decision. It follows the same rule, because the watch and
 the hand-off are functions that a test can call with every answer the forge can give.
@@ -119,7 +110,7 @@ checks `OneHolder` and `NoLateTrackerRow`.
 The `core` skill is the only router. An agent reads it first and takes one of two modes:
 
 - **Implement mode.** The agent takes the first row of the playbook table that fits the work.
-  The rows are investigation, authoring a skill, formal verification, bug fix, performance,
+  The rows are investigation, authoring a skill, formal verification, frontend, bug fix, performance,
   refactoring and feature. The agent reports the playbook and why, the principles that changed a
   decision, and the checks it ran.
 - **Review mode.** The agent judges a change and changes nothing. It follows no playbook. It
@@ -146,25 +137,25 @@ fix (#239). Jidoka measured both, with one run each.
 
 - A change to the playbooks or the principles touches the files under `skills/core` and the
   closed sets in `internal/step/contract/route.go` together. A playbook that a team adds to its own factory
-  shows as not valid in the route until Jidoka ships it.
-- `skills` is a data-only package that `internal/factory` can import, like `examples`.
-  `jidoka factory upgrade` keeps a team's edited skill, like any factory file.
+  shows as not valid in the route until Tsune ships it.
+- `skills` is a data-only package that `internal/factory` can import, like `examples`. A file in the factory of
+  a person replaces the built-in one.
 - With `formal-verify`, every change to code that a check covers goes to a person. The change
   drifts unless it updates its check, and an update to the check trips the tripwire (#240).
-
 - The tripwire covers only a check's folder. Jidoka's own Go checks keep their tests in
   `internal/` and their commands in the `Justfile`. A change that weakens one of those files and
-  touches no covered code neither drifts nor trips the tripwire. The `trusted:` list from #205
-  would close that gap once the control plane can read base-branch files through the forge port.
+  touches no covered code neither drifts nor trips the tripwire. A list of files that a
+  check trusts (#205) would close that gap, and nobody built it.
 - CI installs Java 21 and the pinned TLA+ tools. No shipped runner image does, and Jidoka builds
   no image for the `formal` runner label. A TLA+ check in a job's `verify` step fails on a runner
   without them, and holds the change for a person.
 - Whether the router earns its place is open. #207 measures it by merge rate, human touches and
-  cost per merged pull request.
+  cost per merged pull request, and `scripts/measure_router.py` runs that measurement
+  ([how](../dev/router.md)).
 
 ### What would reopen this
 
-Write a record that supersedes this one when one of these happens:
+Decide this again when one of these happens:
 
 - #207 shows that the router does not raise the merge rate or lower human touches, or that it
   costs more than it saves.

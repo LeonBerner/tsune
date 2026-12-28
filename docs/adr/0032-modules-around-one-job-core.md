@@ -1,6 +1,7 @@
 # 0032: Modules around one job core
 
-*   **Status:** Accepted
+*   **Status:** Accepted. The rules hold, and nobody moved the code into the modules of the table.
+    It is open whether that move is still a goal
 *   **Date:** 2026-12-23
 *   **Epic:** [#671](https://github.com/LeonBerner/jidoka/issues/671)
 
@@ -22,14 +23,38 @@ tool.
 The table also says that a move of the code is not enough. A feature stays at 13 files. Many of those
 files copy one type from layer to layer, so the copies must go before the code moves.
 
+A second measurement on 2026-12-25 said the same ([#743](https://github.com/LeonBerner/tsune/issues/743)). Five
+typical features needed 12 files in the median, and it was 13 before. Each file that fell away belonged to a
+feature that was removed.
+
 The engine is where most features meet. It holds the workflow of a job, the pull request watch, the
-queue and the leases in one struct. The workflow code and the pull request code refer to each other 38
-times.
+queue and the leases in one struct. When this record was made, the workflow code and the pull request code
+referred to each other 38 times.
 
 ## Decision
 
 Keep one binary, one database and one contract in `api/`. Group the code around one core that owns the
 life of a job.
+
+### What the code has today
+
+The modules of the table do not exist, and the rules below hold for the packages of today. `internal/` has
+about 50 folders, and they have the names of before, such as `engine`, `controlplane` and `sources`. On
+2026-12-25, after the second measurement, the parts of
+[#727](https://github.com/LeonBerner/tsune/issues/727) that only move code were closed as not planned. These
+parts happened:
+
+- A job and its runs have one store, and the engine reaches it through a port of its own.
+- The runners share one path that carries out a run.
+- The web app is in `web/`.
+- Each part gets its settings as values.
+
+Nobody decided yet whether the move is dropped or only waits. Until then, new code goes into the packages of
+today and keeps the rules. `ARCHITECTURE.md` describes the packages.
+
+### The modules
+
+This is the layout that the decision named, and the rules use its words.
 
 | Module | What it holds |
 | --- | --- |
@@ -47,10 +72,8 @@ life of a job.
 | `forge` | The `Forge` port, GitHub and Forgejo |
 | `platform` | The database connection, metrics and the updater |
 
-These 15 modules and `testkit` are the folders of `internal/`. `testkit` holds the fakes, the shared
-suites and the import rules. `api/` and `cmd/jidoka` stay where they are, and the web app moves to
-`web/`. [`scripts/target-layout.txt`](../../scripts/target-layout.txt) maps each file of today to its
-module.
+[`scripts/target-layout.txt`](../../scripts/target-layout.txt) maps the files to these modules, for the
+measurement. It does not name the packages of the terminal interface yet, so the script stops at them.
 
 ### Rules
 
@@ -58,12 +81,15 @@ module.
 2. The core calls downward only: `workflow`, then `shipping` and `dispatch`, then `job`, then
    `factory`. `shipping` and `dispatch` do not import each other.
 3. A feature (`automations`, `evals`, `insights`) may use the core. The core never imports a feature.
-4. Runner code and control plane code never import each other. They share `api`, `forge` and
-   `step/contract`.
+4. Runner code and control plane code never import each other. They share `api`, `forge`,
+   `step/contract` and a few packages that the list `shared` in `internal/archtest` names.
 5. `server` and `cli` translate requests. They decide nothing.
 
-`internal/archtest` checks the imports, with no list of exceptions. Until a module moves, its rules
-name the packages of today. The pull request that moves a module changes them.
+`internal/archtest` checks the imports of the packages of today, with no list of exceptions. It checks rule
+1, rule 4 and the direction from the core to its adapters. It cannot check the order of rule 2, because
+`workflow`, `dispatch` and a part of `shipping` are one package, `internal/engine`. One call goes up today:
+the jobs store asks `internal/ship` whether a job waits for its checks. The core also uses one
+feature: the engine makes its spans with `internal/traces` ([ADR 0035](0035-domain-driven-and-hexagonal.md)).
 
 ### Why `workflow` is on top
 
@@ -71,17 +97,16 @@ The workflow asks the pull request code what to do, and the pull request code re
 workflow and wakes its jobs. If the workflow were a part of `job`, then `job` would call `shipping`,
 and `shipping` would write through `job`. That is a loop.
 
-On top, `workflow` calls the other three, and none of them calls it. 17 of the 38 references only read
-a setting or a forge. They end when `factory` owns the live settings. The two calls that then still
-point up wake linked jobs. `shipping` will return its answer instead, and `workflow` will wake them.
+On top, `workflow` calls the other three, and none of them calls it. To get there, `shipping` returns its
+answer, and `workflow` wakes the linked jobs.
 
 ### What stays from the first layout
 
 - **One binary and one database.** The control plane stores jobs and runs no step. Runners dial out for work.
 - **A pure core.** A lifecycle is a function from a state and an event to a state and effects. The
   store records what it returned.
-- **Ports only at the edges.** An interface exists for an outside system, or for something that varies.
-  A store knows its transactions, because a claim of a run and an answer at a gate depend on them. So no
+- **Ports only at the edges.** An interface exists for an outside system, for a store, or for something that
+  varies. A store knows its transactions, because a claim of a run and an answer at a gate depend on them. So no
   store hides behind a general port with `Save` and `Find`.
 - **No folders by layer.** No folder with a name such as `domain/` or `adapters/` holds every feature.
 
@@ -95,15 +120,16 @@ point up wake linked jobs. `shipping` will return its answer instead, and `workf
 - **A rewrite from an empty repository.** Many security rules live in small details, such as how a
   token is handled or a process is stopped. Few tests work from outside their package, so few would
   carry over.
-- **Only tidy the packages of today.** The copied types stay, and so do the many small modules.
+- **Only tidy the packages of today.** The copied types stay, and so do the many small modules. This is closest
+  to what happened, but the copied types of an agent's options went away.
 - **One folder for each feature.** Most features change the lifecycle of the same job. Only evals,
   automations and insights are far enough from it.
 
 ## Consequences
 
-- The work removes features and copied types first, and moves code after that. Before the core moves,
-  the script measures again, and that result decides whether the move goes on.
-- The target is a median feature of about 8 production files.
-- Two layouts exist side by side during the move. `ARCHITECTURE.md` describes the one on disk.
-- A module that gets a new path needs a line in `scripts/target-layout.txt`. The script stops at a file
+- The work removed features and copied types first. The script then measured again, and that result stopped the
+  move of the core.
+- The aim was a median feature of about 8 production files. It was not reached. The estimate in #743 says that
+  a move of the code would not reach it.
+- To measure again, first give each new path a line in `scripts/target-layout.txt`. The script stops at a file
   that no line names.

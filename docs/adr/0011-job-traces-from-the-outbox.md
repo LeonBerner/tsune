@@ -6,7 +6,7 @@
 
 ## Context
 
-Jidoka stores tokens and cost in its own tables. Nobody can see a job as one trace in a standard
+Tsune stores tokens and cost in its own tables. Without traces, nobody can see a job as one trace in a standard
 tool such as Jaeger, Tempo or Honeycomb.
 
 A job can last for days, from intake through gates and reviews to a merge, and the control plane
@@ -65,13 +65,16 @@ job                                   created → done, failed or cancelled
 - **Runners export their own spans.** This needs a collector that every sandbox can reach, and
   a second place to configure it. A lost runner loses its spans.
 - **Export from the event log alone.** Job events say nothing about steps, agents or tools,
-  which live in the runs store.
+  which live in the tables of the runs.
 
 ## Consequences
 
 - A collector that is down delays spans and loses none. Rows retry with the outbox's backoff.
 - OTLP has no idempotency key. A crash between the send and the mark on a row sends its spans
   again, with the same IDs.
+- The rules of a job know about traces, because `jobs.Decide` returns the `Trace` effect, and the engine makes
+  the spans. [ADR 0035](0035-domain-driven-and-hexagonal.md) wants only a feature to know about them, and the
+  code does not do that yet.
 - The exporter posts the OTLP `TracesData` message with `net/http`. Only
   `go.opentelemetry.io/proto/otlp`'s message packages join the binary. The OpenTelemetry
   exporter would also link the collector's gRPC service and add about 8 MB, a 23% larger binary.

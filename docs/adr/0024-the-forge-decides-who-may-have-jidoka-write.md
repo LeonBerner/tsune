@@ -5,9 +5,9 @@
 
 ## Context
 
-Jidoka pushes, opens pull requests and merges with one account of its own, which can write to every
-repository it works on. A team member who could only read a repository could start a job there,
-approve its gate and merge its pull request. Jidoka lent its write access to anyone on the team.
+Tsune pushes, opens pull requests and merges with one account of its own, which can write to every
+repository it works on. Before this decision, a team member who could only read a repository could start a
+job there, approve its gate and merge its pull request. Tsune lent its write access to anyone on the team.
 GitHub and Forgejo issues kept a second list of people, `allowed_users`, that nobody updated when
 someone lost access on the forge.
 
@@ -34,7 +34,9 @@ someone lost access on the forge.
   - as a run starts
   - before each step of a runner that asks for a token
   - at each heartbeat
-  - in `guardedPull` before a merge.
+  - in `guardedPull`, before a merge, an update of the branch or a new run of a check.
+- **A person merges on the forge.** Tsune merges by itself only with auto-merge, so no person merges with the
+  account of Tsune.
 - **Each RPC declares `(jidoka.v1.forge_permission)`** next to `(jidoka.v1.access)`. A test refuses
   an RPC without one. The test calls each RPC that writes as four members:
   - one who can write
@@ -67,6 +69,5 @@ someone lost access on the forge.
 - While the forge is down, members start nothing and Jidoka merges nothing.
 - Docker and Kubernetes runners ask for no token between steps. After a refusal, their runs stop
   at the next heartbeat, not before the next step.
-
 - No job checks out someone else's pull request head. A job source that does must also check the
   head's author or the fork's owner with `Checker.MayWrite`.

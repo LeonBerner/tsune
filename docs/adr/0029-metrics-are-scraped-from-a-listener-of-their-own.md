@@ -6,15 +6,15 @@
 
 ## Context
 
-Jidoka sends each job as one trace, after the fact
-([ADR 0011](0011-job-traces-from-the-outbox.md)), and emits no metrics. Insights shows product
-figures, only in the web app. Nobody can tell from outside whether work flows. Nobody outside sees these figures:
+Jidoka sends each job as one trace, after the fact ([ADR 0011](0011-job-traces-from-the-outbox.md)).
+Insights shows product figures, only in the web app. So without metrics, nobody can tell from outside
+whether work flows. Nobody outside sees these figures:
 
 - how many runs wait, and for how long
 - how full the runners are
 - how many runs are lost.
 
-[docs/dev/slo.md](../dev/slo.md) sets an objective for claim latency that only the load harness measures.
+[docs/dev/slo.md](../dev/slo.md) sets an objective for claim latency, and the load harness measures it.
 
 The control plane runs as several processes ([ADR 0016](0016-control-plane-roles.md)). Each keeps
 its own counters, and only the leader can speak for the whole database.
@@ -30,8 +30,8 @@ its own counters, and only the leader can speak for the whole database.
   and nothing else, in every role. The figures name activity, so they stay off the public port.
   Also, the hostname checks of the main handler would refuse a scrape by pod IP. `/metrics` on
   the main listener never serves metrics.
-- **Loopback is not a boundary.** Steps can share the network with the control plane, in the
-  Docker image and on a local runner. The listener takes an optional bearer token,
+- **Loopback is not a boundary.** Steps can share the network with the control plane, as in the
+  Docker image or on a local runner without the sandbox. The listener takes an optional bearer token,
   `JIDOKA_METRICS_TOKEN`, from the environment and never from `config.yaml`. The control plane
   warns at start when the listener is on without one.
 - **A scraper reads every process directly**, not through a load balancer, because counters and
@@ -56,8 +56,8 @@ its own counters, and only the leader can speak for the whole database.
   histograms with fixed buckets, a few hundred lines. We measured the Prometheus Go client on
   `linux/amd64`, stripped. It would add 412 KB (1.3%) to the binary, so size does not decide it.
   The four modules that it brings decide it (`client_golang`, `client_model`, `common`,
-  `procfs`), for three kinds of metric. When Jidoka wants the Go runtime and process metrics
-  that the client collects, the adapter can switch to it without a module noticing.
+  `procfs`), for three kinds of metric. The adapter can still switch to the client
+  without a module noticing.
 
 ### Alternatives
 
@@ -81,13 +81,12 @@ its own counters, and only the leader can speak for the whole database.
 - After a leader change, the gauges move to the new leader within one look, and the old leader
   reports none.
 
-## Update, 2026-12-20: the control plane and the services it calls
+## The control plane and the services it calls
 
-[#514](https://github.com/LeonBerner/jidoka/issues/514) measures the API, the streams, the outbox,
-the lease, the database pool and every forge, tracker and collector call. It keeps the decisions
-above and adds these:
+The metrics cover the API, the streams, the outbox, the lease, the database pool and every forge, tracker and
+collector call ([#514](https://github.com/LeonBerner/jidoka/issues/514)). For them, these decisions hold too:
 
-- **The adapter still writes the format itself**, the Go runtime's and the process's figures
+- **The adapter writes the format itself**, the Go runtime's and the process's figures
   included. They are a handful of values from `runtime/metrics`, `getrusage` and `/proc`. They
   use the names that the Prometheus Go client gives them, so the four modules still buy nothing.
   They belong to the adapter, not to a module, so they are the one exception to the `jidoka_`

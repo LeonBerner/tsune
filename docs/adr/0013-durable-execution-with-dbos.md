@@ -1,23 +1,24 @@
 # 0013: DBOS Transact runs orchestration, on SQLite and on PostgreSQL
 
-*   **Status:** Accepted, amended by [0034](0034-the-jobs-row-is-the-truth.md)
+*   **Status:** Accepted. It is open whether a loop on the leader replaces DBOS
+    ([#747](https://github.com/LeonBerner/tsune/issues/747))
 *   **Date:** 2026-12-07
 *   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#88](https://github.com/LeonBerner/jidoka/issues/88)
 
 ## Context
 
-Jidoka writes its own waits, retries and timers. A gate's timeout is `gate_timeout_at`, and
-`Engine.Tick` sweeps it. `engine.CheckPRs` polls CI and merges, and `sources.Poller` polls issues.
-Each loop runs only in the process that holds the 45 s lease in `leader_leases`. The state they
-need is in the database, so they survive a restart. Each one is still a loop over rows, and
-nothing ties a job's steps together in one place.
+Before this decision, Tsune had one loop for each kind of wait. One swept the timeouts of gates, and one
+polled CI and merges. Each loop ran only in the process that held the lease in `leader_leases`. The state that
+they needed was in the database, so they survived a restart. But each one was a loop over rows, and nothing
+tied a job's steps together in one place.
 
-Since [#86](https://github.com/LeonBerner/jidoka/issues/86), every module starts, signals and
-cancels a job through the `Orchestrator` port (`internal/orchestrator`). A durable
-workflow engine can therefore take the engine's place behind it. The engine must keep
-`jidoka start` working as one binary with SQLite.
+Every module starts, signals and cancels a job through the `Orchestrator` port (`internal/orchestrator`). So a
+durable workflow engine can stand behind that port. It must keep `tsune start` working as one binary with
+SQLite.
 
 ## Options
+
+The versions are those of December 2026, when the spike ran.
 
 | | DBOS Transact Go | River | Restate | Temporal |
 | --- | --- | --- | --- | --- |
@@ -59,25 +60,28 @@ The table below comes from 24 runs, three of each case.
   `ApplicationVersion`, the new binary ended the gate on time. With DBOS's default version, a
   hash of the binary, the new binary never recovered the gate.
 
-River would replace the timers and nothing else. The gate's state, the race between an
-approval and a timeout, and every signal would stay Jidoka's code, as they are today. DBOS
-replaces the loop. A job's waits for a gate, for CI and for a merge become one function that a
-person can read from top to bottom.
+River would replace the timers and nothing else. The gate's state, the race between an approval and a
+timeout, and every signal would stay Jidoka's code. DBOS replaces the loops. A job's waits for a gate, for
+CI and for a merge can then be one function. In the code of today, this is the loop of the workflow around
+`Engine.Advance`.
 
 ## Decision
 
-DBOS Transact Go is Jidoka's durable execution engine. It becomes the adapter behind the
-`Orchestrator` port. The built-in engine's loops go away as their work moves to DBOS.
+DBOS Transact Go is Jidoka's durable execution engine. It is the adapter behind the
+`Orchestrator` port, in `internal/engine/durable.go`.
 
-- **One engine on both databases.** DBOS runs on SQLite and on PostgreSQL, so SQLite mode does
-  not keep the built-in engine. On PostgreSQL, DBOS keeps its tables in the `dbos` schema of
-  Jidoka's database. On SQLite, DBOS keeps them in Jidoka's database file through
-  `Config.SQLiteSystemDB`. Their names do not clash with Jidoka's tables. A backup of the
+- **One engine on both databases.** DBOS runs on SQLite and on PostgreSQL, so SQLite mode needs no engine of
+  its own. On PostgreSQL, DBOS keeps its tables in the `dbos` schema of Jidoka's database. On SQLite, DBOS
+  keeps them in Jidoka's database file. Their names do not clash with Jidoka's tables. A backup of the
   database holds both.
-- **The `jobs` row is still the truth.** A workflow holds no job state. Each step that changes
-  a job applies an event through the jobs store and `jobs.Decide`, as the engine does today
-  ([ADR 0034](0034-the-jobs-row-is-the-truth.md)). DBOS
-  decides when a step runs. The jobs store decides what the step does to the job.
+- **The `jobs` row is the truth.** A workflow holds no job state
+  ([ADR 0034](0034-the-jobs-row-is-the-truth.md)). Its one step, `Engine.Advance`, reads the job, does what
+  the job waits for, and says how long to wait. The deadline of a gate and the time of a retry are columns
+  of the job. Each change of a job is an event through the jobs store and `jobs.Decide`. DBOS decides when
+  to look at a job, and never what happens to it.
+- **A supervisor closes the gap between two transactions.** The change of a job and the wake of its workflow
+  are two transactions, and a crash can come between them. The leader looks for live jobs without a workflow
+  and starts one for each.
 - **A fixed application version.** Jidoka sets `ApplicationVersion` to a constant in code and
   changes workflow code with `dbos.Patch`. It never uses DBOS's default, because the default
   leaves a gate waiting forever after an upgrade. The constant changes only together with a
@@ -88,8 +92,7 @@ DBOS Transact Go is Jidoka's durable execution engine. It becomes the adapter be
   fixed `ExecutorID`. The other replicas start and signal workflows with a DBOS client.
 - **The leader handover.** A new leader launches DBOS with the same `ExecutorID`, so it
   recovers the workflows of the leader before it. An old leader that loses the lease stops
-  DBOS before the lease runs out. The spike did not test this handover. The first change that
-  uses DBOS must test it.
+  DBOS before the lease runs out. `TestANewLeaderRecoversTheWorkflowsOfTheLast` holds this.
 - **No paid features.** Jidoka does not use Conductor or Transact Enterprise. It uses no
   `SuspendMode`, `AutoUpgrade` or `Sharding`. Without `SuspendMode`, each waiting job holds one
   goroutine on the leader.
@@ -99,13 +102,12 @@ DBOS Transact Go is Jidoka's durable execution engine. It becomes the adapter be
 
 ## Consequences
 
-- `gate_timeout_at` and the sweep in `Engine.Tick` go away when the gate moves to `Recv`.
-  `engine.CheckPRs` goes away when the wait for CI and merge moves to a workflow.
-- The `dbos` module and its dependencies enter `go.mod`. The `modernc.org/sqlite` and `pgx`
-  drivers are already in Jidoka's `go.mod`.
+- The loops over gates and pull requests are gone. The deadlines stayed in the job's row, and DBOS
+  waits until the next one.
+- The `dbos` module and its dependencies are in `go.mod`.
 - On SQLite, a signal can wait up to 1 s, DBOS's poll interval. It took 5 ms in two of the
   three approvals the spike measured.
 - Workflow code must follow DBOS's rules: it must be deterministic, and side effects go in steps.
   [Jobs and runs](../dev/jobs-and-runs.md#the-workflow) states those rules.
-- Leader-only execution keeps today's model. To run workflows on every replica (phase D),
-  Jidoka needs another way to recover a dead replica's workflows, and a new record.
+- Only the leader runs workflows. To run them on every replica, Jidoka needs another way to recover a dead
+  replica's workflows, and a new record.

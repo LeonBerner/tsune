@@ -13,4 +13,4 @@ Compatibility work would protect nobody. It would also leave aliases and fallbac
 every later change to step around. `main` must still build and pass its tests after every
 change.
 
-Write a new ADR that supersedes this one before the first release that people depend on.
+Write a new record that replaces this one before the first release that people depend on.

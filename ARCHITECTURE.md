@@ -179,9 +179,9 @@ contracts that others can import: the public API, the runner protocol with its S
 each client can use it.
 `internal/platform/termtext` has the filters for the text of others, and fits filtered text to the width of a terminal.
 
-[ADR 0032](docs/adr/0032-modules-around-one-job-core.md) gives the layout and its reasons. The
-dependency rule is data in [`internal/archtest`](internal/archtest/imports_test.go), which fails on an
-import that breaks it.
+[ADR 0032](docs/adr/0032-modules-around-one-job-core.md) gives the rules between the parts and their reasons. It
+also names modules that the code does not have. The dependency rule is data in
+[`internal/archtest`](internal/archtest/imports_test.go), which fails on an import that breaks it.
 
 ## More to read
 

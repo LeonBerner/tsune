@@ -13,7 +13,7 @@ needed all of this:
 
 - A second kind of Job, with three containers of its own, cloned the repository and ran the setup.
 - A second kind of registration with the egress proxy gave the clone a password that its setup must
-  never see ([ADR 0028](0028-a-kubernetes-runner-registers-each-run-with-the-clusters-proxy.md)).
+  never see.
 - The runner needed push access to a registry, and a registry library with its dependencies.
 - Whoever could push to that registry chose what the runs of a project start from.
 
