@@ -231,7 +231,7 @@ The search does not cover these things:
 - the store, as it applies the effects
 - how the engine finds the step after a gate (`judgedJob.stepAfterGate`), which each approval gives to
   `Decide`
-- what the engine says about the commits on the job's branch (`Ending.ApprovalOutdated` and
-  `Ending.UnshownCommits`). `Decide` only keeps it as a flag of the gate and in the text of the job
+- what the engine says about the commits on the job's branch (`Ending.ApprovalOutdated`,
+  `Ending.UnshownCommits` and `Ending.EndUnknown`). `Decide` only keeps it as a flag of the gate and in the text of the job
 - events that arrive at once (the store takes the job's row for each, so they never do)
 - inputs outside the 69 events, such as other gate timeouts or retry policies
