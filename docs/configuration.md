@@ -607,7 +607,7 @@ queued runs do not start. Their jobs say what to do.
 
 ### How a command finds the control plane
 
-The [terminal interface](commands.md#the-terminal-interface) and each command with `--url` read no setting
+The [terminal interface](terminal.md) and each command with `--url` read no setting
 and no database to reach the control plane. Each one takes the first value that it finds:
 
 | Value | Order |
