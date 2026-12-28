@@ -252,8 +252,8 @@ These are the only files for Tsune that a repository can give:
 | [`.tsune/setup.yaml`](warm-workspaces.md) | The default branch | The control plane reads it from the forge, never from the change |
 | [`.tsune/merge-policy.md`](merging.md#choose-a-merge-policy) | The default branch | `merge-gate.sh` gets the commit of that branch from the forge, and the prompt of the `merge-gate` agent tells it to read the policy only there. No code enforces this for the agent |
 
-The [tripwire](merging.md#tripwire-paths) sends each pull request that changes one of these files to a
-person.
+The [tripwire](merging.md#tripwire-paths) sends each pull request that changes a file in `.tsune/` to a
+person, also a file that is not in this table.
 
 A [home repository](home-repository.md) can also give skills, from its default branch. A skill
 of the factory wins over a skill of the home with the same name. The tripwire does not cover the

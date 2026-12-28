@@ -220,6 +220,7 @@ the other.
 | No step starts after a gate from a commit or a file that the gate did not show | `TestAnHonestJobGoesOnAfterItsGate`, `TestNoStepGetsAFileThatItsGateDidNotShow` and `TestARestoreRefusesAChangeThatIsNotTheSavedOne` in `internal/runner`, `TestTheForgeGetsTheChangeThatTheGateShowed` in `internal/e2e` |
 | An approval counts only for commits that its gate showed, and Tsune reads the branch by its full name | `TestAnApprovalReadsTheBranchByItsFullName` and `TestAnApprovalOfACommitOnTheForgeNeedsTheBaseBranch` in `internal/engine`, `TestAJobMergesTheCommitsOfAPersonAndPushesWhatItsGateShowed` and `TestNothingIsPushedWhenTheGateDoesNotKnowTheBaseBranch` in `internal/e2e` |
 | A gate stops each secret that no person saw in the findings of a held push | `TestAPersonAllowsOnlyTheSecretsThatTheySaw` and `TestAGateStopsASecretThatCameAfterTheAllowedPush` in `internal/runner` |
+| A pull request whose diff changes a file in `.tsune/` waits for a person | `TestEachChangeOfTheTsuneFolderWaitsForAPerson` in `internal/ship` |
 | A person approves only a change that is on the page | “nobody approves a change that is not on the page” in `web/src/features/job/page.test.ts` |
 | What a step left running ends before the merge step starts, and no step inherits the file that says a push was held | `TestTheEffectsOfARunKeepTheirOrder` in `internal/runner` |
 

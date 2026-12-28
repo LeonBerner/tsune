@@ -256,8 +256,8 @@ control plane takes a hand-off only from that run. Then the control plane does t
   pushed after that holds the pull request for a person.
 - It waits for the forge's checks to pass, and never merges past a check that failed.
 - It runs the tripwire on the diff that the forge reports. Whatever the merge gate said, a
-  change to CI workflows, agent settings, the merge policy, formal checks or migrations holds the
-  pull request. A newly skipped test holds it too. A held pull request waits for a person.
+  change to CI workflows, agent settings, the merge policy, migrations or any file in `.tsune/` holds
+  the pull request. A newly skipped test holds it too. A held pull request waits for a person.
 - It merges only with the project's `auto_merge` on, and it reads that setting again before every
   merge.
 

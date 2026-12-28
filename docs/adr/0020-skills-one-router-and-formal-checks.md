@@ -153,7 +153,7 @@ fix (#239). Tsune measured both, with one run each.
   a person replaces the built-in one.
 - With `formal-verify`, every change to code that a check covers goes to a person. The change
   drifts unless it updates its check, and an update to the check trips the tripwire (#240).
-- The tripwire covers only a check's folder. Tsune's own Go checks keep their tests in
+- The tripwire covers the files of a check only in `.tsune/`. Tsune's own Go checks keep their tests in
   `internal/` and their commands in the `Justfile`. A change that weakens one of those files and
   touches no covered code neither drifts nor trips the tripwire. A list of files that a
   check trusts (#205) would close that gap, and nobody built it.

@@ -221,7 +221,6 @@ The program of today differs from the decision in these points. A row goes when 
 | `work:` and `skills:` in a pipeline | The loader refuses both keys |
 | The skills of an agent | Each agent gets a list with the name, the description and the path of all skills |
 | Agents, skills and pipelines in `.tsune/` | Tsune does not read them |
-| Changes to `.tsune/` | The [tripwire](../merging.md#tripwire-paths) covers `merge-policy.md`, `setup.yaml`, `checks.yaml` and `verify/`, and no other file there. The default push guard holds a change of any file there |
 
 ## Alternatives
 

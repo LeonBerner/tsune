@@ -99,6 +99,8 @@ func RunTripwire(ctx context.Context, options TripwireOptions) ([]string, error)
 //     weakens what later changes must pass without a person seeing it
 //   - changes to formal checks (.tsune/verify/), so no change weakens a
 //     property without a person seeing it
+//   - changes to any other file in .tsune/, which can steer the later jobs of
+//     the repository
 //   - changes to database/SQL migration files
 //   - changes of a protected folder itself, or of a folder above one, whatever
 //     is at that path. For migrations, only the folder itself counts.
@@ -217,6 +219,8 @@ func protectedPathReason(name string) string {
 		return "modifies migration " + clean
 	case isOrHoldsProtectedFolder(lower):
 		return "modifies protected folder " + clean
+	case strings.HasPrefix(lower, ".tsune/"):
+		return "modifies Tsune settings " + clean
 	default:
 		return ""
 	}

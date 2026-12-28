@@ -223,6 +223,7 @@ the judge returned:
   warm runner
 - changes the [repository checks](checks.md#repository-checks) in `.tsune/checks.yaml`
 - changes a [formal check](checks.md#formal-checks) in `.tsune/verify/`
+- changes any other file in `.tsune/`, also one that Tsune does not know
 - changes an SQL migration
 - changes the path of a protected folder itself, or of a folder above one
 - adds a skipped test, such as `t.Skip`, `.skip(`, `fixme(`, `todo(`, `skipIf(`,
@@ -232,10 +233,10 @@ A file moved out of a protected folder counts. In the control plane's check of t
 file moved into a test file's name counts too.
 
 The protected folders are the folders for workflows and CI actions, `.claude/`, `.codex/`,
-`.tsune/verify/`, and each folder named `migrations`. Except for `migrations`, they count only at the
+`.tsune/`, and each folder named `migrations`. Except for `migrations`, they count only at the
 root of the repository. A change at the path of such a folder waits for a
 person, whatever is there: a file, a symbolic link or a submodule. So a plain file named `migrations`
-waits too. The same holds for `.github`, `.forgejo`, `.gitea` and `.tsune`, which are above a protected
+waits too. The same holds for `.github`, `.forgejo` and `.gitea`, which are above a protected
 folder. The folders above `migrations` do not count.
 
 The tripwire reads the paths of a change, and it does not follow links. A protected path can already be

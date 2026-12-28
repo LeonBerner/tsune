@@ -36,7 +36,7 @@ router's formal verification playbook.
 
 1. Make the folder `.tsune/verify/<name>/` in the repository.
 2. Put what the check depends on in the folder: the model, its constants, and a script for
-   `command` to run. The tripwire covers this folder only.
+   `command` to run. The tripwire covers no file of the check outside `.tsune/`.
 3. Write `.tsune/verify/<name>/SKILL.md`, with front matter that has the keys from
    [Formal check keys](#formal-check-keys):
 
@@ -162,6 +162,6 @@ Run the job again from the step when the forge answers.
   `justfile`. To hold a change to such a file, add it to `protect` in the
   [push guard](push-guard.md#change-the-push-guard). A list there replaces the default one, so name the
   default paths too.
-- The tripwire covers a formal check's folder only. It does not cover a file outside it, such as a
+- The tripwire covers the files of a formal check only in `.tsune/`. It does not cover a file outside it, such as a
   recipe in the repository's `justfile`.
 - Repository checks need their tools on the runner. CI still runs everything on the pull request.
