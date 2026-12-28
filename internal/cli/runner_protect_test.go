@@ -195,3 +195,19 @@ func TestARunnerSaysThatItsSandboxHidesTheLoginOfClaudeCode(t *testing.T) {
 		})
 	}
 }
+
+func TestARunnerThatCopiesTheLoginOfClaudeCodeGivesNoWarningAboutIt(t *testing.T) {
+	path := writeConfigFile(t, newRunnerFolder(t), "runner.yaml", "control_plane: http://127.0.0.1:1\nlogin: {copy: [.claude/.credentials.json]}\n")
+	home, bin := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	t.Setenv("HOME", home)
+	for _, warns := range []int{1, 0} {
+		if _, output := runRunnerOnce(t, path); len(linesWith(output, "tsune: warning: ", "claude setup-token")) != warns {
+			t.Errorf("want %d warnings about the login of Claude Code:\n%s", warns, output)
+		}
+		writeConfigFile(t, home, claudeLoginFile, "{}")
+	}
+}

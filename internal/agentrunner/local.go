@@ -67,7 +67,7 @@ func NewLocal(runnerConfig Settings, log io.Writer) (_ *Local, err error) {
 	local := &Local{config: runnerConfig, getenv: os.Getenv}
 	for _, name := range runnerConfig.Env {
 		if local.getenv(name) == "" {
-			return nil, fmt.Errorf("env: %s is not set; export %s, remove it from env in runner.yaml, or set env: [] and login: true in runner.yaml to use the logins on this machine", name, name)
+			return nil, fmt.Errorf("env: %s is not set; export %s, remove it from env in runner.yaml, or set env: [] and login: true in runner.yaml to use the logins of Codex and Pi on this machine", name, name)
 		}
 	}
 	if err := runnerConfig.CheckCredentials(); err != nil {
