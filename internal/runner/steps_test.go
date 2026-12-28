@@ -61,17 +61,17 @@ func (e *effects) readEvents() {
 	e.read = len(body)
 }
 
-func (e *effects) Wrap(command []string) []string {
+func (e *effects) Wrap(command []string, files []*os.File) ([]string, []*os.File, func(), error) {
 	program := "run the step"
 	if filepath.Base(command[0]) == "git" {
 		program = "run git"
 	}
 	e.add(program)
-	return command
+	return command, files, func() {}, nil
 }
 
-func (e *effects) WrapStep(_ context.Context, command []string) ([]string, error) {
-	return e.Wrap(command), nil
+func (e *effects) WrapStep(_ context.Context, command []string, files []*os.File) ([]string, []*os.File, func(), error) {
+	return e.Wrap(command, files)
 }
 
 func (e *effects) Watch() func(bool) string { return func(bool) string { return "" } }

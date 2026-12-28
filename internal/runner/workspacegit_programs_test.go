@@ -75,7 +75,9 @@ func TestTheGitOfTheRunnerStartsNoProgramThatAStepNamed(t *testing.T) {
 func TestTheGitThatTsuneOpensStartsNoProgramOfTheRepository(t *testing.T) {
 	openers := map[string]func(t *testing.T, directory string) *exec.Cmd{
 		"the runner": func(t *testing.T, directory string) *exec.Cmd {
-			return openGit(t, gitWorkspace(t, directory)).command(t.Context())
+			command, cleanup := openGit(t, gitWorkspace(t, directory)).command(t.Context())
+			t.Cleanup(cleanup)
+			return command
 		},
 		"a step": func(t *testing.T, directory string) *exec.Cmd {
 			git, remove, err := OpenStepGit(t.Context(), directory, "")
@@ -83,7 +85,9 @@ func TestTheGitThatTsuneOpensStartsNoProgramOfTheRepository(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(remove)
-			return git.command(t.Context())
+			command, cleanup := git.command(t.Context())
+			t.Cleanup(cleanup)
+			return command
 		},
 	}
 	for _, setting := range gittest.Settings {

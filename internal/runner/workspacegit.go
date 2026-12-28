@@ -214,22 +214,26 @@ func (g workspaceGit) withEnv(extra ...string) workspaceGit {
 	return g
 }
 
-func (g workspaceGit) command(ctx context.Context, args ...string) *exec.Cmd {
+// The caller runs cleanup after git ends or does not start.
+func (g workspaceGit) command(ctx context.Context, args ...string) (cmd *exec.Cmd, cleanup func()) {
 	program, _, err := StepProgram("git")
-	argv := append([]string{program, "--no-pager"}, args...)
-	if g.sandbox != nil {
-		argv = g.sandbox.Wrap(argv)
-	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	if err != nil {
-		cmd.Err = err
+		return &exec.Cmd{Err: err}, func() {}
 	}
+	argv, files, cleanup := append([]string{program, "--no-pager"}, args...), []*os.File(nil), func() {}
+	if g.sandbox != nil {
+		if argv, files, cleanup, err = g.sandbox.Wrap(argv, nil); err != nil {
+			return &exec.Cmd{Err: err}, func() {}
+		}
+	}
+	cmd = exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.ExtraFiles = files
 	cmd.Dir = g.dir
 	// A program that git started can go on to hold the output, after a timeout and after a normal end.
 	cmd.WaitDelay = gitWaitDelay
 	cmd.Env = slices.Concat(g.env, g.place, configEnv(g.config))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: g.user}
-	return cmd
+	return cmd, cleanup
 }
 
 func (g workspaceGit) output(ctx context.Context, args ...string) (string, error) {
@@ -266,7 +270,8 @@ func (g workspaceGit) withPaths(ctx context.Context, paths []string, args ...str
 
 func (g workspaceGit) exitCode(ctx context.Context, args ...string) (int, string, error) {
 	var stdout, stderr bytes.Buffer
-	cmd := g.command(ctx, args...)
+	cmd, cleanup := g.command(ctx, args...)
+	defer cleanup()
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
@@ -291,7 +296,8 @@ func (g workspaceGit) runCommand(ctx context.Context, input []byte, stdout io.Wr
 
 func (g workspaceGit) runSaying(ctx context.Context, input []byte, stdout io.Writer, args ...string) (*bytes.Buffer, error) {
 	var stderr bytes.Buffer
-	cmd := g.command(ctx, args...)
+	cmd, cleanup := g.command(ctx, args...)
+	defer cleanup()
 	if len(input) > 0 {
 		cmd.Stdin = bytes.NewReader(input)
 	}

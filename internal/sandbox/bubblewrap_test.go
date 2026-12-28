@@ -146,7 +146,7 @@ func TestPrepareOnLinuxAddsNoShimAndMakesMissingReadOnlyPaths(t *testing.T) {
 	if !slices.Equal(policy.ReadOnly, []string{scripts}) || !slices.Equal(policy.Pinned, []string{root, filepath.Join(root, "control")}) {
 		t.Fatalf("policy = %+v", policy)
 	}
-	if args := policy.Wrap([]string{"true"}); args[0] != bwrap || !strings.HasPrefix(policy.Tag, "tsune-") {
-		t.Fatalf("wrap = %q, tag = %q", args, policy.Tag)
+	if args, _, _, err := policy.Wrap([]string{"true"}, nil); err != nil || args[0] != bwrap || !strings.HasPrefix(policy.Tag, "tsune-") {
+		t.Fatalf("wrap = %q, %v, tag = %q", args, err, policy.Tag)
 	}
 }

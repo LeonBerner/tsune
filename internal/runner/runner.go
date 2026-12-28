@@ -45,9 +45,11 @@ type Command struct {
 }
 
 type Sandbox interface {
-	Wrap(command []string) []string
-	// WrapStep is Wrap for a step. A step that it returns an error for does not run.
-	WrapStep(ctx context.Context, command []string) ([]string, error)
+	// Wrap puts the given files first in inherited, and without an error the caller runs cleanup once, after the
+	// command ends or does not start.
+	Wrap(command []string, files []*os.File) (wrapped []string, inherited []*os.File, cleanup func(), err error)
+	// WrapStep is Wrap for a step.
+	WrapStep(ctx context.Context, command []string, files []*os.File) (wrapped []string, inherited []*os.File, cleanup func(), err error)
 	// Watch records what the sandbox denies from now until stop. stop(true)
 	// returns text that names what was denied, for the output of a process
 	// that failed, or "" when there is nothing to say. stop(false) discards it.
@@ -185,9 +187,13 @@ func Execute(ctx context.Context, options Options) (result Result, returnErr err
 	if err != nil {
 		return completeFailure(&result, log, runDirectory, fmt.Errorf("start command %q: %w", options.Command.Args[0], err))
 	}
-	args := append([]string{program}, options.Command.Args[1:]...)
+	args, files := append([]string{program}, options.Command.Args[1:]...), options.ExtraFiles
 	if options.Sandbox != nil {
-		args, err = options.Sandbox.WrapStep(ctx, args)
+		var cleanup func()
+		args, files, cleanup, err = options.Sandbox.WrapStep(ctx, args, files)
+		if err == nil {
+			defer cleanup()
+		}
 		if ctx.Err() != nil {
 			return completeOutcome(&result, log, runDirectory, StateCancelled, 130, errors.New("run cancelled"))
 		}
@@ -198,7 +204,7 @@ func Execute(ctx context.Context, options Options) (result Result, returnErr err
 	args = withLowerPriority(args)
 	command := exec.Command(args[0], args[1:]...)
 	command.Dir = directory
-	command.ExtraFiles = options.ExtraFiles
+	command.ExtraFiles = files
 	command.Env = append(append([]string(nil), options.Environment...), contract.RunIDEnv+"="+runID)
 	marker, err := randomID("owner", 16)
 	if err != nil {
