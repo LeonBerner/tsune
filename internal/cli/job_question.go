@@ -176,6 +176,22 @@ func (s jobSheet) files(files []*tsunev1.FileChange, none string) {
 			path = old + " -> " + path
 		}
 		s.itemBelow(0, fmt.Sprintf("%-8s  %-*s  ", jobwords.Enum(file.GetKind(), "FILE_CHANGE_KIND_"), widest, sizes[i]), path)
+		s.fileType(file)
+	}
+}
+
+func (s jobSheet) fileType(file *tsunev1.FileChange) {
+	what := jobwords.FileType(file)
+	target := jobwords.LinkTarget(file)
+	// A path that wraps stands at depth 1, so no path can look like these words.
+	switch {
+	case what == "":
+	case !jobwords.IsLink(file):
+		s.item(0, what)
+	case target == "" || strings.TrimSpace(termtext.OneLine(target)) != target:
+		s.item(0, what+". This command cannot show where it leads")
+	default:
+		s.itemBelow(0, what+" to ", target)
 	}
 }
 

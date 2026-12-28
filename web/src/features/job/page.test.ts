@@ -883,6 +883,24 @@ test("a mark that turns the direction of text shows as text", async () => {
   for (const word of ["subject", "path", "line"]) expect(shown).toMatch(new RegExp(`202e[^a-z]*${word}`, "i"));
 });
 
+test("a gate says that a file is a program or a link", async () => {
+  jobApi().on(JobService.method.getJob, () => gated("")).on(JobService.method.getGateChange, () => create(GetGateChangeResponseSchema, {
+    runId: "run_1",
+    uncommitted: [
+      { path: "run.sh", kind: FileChangeKind.MODIFIED, oldMode: "100644", newMode: "100755" },
+      { path: "old.sh", kind: FileChangeKind.MODIFIED, oldMode: "100755", newMode: "100644" },
+      { path: "notes.md", kind: FileChangeKind.ADDED, newMode: "120000", hunks: [{ oldStart: 0, newStart: 1, lines: ["+guide.md"] }] },
+      { path: "plain.md", kind: FileChangeKind.MODIFIED, oldMode: "100644", newMode: "100644", hunks: [{ oldStart: 1, newStart: 1, lines: ["-a", "+b"] }] },
+    ],
+  }));
+  await render(React.createElement(JobPage, { jobID: "j_1", role: UserRole.MEMBER }));
+  await eventually(() => query("[data-change-uncommitted]"));
+  expect.soft(query('[data-changed-file="run.sh"]').textContent).toMatch(/program/i);
+  expect.soft(query('[data-changed-file="old.sh"]').textContent).toMatch(/no longer a program/i);
+  expect.soft(query('[data-changed-file="notes.md"]').textContent).toMatch(/link.*guide\.md/i);
+  expect.soft(query('[data-changed-file="plain.md"]').textContent).not.toMatch(/program|link/i);
+});
+
 test("a commit that changes no file says so", async () => {
   const empty = { sha: "2".repeat(40), subject: "Nothing new" };
   jobApi().on(JobService.method.getJob, () => gated("")).on(JobService.method.getGateChange, () => create(GetGateChangeResponseSchema, { runId: "run_1", commits: [...gateChange().commits, empty] }));

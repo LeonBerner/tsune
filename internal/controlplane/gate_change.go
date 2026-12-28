@@ -48,7 +48,7 @@ var fileChangeKinds = map[contract.FileChangeKind]tsunev1.FileChangeKind{
 func fileChangeMessages(files []contract.FileChange) []*tsunev1.FileChange {
 	messages := make([]*tsunev1.FileChange, 0, len(files))
 	for _, file := range files {
-		message := &tsunev1.FileChange{Path: strings.ToValidUTF8(file.Path, "\uFFFD"), OldPath: strings.ToValidUTF8(file.OldPath, "\uFFFD"), Kind: fileChangeKinds[file.Kind], Binary: file.Binary}
+		message := &tsunev1.FileChange{Path: strings.ToValidUTF8(file.Path, "\uFFFD"), OldPath: strings.ToValidUTF8(file.OldPath, "\uFFFD"), OldMode: file.OldMode, NewMode: file.NewMode, Kind: fileChangeKinds[file.Kind], Binary: file.Binary}
 		for _, hunk := range file.Hunks {
 			lines := make([]string, len(hunk.Lines))
 			for i, line := range hunk.Lines {

@@ -126,6 +126,8 @@ func TestTheScreenOfASmallChange(t *testing.T) {
   File 2 of 3   renamed
   from │ internal/config/old.go
   to   │ internal/config/file.go
+  Tsune does not know whether this is a
+  program or a link.
   No line changed.
 
   Not committed   1 file, +1 −0
@@ -134,9 +136,8 @@ func TestTheScreenOfASmallChange(t *testing.T) {
   │ docs/config.md
   1 + │ # Config
 
-  The change ends here. It does not show file
-  modes, line ends, authors or the text below
-  a subject.`)
+  The change ends here. It does not show line
+  ends, authors or the text below a subject.`)
 }
 
 func TestTheChangeFollowsTheWholeQuestionInOneScroll(t *testing.T) {
@@ -156,7 +157,7 @@ func TestTheChangeFollowsTheWholeQuestionInOneScroll(t *testing.T) {
 
   Commit 1 of 1   1a2b3c4   2 files, +3 −1
   ────────────────────────────────────────────────────────────────────────────
-  Lines 1 to 7 of 32
+  Lines 1 to 7 of 33
   a approve  d deny  space next  b prev  n file  esc back  ? keys  q quit`)
 	seen := map[string]bool{}
 	for range 40 {
@@ -201,6 +202,28 @@ func TestEachKindOfFileSaysWhatItIs(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if got := readsChange(t, 120, 60, notCommitted(test.file)).changeOnly(); !strings.Contains(got, "\n\n  "+test.want+"\n\n  The change ends here.") {
 				t.Errorf("the change is\n%s\nwant in it\n  %s", got, test.want)
+			}
+		})
+	}
+}
+
+func TestAFileSaysThatItIsAProgramOrALink(t *testing.T) {
+	word := regexp.MustCompile(`(?i)program|link|does not say`)
+	for name, test := range map[string]struct {
+		file     *tsunev1.FileChange
+		old, new string
+		want     string
+	}{
+		"becomes a program": {file(changed, "run.sh"), "100644", "100755", "program"},
+		"a new program":     {file(added, "run.sh", hunk(0, 1, "+a")), "", "100755", "program"},
+		"a link":            {file(added, "notes.md", hunk(0, 1, "+docs/guide.md", `\ No newline at end of file`)), "", "120000", "link"},
+		"an ordinary file":  {file(changed, "notes.md", hunk(1, 1, "-a", "+b")), "100644", "100644", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			test.file.OldMode, test.file.NewMode = test.old, test.new
+			got := readsChange(t, 120, 60, notCommitted(test.file)).changeOnly()
+			if found := strings.ToLower(word.FindString(got)); found != test.want {
+				t.Errorf("the change says %q, want %q:\n%s", found, test.want, got)
 			}
 		})
 	}
@@ -332,9 +355,9 @@ func TestAChangeWithNoFileOrNoRepository(t *testing.T) {
 		change       *tsunev1.GetGateChangeResponse
 		whole, first string
 	}{
-		"nothing changed": {notCommitted(), "  The change   No file changed\n\n  The change ends here. It does not show file modes, line ends, authors or the text below a subject.", "No file changed"},
+		"nothing changed": {notCommitted(), "  The change   No file changed\n\n  The change ends here. It does not show line ends, authors or the text below a subject.", "No file changed"},
 		"a commit with no file": {&tsunev1.GetGateChangeResponse{Commits: []*tsunev1.CommitChange{commit(shaOne, "Start the build again")}},
-			"  The change   No file changed, 1 commit\n\n  Commit 1 of 1   1a2b3c4   no file\n  │ Start the build again\n  This commit changes no file.\n\n  The change ends here. It does not show file modes, line ends, authors or the text below a subject.", "No file changed, 1 commit"},
+			"  The change   No file changed, 1 commit\n\n  Commit 1 of 1   1a2b3c4   no file\n  │ Start the build again\n  This commit changes no file.\n\n  The change ends here. It does not show line ends, authors or the text below a subject.", "No file changed, 1 commit"},
 		"no repository": {&tsunev1.GetGateChangeResponse{NoRepository: true}, "  The change   unknown\n  The workspace has no Git repository, so Tsune does not know what changed.", "The change is unknown"},
 	} {
 		person := readsChange(t, 120, 60, test.change)
