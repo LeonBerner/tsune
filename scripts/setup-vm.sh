@@ -128,7 +128,7 @@ found=$(as_account "$runner_user" tsune runner set-token --check)
 case $found in
 present) ;;
 missing)
-  if ! as_account "$runtime_user" bash -c 'cd && tsune init --sandbox'; then
+  if ! as_account "$runtime_user" bash -c 'cd && tsune init'; then
     move_settings
     echo "tsune init failed. If the token is revoked, do not run the command above. Follow https://github.com/LeonBerner/tsune/blob/main/docs/vm-deployment.md#replace-a-lost-runner-token, and run this script again." >&2
     exit 1
@@ -145,7 +145,7 @@ elsewhere)
 esac
 
 if ! as_account "$runner_user" test -e "$runner_config"; then
-  echo "$runner_user has no $runner_config, so its steps would run without the sandbox. Run this script again. If it stops here again, run su -P - $runner_user, write ~/.tsune/runner.yaml with the line sandbox: {enabled: true}, and run exit. Then run this script again." >&2
+  echo "$runner_user has no $runner_config, so the runner would start without your credentials and your sandbox.deny. Run this script again. If it stops here again, run su -P - $runner_user, write your settings to ~/.tsune/runner.yaml, such as credentials and sandbox.deny, and run exit. Then run this script again." >&2
   exit 1
 fi
 

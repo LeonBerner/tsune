@@ -38,7 +38,6 @@ type initOptions struct {
 	listen    string
 	publicURL string
 	login     bool
-	sandbox   bool
 }
 
 func newInitCommand(options *commandOptions) *cobra.Command {
@@ -66,8 +65,7 @@ func newInitCommand(options *commandOptions) *cobra.Command {
 	command.Flags().StringVar(&initOpts.handle, "handle", "", "GitHub login that commits and comments are made under (default the login of the token in GH_TOKEN)")
 	command.Flags().StringVar(&initOpts.listen, "listen", "", "address the control plane listens on, as host:port (default 127.0.0.1:7331)")
 	command.Flags().StringVar(&initOpts.publicURL, "public-url", "", "URL people and runners reach the control plane at, such as https://tsune.example.com")
-	command.Flags().BoolVar(&initOpts.login, "login", false, "configure runner.yaml with credentials: [] and login: true to use this machine's CLI logins (with the sandbox, copied into each run's private home)")
-	command.Flags().BoolVar(&initOpts.sandbox, "sandbox", false, "configure runner.yaml to run every step in the sandbox: Seatbelt on macOS, bubblewrap on Linux")
+	command.Flags().BoolVar(&initOpts.login, "login", false, "configure runner.yaml with credentials: [] and login: true, so that each run gets a copy of your logins of Codex and Pi (Claude Code needs a token in credentials)")
 	return command
 }
 
@@ -76,7 +74,7 @@ func initTakesFolder(folder string) error {
 }
 
 func validateInitOptions(opts initOptions, handleChanged bool) (initOptions, error) {
-	cleaned := initOptions{login: opts.login, sandbox: opts.sandbox}
+	cleaned := initOptions{login: opts.login}
 	if opts.listen != "" {
 		_, port, err := net.SplitHostPort(opts.listen)
 		if number, portErr := strconv.Atoi(port); err != nil || portErr != nil || number < 1 || number > 65535 {
@@ -216,13 +214,6 @@ func customizeInitConfig(body []byte, opts initOptions) ([]byte, error) {
 }
 
 func customizeInitRunner(body []byte, opts initOptions) ([]byte, error) {
-	if opts.sandbox {
-		target := []byte("\n# sandbox:\n#   enabled: true\n")
-		if !bytes.Contains(body, target) {
-			return nil, errors.New("customize runner.yaml: default sandbox placeholder not found")
-		}
-		body = bytes.Replace(body, target, []byte("\nsandbox:\n  enabled: true\n"), 1)
-	}
 	if !opts.login {
 		return body, nil
 	}
@@ -273,11 +264,11 @@ func initConfigStepNote(opts initOptions) string {
 	}
 	switch {
 	case configPart != "" && needRunner:
-		return configPart + ", and configure credentials (or set credentials: [] and login: true) in runner.yaml."
+		return configPart + ", and configure credentials in runner.yaml (or set credentials: [] and login: true for your logins of Codex and Pi)."
 	case configPart != "":
 		return configPart + "."
 	case needRunner:
-		return "Export ANTHROPIC_API_KEY for the runner, or set credentials: [] and login: true in runner.yaml to use this machine's CLI logins."
+		return "Export ANTHROPIC_API_KEY for the runner, or set credentials: [] and login: true in runner.yaml to use your logins of Codex and Pi."
 	default:
 		return ""
 	}
