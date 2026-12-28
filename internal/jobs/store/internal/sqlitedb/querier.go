@@ -149,7 +149,7 @@ type Querier interface {
 	// The jobs after an ID that have a run that ended before a time and still holds events, a patch
 	// or progress. A job with an active run, or in a JSON array of protected jobs, is left out.
 	ListJobsToPrune(ctx context.Context, arg ListJobsToPruneParams) ([]string, error)
-	// The factory snapshots that jobs keep for every run, which eval jobs do.
+	// The factory snapshots that eval jobs keep for every run, and the files of a repository that jobs hold.
 	ListKeptSnapshots(ctx context.Context) ([]string, error)
 	// The repos are a JSON array, which counts unless every_repo is 1.
 	ListMergedJobs(ctx context.Context, arg ListMergedJobsParams) ([]ListMergedJobsRow, error)

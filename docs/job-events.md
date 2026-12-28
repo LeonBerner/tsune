@@ -37,7 +37,7 @@ Each `body` has `to`, and each one except that of `job.created` has `from`. The 
 
 | Type | When Tsune writes it | Fields |
 | --- | --- | --- |
-| `job.created` | Somebody or something started the job | `source`, `origin`, `repo`, `base_branch`, `issue_number`, `parent_job_id`, `acts_for`, `factory_snapshot`, `base_sha`, `replay_of`, `trial`, `fork_of`, `budget` |
+| `job.created` | Somebody or something started the job | `source`, `origin`, `repo`, `base_branch`, `issue_number`, `parent_job_id`, `acts_for`, `factory_snapshot`, `base_sha`, `repository_files`, `replay_of`, `trial`, `fork_of`, `budget` |
 | `run.started` | A runner took a run of the job | `run` |
 | `run.ended` | A run ended, also at a gate | `run`, `status`, `outcome`, `refused`, `pr_number`, `gate`, `merge_gate`, `merge_gate_head`, `push_held`, `cause`, `retry`, `retry_at`, `spent_tokens`, `spent_usd`, `over_budget`, `usage_limit`, `resume_from_step` |
 | `job.cannot_run` | Tsune could not go on with the job | `reason` |
@@ -53,6 +53,7 @@ Each `body` has `to`, and each one except that of `job.created` has `from`. The 
 | `checks.seen` | The checks of the pull request, or what its merge waits for, changed | `result`, `awaits` |
 | `steward.requeued` | [PR Steward](pr-steward.md) runs the job again, after a failed check or a conflict | `retry`, `retry_at` |
 | `pr.commented` | A comment on the pull request asked for something | `act`, `through`, `comments`, `bot`, `retry`, `retry_at` |
+| `repository_files.read` | Tsune read the agents, skills and pipelines in the `.tsune/` of the repository for the job. No job does this yet | `hash`, `commit` |
 
 ## Fields of the body
 
@@ -72,11 +73,13 @@ Tsune leaves out most fields that have no value. So a script must work without e
 | `budget.tokens`, `budget.usd` | Its limit in tokens and in US dollars |
 | `cause` | Why a failed check failed, when that ended the run: `fails_on_base`, `flaky` or `unknown` |
 | `comments` | How many comments came with the answer or the request. `pr.commented` counts only those of people |
+| `commit` | The commit of the repository that had the files |
 | `factory_snapshot` | The hash of the factory that an [eval job](evals.md) tries |
 | `fork_of` | The ID of the job that this one is a fork of |
 | `from_step` | The step that the job goes on from. Not there when it starts at its first step |
 | `gate` | The gate where the run stopped |
 | `gate.step`, `gate.message`, `gate.timeout_at` | Its step, its question and when it times out |
+| `hash` | The hash of the files of the repository that the job uses. No files have a hash too |
 | `issue_number` | The issue that the job works on |
 | `kind` | What the input is: `reply` |
 | `merge_gate` | The judgment of the [merge gate](merging.md#merge-gate) |
@@ -99,6 +102,7 @@ Tsune leaves out most fields that have no value. So a script must work without e
 | `replay_of` | The ID of the job that an eval job runs again |
 | `repo` | The repository |
 | `result` | What Tsune saw: `merged`, `failed` or `pending` |
+| `repository_files` | The hash of the files of the repository that an eval job takes from the job that it replays |
 | `resume_from_step` | The step that the job goes on from after a usage limit |
 | `retry` | The number of the retry that comes next, from 1 |
 | `retry_at` | When this retry can start. Not there when it starts at once |

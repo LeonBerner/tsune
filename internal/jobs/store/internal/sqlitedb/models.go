@@ -88,6 +88,7 @@ type Job struct {
 	GateRun             string
 	PushAllowed         string
 	GateOutdated        int64
+	RepositoryFiles     string
 }
 
 type JobEntry struct {

@@ -166,6 +166,18 @@ func transition(job Job, event Event, now time.Time) (Job, []Effect, error) {
 		next, effects := move(job, change{state: Failed, message: unclaimed(event)}, now, false)
 		return next, withNotice(next, effects), nil
 
+	case FilesRead:
+		if job.State != Working {
+			return illegal(ErrNotWorking)
+		}
+		if job.RepositoryFiles != "" || event.Hash == "" {
+			return illegal(ErrNoChange)
+		}
+		next := job
+		next.RepositoryFiles = event.Hash
+		next.UpdatedAt = now
+		return next, nil, nil
+
 	case Reply:
 		again := RunAgain{By: event.By, ActsFor: event.ActsFor, Touch: TouchReply, Comments: event.Comments}
 		if job.State.InTurn() {
@@ -654,6 +666,9 @@ func runAgain(job Job, e RunAgain, now time.Time) Job {
 	next.Spent = runs.Spend{}
 	if e.Budget != nil {
 		next.Budget = e.Budget
+	}
+	if e.FromStep == "" && !job.Eval {
+		next.RepositoryFiles = ""
 	}
 	next.State = Working
 	next.PRState, next.PRStateAt, next.Shipping = "", nil, ""

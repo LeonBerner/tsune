@@ -208,7 +208,7 @@ func (q *Queries) DropOutbox(ctx context.Context, arg DropOutboxParams) error {
 }
 
 const findActiveIssueJob = `-- name: FindActiveIssueJob :one
-SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated FROM jobs
+SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated, repository_files FROM jobs
 WHERE repo = ?1 AND issue_number = CAST(?2 AS BIGINT) AND state IN ('working', 'waiting', 'pr_ready')
 `
 
@@ -300,12 +300,13 @@ func (q *Queries) FindActiveIssueJob(ctx context.Context, arg FindActiveIssueJob
 		&i.GateRun,
 		&i.PushAllowed,
 		&i.GateOutdated,
+		&i.RepositoryFiles,
 	)
 	return i, err
 }
 
 const findActiveScheduleJob = `-- name: FindActiveScheduleJob :one
-SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated FROM jobs WHERE source = ?1 AND state IN (?2, ?3) LIMIT 1
+SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated, repository_files FROM jobs WHERE source = ?1 AND state IN (?2, ?3) LIMIT 1
 `
 
 type FindActiveScheduleJobParams struct {
@@ -397,12 +398,13 @@ func (q *Queries) FindActiveScheduleJob(ctx context.Context, arg FindActiveSched
 		&i.GateRun,
 		&i.PushAllowed,
 		&i.GateOutdated,
+		&i.RepositoryFiles,
 	)
 	return i, err
 }
 
 const getActiveNumberJob = `-- name: GetActiveNumberJob :one
-SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated FROM jobs
+SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated, repository_files FROM jobs
 WHERE repo = ?1 AND (issue_number = CAST(?2 AS BIGINT) OR pr_number = CAST(?2 AS BIGINT))
   AND state IN (?3, ?4, ?5)
 ORDER BY created_at DESC LIMIT 1
@@ -505,6 +507,7 @@ func (q *Queries) GetActiveNumberJob(ctx context.Context, arg GetActiveNumberJob
 		&i.GateRun,
 		&i.PushAllowed,
 		&i.GateOutdated,
+		&i.RepositoryFiles,
 	)
 	return i, err
 }
@@ -526,7 +529,7 @@ func (q *Queries) GetCursor(ctx context.Context, arg GetCursorParams) (string, e
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated FROM jobs WHERE id = ?1
+SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated, repository_files FROM jobs WHERE id = ?1
 `
 
 func (q *Queries) GetJob(ctx context.Context, id string) (Job, error) {
@@ -612,6 +615,7 @@ func (q *Queries) GetJob(ctx context.Context, id string) (Job, error) {
 		&i.GateRun,
 		&i.PushAllowed,
 		&i.GateOutdated,
+		&i.RepositoryFiles,
 	)
 	return i, err
 }
@@ -644,7 +648,7 @@ func (q *Queries) GetLatestEntryBody(ctx context.Context, arg GetLatestEntryBody
 }
 
 const getLatestSourceJob = `-- name: GetLatestSourceJob :one
-SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated FROM jobs WHERE source = ?1 ORDER BY seq DESC, id DESC LIMIT 1
+SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated, repository_files FROM jobs WHERE source = ?1 ORDER BY seq DESC, id DESC LIMIT 1
 `
 
 func (q *Queries) GetLatestSourceJob(ctx context.Context, source string) (Job, error) {
@@ -730,6 +734,7 @@ func (q *Queries) GetLatestSourceJob(ctx context.Context, source string) (Job, e
 		&i.GateRun,
 		&i.PushAllowed,
 		&i.GateOutdated,
+		&i.RepositoryFiles,
 	)
 	return i, err
 }
@@ -814,8 +819,8 @@ func (q *Queries) InsertEntry(ctx context.Context, arg InsertEntryParams) error 
 }
 
 const insertJob = `-- name: InsertJob :exec
-INSERT INTO jobs(id, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, agent_options, runs_on, vars, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, trial, fork_of, created_by, acts_for, later_jobs, budget, created_at, updated_at)
-VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?26)
+INSERT INTO jobs(id, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, agent_options, runs_on, vars, parent_job_id, merge_sha, trace_id, factory_snapshot, repository_files, base_sha, replay_of, trial, fork_of, created_by, acts_for, later_jobs, budget, created_at, updated_at)
+VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?27)
 `
 
 type InsertJobParams struct {
@@ -836,6 +841,7 @@ type InsertJobParams struct {
 	MergeSha        string
 	TraceID         string
 	FactorySnapshot string
+	RepositoryFiles string
 	BaseSha         string
 	ReplayOf        string
 	Trial           int64
@@ -866,6 +872,7 @@ func (q *Queries) InsertJob(ctx context.Context, arg InsertJobParams) error {
 		arg.MergeSha,
 		arg.TraceID,
 		arg.FactorySnapshot,
+		arg.RepositoryFiles,
 		arg.BaseSha,
 		arg.ReplayOf,
 		arg.Trial,
@@ -938,7 +945,7 @@ func (q *Queries) LastJobEventSeq(ctx context.Context, jobID string) (int64, err
 }
 
 const listChildJobs = `-- name: ListChildJobs :many
-SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated FROM jobs WHERE parent_job_id = ?1 ORDER BY seq ASC, id ASC
+SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated, repository_files FROM jobs WHERE parent_job_id = ?1 ORDER BY seq ASC, id ASC
 `
 
 func (q *Queries) ListChildJobs(ctx context.Context, parentJobID string) ([]Job, error) {
@@ -1030,6 +1037,7 @@ func (q *Queries) ListChildJobs(ctx context.Context, parentJobID string) ([]Job,
 			&i.GateRun,
 			&i.PushAllowed,
 			&i.GateOutdated,
+			&i.RepositoryFiles,
 		); err != nil {
 			return nil, err
 		}
@@ -1074,7 +1082,7 @@ func (q *Queries) ListEvals(ctx context.Context, page int64) ([]string, error) {
 }
 
 const listForks = `-- name: ListForks :many
-SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated FROM jobs WHERE fork_of = ?1 AND fork_of <> '' ORDER BY seq ASC, id ASC
+SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated, repository_files FROM jobs WHERE fork_of = ?1 AND fork_of <> '' ORDER BY seq ASC, id ASC
 `
 
 func (q *Queries) ListForks(ctx context.Context, forkOf string) ([]Job, error) {
@@ -1166,6 +1174,7 @@ func (q *Queries) ListForks(ctx context.Context, forkOf string) ([]Job, error) {
 			&i.GateRun,
 			&i.PushAllowed,
 			&i.GateOutdated,
+			&i.RepositoryFiles,
 		); err != nil {
 			return nil, err
 		}
@@ -1331,7 +1340,7 @@ func (q *Queries) ListJobOutbox(ctx context.Context, jobID string) ([]Outbox, er
 }
 
 const listJobsInState = `-- name: ListJobsInState :many
-SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated FROM jobs WHERE state = ?1 ORDER BY created_at
+SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated, repository_files FROM jobs WHERE state = ?1 ORDER BY created_at
 `
 
 func (q *Queries) ListJobsInState(ctx context.Context, state string) ([]Job, error) {
@@ -1423,6 +1432,7 @@ func (q *Queries) ListJobsInState(ctx context.Context, state string) ([]Job, err
 			&i.GateRun,
 			&i.PushAllowed,
 			&i.GateOutdated,
+			&i.RepositoryFiles,
 		); err != nil {
 			return nil, err
 		}
@@ -1438,10 +1448,12 @@ func (q *Queries) ListJobsInState(ctx context.Context, state string) ([]Job, err
 }
 
 const listKeptSnapshots = `-- name: ListKeptSnapshots :many
-SELECT DISTINCT factory_snapshot FROM jobs WHERE factory_snapshot <> ''
+SELECT factory_snapshot FROM jobs WHERE factory_snapshot <> ''
+UNION
+SELECT repository_files FROM jobs WHERE repository_files <> ''
 `
 
-// The factory snapshots that jobs keep for every run, which eval jobs do.
+// The factory snapshots that eval jobs keep for every run, and the files of a repository that jobs hold.
 func (q *Queries) ListKeptSnapshots(ctx context.Context) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listKeptSnapshots)
 	if err != nil {
@@ -1466,7 +1478,7 @@ func (q *Queries) ListKeptSnapshots(ctx context.Context) ([]string, error) {
 }
 
 const listOpenPRJobs = `-- name: ListOpenPRJobs :many
-SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated FROM jobs
+SELECT id, seq, source, origin, source_url, repo, base_branch, issue_number, title, state, agent, runs_on, vars, pr_number, previous_pr_number, created_by, human_commits, merged_at, created_at, updated_at, pr_state, pr_state_at, shipping, pr_opened_at, first_review_at, human_reviews, merge_gate_decision, merge_gate_risk, merge_gate_reason, steward_retries, resume_from_step, resume_checkpoint_run, gate_step, gate_message, gate_details, gate_waiting_since, gate_timeout_at, gate_decided_by, gate_decided_at, gate_decision, gate_reason, remaining_timeout_ms, parent_job_id, merge_sha, trace_id, factory_snapshot, base_sha, replay_of, runner_lost_retries, run_failed_retries, retry_at, merge_gate_head, holds_place, replied, merged_by, trial, push_held, push_allowed_by, pr_read_through, review_retries, acts_for, merge_gate_at, gate_agreed, gate_too_loose, gate_too_strict, usage_limit_retries, usage_limit, spent_tokens, spent_usd, budget, over_budget, later_jobs, fixing_check, awaits_merge, fork_of, agent_options, gate_run, push_allowed, gate_outdated, repository_files FROM jobs
 WHERE state IN (?1, ?2, ?3) AND COALESCE(pr_number, 0) > 0 AND (COALESCE(pr_state, '') = '' OR pr_state = CAST(?4 AS TEXT))
 ORDER BY created_at
 `
@@ -1573,6 +1585,7 @@ func (q *Queries) ListOpenPRJobs(ctx context.Context, arg ListOpenPRJobsParams) 
 			&i.GateRun,
 			&i.PushAllowed,
 			&i.GateOutdated,
+			&i.RepositoryFiles,
 		); err != nil {
 			return nil, err
 		}
@@ -1858,8 +1871,8 @@ UPDATE jobs SET state = ?1, pr_number = ?2, previous_pr_number = ?3,
   remaining_timeout_ms = ?38, resume_from_step = ?39, resume_checkpoint_run = ?40, merge_gate_head = ?41,
   push_held = ?42, push_allowed_by = ?43, push_allowed = ?44, fixing_check = ?45, awaits_merge = ?46,
   spent_tokens = ?47, spent_usd = ?48, budget = ?49, over_budget = ?50,
-  holds_place = ?51, replied = ?52, acts_for = ?53, updated_at = ?54
-WHERE id = ?55
+  holds_place = ?51, replied = ?52, acts_for = ?53, repository_files = ?54, updated_at = ?55
+WHERE id = ?56
 `
 
 type SaveJobParams struct {
@@ -1916,6 +1929,7 @@ type SaveJobParams struct {
 	HoldsPlace          int64
 	Replied             int64
 	ActsFor             string
+	RepositoryFiles     string
 	UpdatedAt           string
 	ID                  string
 }
@@ -1976,6 +1990,7 @@ func (q *Queries) SaveJob(ctx context.Context, arg SaveJobParams) error {
 		arg.HoldsPlace,
 		arg.Replied,
 		arg.ActsFor,
+		arg.RepositoryFiles,
 		arg.UpdatedAt,
 		arg.ID,
 	)
