@@ -76,6 +76,7 @@ var jobIn = []struct {
 	}},
 	{"failed (push held)", Job{State: Failed, PushHeld: &PushHeld{Run: "run_1", Step: "publish", Findings: []string{"changes protected path go.mod"}}, UpdatedAt: t0}},
 	{"working (push allowed)", Job{State: Working, ResumeFromStep: "publish", ResumeCheckpointRun: "run_1", PushAllowedBy: "ana", PushAllowed: []string{"changes protected path go.mod"}, UpdatedAt: t0}},
+	{"failed (with repository files)", Job{State: Failed, RepositoryFiles: "hash-1", UpdatedAt: t0}},
 	{"cancelled", Job{State: Cancelled, PRNumber: 7, PRState: PROpen, PRStateAt: at(t0), PROpenedAt: at(t0), UpdatedAt: t0}},
 	// A traced job owes spans (ADR 0011). The rows above, which have no trace ID, owe none.
 	{"working (traced)", Job{State: Working, TraceID: traceID, UpdatedAt: t0}},
@@ -304,6 +305,7 @@ var events = []struct {
 	{"pull request comments, a bot's fix with its retries used up", func(j Job) Event {
 		return PRComments{Listed: j.Generation(), CommentBatch: CommentBatch{Through: now, Act: PRFix, By: "lint[bot]", Bot: true, Findings: "A bot found this.", Answer: "Working on it."}}
 	}},
+	{"repository files read", func(Job) Event { return FilesRead{Hash: "hash-2", Commit: "abc123"} }},
 }
 
 func TestDecideMatchesTheGoldenTable(t *testing.T) {
@@ -418,6 +420,11 @@ func TestAnEvalJobMovesAlikeAndReachesNothingOutside(t *testing.T) {
 				t.Errorf("%s | %s: an eval job's verdict waits for an answer", in.name, e.name)
 			}
 			got.MergeGateAt = want.MergeGateAt
+			// It keeps the files of the job that it replays, also when its work starts over.
+			if files := in.job.RepositoryFiles; files != "" && got.RepositoryFiles != files {
+				t.Errorf("%s | %s: an eval job has the files %q, want %q", in.name, e.name, got.RepositoryFiles, files)
+			}
+			got.RepositoryFiles = want.RepositoryFiles
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("%s | %s: eval job became %+v, job became %+v", in.name, e.name, got, want)
 			}

@@ -74,8 +74,10 @@ func (s *Store) Snapshot(ctx context.Context, hash string) ([]byte, error) {
 //
 // Runs that were queued when the question was asked are in the answer. A run
 // never becomes queued or running again after it ended. So the answer cannot
-// go stale in a way that matters. SQLite runs one writing transaction at a
-// time, which keeps the same order.
+// go stale in a way that matters. A job takes the files of its repository
+// through UseSnapshot too, and an eval job copies them from a job that it holds
+// locked. SQLite runs one writing transaction at a time, which keeps the same
+// order.
 func (s *Store) PruneSnapshots(ctx context.Context, keep string) (int64, error) {
 	var deleted int64
 	err := s.db.InTx(ctx, func(tx *sql.Tx) error {

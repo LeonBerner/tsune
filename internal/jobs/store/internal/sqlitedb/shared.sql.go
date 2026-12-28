@@ -1448,10 +1448,12 @@ func (q *Queries) ListJobsInState(ctx context.Context, state string) ([]Job, err
 }
 
 const listKeptSnapshots = `-- name: ListKeptSnapshots :many
-SELECT DISTINCT factory_snapshot FROM jobs WHERE factory_snapshot <> ''
+SELECT factory_snapshot FROM jobs WHERE factory_snapshot <> ''
+UNION
+SELECT repository_files FROM jobs WHERE repository_files <> ''
 `
 
-// The factory snapshots that jobs keep for every run, which eval jobs do.
+// The factory snapshots that eval jobs keep for every run, and the files of a repository that jobs hold.
 func (q *Queries) ListKeptSnapshots(ctx context.Context) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listKeptSnapshots)
 	if err != nil {

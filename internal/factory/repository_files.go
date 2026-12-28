@@ -1,16 +1,69 @@
 package factory
 
-import "context"
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+)
 
 // MaxRepositoryFiles is the most bytes that the names and the contents of the files of one repository have together.
 const MaxRepositoryFiles = 1 << 20
 
+// A string in JSON would lose the bytes that are not UTF-8.
+type repositoryFile struct {
+	Name    []byte `json:"name"`
+	Content []byte `json:"content"`
+}
+
 // ForRepository gives the files of a repository to a job that keeps them. No files have a hash too.
 // Files over MaxRepositoryFiles are an error.
 func (s *Store) ForRepository(files map[string]string) (RunSnapshot, error) {
-	return RunSnapshot{}, nil
+	sorted := make([]repositoryFile, 0, len(files))
+	size, largest := 0, ""
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		sorted = append(sorted, repositoryFile{[]byte(name), []byte(files[name])})
+		size += len(name) + len(files[name])
+		if len(files[name]) >= len(files[largest]) {
+			largest = name
+		}
+	}
+	if size > MaxRepositoryFiles {
+		return RunSnapshot{}, fmt.Errorf("the agents, skills and pipelines in .tsune/ must have at most %d KiB together, names included, and they have %d KiB: the largest file is %q with %d KiB",
+			MaxRepositoryFiles>>10, kibibytes(size), ".tsune/"+largest, kibibytes(len(files[largest])))
+	}
+	body, err := json.Marshal(sorted)
+	if err != nil {
+		return RunSnapshot{}, err
+	}
+	return s.ForRun(hashOf(body), body), nil
 }
 
 func (s *Store) RepositoryFiles(ctx context.Context, hash string) (map[string]string, error) {
-	return nil, ErrNotFound
+	body, err := s.Snapshot(ctx, hash)
+	if err != nil {
+		return nil, err
+	}
+	if hashOf(body) != hash {
+		return nil, fmt.Errorf("the repository files %s do not match their hash", hash)
+	}
+	var stored []repositoryFile
+	if err := json.Unmarshal(body, &stored); err != nil {
+		return nil, fmt.Errorf("decode the repository files %s: %w", hash, err)
+	}
+	files := make(map[string]string, len(stored))
+	for _, file := range stored {
+		files[string(file.Name)] = string(file.Content)
+	}
+	return files, nil
+}
+
+func kibibytes(size int) int { return (size + 1023) >> 10 }
+
+func hashOf(body []byte) string {
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:])
 }

@@ -1,0 +1,15 @@
+Breaks: an eval job that starts over loses the files of the job that it replays.
+Expect: a job keeps the files of its repository until its work starts over
+
+diff --git a/internal/jobs/decide.go b/internal/jobs/decide.go
+--- a/internal/jobs/decide.go
++++ b/internal/jobs/decide.go
+@@ -667,7 +667,7 @@
+ 	if e.Budget != nil {
+ 		next.Budget = e.Budget
+ 	}
+-	if e.FromStep == "" && !job.Eval {
++	if e.FromStep == "" {
+ 		next.RepositoryFiles = ""
+ 	}
+ 	next.State = Working

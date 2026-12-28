@@ -194,8 +194,10 @@ SELECT * FROM outbox WHERE job_id = sqlc.arg(job_id) ORDER BY id;
 DELETE FROM outbox WHERE job_id = sqlc.arg(job_id);
 
 -- name: ListKeptSnapshots :many
--- The factory snapshots that jobs keep for every run, which eval jobs do.
-SELECT DISTINCT factory_snapshot FROM jobs WHERE factory_snapshot <> '';
+-- The factory snapshots that eval jobs keep for every run, and the files of a repository that jobs hold.
+SELECT factory_snapshot FROM jobs WHERE factory_snapshot <> ''
+UNION
+SELECT repository_files FROM jobs WHERE repository_files <> '';
 
 -- name: ListEvals :many
 -- An eval is the eval jobs that keep one snapshot, and it is as new as the first of them.

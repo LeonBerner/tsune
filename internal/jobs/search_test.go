@@ -43,6 +43,7 @@ var legal = map[string]map[jobs.State][]jobs.State{
 	"checks seen":           {prReady: {prReady, done, failed}},
 	"steward requeue":       {prReady: {working}},
 	"pull request comments": {prReady: {prReady, working, cancelled}, failed: {failed, working}, cancelled: {cancelled, working}},
+	"repository files read": {working: {working}},
 }
 
 var (
@@ -323,6 +324,7 @@ var properties = []property{
 	{"a verdict counts once, and only when a person answers it", countsOnce, answersVerdict, "a person answering the merge gate's verdict"},
 	{"a diagnosis follows only a fix run", followsAFixRun, diagnoses, "a fix run whose agent said its check is flaky"},
 	{"a held merge waits until a look ends the wait", waitsForALook, endsAWait, "a look that ends a wait for another job's merge"},
+	{"a job keeps the files of its repository until its work starts over", keepsFiles, readsFilesAgain, "a job with files whose work starts over"},
 }
 
 // Only the engine knows whether the job that started this one merged. So while the job still waits
@@ -444,7 +446,7 @@ func explore() searched {
 	for len(queue) > 0 {
 		n := queue[0]
 		queue = queue[1:]
-		for _, m := range slices.Concat(moves, gateRunMoves, heldPushRunMoves) {
+		for _, m := range slices.Concat(moves, gateRunMoves, heldPushRunMoves, repositoryFilesMoves) {
 			event, now := m.event(n.job, n.now.Add(time.Minute))
 			if event == nil {
 				continue
@@ -566,6 +568,8 @@ func mustRefuse(job jobs.Job, event jobs.Event, now time.Time) string {
 		case job.Retried[jobs.ChecksFailed] >= e.Retry.Retries:
 			return "past PR Steward's retries"
 		}
+	case jobs.FilesRead:
+		return mustRefuseFiles(job, e)
 	}
 	return ""
 }
