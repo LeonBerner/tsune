@@ -518,9 +518,9 @@ empty when Tsune takes an approval. Only `GetJob` gives it, and not `ListJobs`.
 a hunk starts with its mark in the diff: a space, `+` or `-`.
 
 - `oldMode` and `newMode` are the Git mode of a file before and after the change. `100755` is a program, `120000` a link,
-  `160000` a submodule, and `100644` any other file. An added file
-  has no `oldMode`, a deleted file has no `newMode`, and a file that only moved has none of them. The new line of a link is
-  the place that it leads to. A changed link also has the old line.
+  `160000` a submodule, and `100644` any other file. An added file has no `oldMode`, a deleted file has no `newMode`,
+  and a file that only moved has none of them. The new line of a link is the place that it leads to. A changed link also
+  has the old line.
 - A commit that changes no file has no `files`.
 - A merge has `parents` in place of `files`. Each has the `sha` of a parent, and the files that the merge
   changes against it. When the parent is a commit of the base branch, as the `checkout` step found it,

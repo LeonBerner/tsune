@@ -21,4 +21,8 @@ func TestAFileSaysOnlyWhatAPersonMustKnowOfItsMode(t *testing.T) {
 			t.Errorf("%q to %q says %q, want %q", test.old, test.new, got, test.want)
 		}
 	}
+	renamed := &tsunev1.FileChange{Kind: tsunev1.FileChangeKind_FILE_CHANGE_KIND_RENAMED, OldMode: "100644", NewMode: "100755"}
+	if got, want := FileType(renamed), "This is now a program"; got != want {
+		t.Errorf("a renamed file says %q, want %q", got, want)
+	}
 }

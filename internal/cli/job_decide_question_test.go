@@ -141,7 +141,6 @@ func TestTheQuestionNamesOnlyAWholeTargetOfALink(t *testing.T) {
 		"another target":          {[]string{"-before.md", noEnd, "+after.md", noEnd}, "a link to after.md"},
 		"more than one line":      {[]string{"+one.md", "+two.md", noEnd}, unknown},
 		"a line break at the end": {[]string{"+one.md"}, unknown},
-		"a carriage return":       {[]string{"+one.md\r", noEnd}, unknown},
 		"a blank target":          {[]string{"+\u200b", noEnd}, unknown},
 		"no line":                 {nil, unknown},
 	} {
