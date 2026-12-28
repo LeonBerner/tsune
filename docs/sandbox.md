@@ -81,6 +81,9 @@ A local runner uses the sandbox without any setting. If the machine cannot run i
 
 ## Run steps without the sandbox
 
+Steps that use Docker, OrbStack, Colima or Podman need this, such as `docker compose` or Testcontainers. No
+setting of the sandbox opens the socket of a container engine.
+
 **Warning:** Without the sandbox, a step can read and write everything that the runner's OS user can, such as
 your SSH keys and your logins. The runner warns about this when it starts.
 
@@ -101,7 +104,7 @@ refuses a runner that ran without the sandbox and comes back with it.
 1. Stop the runner.
 2. Wait 90 seconds, until the Runners page shows the runner as not responding. Then remove it there as an
    admin. Its token stays the same.
-3. Remove `enabled: false` from `runner.yaml`.
+3. Remove `enabled: false` from `runner.yaml`, if it is there.
 4. Start the runner.
 
 ## Let steps read or write a path
@@ -114,6 +117,12 @@ that other programs keep there.
    it.
 2. On Linux, create the path before the step starts. A step sees it only if it exists then.
 3. Restart the runner.
+
+- **A settings file in your home**, such as `~/.npmrc`: a tool looks for it in its `HOME`, which is private in a
+  step. With `login: true`, name the file in [`login.copy`](credentials.md#copy-more-login-files) and not in
+  `sandbox.read`.
+- **SSH keys and the `gh` login**: do not open them. `git` over SSH cannot leave the sandbox. Use HTTPS, because
+  a step has a `GH_TOKEN` of its own.
 
 [Sandbox settings](#sandbox-settings) says how the runner reads a path. Neither setting opens a
 [protected path](#protected-paths).
@@ -512,8 +521,11 @@ It also has [a network of its own](#the-network-of-a-step-on-linux).
 The sandbox is the same with and without `login: true`. With `login: true` and the sandbox, the
 step keeps its private `HOME`. Before the first step, the runner copies files from your home into
 it. It copies the Codex and Pi login files, and any paths that you list under `login.copy`. It
-does this outside the sandbox. It copies contents only, refuses symbolic links and never copies
-anything back.
+does this outside the sandbox. It copies contents only and never copies anything back.
+
+If a login file or a folder above it is a symbolic link, each run fails before its first step. This is common
+when a tool manages your dotfiles. Replace the link with the file itself, or use an API key without
+`login: true`. If Codex keeps its login in the keychain, the runner copies nothing, so a step does not find it.
 
 A step then reads the logins in its private `HOME`. It still cannot read or write anything in your
 real home: not `~/.claude/settings.json`, `~/.claude.json`, `~/.ssh`, `~/.aws` or
@@ -536,7 +548,7 @@ steps without the sandbox instead.
 | Host | The check fails when |
 | --- | --- |
 | macOS | The runner already runs inside another sandbox, because Seatbelt profiles do not nest. Start the runner from an ordinary terminal |
-| Linux | `bwrap` is not on the runner's `PATH`, user or network namespaces are blocked, bwrap cannot mount `/proc`, or `tsune` cannot open the ports of a step. The message includes bwrap's own error. See [Prepare a Linux host for the sandbox](#prepare-a-linux-host-for-the-sandbox) |
+| Linux | `bwrap` is not on the runner's `PATH`, user or network namespaces are blocked, bwrap cannot mount `/proc`, or `tsune` cannot open the ports of a step. An ordinary container blocks some of this, and so does a systemd unit with `ProtectKernelTunables`, `ProtectKernelLogs` or `ProtectHostname`. The message includes bwrap's own error. See [Prepare a Linux host for the sandbox](#prepare-a-linux-host-for-the-sandbox) |
 
 With `step_users`, the check runs bwrap as each step user. It then fails when one of them cannot
 make user namespaces, even where root can. It also fails when one of them cannot start `tsune`.
@@ -575,7 +587,7 @@ that go at the same time run as two users. A step in one run cannot:
 - read the environment of the other run's processes, with its forge token and the values of `env`
 - signal or trace the other run's processes
 
-With `sandbox.enabled: true` as well, bwrap runs as each run's user and confines each step to its
+With the sandbox on, bwrap runs as each run's user and confines each step to its
 own run. The sandbox leaves out any path to read that the run's user cannot reach.
 
 ### How a runner matches a pipeline's level
@@ -718,5 +730,6 @@ runner that gives the level, or lower the pipeline's `isolation:`.
 - **`/tmp` with step users**: without the sandbox, a tool that writes to `/tmp` itself, and not to
   `TMPDIR`, leaves files there that outlive the run. Other runs can read them unless the tool makes
   them private.
-- **Browsers on macOS**: Tsune never loosens the Seatbelt profile so that a browser can start in
+- **Browsers on macOS**: a browser does not start in a step, such as Chromium for Playwright. Use a Linux
+  runner for these jobs. Tsune never loosens the Seatbelt profile so that a browser can start in
   it. See [Runners with a browser](runners.md#runners-with-a-browser).

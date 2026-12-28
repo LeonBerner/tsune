@@ -513,7 +513,7 @@ stronger isolation that its first contact did not. So a stolen runner token cann
 runs that are meant for other runners. The control plane refuses such a runner, and its log says
 why.
 
-To give a registered runner a new label, stop the runner. An admin then removes it on the Runners
+To give a registered runner a new label, stop the runner. After 90 seconds, an admin removes it on the Runners
 page, or regenerates its token. The runner registers again with what `runner.yaml` says now.
 
 When no online runner can run a pipeline, Home's Needs you says which harness, label or isolation

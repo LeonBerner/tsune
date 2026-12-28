@@ -138,7 +138,7 @@ func warnAboutClaudeLogin(stderr io.Writer, runnerConfig agentrunner.Settings, s
 	if slices.ContainsFunc(names, func(name string) bool { return slices.Contains(claudeSignIns, name) }) {
 		return
 	}
-	fmt.Fprintf(stderr, "tsune: warning: the steps run in the sandbox, where Claude Code does not find your login; run claude setup-token, export the token as CLAUDE_CODE_OAUTH_TOKEN, and name that in credentials in %s\n", settings)
+	fmt.Fprintf(stderr, "tsune: warning: if an agent uses Claude Code, run claude setup-token, export the token as CLAUDE_CODE_OAUTH_TOKEN, and name that in credentials in %s, because a step in the sandbox does not find your login\n", settings)
 }
 
 func copiesClaudeLogin(paths []string) bool {
