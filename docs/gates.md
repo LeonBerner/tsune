@@ -96,6 +96,9 @@ steps that you trust between them.
     of `main` that came after the `checkout` step is also one of these.
   - “This merge has the same files as `7c1e0b2`. It keeps nothing of the other side.” The merge threw
     away the work of the other parent. If that parent is on `main`, an approval undoes this work.
+- **A program, a link or a submodule.** The gate says when a file becomes one of them, and when it no longer is one. The
+  line of a link is the place that it leads to. If a file was a program before and still is one, the gate does not say
+  it.
 - **A commit with no file.** The gate shows the commit, and says that it changes no file.
 
 ### Read the jobs that an approval starts
@@ -113,7 +116,8 @@ it and run it again, to see the jobs.
 
 | The gate does not show | What to do |
 | --- | --- |
-| The author of a commit, its message after the first paragraph, and the mode of a file | Read these in the pull request before you merge |
+| The author of a commit, and its message after the first paragraph | Read these in the pull request before you merge |
+| That a file is a program or a link, if the file only moved | Read the file in the pull request before you merge |
 | The content of a binary file | Open the file in the pull request before you merge |
 | The line endings and the encoding of a file on disk. The next run writes each file again from what git stores, with the `.gitattributes` of the change and the git settings of the `checkout` step | Read each change of a `.gitattributes`. Set the line endings there |
 | The content of a file that a git filter fills, such as a Git LFS file, and that the job did not change. The next run has it as its own `checkout` step filled it. If the change gives the file other attributes, the next run gets only the pointer | Run `git lfs pull` in the step after the gate |

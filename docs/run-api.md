@@ -517,6 +517,9 @@ empty when Tsune takes an approval. Only `GetJob` gives it, and not `ListJobs`.
 `commits` has the files of each commit, and `uncommitted` has the files not committed. Each line of
 a hunk starts with its mark in the diff: a space, `+` or `-`.
 
+- `oldMode` and `newMode` are the Git mode of a file before and after the change. `100755` is a program, `120000` a link,
+  `160000` a submodule, and `100644` any other file. The one line of a link is the place that it leads to.
+  An added file has no `oldMode`, a deleted file has no `newMode`, and a file that only moved has none of them.
 - A commit that changes no file has no `files`.
 - A merge has `parents` in place of `files`. Each has the `sha` of a parent, and the files that the merge
   changes against it. When the parent is a commit of the base branch, as the `checkout` step found it,
@@ -542,7 +545,7 @@ a hunk starts with its mark in the diff: a space, `+` or `-`.
   "commits": [{
     "sha": "1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d",
     "subject": "Load the config once",
-    "files": [{"path": "config.go", "kind": "FILE_CHANGE_KIND_MODIFIED", "hunks": [{"oldStart": 10, "newStart": 10, "lines": [" data, err := read()", "-return err", "+return parse(data)"]}]}]
+    "files": [{"path": "config.go", "kind": "FILE_CHANGE_KIND_MODIFIED", "oldMode": "100644", "newMode": "100644", "hunks": [{"oldStart": 10, "newStart": 10, "lines": [" data, err := read()", "-return err", "+return parse(data)"]}]}]
   }]
 }
 ```

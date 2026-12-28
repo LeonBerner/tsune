@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
+	"github.com/LeonBerner/tsune/internal/jobwords"
 	"github.com/LeonBerner/tsune/internal/platform/termtext"
 )
 
@@ -131,7 +132,7 @@ func linesOfChange(change *tsunev1.GetGateChangeResponse) (lines []textLine, sto
 		w.filesOf(files)
 	}
 	w.gap()
-	w.add(secondLine, "The change ends here. It does not show file modes, line ends, authors or the text below a subject.")
+	w.add(secondLine, "The change ends here. It does not show line ends, authors or the text below a subject.")
 	return w.lines, w.stops
 }
 
@@ -256,6 +257,9 @@ func (w *changeWriter) file(file *tsunev1.FileChange) {
 	} else {
 		w.quote("", nameInFull(file.GetPath()))
 	}
+	if what := jobwords.FileType(file); what != "" {
+		w.add(plainLine, what+"."+aboutType(file))
+	}
 	lines := linesOfFile(file.GetHunks())
 	if why := aboutLines(file, lines); why != "" {
 		w.add(plainLine, why)
@@ -280,12 +284,22 @@ func wordOf(kind tsunev1.FileChangeKind) string {
 
 var submoduleLine = regexp.MustCompile(`^[-+]Subproject commit [0-9a-f]{40,64}(-dirty)?$`)
 
+func aboutType(file *tsunev1.FileChange) string {
+	switch {
+	case jobwords.IsLink(file) && jobwords.LinkTarget(file) != "":
+		return " Its line says where it leads."
+	case jobwords.IsSubmodule(file):
+		return " Its files are not in this change."
+	}
+	return ""
+}
+
 func aboutLines(file *tsunev1.FileChange, lines []textLine) string {
 	hunks := file.GetHunks()
 	switch {
 	case file.GetBinary():
 		return "A binary file has no lines to show."
-	case len(hunks) == 1 && !slices.ContainsFunc(hunks[0].GetLines(), func(line string) bool { return !submoduleLine.MatchString(line) }):
+	case !saysMode(file) && len(hunks) == 1 && !slices.ContainsFunc(hunks[0].GetLines(), func(line string) bool { return !submoduleLine.MatchString(line) }):
 		return "This is perhaps a submodule. Its files are then not in this change."
 	case lookTheSame(lines):
 		return "Some removed and added lines look the same here. Spaces, tabs, the ends of the lines or bytes that are not UTF-8 can differ."
@@ -298,8 +312,14 @@ func aboutLines(file *tsunev1.FileChange, lines []textLine) string {
 	case file.GetKind() == tsunev1.FileChangeKind_FILE_CHANGE_KIND_RENAMED:
 		return "No line changed."
 	}
+	if saysMode(file) {
+		return "No line changed."
+	}
 	return "No line changed. Perhaps the mode of the file changed. The server does not say."
 }
+
+// saysMode is false for an older server and for a file that only moved.
+func saysMode(file *tsunev1.FileChange) bool { return file.GetOldMode()+file.GetNewMode() != "" }
 
 func linesOfFile(hunks []*tsunev1.DiffHunk) (lines []textLine) {
 	digits := 1

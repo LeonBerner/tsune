@@ -54,6 +54,17 @@ const kindWords: Partial<Record<FileChangeKind, string>> = {
   [FileChangeKind.RENAMED]: "Renamed",
 };
 
+const fileTypes: Record<string, string> = { 100755: "program", 120000: "link", 160000: "submodule" };
+
+function typeWords({ oldMode, newMode }: FileChange) {
+  const before = fileTypes[oldMode];
+  const after = fileTypes[newMode];
+  if (before && !newMode) return `Was a ${before}`;
+  if (before && !after) return `No longer a ${before}`;
+  if (!after || (after === "program" && before === "program")) return "";
+  return oldMode && after !== before ? `Now a ${after}` : after[0].toUpperCase() + after.slice(1);
+}
+
 // A change with more lines than this starts with its files closed, and so does a list with more files than this.
 const openLines = 200;
 const openFiles = 20;
@@ -135,9 +146,11 @@ const commentsOn = (drafts: Drafts, { commit, parent }: List, path?: string) =>
 function ChangedFile({ list, file, open, drafts, onDraft }: { list: List; file: FileChange; open: boolean; drafts: Drafts; onDraft?: OnDraft }) {
   const comments = commentsOn(drafts, list, file.path);
   const word = kindWords[file.kind];
+  const type = typeWords(file);
   return <Disclosure data-changed-file={file.path} defaultOpen={open} className="flex flex-col gap-2" summary={<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
     <Code className="min-w-0 [overflow-wrap:anywhere]">{visible(file.oldPath && file.oldPath !== file.path ? `${file.oldPath} → ${file.path}` : file.path)}</Code>
     {word && <Badge>{word}</Badge>}
+    {type && <Badge>{type}</Badge>}
     <LineCounts files={[file]} />
     {comments > 0 && <span className="text-text-primary">{commentWords(comments)}</span>}
   </span>}>
