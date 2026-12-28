@@ -19,7 +19,7 @@ name keys of one Secret, as [Add a Kubernetes runner](runners.md#add-a-kubernete
 ## Keep keys out of steps
 
 **Warning:** On macOS, name a file with `file` in place of an exported variable. A step in the sandbox can read the
-[environment of other programs](runner-security.md#the-local-sandbox) of the same user.
+[environment of most other programs](runner-security.md#the-local-sandbox) of the same user.
 
 1. In `runner.yaml`, add an entry under `credentials` for each key, with the hosts that can
    receive it:
@@ -336,7 +336,7 @@ The `agy` row comes from its documentation, because no login run here used `agy`
   spend limits, and limit what the token allows.
 - **A step that can read the runner can read the credentials.** That is a local runner with neither
   the [sandbox](sandbox.md) nor [`step_users`](sandbox.md#run-steps-as-another-user). On macOS,
-  prefer `file` to an exported variable, because a step can read the environment of the program
+  prefer `file` to an exported variable, because a step can often read the environment of the program
   that started the runner. See [The local sandbox](runner-security.md#the-local-sandbox).
 - **A login is not a credential.** [Login mode](#login-mode) gives steps the login itself.
 

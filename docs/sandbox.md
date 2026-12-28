@@ -351,7 +351,8 @@ later agent what to do.
   `sandbox.write` covers them. A step that reached one could start a container outside the
   sandbox.
 
-On macOS, a step can still read the environment of other programs of the same user, and the metadata of any path.
+On macOS, the sandbox does not hide the items in your keychain, such as a login of `gh`. A step can also read the
+environment of most other programs of the same user, and the metadata of any path.
 [Runner security](runner-security.md#the-local-sandbox) has these gaps.
 
 ### Protected paths

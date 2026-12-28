@@ -100,9 +100,10 @@ On Linux, start the runner with `deploy/systemd/tsune-runner.service`, so that t
 runner that crashed stop with it.
 
 Run a runner that you start on its own under a dedicated OS account. On your own machine,
-you can choose to run `tsune start` as yourself. The sandbox then closes your files and logins to a step, but on macOS it
-has more gaps. For example, a step can read the environment of your other programs, and can reach some services of the
-machine. [The local sandbox](runner-security.md#the-local-sandbox) lists each gap.
+you can choose to run `tsune start` as yourself. The sandbox then closes your files to a step, but on macOS it has more
+gaps. It does not hide the items in your keychain, and your login of `gh` can be there. A step can also read the
+environment of most of your other programs, and can reach some services of the machine.
+[The local sandbox](runner-security.md#the-local-sandbox) lists each gap.
 
 You can also run the control plane and a runner in [one container](docker.md).
 
@@ -570,7 +571,7 @@ A step gets only these variables from the runner:
   [`credentials`](credentials.md#keep-keys-out-of-steps)
 
 Tsune passes nothing else from the runner's environment to a step. On macOS, a step can still read
-[the environment of other programs](runner-security.md#the-local-sandbox) of the same user. The runner refuses to
+[the environment of most other programs](runner-security.md#the-local-sandbox) of the same user. The runner refuses to
 start when a variable in `env` or `credentials` is unset.
 
 The runner serves a proxy on `127.0.0.1` that puts the real values in. It sets `HTTPS_PROXY`, an

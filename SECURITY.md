@@ -71,7 +71,7 @@ The placeholders work for one run, as
 | Local with neither | A placeholder, but a step runs as the runner's own user, so it can read the runner's files and process. The runner warns at start | The same |
 | Kubernetes | Kept from steps | Kept, when in `credentials`. A step can read what is in `env` |
 
-On macOS, the sandbox has a gap here. A step can read the environment that each program of the same user started with, so
+On macOS, the sandbox has a gap here. A step can read the environment that most programs of the same user started with, so
 a key there is not kept from it. Name a file with `file:` in `credentials` in place of an exported key.
 [Environments on macOS](docs/runner-security.md#the-local-sandbox) says more.
 

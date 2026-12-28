@@ -150,10 +150,10 @@ The sandbox has these gaps:
   `pgrep` and `lsof`. It can also read the metadata of any path, such as its size and dates, even
   where it cannot read the contents. On Linux, a step sees only its own processes, and a path
   outside the sandbox is missing.
-- **Environments on macOS.** A step can read the environment that any process of the same user
+- **Environments on macOS.** A step can read the environment that most programs of the same user
   started with, and no Seatbelt rule stops it. `tsune start` and `tsune runner` hide their own:
   they take it through a pipe and start over without it. The shell, the service manager or another
-  program that started them with a secret in its environment still shows it. On macOS, name a
+  program that started them with a secret in its environment can still show it. On macOS, name a
   file with `file:` in `credentials` instead of exporting the key. Run the control plane as another
   user, with `--no-runner`.
 - **Sockets on Linux.** A step can reach a Unix socket at any path that it can see, the paths in

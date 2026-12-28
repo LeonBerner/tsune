@@ -53,7 +53,8 @@ The `workflow` scope of GitHub lets a job push a change to `.github/workflows/`.
 holds the push until a person [allows it](push-guard.md#allow-a-held-push).
 
 **Warning:** On macOS, do not export a token in the profile of your shell. A step in the sandbox can read the
-[environment of your other programs](runner-security.md#the-local-sandbox).
+environment of most of your other programs. The sandbox also does not hide your keychain, and your login of `gh` can be
+there. [The local sandbox](runner-security.md#the-local-sandbox) has these gaps.
 
 1. Sign in to GitHub:
 
