@@ -276,5 +276,5 @@ func runOnTerminal(t *testing.T, size terminalSize, args ...string) (code int, s
 	if code != 0 {
 		t.Errorf("tsune %q exits %d on a terminal, stderr = %q", args, code, stderr.String())
 	}
-	return code, strings.ReplaceAll(<-read, "\r\n", "\n")
+	return code, terminaltest.PlainLines(<-read)
 }

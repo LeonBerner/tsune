@@ -6,6 +6,7 @@ package terminaltest
 import (
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -61,7 +62,7 @@ func (p *Person) Write(text []byte) (int, error) {
 	return p.seen.Write(text)
 }
 
-func (p *Person) Seen() string { return strings.ReplaceAll(p.Bytes(), "\r\n", "\n") }
+func (p *Person) Seen() string { return PlainLines(p.Bytes()) }
 
 // Bytes is all that the terminal got, for Replay.
 func (p *Person) Bytes() string {
@@ -73,7 +74,7 @@ func (p *Person) Bytes() string {
 // SeenAll is for a command that ended. Its last output can still be on the way to the screen.
 func (p *Person) SeenAll(t testing.TB) string {
 	t.Helper()
-	return strings.ReplaceAll(p.AllBytes(t), "\r\n", "\n")
+	return PlainLines(p.AllBytes(t))
 }
 
 // AllBytes is to Bytes what SeenAll is to Seen.
@@ -101,6 +102,11 @@ func (p *Person) AllBytes(t testing.TB) string {
 		}
 	}
 }
+
+var lineEnd = regexp.MustCompile(`\r+\n`)
+
+// PlainLines ends each line with one \n, because macOS can add a second \r at a full buffer.
+func PlainLines(output string) string { return lineEnd.ReplaceAllString(output, "\n") }
 
 func SetSize(t testing.TB, terminal *os.File, columns, rows int) {
 	t.Helper()
