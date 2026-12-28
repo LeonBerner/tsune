@@ -7,14 +7,14 @@ runs most of what CI runs. [Architecture](../../ARCHITECTURE.md) shows the parts
 ## Set up a machine
 
 1. Install Go, Node.js with npm, `just`, the GitHub CLI and Git, at the versions in
-   [`.tool-versions`](../../.tool-versions).
+   [`.tool-versions`](../../.tool-versions). Install Python 3 too, because `just check` runs tests in Python.
 2. If you run the TLA+ [formal checks](#formal-checks), install Java 11 or newer.
 3. If you change the web app, run `npx playwright install --with-deps chromium` once on Linux. On
    macOS and Windows, start Docker instead.
 
 ### Use the dev container
 
-[`.devcontainer/`](../../.devcontainer) has the tools of step 1. It has no agent CLIs and no browsers.
+[`.devcontainer/`](../../.devcontainer) has the tools of step 1. It has no agent CLIs, no browsers, no bubblewrap and no Java.
 
 1. Open a clone of the repository, not a git worktree. The container does not mount the folder that a
    worktree's `.git` names, so git fails inside it.
@@ -28,7 +28,61 @@ runs most of what CI runs. [Architecture](../../ARCHITECTURE.md) shows the parts
 4. Run `just e2e` on the host. A browser in the container would render fonts differently from the
    baselines.
 
+## Make a first change
+
+This practice change goes from a clone to `just check`. When a change deletes a program, the terminal
+says "This was a program" at the gate. In the practice, it says "This deleted file was a program".
+
+1. Clone the repository, and make a branch:
+
+   ```sh
+   git clone https://github.com/LeonBerner/tsune.git
+   cd tsune
+   git switch -c practice
+   ```
+
+2. Run `just test-unit`. If it passes, your Go works.
+3. In `internal/jobwords/file_test.go`, change the row of the deleted program to the new sentence:
+
+   ```go
+   {"100755", "", "This deleted file was a program"},
+   ```
+
+4. Run `go test ./internal/jobwords`. It fails, because the code still has the old sentence.
+5. In `FileType` in `internal/jobwords/file.go`, replace `"This was "` with `"This deleted file was "`.
+6. Run `go test ./internal/jobwords` again. It passes.
+7. Search for the old sentence with `git grep "This was a program"`. In a real change, correct each test
+   and page that the search finds. Here it finds only this page.
+8. Run `just check`. It installs the packages of the web app and the site, so it needs the network. It tests
+   every package, so the first run is slow.
+9. Undo the practice with `git restore internal/jobwords`. Do not open a pull request for it.
+
+For a change of your own, find its files in [Change paths](change-paths.md), and then
+[open a pull request](#open-a-pull-request).
+
+## How the code is written
+
+The core of Tsune has the rules, and each database, forge or network call is an adapter outside of it
+([ADR 0035](../adr/0035-domain-driven-and-hexagonal.md)). The approval of a gate shows each part:
+
+- **Names** are the words of the [glossary](../../GLOSSARY.md). The approval is the event `jobs.GateApproved`.
+- **A rule** is in a module of the core. `jobs.Decide` in `internal/jobs` says what the approval does to a job.
+- **A port** is an interface, and the module that needs it defines it. The engine needs a place that keeps
+  jobs, so `internal/engine/store.go` has `Store`, with the method `ApproveGate`.
+- **An adapter** fills the port. `internal/jobs/store` reads the job, asks `Decide`, and writes the answer to
+  the database. It imports `internal/jobs`, and `internal/jobs` never imports it.
+- **An error** has a name or a type if a caller must know it from others. For a person who read an older gate,
+  `Decide` returns a `*jobs.IllegalError` with the reason `jobs.ErrStale`. Any other error gets its context
+  with `fmt.Errorf` and `%w`.
+- **A test** has a sentence as its name: `TestADecisionCountsOnlyForTheGateOfTheRunThatThePersonRead`. It tests
+  the rule in `internal/jobs`, with no database.
+
+[AGENTS.md](../../AGENTS.md#rules) has the other rules, such as the size of a file and the comments.
+
 ## Build and run Tsune
+
+You can test a change without this part. To run a job, you also need what the
+[Quick start](../quick-start.md) lists: a login of the GitHub CLI, an agent CLI and, on Linux, bubblewrap.
 
 **Caution:** Never point experiments at live state. Use a repository that you control, and a token for
 a bot account.
@@ -43,6 +97,13 @@ a bot account.
 3. Set `github.repositories` in `../tsune-dev/config.yaml`. Set `github.handle` too, if Tsune must
    not work as the account of `GH_TOKEN`.
 4. Run `just local`. It starts the control plane and a runner from that directory.
+
+`just local` takes the token for GitHub from `GH_TOKEN`. It takes the token of an agent from the variable that
+`runner.yaml` names under `credentials`.
+
+If a Tsune runs on this machine already, it has the port 7331. Then give this one another address: add
+`--listen 127.0.0.1:7441` to `tsune init`, and set `control_plane` in `../tsune-dev/runner.yaml` to
+`http://127.0.0.1:7441`.
 
 If you do not need the web app, run `go build ./cmd/tsune`. This needs no Node.js. The binary serves a
 page that says how to build the web app, and everything else works.
