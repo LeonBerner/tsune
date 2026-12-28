@@ -61,9 +61,11 @@ type FileChange struct {
 	Path string
 	// OldPath is set only for a renamed file.
 	OldPath string
-	Kind    FileChangeKind
-	Binary  bool
-	Hunks   []Hunk
+	// OldMode and NewMode are Git modes, such as 100644.
+	OldMode, NewMode string
+	Kind             FileChangeKind
+	Binary           bool
+	Hunks            []Hunk
 }
 
 // Hunk holds each line with its mark from the diff: a space, "+", "-" or a

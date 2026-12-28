@@ -106,6 +106,32 @@ func TestTheQuestionOfAGateShowsEachFileAndItsLines(t *testing.T) {
 	}
 }
 
+func TestTheQuestionSaysThatAFileIsAProgramOrALink(t *testing.T) {
+	word := regexp.MustCompile(`(?i)program|link|submodule`)
+	for name, test := range map[string]struct {
+		file     *tsunev1.FileChange
+		old, new string
+		want     []string
+	}{
+		"becomes a program": {changedFile("run.sh", modifiedFile), "100644", "100755", []string{"program"}},
+		"a new program":     {changedFile("run.sh", addedFile, "+a"), "", "100755", []string{"program"}},
+		"a link":            {changedFile("notes.md", addedFile, "+docs/guide.md", "\\ No newline at end of file"), "", "120000", []string{"link", "docs/guide.md"}},
+		"a submodule":       {changedFile("lib", modifiedFile, "-Subproject commit "+judgedCommit, "+Subproject commit "+nextCommit), "160000", "160000", []string{"submodule"}},
+		"an ordinary file":  {changedFile("notes.md", modifiedFile, "-a", "+b"), "100644", "100644", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			plane := decisionsOf(atAGateToDecide())
+			test.file.OldMode, test.file.NewMode = test.old, test.new
+			plane.shown.Commits, plane.shown.Uncommitted = nil, []*tsunev1.FileChange{test.file}
+			screen := shownToAPerson(t, plane, roomy, "approve", jobID)
+			requireSays(t, screen, test.want...)
+			if found := word.FindString(screen); test.want == nil && found != "" {
+				t.Errorf("the question says %q about an ordinary file:\n%s", found, screen)
+			}
+		})
+	}
+}
+
 func TestTheQuestionSaysWhenTheGateTimesOut(t *testing.T) {
 	for _, name := range atGate {
 		plane := decisionsOf(atAGateToDecide())
@@ -209,7 +235,7 @@ func foreign(field string) string {
 func TestNoTextOfOthersCanLookLikeTheQuestionOrAnAnswer(t *testing.T) {
 	file := func(field string) *tsunev1.FileChange {
 		made := changedFile(foreign(field), renamedFile, "+"+foreign("line"))
-		made.OldPath = foreign("old")
+		made.OldPath, made.NewMode = foreign("old"), "120000"
 		return made
 	}
 	spoil := func(page *tsunev1.GetJobResponse) *decisionsPlane {

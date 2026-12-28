@@ -245,3 +245,18 @@ func TestNoStepGetsAFileThatItsGateDidNotShow(t *testing.T) {
 		})
 	}
 }
+
+func TestAGateShowsTheModeOfEachFile(t *testing.T) {
+	t.Parallel()
+	job := throughAGate(t, seedRemote(t, "", gateBaseScript), "chmod +x tool.sh\nprintf 'echo hi\\n' > run.sh && chmod +x run.sh\nln -s docs/guide.md link\nrm dos.txt\n"+editLines+commitWith("Modes")+"chmod +x README.md\n")
+	job.mustGoOn(t)
+	type modes struct{ old, new string }
+	shown := map[string]modes{}
+	change := contract.ReadCheckpoint(job.first.Checkpoint)
+	for _, file := range append(change.Commits[0].Files, change.Uncommitted...) {
+		shown[file.Path] = modes{file.OldMode, file.NewMode}
+	}
+	checkSameFiles(t, "the modes at the gate", shown, map[string]modes{
+		"tool.sh": {"100644", "100755"}, "run.sh": {"", "100755"}, "link": {"", "120000"}, "dos.txt": {"100644", ""}, "lines.txt": {"100644", "100644"}, "README.md": {"100644", "100755"},
+	})
+}

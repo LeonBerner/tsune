@@ -6289,8 +6289,15 @@ type FileChange struct {
 	OldPath string         `protobuf:"bytes,2,opt,name=old_path,json=oldPath,proto3" json:"old_path,omitempty"`
 	Kind    FileChangeKind `protobuf:"varint,3,opt,name=kind,proto3,enum=tsune.v1.FileChangeKind" json:"kind,omitempty"`
 	// binary is true for a file that has no lines to show.
-	Binary        bool        `protobuf:"varint,4,opt,name=binary,proto3" json:"binary,omitempty"`
-	Hunks         []*DiffHunk `protobuf:"bytes,5,rep,name=hunks,proto3" json:"hunks,omitempty"`
+	Binary bool        `protobuf:"varint,4,opt,name=binary,proto3" json:"binary,omitempty"`
+	Hunks  []*DiffHunk `protobuf:"bytes,5,rep,name=hunks,proto3" json:"hunks,omitempty"`
+	// old_mode is the file's Git mode before the change, such as 100644. It is
+	// empty for an added file, and for a renamed file with no other change.
+	OldMode string `protobuf:"bytes,6,opt,name=old_mode,json=oldMode,proto3" json:"old_mode,omitempty"`
+	// new_mode is the file's Git mode after the change: 100755 for a program,
+	// 120000 for a link, 160000 for a submodule, and 100644 for any other file.
+	// It is empty for a deleted file, and for a renamed file with no other change.
+	NewMode       string `protobuf:"bytes,7,opt,name=new_mode,json=newMode,proto3" json:"new_mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6358,6 +6365,20 @@ func (x *FileChange) GetHunks() []*DiffHunk {
 		return x.Hunks
 	}
 	return nil
+}
+
+func (x *FileChange) GetOldMode() string {
+	if x != nil {
+		return x.OldMode
+	}
+	return ""
+}
+
+func (x *FileChange) GetNewMode() string {
+	if x != nil {
+		return x.NewMode
+	}
+	return ""
 }
 
 // DiffHunk is a run of lines of a file, some of them changed.
@@ -7625,14 +7646,16 @@ const file_tsune_v1_jobs_proto_rawDesc = "" +
 	"\x03sha\x18\x01 \x01(\tR\x03sha\x12*\n" +
 	"\x05files\x18\x02 \x03(\v2\x14.tsune.v1.FileChangeR\x05files\x12\x1f\n" +
 	"\vbase_branch\x18\x03 \x01(\tR\n" +
-	"baseBranch\"\xab\x01\n" +
+	"baseBranch\"\xe1\x01\n" +
 	"\n" +
 	"FileChange\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x19\n" +
 	"\bold_path\x18\x02 \x01(\tR\aoldPath\x12,\n" +
 	"\x04kind\x18\x03 \x01(\x0e2\x18.tsune.v1.FileChangeKindR\x04kind\x12\x16\n" +
 	"\x06binary\x18\x04 \x01(\bR\x06binary\x12(\n" +
-	"\x05hunks\x18\x05 \x03(\v2\x12.tsune.v1.DiffHunkR\x05hunks\"Z\n" +
+	"\x05hunks\x18\x05 \x03(\v2\x12.tsune.v1.DiffHunkR\x05hunks\x12\x19\n" +
+	"\bold_mode\x18\x06 \x01(\tR\aoldMode\x12\x19\n" +
+	"\bnew_mode\x18\a \x01(\tR\anewMode\"Z\n" +
 	"\bDiffHunk\x12\x1b\n" +
 	"\told_start\x18\x01 \x01(\x05R\boldStart\x12\x1b\n" +
 	"\tnew_start\x18\x02 \x01(\x05R\bnewStart\x12\x14\n" +

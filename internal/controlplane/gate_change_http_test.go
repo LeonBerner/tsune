@@ -101,6 +101,9 @@ func TestAGateShowsCommittedAndUncommittedChangesApart(t *testing.T) {
 	if notes.Path != "notes.md" || notes.Kind != tsunev1.FileChangeKind_FILE_CHANGE_KIND_ADDED {
 		t.Fatalf("uncommitted = %v", notes)
 	}
+	if config := commit.Files[0]; config.OldMode != "100644" || config.NewMode != "100644" || notes.OldMode != "" || notes.NewMode != "100644" {
+		t.Errorf("the modes = %q to %q, and %q to %q for an added file", config.OldMode, config.NewMode, notes.OldMode, notes.NewMode)
+	}
 	if got := p.Job(t, waiting).Job.Gate.GetSendBackTo(); got != "spec" {
 		t.Fatalf("send_back_to = %q, want spec", got)
 	}

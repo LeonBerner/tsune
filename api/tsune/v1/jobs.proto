@@ -1508,6 +1508,13 @@ message FileChange {
   // binary is true for a file that has no lines to show.
   bool binary = 4;
   repeated DiffHunk hunks = 5;
+  // old_mode is the file's Git mode before the change, such as 100644. It is
+  // empty for an added file, and for a renamed file with no other change.
+  string old_mode = 6;
+  // new_mode is the file's Git mode after the change: 100755 for a program,
+  // 120000 for a link, 160000 for a submodule, and 100644 for any other file.
+  // It is empty for a deleted file, and for a renamed file with no other change.
+  string new_mode = 7;
 }
 
 // DiffHunk is a run of lines of a file, some of them changed.
