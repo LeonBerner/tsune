@@ -462,18 +462,24 @@ If the answer of the control plane gets lost, the error names the change that is
 This script starts a job, asks a check of yours at each gate, and prints the address of the pull request. It needs
 `bash`, `curl` and `jq`.
 
+**Caution:** If `auto_merge` is on for the repository, a yes of your check can lead to a merge that no person looked at.
+Turn it [off](merging.md#roll-out-auto-merge) if a person must read each change.
+
 1. Add the pipeline `ask-first`, as [Write your first pipeline](pipelines.md#write-your-first-pipeline) says. It has a gate.
 2. Set `TSUNE_URL` to the address that `tsune start` prints, and `TSUNE_TOKEN` to a [token](people.md).
    `curl` does not find them by itself.
 3. Save the check as `may-go-on`. It reads the job and the change of the gate, two JSON objects, from stdin. The job
    goes on only if it exits with 0.
 
-   This one says yes only when each changed file is in `docs/`, and the work starts from the newest commit of the base
-   branch:
+   This one is only an example, so write a rule of your own. It says yes when each changed file is in `docs/`, no file
+   becomes a program, a link or a submodule, and the work starts from the newest commit of the base branch. It does not
+   read the lines of the change:
 
    ```sh
    #!/bin/sh
-   jq -es '.[1] | .start == null and ([.. | objects | .path, .oldPath | values] | length > 0 and all(startswith("docs/")))' > /dev/null
+   jq -es '.[1] | .start == null
+     and ([.. | objects | .path, .oldPath | values] | length > 0 and all(startswith("docs/")))
+     and ([.. | objects | .newMode | values] | all(. == "100644"))' > /dev/null
    ```
 
 4. Save the script below as `start-to-result.sh` in the same folder.
