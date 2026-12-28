@@ -213,7 +213,7 @@ func warnAboutAgentToken(stderr io.Writer, getenv func(string) string) {
 		return
 	}
 	fmt.Fprintf(stderr, "tsune: warning: %s is set and %s is not, so the agents of a run on %s can push with it; set %s to a token that only reads, or give the control plane a GitHub App\n",
-		forge.GitHubTokenEnv, runner.ReadTokenEnv, forge.GitHubTokenEnv, runner.ReadTokenEnv)
+		forge.GitHubTokenEnv, runner.ReadTokenEnv, forge.GitHubHost, runner.ReadTokenEnv)
 }
 
 func warnAboutTokenScopes(stderr io.Writer, scopes []string) {
