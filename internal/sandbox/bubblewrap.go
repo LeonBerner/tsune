@@ -149,11 +149,6 @@ func bubblewrapLauncher() (string, error) {
 func tryBubblewrap(s *Sandbox) error {
 	args, files, cleanup := []string{s.launcher, "--version"}, []*os.File(nil), func() {}
 	if len(s.network.ports()) > 0 {
-		for _, closed := range slices.Concat(s.protected(), follow(s.deny)) {
-			if within(s.program, closed) {
-				return fmt.Errorf("sandbox: no step can read %s, because it is in %s. Each step starts through this program, so install it in another folder", s.program, closed)
-			}
-		}
 		var err error
 		if args, files, cleanup, err = openPorts(s.program, s.network, args, nil); err != nil {
 			return err

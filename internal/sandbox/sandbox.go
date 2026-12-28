@@ -190,6 +190,9 @@ func newOn(host backend, launcher string, options Options) (*Sandbox, error) {
 	// The runner puts its own directory on PATH so steps can run tsune.
 	// Only the binary is readable, never what sits beside it.
 	if executable, err := os.Executable(); err == nil {
+		if because := options.ClosedBecause(executable); because != "" && host.ownNetwork && len(options.Network.ports()) > 0 {
+			return nil, fmt.Errorf("sandbox: no step can run %s, because %s. Each step starts through this program, so install tsune in another folder", executable, because)
+		}
 		sandbox.program = executable
 		sandbox.read = append(sandbox.read, follow([]string{executable})...)
 	}

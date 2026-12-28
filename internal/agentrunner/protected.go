@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/LeonBerner/tsune/internal/sandbox"
 )
@@ -58,17 +59,14 @@ func linksIn(folder string) []string {
 
 func warnAboutClosedPaths(log io.Writer, options sandbox.Options) {
 	for _, read := range options.ClosedReads() {
-		fmt.Fprintf(log, "tsune: warning: sandbox.read: no step can read %s, because %s\n", read.Path, closedBecause(read.Path, read.Protected))
+		fmt.Fprintf(log, "tsune: warning: sandbox.read: no step can read %s, because %s\n", read.Path, options.ClosedBecause(read.Path))
+	}
+	if runtime.GOOS == "linux" {
+		// The sandbox refuses to start there.
+		return
 	}
 	program, _, _ := sandbox.Follow(options.Unwritable[0])
-	if closed := options.ClosedBy(program); closed != "" {
-		fmt.Fprintf(log, "tsune: warning: no step can run %s, because %s. Install tsune in another folder\n", program, closedBecause(program, closed))
+	if because := options.ClosedBecause(program); because != "" {
+		fmt.Fprintf(log, "tsune: warning: no step can run %s, because %s. Install tsune in another folder\n", program, because)
 	}
-}
-
-func closedBecause(path, protected string) string {
-	if path == protected {
-		return "the runner closes it to every step"
-	}
-	return "it is in " + protected + ", which the runner closes to every step"
 }
