@@ -137,8 +137,11 @@ it and run it again, to see the jobs.
 | What code of the repository does in the `checkout` step, because the runner notes the base after that step | Fetch the base branch in `checkout`, and run no code of the repository there |
 
 The base is the base branch of the job on `origin`. If the job names none, it is `origin/HEAD`, the default branch of the
-forge. No other branch counts. If the checkout does not have it, the base is the commit that the checkout left. The gate then shows only the commits after it. To see all of them, fetch
-the base branch in `checkout`. Without it, Tsune also refuses [the approval](#new-commits-on-the-branch).
+forge. No other branch counts.
+
+If the checkout does not have the base branch, the base is the commit that the checkout left. The gate then shows only
+the commits after it. To see all of them, fetch the base branch in `checkout`. Without it, Tsune also refuses
+[the approval](#new-commits-on-the-branch).
 
 ## New commits on the branch
 
