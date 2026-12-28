@@ -13,6 +13,8 @@ import (
 )
 
 var (
+	textBlock     = regexp.MustCompile("(?ms)^ *```text\n.*?^ *```")
+	notACommand   = regexp.MustCompile(`"[^"$\n]*"|'[^'\n]*'|(?m:(?:^|\s)#.*$)`)
 	inCode        = regexp.MustCompile("(?ms)^ *```.*?^ *```|`[^`]+`")
 	commandEnds   = regexp.MustCompile(`\$\(|[|;&()\n]`)
 	beforeCommand = regexp.MustCompile("^[`\\s]*(?:(?:\\$|- run:|run:|export|exec|sudo|[A-Z_]+=\\S*) +)*")
@@ -21,8 +23,9 @@ var (
 )
 
 func commandsInCode(page string) (commands []string) {
-	for _, code := range inCode.FindAllString(page, -1) {
-		for _, command := range commandEnds.Split(strings.ReplaceAll(code, "\\\n", " "), -1) {
+	for _, code := range inCode.FindAllString(textBlock.ReplaceAllString(page, ""), -1) {
+		code = notACommand.ReplaceAllString(strings.ReplaceAll(code, "\\\n", " "), " ")
+		for _, command := range commandEnds.Split(code, -1) {
 			if command = beforeCommand.ReplaceAllString(command, ""); strings.HasPrefix(command, "tsune ") {
 				commands = append(commands, strings.Trim(command, "` "))
 			}
@@ -73,6 +76,8 @@ func TestEachCommandAndFlagInTheDocsExists(t *testing.T) {
 		}
 	}
 	root, count := rootForTests(), 0
+	root.InitDefaultHelpCmd()
+	root.InitDefaultCompletionCmd()
 	for _, page := range pages {
 		body, err := fs.ReadFile(repository, page)
 		if err != nil {
