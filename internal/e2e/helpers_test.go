@@ -2,6 +2,10 @@ package e2e
 
 import (
 	"fmt"
+	"math/rand/v2"
+	"net"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +25,28 @@ func waitDeadline(t *testing.T) time.Time {
 		return deadline.Add(-deadlineGrace)
 	}
 	return time.Now().Add(10 * time.Minute)
+}
+
+var givenPorts sync.Map
+
+// freeAddress is for a program that starts later, so its port is below the ports that Linux and macOS give to outgoing connections.
+func freeAddress(t *testing.T) string {
+	t.Helper()
+	var err error
+	for range 100 {
+		port := 20000 + rand.IntN(12000)
+		if _, given := givenPorts.LoadOrStore(port, true); given {
+			continue
+		}
+		address := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+		var listener net.Listener
+		if listener, err = net.Listen("tcp", address); err == nil {
+			_ = listener.Close()
+			return address
+		}
+	}
+	t.Fatalf("found no free port: %v", err)
+	return ""
 }
 
 func stateReached(state, want jobs.State) (bool, error) {

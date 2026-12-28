@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -54,12 +53,7 @@ func startProcess(t *testing.T, chosen options) *crashable {
 
 func (found outside) startPlaneProcess(t *testing.T, chosen options) *crashable {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := listener.Addr().String()
-	_ = listener.Close()
+	address := freeAddress(t)
 	c := &crashable{configPath: found.writeConfig(t, chosen, address)}
 	path := filepath.Join(found.root, "jobs.db")
 	db, err := database.Open(path)
