@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"unicode"
 
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
@@ -29,13 +28,6 @@ func AddRoute(body, control string) string {
 	return appendSection(body, section)
 }
 
-func appendSection(body, section string) string {
-	if body = strings.TrimRightFunc(body, unicode.IsSpace); body != "" {
-		body += "\n\n"
-	}
-	return body + section
-}
-
 func formatRoute(route contract.Route) string {
 	titles := make([]string, len(route.Principles))
 	for i, principle := range route.Principles {
@@ -54,24 +46,4 @@ func listOrNone(items []string) string {
 		return "none"
 	}
 	return strings.Join(items, ", ")
-}
-
-// codeSpan is text as a Markdown code span that CommonMark reads back as text.
-// Its fence is one backtick longer than the longest run of backticks in text.
-// A space pads text inside the fence when text starts or ends with a backtick.
-func codeSpan(text string) string {
-	longest, run := 0, 0
-	for _, r := range text {
-		if r == '`' {
-			run++
-			longest = max(longest, run)
-		} else {
-			run = 0
-		}
-	}
-	fence := strings.Repeat("`", longest+1)
-	if strings.HasPrefix(text, "`") || strings.HasSuffix(text, "`") {
-		text = " " + text + " "
-	}
-	return fence + text + fence
 }
