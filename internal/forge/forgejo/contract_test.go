@@ -46,6 +46,10 @@ func (h *host) AddPullInto(head, base string, state forge.PRState) int {
 	return pull.Number
 }
 
+func (h *host) AllowOnlyRebase() {
+	h.server.Update(func() { h.app.MergeStyles = []string{"rebase-merge"} })
+}
+
 // Call pull inside Update or Read.
 func (h *host) pull(number int) *fakeforgejo.Pull {
 	return h.app.Pulls[slices.IndexFunc(h.app.Pulls, func(pull *fakeforgejo.Pull) bool { return pull.Number == number })]

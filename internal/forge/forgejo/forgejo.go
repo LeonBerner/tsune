@@ -304,6 +304,10 @@ func (f *Forge) OnBase(ctx context.Context, repo forge.RepoRef, number int, sha 
 	return *comparison.TotalCommits == 0, nil
 }
 
+func (f *Forge) Compare(context.Context, forge.RepoRef, int, string) (forge.Comparison, error) {
+	return forge.Comparison{}, forge.Classify(forge.Permanent, errors.New("Tsune does not read this comparison from Forgejo yet"))
+}
+
 func (f *Forge) PullDiff(ctx context.Context, repo forge.RepoRef, number int) (string, error) {
 	diff, err := f.client.send(ctx, http.MethodGet, fmt.Sprintf("%s/pulls/%d.diff", repoPath(repo), number), nil, nil, "text/plain")
 	return string(diff), err

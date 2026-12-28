@@ -42,6 +42,10 @@ func (h *host) AddPullInto(head, base string, state forge.PRState) int {
 	return h.pulls
 }
 
+func (h *host) AllowOnlyRebase() {
+	h.github.SetRepository(map[string]any{"default_branch": "main", "allow_merge_commit": false, "allow_squash_merge": false, "allow_rebase_merge": true})
+}
+
 func (h *host) Discuss(number int, reviews []forgetest.Review, comments []forge.ReviewComment) {
 	link := func(anchor string, index int) string {
 		return fmt.Sprintf("https://github.com/owner/repo/pull/%d#%s%d", number, anchor, index)

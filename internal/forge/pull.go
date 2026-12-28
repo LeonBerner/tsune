@@ -20,6 +20,7 @@ type Pull interface {
 	Diff(ctx context.Context) (string, error)
 	Parents(ctx context.Context, sha string) ([]string, error)
 	OnBase(ctx context.Context, sha string) (bool, error)
+	Compare(ctx context.Context, head string) (Comparison, error)
 }
 
 func PullOn(f Forge, repo RepoRef, number int) Pull {
@@ -89,4 +90,8 @@ func (p boundPull) Parents(ctx context.Context, sha string) ([]string, error) {
 
 func (p boundPull) OnBase(ctx context.Context, sha string) (bool, error) {
 	return p.forge.OnBase(ctx, p.repo, p.number, sha)
+}
+
+func (p boundPull) Compare(ctx context.Context, head string) (Comparison, error) {
+	return p.forge.Compare(ctx, p.repo, p.number, head)
 }

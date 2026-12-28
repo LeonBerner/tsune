@@ -35,6 +35,8 @@ type Pull struct {
 	OnChecks      func()
 	Parents       map[string][]string
 	Base          []string
+	Comparison    forge.Comparison
+	CompareErr    error
 }
 
 type Comment struct {
@@ -57,6 +59,7 @@ type Forge struct {
 	RerunCheckFunc   func(ctx context.Context, repo forge.RepoRef, number int, check forge.Check) error
 	BlobsFunc        func(ctx context.Context, repo forge.RepoRef, ref string, paths []string) (string, map[string]string, error)
 	FolderFunc       func(ctx context.Context, repo forge.RepoRef, ref, path string) (string, map[string][]byte, error)
+	CompareFunc      func(ctx context.Context, repo forge.RepoRef, number int, head string) (forge.Comparison, error)
 	BranchExistsFunc func(ctx context.Context, repo forge.RepoRef, name string) (bool, error)
 	Steps            forge.Endpoint
 
@@ -396,6 +399,19 @@ func (f *Forge) OnBase(_ context.Context, repo forge.RepoRef, number int, sha st
 		return false, err
 	}
 	return slices.Contains(pull.Base, sha), nil
+}
+
+func (f *Forge) Compare(ctx context.Context, repo forge.RepoRef, number int, head string) (forge.Comparison, error) {
+	if f.CompareFunc != nil {
+		return f.CompareFunc(ctx, repo, number, head)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	pull, err := f.pull(repo, number)
+	if err != nil {
+		return forge.Comparison{}, err
+	}
+	return pull.Comparison, pull.CompareErr
 }
 
 func (f *Forge) PullDiff(_ context.Context, repo forge.RepoRef, number int) (string, error) {

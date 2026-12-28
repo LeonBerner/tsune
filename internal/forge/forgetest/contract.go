@@ -16,15 +16,12 @@ import (
 )
 
 type Host interface {
-	FolderHost
+	CompareHost
 	Step() forge.Step
 
 	// AddPull opens a pull request into main. A fork's head is in another
 	// repository.
 	AddPull(head string, state forge.PRState, fork bool) int
-	// AddPullInto opens one more pull request from head, into base. The branch
-	// keeps the pull requests that it has.
-	AddPullInto(head, base string, state forge.PRState) int
 	Discuss(number int, reviews []Review, comments []forge.ReviewComment)
 	SetCommits(number int, commits ...forge.Commit)
 	// Land merges a pull request in the remote's own history.
@@ -86,6 +83,7 @@ func Contract(t *testing.T, newHost func(t *testing.T) Host) {
 		t.Run(each.name, func(t *testing.T) { each.check(t, newHost(t)) })
 	}
 	FolderContract(t, func(t *testing.T) FolderHost { return newHost(t) })
+	CompareContract(t, func(t *testing.T) CompareHost { return newHost(t) })
 }
 
 var cases = []struct {

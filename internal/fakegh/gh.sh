@@ -200,6 +200,14 @@ while [ $# -gt 0 ]; do
 done
 # field prints the value of a -f key=value field.
 field() { printf '%s' "$fields" | sed -n "s/^$1=//p" | head -n 1; }
+# commits prints a list of commits from lines with a commit and its parents.
+commits() {
+  awk 'BEGIN { printf "[" }
+    { printf "%s{\"sha\":\"%s\",\"parents\":[", (NR > 1 ? "," : ""), $1
+      for (i = 2; i <= NF; i++) printf "%s{\"sha\":\"%s\"}", (i > 2 ? "," : ""), $i
+      printf "]}" }
+    END { printf "]" }'
+}
 payload=
 if [ "$input" = - ]; then payload=$(cat); fi
 if [ "$method" != GET ]; then printf '%s %s %s\n' "$method" "$endpoint" "$payload" >> "$dir/writes"; fi
@@ -438,28 +446,47 @@ case "$method $endpoint" in
   fi
   printf '{"ref":"refs/heads/%s"}\n' "$branch";;
 "GET repos/"*"/branches/"*) show "$dir/branch" '{"protected":true}';;
-"GET repos/"*"/git/commits/"*|"GET repos/"*"/compare/"*)
+"GET repos/"*"/git/commits/"*)
   # Commits come from the test's remote, as on GitHub.
   remote=$(cat "$dir/remote" 2>/dev/null)
-  answer=
-  case "$endpoint" in
-  */git/commits/*)
-    line=$([ -n "$remote" ] && git -C "$remote" rev-list --parents -n 1 --end-of-options "${endpoint##*/}" 2>/dev/null)
-    if [ -n "$line" ]; then
-      set -- $line
-      answer="{\"sha\":\"$1\",\"parents\":["
-      shift
-      separator=
-      for parent in "$@"; do answer="$answer$separator{\"sha\":\"$parent\"}"; separator=,; done
-      answer="$answer]}"
-    fi;;
-  *)
-    basehead=${endpoint##*/compare/}
-    ahead=$([ -n "$remote" ] && git -C "$remote" rev-list --count --end-of-options "refs/heads/${basehead%%...*}..${basehead##*...}" 2>/dev/null)
-    if [ -n "$ahead" ]; then answer="{\"ahead_by\":$ahead}"; fi;;
-  esac
-  if [ -z "$answer" ]; then echo 'gh: Not Found (HTTP 404)' >&2; exit 1; fi
-  printf '%s\n' "$answer";;
+  line=$([ -n "$remote" ] && git -C "$remote" rev-list --parents -n 1 --end-of-options "${endpoint##*/}" 2>/dev/null)
+  if [ -z "$line" ]; then echo 'gh: Not Found (HTTP 404)' >&2; exit 1; fi
+  printf '%s\n' "$line" | commits | sed 's/^\[//; s/\]$//';;
+"GET repos/"*"/compare/"*)
+  # GitHub lists 250 commits, or the page that the call asks for, and 300 files
+  # on the first page. With no remote, each head is one commit ahead.
+  remote=$(cat "$dir/remote" 2>/dev/null)
+  if [ -z "$remote" ]; then
+    echo '{"status":"ahead","ahead_by":1,"behind_by":0,"total_commits":1,"merge_base_commit":{"sha":"base"},"commits":[{"sha":"fakehead","parents":[{"sha":"base"}]}],"files":[]}'
+    exit 0
+  fi
+  basehead=${endpoint##*/compare/}
+  query=
+  case "$basehead" in *\?*) query="&${basehead#*\?}"; basehead=${basehead%%\?*};; esac
+  size=$(printf %s "$query" | sed -n 's/.*&per_page=\([0-9]*\).*/\1/p')
+  number=$(printf %s "$query" | sed -n 's/.*&page=\([0-9]*\).*/\1/p')
+  if [ -z "$size" ]; then size=250; fi
+  if [ "$size" -gt 100 ] && [ -n "$query" ]; then size=100; fi
+  if [ -z "$number" ]; then number=1; fi
+  repo() { git -c core.quotePath=false --git-dir "$remote" "$@"; }
+  tip() { repo rev-parse --verify --quiet "refs/heads/$1" || repo rev-parse --verify --quiet --end-of-options "$1^{commit}"; }
+  if ! base=$(tip "${basehead%%...*}") || ! head=$(tip "${basehead##*...}") || ! fork=$(repo merge-base "$base" "$head"); then
+    echo 'gh: Not Found (HTTP 404)' >&2; exit 1
+  fi
+  ahead=$(repo rev-list --count "$base..$head")
+  behind=$(repo rev-list --count "$head..$base")
+  status=diverged
+  if [ "$behind" = 0 ]; then status=ahead; fi
+  if [ "$ahead" = 0 ]; then status=behind; if [ "$behind" = 0 ]; then status=identical; fi; fi
+  printf '{"status":"%s","ahead_by":%s,"behind_by":%s,"total_commits":%s,"merge_base_commit":{"sha":"%s"},"commits":' "$status" "$ahead" "$behind" "$ahead" "$fork"
+  repo rev-list --topo-order --reverse --parents "$base..$head" | tail -n "+$(((number - 1) * size + 1))" | head -n "$size" | commits
+  printf ',"files":'
+  if [ "$number" = 1 ]; then repo diff --name-status -M "$fork" "$head"; fi | head -n 300 | awk -F '\t' '
+    function text(name) { return name ~ /^"/ ? name : "\"" name "\"" }
+    BEGIN { printf "["; what["A"] = "added"; what["D"] = "removed"; what["M"] = "modified"; what["T"] = "changed"; what["R"] = "renamed" }
+    { printf "%s{\"filename\":%s,\"status\":\"%s\"%s}", (NR > 1 ? "," : ""), text($NF), what[substr($1, 1, 1)], ($1 ~ /^R/ ? ",\"previous_filename\":" text($2) : "") }
+    END { printf "]" }'
+  echo '}';;
 "GET repos/"*"/git/trees/"*"?recursive=1")
   tree=${endpoint#*/git/trees/}
   tree=${tree%%\?*}

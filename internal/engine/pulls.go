@@ -132,6 +132,10 @@ func (g *guardedPull) OnBase(ctx context.Context, sha string) (bool, error) {
 	return g.inner.OnBase(ctx, sha)
 }
 
+func (g *guardedPull) Compare(ctx context.Context, head string) (forge.Comparison, error) {
+	return g.inner.Compare(ctx, head)
+}
+
 const (
 	defaultPRInterval = time.Minute
 	maxPRBackoff      = 5 * time.Minute

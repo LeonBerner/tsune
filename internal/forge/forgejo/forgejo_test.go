@@ -161,8 +161,9 @@ func TestMergePinsTheHeadDeletesTheBranchAndUsesTheFirstAllowedStyle(t *testing.
 		want    string
 	}{
 		{[]string{"merge", "squash"}, "merge"},
-		{[]string{"squash", "rebase"}, "rebase"},
-		{[]string{"squash", "rebase-merge"}, "rebase-merge"},
+		{[]string{"squash", "rebase"}, "squash"},
+		{[]string{"squash", "rebase-merge"}, "squash"},
+		{[]string{"fast-forward-only", "rebase"}, "rebase"},
 		{[]string{"fast-forward-only", "squash"}, "squash"},
 		{[]string{"fast-forward-only"}, "fast-forward-only"},
 	} {
