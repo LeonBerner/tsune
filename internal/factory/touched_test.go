@@ -62,9 +62,6 @@ func TestTouchedNamesThePipelinesAChangeCouldRunDifferently(t *testing.T) {
 		{"a new skill", func(files map[string]string) {
 			files["skills/tidy/SKILL.md"] = "---\nname: tidy\ndescription: Tidy the code.\n---\nTidy it.\n"
 		}, []string{"default", "review"}},
-		{"a project overlay", func(files map[string]string) {
-			files["projects/owner/repo/prompts/plan.md"] = "Plan for this repository.\n"
-		}, []string{"default", "review"}},
 		{"an automation alone", func(files map[string]string) {
 			files["automations/nightly.md"] = "---\nschedule: \"0 7 * * 1\"\ntimezone: UTC\nrepo: owner/repo\npipeline: default\n---\nCheck the repo.\n"
 		}, nil},

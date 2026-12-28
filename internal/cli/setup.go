@@ -61,9 +61,8 @@ func newSetupShowCommand(options *commandOptions) *cobra.Command {
 		Short: "List the files in effect and where each comes from, or print one",
 		Long: "List each factory file in effect. A file comes from the program, or from your folder as a changed, a new\n" +
 			"or an equal file. With FILE, print that file.\n\n" +
-			"Two things can change what one job gets. A file in projects/ changes the shared prompts and skills for one\n" +
-			"project. And the merge gate uses .tsune/merge-policy.md on the default branch of the repository, if there is\n" +
-			"one, in place of prompts/merge-policy.md.\n\n" +
+			"The merge gate uses .tsune/merge-policy.md on the default branch of the repository, if there is one, in\n" +
+			"place of prompts/merge-policy.md.\n\n" +
 			"If the factory does not load, no file is in effect. The command then prints each problem that tsune setup\n" +
 			"check finds, still prints the files, and exits with 1.\n\n" +
 			"Only a terminal gets control characters as text, such as \\x1b. A file or a pipe gets the exact bytes.",
@@ -126,9 +125,9 @@ func newSetupDiffCommand(options *commandOptions) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "diff [FILE]",
 		Short: "Show how your files differ from the built-in ones",
-		Long: "Print a unified diff for each file of your folder that replaces a built-in one. Then list your new files,\n" +
-			"your project overlays, and the copies that are equal to the built-in file. An equal copy gets no\n" +
-			"updates, so delete it if you do not need it. The exit code is 0 also when files differ.\n\n" +
+		Long: "Print a unified diff for each file of your folder that replaces a built-in one. Then list your new\n" +
+			"files, and the copies that are equal to the built-in file. An equal copy gets no updates, so delete it if\n" +
+			"you do not need it. The exit code is 0 also when files differ.\n\n" +
 			"If the factory does not load, no file is in effect. The command then prints each problem that tsune setup\n" +
 			"check finds, still prints the diffs, and exits with 1.\n\n" +
 			"Only a terminal gets control characters as text, such as \\x1b. A file or a pipe gets the exact bytes.",
@@ -166,8 +165,6 @@ func setupDiffOf(file setupFile) string {
 	switch {
 	case file.Origin == factory.OriginProgram:
 		return file.Path + " comes from the program.\n"
-	case factory.IsOverlay(file.Path):
-		return file.Path + " is a project overlay, which changes the shared files for one project.\n"
 	case file.Change == factory.ChangeNew:
 		return file.Path + " is a new file, with no built-in file.\n"
 	case file.Change == factory.ChangeEqual:
@@ -177,7 +174,7 @@ func setupDiffOf(file setupFile) string {
 }
 
 func setupDiff(files []setupFile, loads bool) string {
-	var diffs, added, overlays, equal strings.Builder
+	var diffs, added, equal strings.Builder
 	for _, file := range files {
 		diffs.WriteString(file.Diff)
 		list := &added
@@ -186,8 +183,6 @@ func setupDiff(files []setupFile, loads bool) string {
 			continue
 		case file.Change == factory.ChangeEqual:
 			list = &equal
-		case factory.IsOverlay(file.Path):
-			list = &overlays
 		}
 		list.WriteString("  " + file.Path + "\n")
 	}
@@ -197,7 +192,6 @@ func setupDiff(files []setupFile, loads bool) string {
 	}
 	for _, list := range []struct{ heading, paths string }{
 		{"New files, with no built-in file:", added.String()},
-		{"Project overlays, which change the shared files for one project:", overlays.String()},
 		{"Equal to the built-in files. Delete these copies to get updates:", equal.String()},
 	} {
 		if list.paths != "" {

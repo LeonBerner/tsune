@@ -152,7 +152,6 @@ func TestReloadAppliesConfigAndFactoryChanges(t *testing.T) {
 	r.files.write(t, "prompts/rules.md", "New rules v2.\n")
 	r.files.write(t, "scripts/lint.sh", "#!/bin/sh\necho lint\n")
 	r.files.write(t, "skills/tidy/SKILL.md", "---\nname: tidy\ndescription: Tidy the code.\n---\n")
-	r.files.write(t, "projects/owner/beta/prompts/rules.md", "Beta's rules.\n")
 	r.files.write(t, "pipelines/fast.yaml", "description: Fast pipeline.\nsteps:\n  - name: work\n    agent: implement\n")
 	r.files.write(t, "pipelines/default.yaml", "description: Default v2.\nsteps:\n  - name: work\n    run: echo new-step\n")
 	r.files.write(t, "automations/nightly.md", "---\nschedule: \"0 9 * * *\"\ntimezone: UTC\nrepo: owner/beta\npipeline: fast\n---\nRun nightly checks.\n")
@@ -175,7 +174,6 @@ func TestReloadAppliesConfigAndFactoryChanges(t *testing.T) {
 		"prompt updated: rules.md",
 		"script added: lint.sh",
 		"skill file added: tidy/SKILL.md",
-		"project overlay file added: owner/beta/prompts/rules.md",
 		"automation added: nightly",
 	)
 	if len(reloaded.RestartNeeded) != 0 {

@@ -173,7 +173,7 @@ func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed res
 		steps[index] = part.EffectiveStep(step)
 	}
 	withTraceParents(claim.Job, claim.Run.ID, steps)
-	files, err := e.withReviewHistory(ctx, cfg.factory.FilesFor(claim.Job.Repo), claim.Job.ID)
+	files, err := e.withReviewHistory(ctx, cfg.factory.Files, claim.Job.ID)
 	if err != nil {
 		return nil, e.refuse(ctx, claim.Run.ID, "Tsune could not read the job's earlier reviews.")
 	}

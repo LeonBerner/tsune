@@ -19,7 +19,7 @@ const maxFactoryFiles = 4 << 20
 
 var (
 	errNoPipelines = errors.New("has no pipelines")
-	errFilesTooBig = fmt.Errorf("agents, prompts, scripts, skills and project overlays must add up to less than %d MiB", maxFactoryFiles>>20)
+	errFilesTooBig = fmt.Errorf("agents, prompts, scripts and skills must add up to less than %d MiB", maxFactoryFiles>>20)
 )
 
 type sourceKind struct {
@@ -54,7 +54,6 @@ var (
 	pipelinesKind   = sourceKind{directory: "pipelines", pattern: "*.yaml", label: "pipeline"}
 	promptsKind     = sourceKind{directory: "prompts", pattern: "*.md", carried: true}
 	skillsKind      = sourceKind{directory: "skills", nested: true, carried: true}
-	projectsKind    = sourceKind{directory: "projects", nested: true, carried: true}
 	pricesKind      = sourceKind{file: pricesFile}
 	// sourceKinds is read in this order, so agents are known before pipelines.
 	sourceKinds = []sourceKind{
@@ -63,7 +62,6 @@ var (
 		promptsKind,
 		{directory: "scripts", pattern: "*", carried: true},
 		skillsKind,
-		projectsKind,
 		automationsKind,
 		pricesKind,
 	}
@@ -117,12 +115,6 @@ func checkName(kind sourceKind, relative string) error {
 	if kind.named() && !validName.MatchString(strings.TrimSuffix(base, filepath.Ext(base))) {
 		return fmt.Errorf("%s: invalid file name: use letters, digits, - and _, and start with a letter or a digit", relative)
 	}
-	if kind == projectsKind {
-		if _, _, err := overlayPath(relative); err != nil {
-			return kind.problem(relative, err)
-		}
-		return nil
-	}
 	if kind.carried && !runnerv1.FilePath.MatchString(relative) {
 		return fmt.Errorf("%s: invalid file name: use letters, digits, dots, - and _, and start with a letter or a digit", relative)
 	}
@@ -149,7 +141,6 @@ func parse(sources map[string]string) (*Factory, error) {
 		Pipelines: map[string]Pipeline{},
 		Agents:    map[string]contract.Agent{},
 		Files:     map[string]string{},
-		Overlays:  map[string]map[string]string{},
 		Sources:   maps.Clone(sources),
 	}
 	agentsProblem := eachSource(sources, agentsKind, func(name, body string) error {
@@ -193,16 +184,7 @@ func parse(sources map[string]string) (*Factory, error) {
 		if total += len(body); total > maxFactoryFiles {
 			return nil, errFilesTooBig
 		}
-		if kind != projectsKind {
-			factory.Files[path] = body
-			continue
-		}
-		// checkSources checked the path.
-		repo, shared, _ := overlayPath(path)
-		if factory.Overlays[repo] == nil {
-			factory.Overlays[repo] = map[string]string{}
-		}
-		factory.Overlays[repo][shared] = body
+		factory.Files[path] = body
 	}
 	for _, name := range slices.Sorted(maps.Keys(factory.Pipelines)) {
 		if err := factory.checkAgents(factory.Pipelines[name]); err != nil {
@@ -210,7 +192,6 @@ func parse(sources map[string]string) (*Factory, error) {
 		}
 	}
 	problems = append(problems, CheckSkills(sources)...)
-	problems = append(problems, factory.checkOverlays())
 	if body, ok := sources[pricesFile]; ok {
 		prices, err := parsePrices(body)
 		if err != nil {
@@ -245,29 +226,18 @@ func checkSources(sources map[string]string) error {
 			return err
 		}
 	}
-	return checkSharedCase(sources)
-}
-
-func checkSharedCase(sources map[string]string) error {
-	var shared []string
-	for path := range sources {
-		if !strings.HasPrefix(path, projectsKind.directory+"/") {
-			shared = append(shared, path)
-		}
-	}
-	return checkCase(shared, func(path string) string { return path })
+	return checkCase(sources)
 }
 
 // checkCase finds paths that are one file on a disk that ignores case, where a
 // run would get either of them.
-func checkCase(paths []string, name func(string) string) error {
-	slices.Sort(paths)
+func checkCase(sources map[string]string) error {
 	first := map[string]string{}
 	var problems []error
-	for _, path := range paths {
+	for _, path := range slices.Sorted(maps.Keys(sources)) {
 		folded := strings.ToLower(path)
 		if other, found := first[folded]; found {
-			problems = append(problems, fmt.Errorf("%s and %s differ only in case: rename or remove one of them", name(other), name(path)))
+			problems = append(problems, fmt.Errorf("%s and %s differ only in case: rename or remove one of them", other, path))
 			continue
 		}
 		first[folded] = path

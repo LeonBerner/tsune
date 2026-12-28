@@ -149,7 +149,7 @@ pipelines that the change touches. It takes jobs that are done, have a pull requ
 
 - A change touches a pipeline when it changes the pipeline's definition, or an agent or a script
   that one of its steps uses.
-- A change under `prompts/`, `skills/` or `projects/` touches every pipeline with an agent step.
+- A change under `prompts/` or `skills/` touches every pipeline with an agent step.
 - A change to automations alone touches no pipeline, so there is nothing to replay.
 
 ### Trials

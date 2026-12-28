@@ -488,8 +488,7 @@ limit.
 
 - A pipeline has no branches, loops or parallel steps. To review and then fix, write the review
   step and then the fix step.
-- The factory files that a run carries, with every
-  [project overlay](agents-and-skills.md#add-a-project-overlay), must be under 4 MiB.
+- The factory files that a run carries must add up to less than 4 MiB.
 - Loop detection shows nothing for a harness whose stream holds no tool results. Examples are
   the stream of Pi, and the stream of Codex for a web search.
 - A usage limit that needs a person to buy credits, or a spend cap, does not reset by itself. It

@@ -133,7 +133,6 @@ func diffFactory(prev, next *factory.Factory) []string {
 		{"prompt", filterPrefix(prev.Files, "prompts/"), filterPrefix(next.Files, "prompts/")},
 		{"script", filterPrefix(prev.Files, "scripts/"), filterPrefix(next.Files, "scripts/")},
 		{"skill file", filterPrefix(prev.Files, "skills/"), filterPrefix(next.Files, "skills/")},
-		{"project overlay file", filterPrefix(prev.Sources, "projects/"), filterPrefix(next.Sources, "projects/")},
 	} {
 		for _, name := range sortedUnionKeys(kind.prev, kind.next) {
 			oldBody, hadOld := kind.prev[name]

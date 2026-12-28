@@ -39,7 +39,7 @@ func checkPortable(name, content string) []string {
 	for i, line := range strings.Split(content, "\n") {
 		for _, word := range tsuneOnly {
 			if strings.Contains(line, word) {
-				problems = append(problems, fmt.Sprintf("%s:%d mentions %s: a skill must work in any harness, so put Tsune's own rules in the factory overlay", name, i+1, word))
+				problems = append(problems, fmt.Sprintf("%s:%d mentions %s: a skill must work in any harness, so put Tsune's own rules in the prompts and agents of the factory", name, i+1, word))
 			}
 		}
 	}

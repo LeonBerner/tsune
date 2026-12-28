@@ -3,8 +3,7 @@
 An agent is a file in `factory/agents/` that tells a harness how to run a model. It names the
 harness, the model, how hard the model thinks and what to tell it. A step runs an agent with
 `agent:` or with `tsune agent <name>`. Skills in `factory/skills/` tell every agent how to work,
-in any harness. A project overlay in `factory/projects/` changes the prompts and skills for the
-jobs of one project.
+in any harness.
 
 ## Write an agent
 
@@ -111,27 +110,6 @@ Tsune never signs an agent in. An agent that needs a sign-in fails the step with
    ```
 
 [Broken skills](#broken-skills) lists what breaks a skill.
-
-## Add a project overlay
-
-A project overlay holds the prompts and skills for the jobs of one project, in
-`factory/projects/<repo>/`. `<repo>` is the repository as Tsune stores it: `owner/name` on
-GitHub, and `host/owner/name` on any other forge.
-
-1. Make the folder of the project, with `prompts/<name>.md` files, `skills/<skill>/` folders or
-   both:
-
-   ```text
-   factory/projects/
-     acme/web/prompts/rules.md                   added to prompts/rules.md for acme/web
-     acme/web/skills/core/SKILL.md               replaces skills/core for acme/web
-     codeberg.org/acme/api/prompts/release.md    a prompt only acme/api has
-   ```
-
-2. Run `tsune reload`. A run keeps the overlay that it had when it joined the queue. So the
-   change applies to the runs that join the queue after the reload.
-
-[How an overlay applies](#how-an-overlay-applies) says what each file does.
 
 ## Agent file fields
 
@@ -297,8 +275,7 @@ harness, because Codex, Pi and agy load no skills of their own.
 
 The skills come from two places:
 
-- **The factory.** The built-in skills and those in `factory/skills/`, with any [project overlay](#how-an-overlay-applies)
-  applied, in the control directory.
+- **The factory.** The built-in skills and those in `factory/skills/`, in the control directory.
 - **The home repository.** When the project has a
   [home repository](home-repository.md), the skills in its `skills/`, `.agents/skills/` and
   `.claude/skills/`. A folder that two of them link to is listed once.
@@ -311,21 +288,6 @@ A skill holds no rule of Tsune's own. Those rules go in `prompts/rules.md` and i
 files. For example, where a skill says to record a choice, the rules say that this means
 `assumptions.md`. Where a skill says to report, `implement.md` says that this means
 `route.json`.
-
-### How an overlay applies
-
-A run of a job on the project carries the shared files with the overlay applied:
-
-| File in the overlay | What it does |
-| --- | --- |
-| A prompt with the name of a shared prompt | Tsune adds it after the shared prompt, after a blank line. The overlay holds only the lines of the project, never a copy of `rules.md` |
-| A skill folder with the name of a shared skill | It replaces the whole shared folder. Its skill must work on its own. A shared skill that links into the folder it replaces must still find the file |
-| Any other prompt or skill | Tsune adds it |
-
-Jobs on any other project carry the shared files alone. A run keeps the overlay it was queued
-with, as it keeps the rest of its factory. `tsune reload` therefore changes only the runs that
-are queued after it. An [eval](evals.md) runs the overlays of its candidate factory. The case of
-a project does not matter, as on a forge.
 
 ### The publish step
 
@@ -360,15 +322,6 @@ A broken skill in the home repository does not stop the factory. A skill is brok
 its `SKILL.md` does not read, or names another folder. The step leaves the skill out, names it
 with a warning in its output, and goes on. A mistake in one repository then does not stop the
 jobs of every project.
-
-### Overlays
-
-- An overlay holds only `prompts/<name>.md` and `skills/<skill>/` files. The factory does not
-  load when any other file is in the folder of a project.
-- The factory does not load when the folder does not name a repository the way Tsune stores it.
-  `projects/github.com/acme/web/` must be `projects/acme/web/`.
-- An overlay for a project that Tsune does not work on yet loads. A project that you add in the
-  web app later picks it up.
 
 ### ACP agents
 

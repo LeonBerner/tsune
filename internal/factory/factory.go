@@ -46,13 +46,11 @@ type Factory struct {
 	Pipelines   map[string]Pipeline
 	Automations []Automation
 	Agents      map[string]contract.Agent
-	// Files leave out the project overlays. A run carries FilesFor.
-	Files    map[string]string
-	Overlays map[string]map[string]string
-	Sources  map[string]string
-	Origins  map[string]Origin
-	Folder   FolderFiles
-	Prices   []runnerv1.Price
+	Files       map[string]string
+	Sources     map[string]string
+	Origins     map[string]Origin
+	Folder      FolderFiles
+	Prices      []runnerv1.Price
 }
 
 func (f *Factory) Pipeline(name string) (Pipeline, bool) {

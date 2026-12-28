@@ -88,7 +88,7 @@ func ReadLayers(builtIn fs.FS, folder Folder) (Layers, error) {
 		layers.Sources[path] = read.files[path]
 		layers.Origins[path] = OriginFolder
 	}
-	return layers, errors.Join(append(read.problems, checkSharedCase(all))...)
+	return layers, errors.Join(append(read.problems, checkCase(all))...)
 }
 
 const maxNamedFiles = 5
@@ -187,15 +187,8 @@ func leftOut(relative string) bool {
 	if strings.HasPrefix(base, ".") {
 		return true
 	}
-	if base != "README.md" {
-		return false
-	}
-	shared := relative
-	if strings.HasPrefix(relative, projectsKind.directory+"/") {
-		_, shared, _ = overlayPath(relative)
-	}
-	kind, _ := kindOf(shared)
-	return kind != skillsKind
+	kind, _ := kindOf(relative)
+	return base == "README.md" && kind != skillsKind
 }
 
 // leftOutAtTop are the names of a repository that nobody writes by mistake for
@@ -310,11 +303,8 @@ func (r *folderRead) file(kind sourceKind, relative string) error {
 
 func (k sourceKind) unknown(relative string) error {
 	form := strings.Replace(k.pattern, "*", "<name>", 1)
-	switch k {
-	case skillsKind:
+	if k == skillsKind {
 		form = "<skill>/<file>"
-	case projectsKind:
-		form = "<repo>/<file>"
 	}
 	return fmt.Errorf("%s: nothing reads this name: a file in %s/ is %s/%s", relative, k.directory, k.directory, form)
 }

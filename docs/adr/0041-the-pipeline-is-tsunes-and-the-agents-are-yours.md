@@ -210,14 +210,14 @@ of them would have to add pipelines that they do not use, or repair files that t
 
 ### What does not exist yet
 
-All of this decision is a plan. The program of today differs in these points:
+Of this decision, only one part is built: the project overlays are gone. The program of today differs in these points:
 
 | Point | Today |
 | --- | --- |
 | Skills in the program | `skills/embed.go` puts the `core` skill in the binary, and the `implement` and `review` agents read it |
 | The route | The agent writes `route.json`, and the pull request and the job page show it. The same file lists the screenshots |
 | The template | It does not exist |
-| The folder of the person | It is `~/.tsune/factory`, and it can have project overlays in `projects/` |
+| The folder of the person | It is `~/.tsune/factory` |
 | `work:` and `skills:` in a pipeline | The loader refuses both keys |
 | The skills of an agent | Each agent gets a list with the name, the description and the path of all skills |
 | Agents, skills and pipelines in `.tsune/` | Tsune does not read them |
