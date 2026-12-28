@@ -98,7 +98,7 @@ func TestThePagesForContributorsNameOnlyTestsThatExist(t *testing.T) {
 
 func TestCheckNamedTests(t *testing.T) {
 	problems := checkNamedTests(map[string][]byte{
-		"docs/dev/a.md":        []byte("`TestOne` and `go test -run '^TestTwo$'`, but not `TestGone`"),
+		"docs/dev/a.md":        []byte("`TestOne` and `go test -run '^TestTw'` and `unittest.TestCase`, but not `TestGone`"),
 		"docs/use.md":          []byte("`TestOfAPerson`"),
 		"internal/a/a_test.go": []byte("func TestOne(t *testing.T) {\n}\n\nfunc TestTwo(t *testing.T) {\n}\n"),
 		"internal/a/a.go":      []byte("func TestGone(t T) {}\n"),

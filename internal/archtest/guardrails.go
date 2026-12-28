@@ -151,17 +151,18 @@ func checkDocNames(files map[string][]byte) []string {
 }
 
 var (
-	testName = regexp.MustCompile(`\bTest[A-Z]\w*`)
+	testName = regexp.MustCompile(`(?:^|[^.\w])(Test[A-Z]\w*)`)
 	testFunc = regexp.MustCompile(`(?m)^func (Test\w+)\(`)
 )
 
-// checkNamedTests reports each test that a page in docs/dev/ names and that does not exist.
+// checkNamedTests reports each test that a page in docs/dev/ names and that does not exist. A page can name
+// the start of a name, as go test -run takes it.
 func checkNamedTests(files map[string][]byte) []string {
-	exists := map[string]bool{}
+	var tests []string
 	for name, content := range files {
 		if strings.HasSuffix(name, "_test.go") {
 			for _, match := range testFunc.FindAllSubmatch(content, -1) {
-				exists[string(match[1])] = true
+				tests = append(tests, string(match[1]))
 			}
 		}
 	}
@@ -170,9 +171,10 @@ func checkNamedTests(files map[string][]byte) []string {
 		if !strings.HasPrefix(file, "docs/dev/") {
 			continue
 		}
-		for _, test := range testName.FindAllString(string(files[file]), -1) {
-			if !exists[test] {
-				problems = append(problems, fmt.Sprintf("%s names %s, which does not exist", file, test))
+		for _, match := range testName.FindAllSubmatch(files[file], -1) {
+			named := string(match[1])
+			if !slices.ContainsFunc(tests, func(test string) bool { return strings.HasPrefix(test, named) }) {
+				problems = append(problems, fmt.Sprintf("%s names %s, which does not exist", file, named))
 			}
 		}
 	}
