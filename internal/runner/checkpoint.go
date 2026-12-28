@@ -228,14 +228,8 @@ func saveChange(ctx context.Context, git workspaceGit, base *gateBase, branch st
 	if cp.BranchHead, err = clean.branchHead(ctx, git, branch, head); err != nil {
 		return fmt.Errorf("compare the work with the branch of the job: %w", err)
 	}
-	switch {
-	case len(commits) == 0:
-		cp.BaseSHA = head
-	case len(base.commits) > 0:
-		// Commits with no common history have no merge base.
-		if _, cp.BaseSHA, err = clean.answer(ctx, append([]string{"merge-base", head}, base.commits...)...); err != nil {
-			return fmt.Errorf("find where the work starts: %w", err)
-		}
+	if outside := outsideParents(commits, head); len(outside) > 0 {
+		cp.BaseSHA = outside[0]
 	}
 	if cp.Start, err = clean.workStart(ctx, commits, head, base); err != nil {
 		return fmt.Errorf("compare the work with its base branch: %w", err)
@@ -507,11 +501,12 @@ func checkpointGitEnv(base []string) []string {
 }
 
 // resolveCheckpointBase reads whole names only, because git takes a tag before a
-// branch on origin when a name is short. The branch in except is never the base.
+// branch on origin when a name is short. The branch in except is never the base,
+// and a job with a base branch has no other base.
 func resolveCheckpointBase(ctx context.Context, git workspaceGit, baseBranch, except string) (string, error) {
 	candidates := []string{originHead, originBranches + "main", originBranches + "master"}
 	if baseBranch != "" {
-		candidates = append([]string{originBranches + baseBranch}, candidates...)
+		candidates = []string{originBranches + baseBranch}
 	}
 	for _, candidate := range candidates {
 		found, _, err := git.answer(ctx, "show-ref", "--verify", "--quiet", candidate)
