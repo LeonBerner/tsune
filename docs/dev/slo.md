@@ -20,7 +20,7 @@ To use other numbers, set the [harness variables](#harness-variables).
 
 ## Run it in CI with other numbers
 
-1. Open the [Load workflow](../.github/workflows/load.yml) in the Actions tab.
+1. Open the [Load workflow](../../.github/workflows/load.yml) in the Actions tab.
 2. Start it by hand with the numbers that you want.
 
 ## Objectives
@@ -43,7 +43,7 @@ To use other numbers, set the [harness variables](#harness-variables).
 
 ## Where Tsune stands
 
-The [Load workflow](../.github/workflows/load.yml) measured these figures on a GitHub-hosted
+The [Load workflow](../../.github/workflows/load.yml) measured these figures on a GitHub-hosted
 `ubuntu-24.04` runner. The setup was 1,000 runs on 50 runners of 20 slots, three API replicas, a
 one-minute hold and PostgreSQL 16 in a service container.
 
@@ -60,12 +60,12 @@ moves a burst, not a day of steady work. 10,000 jobs a day is one job every 8.6 
 
 ### The load harness
 
-`TestLoad` in [`internal/e2e/load_test.go`](../internal/e2e/load_test.go) runs one scheduler and
+`TestLoad` in [`internal/e2e/load_test.go`](../../internal/e2e/load_test.go) runs one scheduler and
 three API replicas on a fresh PostgreSQL database. Each replica has its own database handle. A
 round-robin HTTP/2 load balancer stands in front of them. Runners and clients reach the plane only
 through the balancer.
 
-- **Fake runners.** 50 runners built on the [runner SDK](runner-protocol.md) share one slot for each
+- **Fake runners.** 50 runners built on the [runner SDK](../runner-protocol.md) share one slot for each
   run. Each run writes a marker event after 3 seconds. It ends with no change after the hold, a
   minute by default. No step runs, so the harness measures the control plane alone.
 - **Production intervals.** The plane checks schedules, trackers and pull requests once a minute,
@@ -95,11 +95,11 @@ PostgreSQL 16. It puts the report in the run's summary. It uploads the report wi
 
 ### Objectives and metrics
 
-A deployment that serves [metrics](monitoring.md#metrics) reports `tsune_run_claim_seconds`, from
+A deployment that serves [metrics](../monitoring.md#metrics) reports `tsune_run_claim_seconds`, from
 `queued_at` to the committed claim. This metric is not the claim latency objective. It counts the
 wait for a free slot, which the load harness never has. It also ends before the runner's executor
 gets the run. The example alert rules in
-[`deploy/monitoring/alerts.yaml`](../deploy/monitoring/alerts.yaml) alert on its p95 over 2 s. They
+[`deploy/monitoring/alerts.yaml`](../../deploy/monitoring/alerts.yaml) alert on its p95 over 2 s. They
 fire when runners are full as well as when the control plane is slow.
 
 The runner SDK sends a run's events once a second by default. Event delivery therefore includes up

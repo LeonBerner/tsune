@@ -70,7 +70,6 @@ then how it works. To run a first job, start with the [quick start](quick-start.
 | [Runner security](runner-security.md) | See what a step can reach on each kind of runner |
 | [Vision](../VISION.md) | See what Tsune is for, where it goes and what is built |
 | [Glossary](../GLOSSARY.md) | Look up the words that Tsune uses |
-| [Service level objectives](slo.md) | See how fast the control plane works at scale, and run the load harness |
 
 ## Work on Tsune
 
@@ -81,6 +80,8 @@ then how it works. To run a first job, start with the [quick start](quick-start.
 | [Jobs and runs](dev/jobs-and-runs.md) | Keep the lock order, the leases, the outbox and the workflow correct |
 | [Security in the code](dev/security.md) | Keep the rules on access, credentials and what Tsune does not trust |
 | [Web app](dev/web.md) | Change the web app, and check its screens |
+| [Service level objectives](dev/slo.md) | See how fast the control plane works at scale, and run the load harness |
+| [Measure the router](dev/router.md) | Compare the `core` router skill with a factory without it |
 | [Releasing](releasing.md) | Title commits, release a version, and replace the signing key |
 | [Writing](writing.md) | Write docs, comments and pull requests in short, plain sentences |
 | [Design system](design-system.md) | Build web app screens with the tokens, the components and the mark |

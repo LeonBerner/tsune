@@ -1,7 +1,7 @@
 name: Load
 
 # Puts the #67 targets on the control plane and checks the objectives in
-# docs/slo.md. See internal/e2e/load_test.go.
+# docs/dev/slo.md. See internal/e2e/load_test.go.
 on:
   schedule:
     - cron: "17 4 * * *"
