@@ -1,6 +1,6 @@
 # 0041: The pipeline is Tsune's, and the agents are yours
 
-*   **Status:** Accepted. None of it is built.
+*   **Status:** Accepted, and in work.
     [What does not exist yet](#what-does-not-exist-yet) compares it with the program of today
 *   **Date:** 2026-12-28
 *   **Epic:** [#1054](https://github.com/LeonBerner/tsune/issues/1054)
@@ -210,7 +210,7 @@ of them would have to add pipelines that they do not use, or repair files that t
 
 ### What does not exist yet
 
-Of this decision, only one part is built: the project overlays are gone. The program of today differs in these points:
+The program of today differs from the decision in these points. A row goes when its part is built:
 
 | Point | Today |
 | --- | --- |
