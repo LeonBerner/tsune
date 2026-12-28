@@ -85,6 +85,8 @@ type Change struct {
 	Files     int    `json:"files"`
 	Additions int    `json:"additions"`
 	Deletions int    `json:"deletions"`
+	// HeadSHA is the commit that the workspace was on when the run ended.
+	HeadSHA string `json:"head_sha,omitempty"`
 }
 
 // Validate reports a change that no git could measure: a base that is not a
@@ -118,10 +120,14 @@ type TriggerRequest struct {
 type Checkpoint struct {
 	FailedStep string `json:"failed_step"`
 	HeadSHA    string `json:"head_sha,omitempty"`
+	// BranchHead is the commit of the job's branch on origin, as the workspace knows
+	// it. It is empty when HeadSHA does not contain it.
+	BranchHead string `json:"branch_head,omitempty"`
 	BaseRef    string `json:"base_ref,omitempty"`
-	BaseSHA    string `json:"base_sha,omitempty"`
-	Patch      []byte `json:"patch,omitempty"`
-	Worktree   []byte `json:"worktree,omitempty"`
+	// BaseSHA is a commit that the work builds on and Patch does not list. It is empty when Patch lists every commit.
+	BaseSHA  string `json:"base_sha,omitempty"`
+	Patch    []byte `json:"patch,omitempty"`
+	Worktree []byte `json:"worktree,omitempty"`
 	// Tree is the Git tree of the workspace with Worktree applied.
 	Tree         string            `json:"tree,omitempty"`
 	ControlFiles map[string]string `json:"control_files,omitempty"`
@@ -147,7 +153,7 @@ func (c *Checkpoint) SizeBytes() int {
 	if c == nil {
 		return 0
 	}
-	total := len(c.FailedStep) + len(c.HeadSHA) + len(c.BaseRef) + len(c.BaseSHA) + len(c.Patch) + len(c.Worktree) + len(c.Tree)
+	total := len(c.FailedStep) + len(c.HeadSHA) + len(c.BranchHead) + len(c.BaseRef) + len(c.BaseSHA) + len(c.Patch) + len(c.Worktree) + len(c.Tree)
 	for name, body := range c.ControlFiles {
 		total += len(name) + len(body)
 	}

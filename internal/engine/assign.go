@@ -88,8 +88,8 @@ func (e *Engine) AssignMany(ctx context.Context, runnerName string, hello runner
 
 func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed resolved, hello runnerv1.Hello) (*runnerv1.RunRequest, error) {
 	cfg := claimed.cfg
-	if ending := e.startRefusal(ctx, claim.Job); ending.Refused != "" {
-		return nil, e.refuseWith(ctx, claim.Run.ID, ending)
+	if err := e.mayShip(ctx, claim.Job); err != nil {
+		return nil, e.refuse(ctx, claim.Run.ID, jobs.Sentence(err.Error()))
 	}
 	if claimed.fallback != nil && claim.Job.Eval {
 		// An eval run with any factory but its candidate would compare nothing.
@@ -114,6 +114,17 @@ func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed res
 	}
 	if changed != "" {
 		return nil, e.refuse(ctx, claim.Run.ID, changed)
+	}
+	var checkpoint *runnerv1.Checkpoint
+	if claim.Run.ResumeFromStep != "" {
+		checkpoint, err = e.Store.RunCheckpoint(ctx, claim.Run.CheckpointRunID)
+		if err != nil {
+			message := "Tsune could not load the saved checkpoint for this run."
+			return nil, e.refuse(ctx, claim.Run.ID, message)
+		}
+		if ending := e.approvalRefusal(ctx, claim, part, checkpoint); ending.Refused != "" {
+			return nil, e.refuseWith(ctx, claim.Run.ID, ending)
+		}
 	}
 	budget := jobBudget(claim.Job, pipeline)
 	if refused, err := e.refusedForBudget(ctx, claim.Run.ID, claim.Job, budget); refused {
@@ -162,14 +173,6 @@ func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed res
 		steps[index] = part.EffectiveStep(step)
 	}
 	withTraceParents(claim.Job, claim.Run.ID, steps)
-	var checkpoint *runnerv1.Checkpoint
-	if claim.Run.ResumeFromStep != "" {
-		checkpoint, err = e.Store.RunCheckpoint(ctx, claim.Run.CheckpointRunID)
-		if err != nil {
-			message := "Tsune could not load the saved checkpoint for this run."
-			return nil, e.refuse(ctx, claim.Run.ID, message)
-		}
-	}
 	files, err := e.withReviewHistory(ctx, cfg.factory.FilesFor(claim.Job.Repo), claim.Job.ID)
 	if err != nil {
 		return nil, e.refuse(ctx, claim.Run.ID, "Tsune could not read the job's earlier reviews.")

@@ -237,6 +237,9 @@ func TestCheckpointRespectsMaxPatchBytesCap(t *testing.T) {
 	if !strings.Contains(res.Error, lost) {
 		t.Fatalf("run error = %q, want it to contain %q", res.Error, lost)
 	}
+	if size := (&runnerv1.Checkpoint{BranchHead: "abc"}).SizeBytes(); size != 3 {
+		t.Errorf("a checkpoint with only the head of a branch has %d bytes, want 3", size)
+	}
 }
 
 func runTestGit(t *testing.T, dir string, args ...string) string {

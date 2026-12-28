@@ -265,7 +265,7 @@ The control plane checks every job first, and starts none when one cannot be rep
 
 - a job whose pipeline the candidate does not have
 - an eval job
-- a job with no run that got as far as a checkout
+- a job with no run that got as far as a checkout, or whose checkout has no base branch
 
 A candidate changes what runs, not where it runs. Take the pipeline of the same name that the
 control plane runs now. The candidate's pipeline must ask for at least its `isolation` and every one

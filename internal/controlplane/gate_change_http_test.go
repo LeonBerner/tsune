@@ -290,16 +290,16 @@ func TestAGateSaysWhenTheWorkspaceHasNoRepository(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{Factory: planetest.Pipelines(gated())})
 	runner := p.NewRunner(t, "runner-1")
 	for name, test := range map[string]struct {
-		head string
-		want bool
+		head, base string
+		want       bool
 	}{
-		"no repository":                    {"", true},
-		"a repository and no file changed": {changeCommit, false},
+		"no repository":                    {"", "", true},
+		"a repository and no file changed": {changeCommit, "refs/remotes/origin/HEAD", false},
 	} {
 		job := p.StartJob(t, planetest.NewJob(name))
 		runner.Complete(t, runner.Next(t).RunID, runnerv1.Completion{
 			State: string(runs.Waiting), GateStep: "approve-spec",
-			Checkpoint: &runnerv1.Checkpoint{FailedStep: "approve-spec", HeadSHA: test.head},
+			Checkpoint: &runnerv1.Checkpoint{FailedStep: "approve-spec", HeadSHA: test.head, BaseRef: test.base},
 		})
 		p.WaitForState(t, job.Id, tsunev1.JobState_JOB_STATE_WAITING)
 		shown := planetest.Must(t, p.Operator.Jobs.GetGateChange, &tsunev1.GetGateChangeRequest{JobId: job.Id})

@@ -400,10 +400,11 @@ func (e *Engine) Complete(ctx context.Context, runID string, completion runnerv1
 	if pr != nil && pr.Merged && runStatus == runs.Succeeded && loadedRun.Status == runs.Running && !loadedRun.CancelRequested && loadedJob.State == jobs.Working {
 		onMergeTriggers = e.resolveOnMerge(ctx, runFac, loadedJob, pr.MergeSHA)
 	}
+	var onPRTriggers []record.Trigger
 	if pr != nil && !pr.Merged && !pr.Closed && runStatus == runs.Succeeded && loadedRun.Status == runs.Running && !loadedRun.CancelRequested && loadedJob.State == jobs.Working {
 		// A later run with the pull request still open asks for these again,
 		// and their source keys start each once.
-		stepTriggers = append(stepTriggers, e.laterTriggers(ctx, runFac, loadedJob, nil)...)
+		onPRTriggers = e.laterTriggers(ctx, runFac, loadedJob, nil)
 	}
 	ending := jobs.Ending{Report: report, Reason: reason, PatchSaved: len(completion.Patch) > 0, Reviews: reviews, Retry: e.retryPolicies(runFac, loadedJob.Agent)}
 	if refused != nil || protocolBroken {
@@ -443,6 +444,19 @@ func (e *Engine) Complete(ctx context.Context, runID string, completion runnerv1
 			return err
 		}
 	}
+	if loadedRun.Head == "" && (ending.MergeGateHead != "" || len(onPRTriggers) > 0) && hasGate(loadedRun.Steps) {
+		shown, err := e.branchIsAt(ctx, loadedJob, completion.Change)
+		switch {
+		case err != nil:
+			return err
+		case !shown:
+			ending.MergeGateHead, onPRTriggers, ending.UnshownCommits = "", nil, true
+			ending.EndUnknown = completion.Change == nil || completion.Change.HeadSHA == ""
+		case ending.MergeGateHead != "":
+			ending.MergeGateHead = completion.Change.HeadSHA
+		}
+	}
+	stepTriggers = append(stepTriggers, onPRTriggers...)
 	// Only a merge gate run hands its pull request over: a run that started
 	// fresh at the head it judged.
 	if completion.Ship != nil && loadedRun.Head != "" {

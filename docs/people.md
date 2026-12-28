@@ -294,7 +294,8 @@ who started the job:
   the pull request opens all the same and the step's log says why. Tsune never asks them for a
   review.
 - **Commits:** `tsune push` adds `Co-authored-by: ana <5+ana@users.noreply.github.com>` to the
-  job's commits that are not on `origin` yet, so those commits get new IDs.
+  job's commits that are not on `origin` yet, so those commits get new IDs. Behind a [gate](gates.md#new-commits-on-the-branch), it adds nothing, because a person
+  approved the commits as they are.
 
 `tsune push` never uses the person's own email address. It never changes a commit that was pushed
 already, a merge, or a commit that someone else made. When a commit that it would change is signed,

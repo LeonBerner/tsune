@@ -12,7 +12,7 @@ covers:
   - internal/jobs/store/intake.go#Store.CreateJob
   - internal/jobs/store/work.go#Store.OweComment
   - internal/jobs/store/queries/shared.sql
-sync_commit: 89110679f185e2d879483c3d86eead23d92542d1
+sync_commit: 13b5046a52626402a3d989a9d3c0fe4fe1fef0a6
 ---
 
 # Outbox delivery

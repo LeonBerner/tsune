@@ -33,6 +33,7 @@ func checkpointOf(ctx context.Context, q queries, runID string) (*runnerv1.Check
 	cp := runnerv1.Checkpoint{
 		FailedStep: row.FailedStep,
 		HeadSHA:    row.HeadSha,
+		BranchHead: row.BranchHead,
 		BaseRef:    row.BaseRef,
 		BaseSHA:    row.BaseSha,
 		Patch:      row.Patch,
@@ -62,6 +63,7 @@ func checkpointParams(runID string, checkpoint *runnerv1.Checkpoint) (sqlitedb.I
 		Run:        runID,
 		FailedStep: checkpoint.FailedStep,
 		HeadSha:    checkpoint.HeadSHA,
+		BranchHead: checkpoint.BranchHead,
 		BaseRef:    checkpoint.BaseRef,
 		BaseSha:    checkpoint.BaseSHA,
 		Patch:      checkpoint.Patch,

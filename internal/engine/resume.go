@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -132,10 +133,11 @@ func errNoSendBack(job record.Job) error {
 
 // rerunFrom is empty when only a run from the first step is right.
 func (j judgedJob) rerunFrom() string {
-	if j.job.Gate != nil && j.job.Gate.Outdated {
-		return ""
+	from := goOnFrom(j.part(), j.work)
+	if from == "" || j.job.Gate == nil || !j.job.Gate.Outdated {
+		return from
 	}
-	return goOnFrom(j.part(), j.work)
+	return cmp.Or(firstGateBefore(stepList(j.part()), from), from)
 }
 
 func (j judgedJob) wayToRerun() string { return wayFrom(j.rerunFrom(), j.part(), j.work) }

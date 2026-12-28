@@ -75,9 +75,12 @@ The gate and the next run read the same saved change. The next run does its own 
 applies only what the gate shows. Then it compares the Git IDs of each commit and of all files with the
 IDs that the runner saved. If one ID differs, the run fails.
 
-The rule is about the next step only. Tsune does not compare the change with the branch on the forge, and
-each later step can change the files again. So put the gate before the step that pushes, and put only
-steps that you trust between them.
+The rule is about the next step only, and each later step can change the files again. So put the gate before the
+step that pushes, and put only steps that you trust between them.
+
+**An approval counts only for the commits that the gate shows.** If the job's branch on the forge has another
+commit, Tsune does not start or merge the work. [New commits on the branch](#new-commits-on-the-branch)
+says what to do.
 
 ### Read the change
 
@@ -122,7 +125,8 @@ it and run it again, to see the jobs.
 | The line endings and the encoding of a file on disk. The next run writes each file again from what git stores, with the `.gitattributes` of the change and the git settings of the `checkout` step | Read each change of a `.gitattributes`. Set the line endings there |
 | The content of a file that a git filter fills, such as a Git LFS file, and that the job did not change. The next run has it as its own `checkout` step filled it. If the change gives the file other attributes, the next run gets only the pointer | Run `git lfs pull` in the step after the gate |
 | A quick change of a file that a git filter fills, such as a Git LFS file. If the new content has the same size and comes in the same second as the checkout, git sees no change. The next run keeps it if the `checkout` step made it, and loses it if another step did | Commit the file in the step that changes it |
-| A commit that an earlier step pushed to the forge and that the workspace does not have | Put the gate before the step that pushes |
+| A commit that is on the job's branch on the forge and that the workspace does not have. Tsune then refuses the approval | See [New commits on the branch](#new-commits-on-the-branch) |
+| What a step after the gate gets from the forge itself, such as a deployment that uses the name of the branch. Tsune does not see this | Use the files of the workspace in that step |
 | A file that the `checkout` step changes after git filled it, if git sees no change. The next run can keep it | In the `checkout` step, do not copy a file of the repository over another one, switch the branch a second time or write `.git/info/attributes` |
 | Files that git ignores, and a repository that a step cloned into the workspace. The next run has only those that its own `checkout` step makes | Make them in the `checkout` step |
 | A change in a submodule that the job did not commit. The next run does not have it | Commit it in the submodule, push it, and commit the submodule in the repository |
@@ -132,9 +136,47 @@ it and run it again, to see the jobs.
 | The files of a workspace that has no Git repository. The page then says “This workspace has no Git repository, so the gate shows no files.” The next run has only the files that its own `checkout` step makes | Clone into the workspace itself in the `checkout` step, as in `git clone <address> .` |
 | What code of the repository does in the `checkout` step, because the runner notes the base after that step | Fetch the base branch in `checkout`, and run no code of the repository there |
 
-If the checkout has no branch of `origin` that Tsune knows as the base, the base is the commit that the
-checkout left. The gate then shows only the commits after it. To see all of them, fetch the base branch
-in `checkout`.
+The base is the base branch of the job on `origin`. If the job names none, it is `origin/HEAD`, the default branch of the
+forge. No other branch counts.
+
+If the checkout does not have the base branch, the base is the commit that the checkout left. The gate then shows only
+the commits after it. To see all of them, fetch the base branch in `checkout`. Without it, Tsune also refuses
+[the approval](#new-commits-on-the-branch).
+
+## New commits on the branch
+
+Somebody can push to the job's branch while the job waits at a gate, or after the approval. A click on **Update
+branch** on the forge, an amend and a rebase also make new commits. The gate did not show them, so the approval does not
+count for them. The commits that the job itself pushed before the gate do count, if the workspace has them.
+
+| What you see | What to do |
+| --- | --- |
+| Tsune refuses the approval, and the text names `origin/<branch>` | Send the job back, and ask the agent to merge that branch. The gate then shows the new commits. Or take the commits off the branch, and approve |
+| Tsune refuses the approval, and the text does not name `origin/<branch>` | Take the commits off the branch, and approve. If the text names a step, you can also send the job back. Tsune then stops the job, and you run it again from that step |
+| Tsune refuses the approval or the next run, and the text names the base branch | Your `checkout` gets only the job's branch. Add the base branch to it, as in `git fetch origin "+refs/heads/main:refs/remotes/origin/main"`. Replace `main` with the base branch of the job. If the job names none, use the default branch of the forge, and also run `git remote set-head origin --auto`. Then do what the text says. The job asks again, and the gate shows all commits |
+| The same, but the forge has no default branch, or its default branch is the job's branch. This can happen in a repository that was empty | Push a first commit to `main`, and make `main` the default branch of the forge. Then do what the text says |
+| The job failed, and the text names a step | Use `tsune job rerun <job> --from <step>` with that step. The job keeps its change and stops at its first gate. That gate still does not show the new commits, so use one of the two rows above there |
+| A step after the gate failed at `tsune push` | Do the same. Behind a gate, `tsune push` [adds no commit and changes none](push-guard.md#pushes-and-failed-steps) |
+| The job lost its runner after a push behind the gate, and Tsune refuses the next run | The commit on the branch can be the one that the job pushed. Run the job again from the step that the text names. If its gate has no `send_back_to`, take the commit off the branch, and approve |
+| The pull request is open, and the job says that no gate showed the commits | Read the pull request, and merge it on the forge. Tsune does not merge it, and starts no [`on_pr` job](linked-jobs.md) |
+| The pull request is open, and the job says that Tsune does not know at which commit the run ended | Do the same. Let `checkout` also get the base branch, so that Tsune knows it the next time |
+
+Tsune compares the commits at the approval, and before each run that starts behind a gate. It does so again at the end
+of a run that went through a gate. If the forge does not answer at the approval, try again. If it does not answer before a
+run, the job fails, and you can run it again.
+
+- At the end of a run, the branch must be at the commit that the workspace is at. If a step commits after the push,
+  a person merges the pull request.
+- Ask the agent for the merge only at a gate whose `send_back_to` is a step with an agent. If a `run` step gets no new
+  commits, the gate refuses again.
+- If `checkout` gets only one branch, the agent must first fetch the job's branch.
+- The job's branch never counts as its own base branch.
+- `checkout` must also get the base branch, as the shipped `checkout.sh` does. Without it, an approval does not
+  count. The only exception is a gate that shows every commit of the work, while the job's branch is not on the forge.
+- An approval does not cover a change of the default branch, or a rewrite of the base branch, while a job waits.
+- Do not fetch and merge the job's branch in a step after the gate. The commits then become part of the work, and Tsune
+  does not ask again. Merge the branch in a step before the gate.
+- Tsune cannot see what somebody merges on the forge, or what the CI of the forge does.
 
 ## When the pipeline changes
 
@@ -154,8 +196,7 @@ as it is now.
 | The job failed, and nothing judged its pull request | Run the job again, or merge the pull request on the forge. The pull request stays open |
 
 `tsune job show <job>` prints the command with the same step as the text. If the pipeline is gone, put it back first.
-If the command still has no `--from`, run the job from the start. This is also true when Tsune did not start the
-approved run, because commits came to the branch.
+If the command still has no `--from`, run the job from the start.
 
 - Tsune checks this for each run that starts from saved work. This includes a rerun from a step, an allowed
   push, a retry and the end of a usage limit.

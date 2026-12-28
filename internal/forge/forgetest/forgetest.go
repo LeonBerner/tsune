@@ -74,6 +74,7 @@ type Forge struct {
 	deleted     []string
 	trees       map[string]map[string]string
 	heads       map[string]string
+	tags        map[string]string
 }
 
 var _ forge.Forge = (*Forge)(nil)
@@ -82,6 +83,7 @@ func New() *Forge {
 	return &Forge{
 		trees:       map[string]map[string]string{},
 		heads:       map[string]string{},
+		tags:        map[string]string{},
 		prs:         map[string]forge.PR{},
 		pulls:       map[string]*Pull{},
 		reviews:     map[string][]forge.Review{},

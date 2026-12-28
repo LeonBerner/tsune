@@ -44,8 +44,12 @@ type Ending struct {
 	Checkpoint    bool
 	Diagnosis     *Diagnosis
 
-	// ApprovalOutdated says that Tsune refused the run because the branch changed after the approval.
+	// ApprovalOutdated says that Tsune refused the run because the branch has commits that no gate showed.
 	ApprovalOutdated bool
+	// UnshownCommits says that the branch of the pull request has commits that no gate showed, or can have them.
+	UnshownCommits bool
+	// EndUnknown says that UnshownCommits is set only because the runner did not report the commit at which the run ended.
+	EndUnknown bool
 }
 
 // With Watch, Tsune watches the pull request again, which runs the check
@@ -105,8 +109,6 @@ type GateApproved struct {
 	NextStep, CheckpointRun string
 	// ReadRun is the run whose gate the person read, or empty when they named none.
 	ReadRun string
-	// A push after Head cancels the approval.
-	Head string
 }
 
 type GateDenied struct{ By, Reason, ReadRun string }

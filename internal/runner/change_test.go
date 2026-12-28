@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -23,13 +24,21 @@ echo "not committed" >> feature.txt
 echo done > "$TSUNE_DIR/result.md"
 `},
 	)
-	res, _ := run(t, req)
+	res, workspace := run(t, req)
 	if res.State != StateSucceeded {
 		t.Fatalf("result = %+v", res)
 	}
 	want := runnerv1.Change{BaseSHA: base, Files: 3, Additions: 4, Deletions: 0}
+	endedAt(t, &want, workspace)
 	if res.Change == nil || *res.Change != want {
 		t.Fatalf("change = %+v, want %+v", res.Change, want)
+	}
+}
+
+func endedAt(t *testing.T, change *runnerv1.Change, workspace Workspace) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(`{"head_sha":"`+runTestGit(t, workspace.Directory, "rev-parse", "HEAD")+`"}`), change); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -57,11 +66,12 @@ echo done > "$TSUNE_DIR/result.md"
 `},
 	)
 	req.BaseSHA = first
-	res, _ := run(t, req)
+	res, workspace := run(t, req)
 	if res.State != StateSucceeded {
 		t.Fatalf("result = %+v", res)
 	}
 	want := runnerv1.Change{BaseSHA: first, Files: 1, Additions: 1}
+	endedAt(t, &want, workspace)
 	if res.Change == nil || *res.Change != want {
 		t.Fatalf("change = %+v, want %+v", res.Change, want)
 	}

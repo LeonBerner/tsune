@@ -90,7 +90,7 @@ func (e *Engine) readable(ctx context.Context, repo, commit string) (runnerv1.Re
 		if err != nil {
 			return runnerv1.ReadRepository{}, err
 		}
-		if commit, _, err = host.Blobs(ctx, ref, found.DefaultBranch, nil); err != nil {
+		if commit, _, err = host.Blobs(ctx, ref, branchRefs+found.DefaultBranch, nil); err != nil {
 			return runnerv1.ReadRepository{}, err
 		}
 	}

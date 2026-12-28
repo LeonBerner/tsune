@@ -61,34 +61,3 @@ func TestAJobActsForWhoeverLastRanIt(t *testing.T) {
 		}
 	}
 }
-
-func TestOnlyTheRunAnApprovalStartsNeedsTheApprovedHead(t *testing.T) {
-	now := time.Unix(1_800_000_000, 0)
-	approved, _, err := Decide(Job{State: Waiting, Gate: &Gate{Step: "approve"}}, GateApproved{By: "ann", NextStep: "push", CheckpointRun: "r", Head: "abc"}, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if head, ok := approved.ApprovedHead(); !ok || head != "abc" {
-		t.Fatalf("ApprovedHead = %q, %v; want abc", head, ok)
-	}
-	retried := approved
-	retried.Retried[RunnerLost] = 1
-	if _, ok := retried.ApprovedHead(); ok {
-		t.Error("a retry needs the approved head")
-	}
-	failed := approved
-	failed.State = Failed
-	again, _, err := Decide(failed, RunAgain{By: "ann", FromStep: "push", CheckpointRun: "r"}, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := again.ApprovedHead(); ok {
-		t.Error("a run a person resumed needs the approved head")
-	}
-	// No branch when the gate was approved is a head too: one that appears
-	// later was pushed after it.
-	approved.Gate.Head = ""
-	if head, ok := approved.ApprovedHead(); !ok || head != "" {
-		t.Errorf("ApprovedHead = %q, %v; want none, and true", head, ok)
-	}
-}

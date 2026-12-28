@@ -12,7 +12,7 @@ covers:
   - internal/jobs/effects.go
   - internal/jobs/retry.go
   - internal/jobs/usage_limit.go
-sync_commit: 89110679f185e2d879483c3d86eead23d92542d1
+sync_commit: 13b5046a52626402a3d989a9d3c0fe4fe1fef0a6
 ---
 
 # jobs.Decide
@@ -231,5 +231,7 @@ The search does not cover these things:
 - the store, as it applies the effects
 - how the engine finds the step after a gate (`judgedJob.stepAfterGate`), which each approval gives to
   `Decide`
+- what the engine says about the commits on the job's branch (`Ending.ApprovalOutdated`,
+  `Ending.UnshownCommits` and `Ending.EndUnknown`). `Decide` only keeps it as a flag of the gate and in the text of the job
 - events that arrive at once (the store takes the job's row for each, so they never do)
 - inputs outside the 69 events, such as other gate timeouts or retry policies

@@ -66,19 +66,15 @@ type Gate struct {
 	DecidedAt    *time.Time   `json:"decided_at,omitempty"`
 	Decision     GateDecision `json:"decision,omitempty"`
 	Reason       string       `json:"reason,omitempty"`
-	// Head is the commit the job's branch had on the forge when the gate was
-	// approved, which is what the approval covers. It is empty when the branch
-	// was not there.
-	Head string `json:"head,omitempty"`
-	// Outdated says that the branch has other commits than Head, so the approval started no run.
+	// Outdated says that the branch has commits that no gate showed, so Tsune refused the run.
 	Outdated bool `json:"outdated,omitempty"`
 }
 
 func (g *Gate) outdated() *Gate {
-	if g == nil {
-		return nil
+	var old Gate
+	if g != nil {
+		old = *g
 	}
-	old := *g
 	old.Outdated = true
 	return &old
 }
@@ -222,7 +218,7 @@ func (j Job) leaveGate() Job {
 	if j.Gate == nil {
 		return j
 	}
-	j.Gate = Gate{DecidedBy: j.Gate.DecidedBy, DecidedAt: j.Gate.DecidedAt, Decision: j.Gate.Decision, Reason: j.Gate.Reason, Head: j.Gate.Head}.orNil()
+	j.Gate = Gate{DecidedBy: j.Gate.DecidedBy, DecidedAt: j.Gate.DecidedAt, Decision: j.Gate.Decision, Reason: j.Gate.Reason}.orNil()
 	return j
 }
 
@@ -230,17 +226,6 @@ func (j Job) decideGate(by string, at time.Time, decision GateDecision, reason s
 	j = j.leaveGate()
 	j.Gate = &Gate{DecidedBy: by, DecidedAt: &at, Decision: decision, Reason: reason}
 	return j
-}
-
-// ApprovedHead is the commit the branch must still have for the run about to
-// start. It returns true when a person's approval of a gate starts that run. A
-// retry of that run is not asked again, because the run before it perhaps
-// pushed by itself.
-func (j Job) ApprovedHead() (string, bool) {
-	if j.ResumeFromStep == "" || j.Gate == nil || j.Gate.Decision != Approved || j.Retried[RunnerLost]+j.Retried[RunFailed]+j.Retried[UsageLimit] > 0 {
-		return "", false
-	}
-	return j.Gate.Head, true
 }
 
 // A job no longer in the same Generation changed after the caller listed it.

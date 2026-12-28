@@ -105,6 +105,8 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 			"  6. Push the commit that was checked to $TSUNE_BRANCH on origin and track it.\n" +
 			"  7. If the branch moved on origin during the run, fetch it, rebase the job's new commits onto it, check the " +
 			"change again and push once more.\n\n" +
+			"Behind a gate, the command leaves out step 4. It also leaves out the rebase in step 7, and the push fails. An " +
+			"approval counts only for the commits that the gate showed.\n\n" +
 			"The command does not rebase a merge, a signed commit or a commit that someone else made. If the rebase " +
 			"fails, the push fails and the job's commits stay as they were.\n\n" +
 			"The push guard holds a change that touches a protected path, is over a limit, adds what looks like a secret or " +
@@ -147,6 +149,8 @@ func newPushCommand(options *commandOptions) *cobra.Command {
 				AllowedBy: os.Getenv(contract.PushAllowedByEnv),
 				Starter:   jobStarter(),
 				Committer: os.Getenv("GIT_COMMITTER_EMAIL"),
+
+				ApprovedGate: os.Getenv(contract.ApprovedGateEnv),
 			})
 			return noWorkOutcome(err)
 		},

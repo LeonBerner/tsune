@@ -9,7 +9,6 @@ import (
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 )
 
-// head is the commit on the forge that the approval covers.
 // ApproveGate and SendBackGate refuse with jobs.ErrStale when CheckpointRun is
 // set and is not the run that paused at the gate.
 func (s *Store) ApproveGate(ctx context.Context, jobID string, event jobs.GateApproved) (record.Job, error) {

@@ -128,6 +128,11 @@ func (r *Runner) Complete(t testing.TB, runID string, completion runnerv1.Comple
 	}
 }
 
+// Saved is the change that a runner saves when the checkout step got the base branch.
+func Saved(step, head, patch string) *runnerv1.Checkpoint {
+	return &runnerv1.Checkpoint{FailedStep: step, HeadSHA: head, BaseRef: "refs/remotes/origin/HEAD", BaseSHA: "0000000", Patch: []byte(patch)}
+}
+
 func (r *Runner) ack(t testing.TB, message runnerv1.RunnerMessage) runnerv1.Ack {
 	t.Helper()
 	answers, err := r.Exchange(t, message)

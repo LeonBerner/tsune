@@ -95,6 +95,9 @@ const (
 	// PushAllowedByEnv names who let a held push through. Only the step that
 	// held gets it, in the run that carries on from that step.
 	PushAllowedByEnv = "TSUNE_PUSH_ALLOWED_BY"
+	// ApprovedGateEnv names the first gate before the step. A step with no gate
+	// before it does not have it.
+	ApprovedGateEnv = "TSUNE_APPROVED_GATE"
 	// SecretNamesEnv names, separated by commas, the variables of the step that
 	// hold the runner's secrets, besides the forge token. It never holds a value.
 	SecretNamesEnv = "TSUNE_SECRET_NAMES"

@@ -77,7 +77,7 @@ func (at *place) waiting(t *testing.T) *tsunev1.Job {
 	job := at.start(t, "waiting", "gated")
 	at.runner.Complete(t, at.runner.Next(t).RunID, runnerv1.Completion{
 		State: string(runs.Waiting), GateStep: "approve-spec", GateDetails: "spec",
-		Checkpoint: &runnerv1.Checkpoint{FailedStep: "approve-spec", HeadSHA: "111", Patch: []byte("p")},
+		Checkpoint: planetest.Saved("approve-spec", "111", "p"),
 	})
 	return job
 }

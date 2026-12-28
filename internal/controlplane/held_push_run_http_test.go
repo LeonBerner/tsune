@@ -41,7 +41,7 @@ func (at heldPushes) hold(t *testing.T, job, step, finding string, saved bool) (
 	}
 	held := runnerv1.Completion{State: string(runs.Failed), Error: "step " + step + ": exit 1", FailedStep: step, PushHeld: &runnerv1.PushHeld{Findings: []string{finding}}}
 	if saved {
-		held.Checkpoint = &runnerv1.Checkpoint{FailedStep: step, HeadSHA: "1111111", Patch: []byte(finding)}
+		held.Checkpoint = planetest.Saved(step, "1111111", finding)
 	}
 	at.runner.Complete(t, taken.RunID, held)
 	at.WaitForState(t, job, tsunev1.JobState_JOB_STATE_FAILED)
@@ -246,7 +246,7 @@ func TestAnAllowanceAfterSomebodyElseAllowedThePushIsRefused(t *testing.T) {
 		t.Errorf("while the allowed run works: err = %v, want FAILED_PRECONDITION that says that the job is still running", err)
 	}
 	at.runner.Complete(t, at.runner.Next(t).RunID, runnerv1.Completion{
-		State: string(runs.Failed), Error: "step publish: exit 1", FailedStep: "publish", Checkpoint: &runnerv1.Checkpoint{FailedStep: "publish", HeadSHA: "2222222", Patch: []byte("p")},
+		State: string(runs.Failed), Error: "step publish: exit 1", FailedStep: "publish", Checkpoint: planetest.Saved("publish", "2222222", "p"),
 	})
 	at.WaitForState(t, job, tsunev1.JobState_JOB_STATE_FAILED)
 	if err := allowPush(t.Context(), at.Member.Client, job, "publish", run); planetest.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "no push was held") {
