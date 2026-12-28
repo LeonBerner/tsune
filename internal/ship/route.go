@@ -22,7 +22,7 @@ func AddRoute(body, control string) string {
 	}
 	section := "## Route\n\n"
 	if err != nil {
-		section += "route.json is not valid, so this pull request cannot say which playbook ran: " + contract.RouteNote(err) + "\n"
+		section += "route.json is not valid, so this pull request cannot say which playbook ran: " + contract.Note(err) + "\n"
 	} else {
 		section += formatRoute(route)
 	}

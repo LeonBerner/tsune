@@ -68,7 +68,7 @@ func AddScreenshots(ctx context.Context, body string, options ScreenshotOptions)
 	section := "## Screenshots\n\n"
 	commit, shown, err := pushScreenshots(ctx, options, route.Screens)
 	if err != nil {
-		section += "The screenshots cannot be shown: " + contract.RouteNote(err) + "\n"
+		section += "The screenshots cannot be shown: " + contract.Note(err) + "\n"
 	} else {
 		section += screenshotTable(shown, func(file string) string { return options.URL(commit, file) })
 	}
