@@ -52,6 +52,18 @@ func TestAGateShowsWhereTheWorkStarts(t *testing.T) {
 	}
 }
 
+func TestTheBranchOfTheJobIsNeverItsOwnBase(t *testing.T) {
+	bare := seedRemote(t, "", "")
+	runTestShell(t, bare, "git branch tsune/j_1 main\ngit symbolic-ref HEAD refs/heads/tsune/j_1")
+	if base := (gateRepository{}).saved(t, bare, "").BaseRef; base != originBranches+"main" {
+		t.Errorf("the base is %q, want main", base)
+	}
+	runTestShell(t, bare, "git branch -D main")
+	if base := (gateRepository{}).saved(t, bare, "").BaseRef; base != "" {
+		t.Errorf("the base is %q, want none", base)
+	}
+}
+
 func TestALaterGateComparesTheWorkWithTheMainOfItsOwnRun(t *testing.T) {
 	for name, test := range map[string]struct {
 		checkout string
