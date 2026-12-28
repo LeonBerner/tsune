@@ -148,6 +148,9 @@ The command follows these rules:
 - **Where it runs.** It runs in the folder of `config.yaml`, with the environment of the control
   plane. It gets no standard input, so do not use a command that asks for a password.
 - **Limits.** It must finish in 20 seconds, and print only the key.
+- **Closed to steps.** No sandboxed step can write to a path that the command names as an absolute path. If a folder
+  in `sandbox.write` has such a path, `tsune start` stops. If the path is a link that now leads to another place, as
+  after an update of the program, `tsune reload` fails until you restart Tsune.
 - **Who can change it.** Whoever can write `config.yaml` can name another command and reload. That
   command can read the environment of the control plane, such as `OP_SERVICE_ACCOUNT_TOKEN`. Run
   other agents as an OS user that cannot write the file.
