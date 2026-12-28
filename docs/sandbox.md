@@ -120,9 +120,10 @@ that other programs keep there.
 
 - **A settings file in your home**, such as `~/.npmrc`: a tool looks for it in its `HOME`, which is private in a
   step. With `login: true`, name the file in [`login.copy`](credentials.md#copy-more-login-files) and not in
-  `sandbox.read`.
-- **SSH keys and the `gh` login**: do not open them. `git` over SSH cannot leave the sandbox. Use HTTPS, because
-  a step has a `GH_TOKEN` of its own.
+  `sandbox.read`. A step can then read each token in the file.
+- **SSH keys and the `gh` login**: do not open them. `git` over SSH cannot leave the sandbox. For the repository
+  of the job, `git` in a step uses HTTPS and the token of the run, so you must do nothing. Another private
+  repository, such as a submodule or a Go module, needs a token of its own.
 
 [Sandbox settings](#sandbox-settings) says how the runner reads a path. Neither setting opens a
 [protected path](#protected-paths).
@@ -523,7 +524,7 @@ step keeps its private `HOME`. Before the first step, the runner copies files fr
 it. It copies the Codex and Pi login files, and any paths that you list under `login.copy`. It
 does this outside the sandbox. It copies contents only and never copies anything back.
 
-If a login file or a folder above it is a symbolic link, each run fails before its first step. This is common
+If a login file, a path in `login.copy` or a folder above one of them is a symbolic link, each run fails before its first step. This is common
 when a tool manages your dotfiles. Replace the link with the file itself, or use an API key without
 `login: true`. If Codex keeps its login in the keychain, the runner copies nothing, so a step does not find it.
 

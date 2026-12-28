@@ -513,8 +513,12 @@ stronger isolation that its first contact did not. So a stolen runner token cann
 runs that are meant for other runners. The control plane refuses such a runner, and its log says
 why.
 
-To give a registered runner a new label, stop the runner. After 90 seconds, an admin removes it on the Runners
-page, or regenerates its token. The runner registers again with what `runner.yaml` says now.
+To give a registered runner a new label, stop the runner. Then use one of two ways:
+
+- After 90 seconds, an admin removes it on the Runners page.
+- An admin regenerates its token in the settings, and you save the new token with `tsune runner set-token`.
+
+Start the runner again. It registers with what `runner.yaml` says now.
 
 When no online runner can run a pipeline, Home's Needs you says which harness, label or isolation
 is missing. The Runners page says what the queued runs wait for. It links the queued jobs that need

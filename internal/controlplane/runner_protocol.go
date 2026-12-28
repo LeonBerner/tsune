@@ -114,7 +114,7 @@ func (p *runnerProtocol) openRunnerSession(ctx context.Context, name string, hel
 	}
 	hello.Labels = labels
 	if err := p.fleet.RecordRunner(ctx, name, hello); errors.Is(err, fleet.ErrBeyondFirstHello) {
-		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("runner %q: %w. A runner may claim no more than its first hello did. Stop the runner, wait %.0f seconds, and let an admin remove it on the Runners page, or regenerate its token. Then it registers again. If you did not change runner.yaml, the sandbox is now on by default", name, err, fleet.OnlineWindow.Seconds()))
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("runner %q: %w. A runner may claim no more than its first hello did. Stop the runner. After %.0f seconds, an admin can remove it on the Runners page. Or the admin regenerates its token in the settings, and you save the new one with tsune runner set-token. Then start the runner again. If you did not change runner.yaml, the sandbox is now on by default", name, err, fleet.OnlineWindow.Seconds()))
 	} else if err != nil {
 		return nil, apicall.Error(err)
 	}
