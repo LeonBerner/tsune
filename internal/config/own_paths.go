@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/LeonBerner/tsune/internal/database/dsn"
+	"github.com/LeonBerner/tsune/internal/strictyaml"
 )
 
 // OwnPaths are the paths of the server that no step may change. No step may read Private either.
@@ -70,7 +71,7 @@ func (c Config) OwnPaths() OwnPaths {
 		all.Unwritable = append(all.Unwritable, paths.Unwritable...)
 	}
 	for _, path := range all.Unwritable {
-		all.Unwritable = append(all.Unwritable, followed(path))
+		all.Unwritable = append(all.Unwritable, strictyaml.Followed(path))
 	}
 	return all
 }
@@ -91,7 +92,7 @@ func (c *Config) KeepOwnPaths(running Config, closed OwnPaths) ([]string, error)
 	}
 	for _, setting := range ownPathSettings {
 		for _, path := range setting.paths(*c).Unwritable {
-			if target := followed(path); !slices.Contains(closed.Unwritable, target) {
+			if target := strictyaml.Followed(path); !slices.Contains(closed.Unwritable, target) {
 				return kept, fmt.Errorf("%s: %s now leads to %s, and a step can possibly write there; restart Tsune to use it", setting.name, path, target)
 			}
 		}
@@ -101,16 +102,4 @@ func (c *Config) KeepOwnPaths(running Config, closed OwnPaths) ([]string, error)
 
 func holdsAll(paths, wanted []string) bool {
 	return !slices.ContainsFunc(wanted, func(path string) bool { return !slices.Contains(paths, path) })
-}
-
-// followed also resolves the folders above a path that does not exist yet.
-func followed(path string) string {
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		return target
-	}
-	folder := filepath.Dir(path)
-	if folder == path {
-		return path
-	}
-	return filepath.Join(followed(folder), filepath.Base(path))
 }

@@ -99,3 +99,15 @@ func expandHome(path string) (string, error) {
 	}
 	return path, nil
 }
+
+// Followed also resolves the folders above a path that does not exist yet.
+func Followed(path string) string {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		return target
+	}
+	folder := filepath.Dir(path)
+	if folder == path {
+		return path
+	}
+	return filepath.Join(Followed(folder), filepath.Base(path))
+}
