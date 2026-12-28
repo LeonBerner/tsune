@@ -318,8 +318,10 @@ The `merge-gate` agent and the `tsune merge` step run in the merge gate run of t
 
 ### Skills of a step
 
-- The `SKILL.md` files of one step can have at most 64 KiB together. Linux limits the size of one argument of a
-  command, and some harnesses take the system prompt as one.
+- The `SKILL.md` files of one step can have at most 64 KiB together. Some harnesses take the system prompt as one
+  argument of a command, and Linux takes at most 128 KiB for one argument.
+- The rest of that argument must fit too, and no check at the load counts it. This is `prompts/rules.md`, the
+  prompt of the agent and the text about the home repository. For `agy`, it is also the prompt of the job.
 - A name that is not in `skills/` stops the load.
 - A skill can link to a file of another skill. If no step of the pipeline names that other skill, the link
   loads, but the file is not in the run.

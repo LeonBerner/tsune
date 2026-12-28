@@ -257,7 +257,7 @@ retry:
 | `name` | Letters, digits, hyphens and underscores, with a letter or a digit first. Unique in the pipeline |
 | `run` | Shell commands. Use `run: \|` for more than one line |
 | `agent` | The name of a file in `agents/`. The step runs `tsune agent <name>` |
-| `skills` | The skills of the step, as a list of folders in `skills/`, such as `[core]`. Each agent that the step starts gets their text. See [How agents use skills](agents-and-skills.md#how-agents-use-skills) |
+| `skills` | The skills of the step, as a list of folders in `skills/`, such as `[core]`. Each agent that the step starts gets their text. A step that starts `implement` or `review` must name `core`. See [How agents use skills](agents-and-skills.md#how-agents-use-skills) |
 | `gate` | A question that pauses the job for a person. See [Gates](gates.md) |
 | `trigger` | A pipeline to start as a linked job. See [Linked jobs](linked-jobs.md) |
 | `timeout` | The longest time that this step takes, such as `5m` |
@@ -304,7 +304,8 @@ Rules for new steps:
 Rules for a step that has the name of an inherited step:
 
 - A command step keeps its `run` or `agent` and its timeouts, unless the new step sets them.
-- It also keeps its `skills`. A new list replaces all of them, and `skills: []` removes them.
+- It also keeps its `skills`. A new list replaces all of them, and `skills: []` removes them. A `skills:` with no
+  value stops the load.
 - A gate merges `message`, `timeout`, `details` and `send_back_to` into the inherited gate. A
   `send_back_to` with no value brings the default back.
 - A trigger with the same target pipeline merges `vars`. A trigger with another `pipeline`

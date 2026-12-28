@@ -529,6 +529,39 @@ func TestABrokenFactoryFailsTheLoad(t *testing.T) {
 			want:  []string{"step b: gate steps cannot set skills"},
 		},
 		{
+			name:  "skills: no value",
+			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: build\n    agent: work\n    skills:\n"}),
+			want:  []string{"pipelines/default.yaml: ", "step build: skills has no value: write skills: [] for none"},
+		},
+		{
+			name: "skills: no value in a pipeline that extends",
+			files: withSkillFiles(map[string]string{
+				"pipelines/base.yaml":  "description: Base.\nsteps:\n  - name: build\n    agent: work\n    skills: [tests]\n",
+				"pipelines/child.yaml": "extends: base\nsteps:\n  - name: build\n    skills:\n      # - tests\n",
+			}),
+			want: []string{"pipelines/child.yaml: ", "step build: skills has no value: write skills: [] for none"},
+		},
+		{
+			name:  "skills: an item with no value",
+			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: build\n    agent: work\n    skills:\n      - tests\n      -\n"}),
+			want:  []string{"pipelines/default.yaml: ", "step build: ", "skills has an item with no value"},
+		},
+		{
+			name:  "skills: a name in place of a list",
+			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: build\n    agent: work\n    skills: tests\n"}),
+			want:  []string{"pipelines/default.yaml: ", "step build: ", "line 5: skills must be a list of names, such as [core]"},
+		},
+		{
+			name:  "skills: no value on a gate",
+			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: a\n    run: true\n  - name: b\n    gate: Go?\n    skills:\n  - name: c\n    run: true\n"}),
+			want:  []string{"step b: gate steps cannot set skills"},
+		},
+		{
+			name:  "skills: no value on a trigger",
+			files: withTargetFiles(withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: a\n    trigger: target\n    skills: ~\n"})),
+			want:  []string{"step a: trigger steps cannot set skills"},
+		},
+		{
 			name:  "skills: on a trigger",
 			files: withTargetFiles(withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: a\n    trigger: target\n    skills: [tests]\n"})),
 			want:  []string{"step a: trigger steps cannot set skills"},

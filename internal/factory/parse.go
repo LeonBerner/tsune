@@ -61,7 +61,7 @@ func parsePipeline(name, body string, agents map[string]contract.Agent, sources 
 			Trigger     rawTriggerYAML   `yaml:"trigger"`
 			Timeout     string           `yaml:"timeout"`
 			IdleTimeout string           `yaml:"idle_timeout"`
-			Skills      *[]string        `yaml:"skills"`
+			Skills      yaml.Node        `yaml:"skills"`
 			Budget      *runnerv1.Budget `yaml:"budget"`
 
 			contract.AgentOptions `yaml:",inline"`
@@ -184,6 +184,7 @@ func parsePipeline(name, body string, agents map[string]contract.Agent, sources 
 		}
 		run := step.Run
 		hasCommand := false
+		hasSkills := !step.Skills.IsZero()
 		var gate *rawGate
 		var trigger *rawTrigger
 		if step.Gate.set && step.Trigger.set {
@@ -202,7 +203,7 @@ func parsePipeline(name, body string, agents map[string]contract.Agent, sources 
 			if options != (contract.AgentOptions{}) {
 				return rawPipeline{}, fmt.Errorf("step %s: gate steps cannot set %s", step.Name, contract.AgentOptionNames("or"))
 			}
-			if step.Skills != nil {
+			if hasSkills {
 				return rawPipeline{}, fmt.Errorf("step %s: gate steps cannot set skills", step.Name)
 			}
 			gateTimeout, err := parseTimeout("step "+step.Name+": gate.timeout", step.Gate.timeout)
@@ -229,7 +230,7 @@ func parsePipeline(name, body string, agents map[string]contract.Agent, sources 
 			if options != (contract.AgentOptions{}) {
 				return rawPipeline{}, fmt.Errorf("step %s: trigger steps cannot set %s", step.Name, contract.AgentOptionNames("or"))
 			}
-			if step.Skills != nil {
+			if hasSkills {
 				return rawPipeline{}, fmt.Errorf("step %s: trigger steps cannot set skills", step.Name)
 			}
 			if err := checkLinked(step.Trigger); err != nil {
@@ -268,8 +269,8 @@ func parsePipeline(name, body string, agents map[string]contract.Agent, sources 
 			return rawPipeline{}, err
 		}
 		var skills []string
-		if step.Skills != nil {
-			if skills, err = stepSkills(*step.Skills, sources); err != nil {
+		if hasSkills {
+			if skills, err = stepSkills(&step.Skills, sources); err != nil {
 				return rawPipeline{}, fmt.Errorf("step %s: %w", step.Name, err)
 			}
 		}
@@ -285,7 +286,7 @@ func parsePipeline(name, body string, agents map[string]contract.Agent, sources 
 			idleTimeoutMillis: idleTimeout.Milliseconds(),
 			options:           options,
 			skills:            skills,
-			hasSkills:         step.Skills != nil,
+			hasSkills:         hasSkills,
 			budget:            step.Budget,
 		})
 	}

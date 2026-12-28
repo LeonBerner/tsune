@@ -49,10 +49,21 @@ func ParseSkill(body string) (Skill, error) {
 }
 
 // stepSkills gives each name once, at its first place.
-func stepSkills(names []string, sources map[string]string) ([]string, error) {
+func stepSkills(list *yaml.Node, sources map[string]string) ([]string, error) {
+	var names []*string
+	if err := list.Decode(&names); err != nil {
+		return nil, fmt.Errorf("line %d: skills must be a list of names, such as [core]", list.Line)
+	}
+	if names == nil {
+		return nil, errors.New("skills has no value: write skills: [] for none")
+	}
 	var skills []string
 	total := 0
-	for _, name := range names {
+	for _, item := range names {
+		if item == nil {
+			return nil, errors.New("skills has an item with no value: write a name or remove the item")
+		}
+		name := *item
 		if slices.Contains(skills, name) {
 			continue
 		}
