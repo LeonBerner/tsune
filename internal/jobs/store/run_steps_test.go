@@ -231,6 +231,23 @@ func TestAnApprovalCountsOnlyUntilTheNextDecision(t *testing.T) {
 	}
 }
 
+func TestAnApprovalCountsOnlyForTheRunThatPausedAtItsGate(t *testing.T) {
+	store := openStore(t)
+	job := createJob(t, store, "api:own-gate")
+	waitAt(t, store, queueWith(t, store, job.ID, twoGates), "g1")
+	if _, err := store.ApproveGate(t.Context(), job.ID, jobs.GateApproved{By: "alice", NextStep: "build"}); err != nil {
+		t.Fatal(err)
+	}
+	limit := jobs.Ending{
+		Retry:      jobs.RetryPolicies{jobs.UsageLimit: {Retries: 1, MaxWait: time.Hour}},
+		UsageLimit: &jobs.Limit{ResetsAt: store.now()}, FailedStep: "deploy", Checkpoint: true,
+	}
+	run := queueWith(t, store, job.ID, twoGates)
+	endRun(t, store, record.Completion{RunID: run.ID, Status: runs.Failed, FailedStep: "deploy", Checkpoint: &runnerv1.Checkpoint{FailedStep: "g2", HeadSHA: "abc123"}}, limit)
+	store.SetClock(func() time.Time { return time.Now().Add(time.Hour) })
+	refusedStart(t, store, job.ID, twoGates, jobs.GateLeftOutError{Kind: jobs.GateNotApproved, Gate: "g2"})
+}
+
 func TestAMergeGateRunNeedsTheGatesOfTheWorkRun(t *testing.T) {
 	newOne := jobs.GateLeftOutError{Kind: jobs.PipelineChanged, Gate: "new", Step: "new"}
 	t.Run("it follows the work run", func(t *testing.T) {
