@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -33,11 +34,33 @@ type fakeGitHub struct {
 	t             *testing.T
 	key           *rsa.PublicKey
 	installed     map[string]int64
+	accounts      map[int64]string
+	moved         move
+	reached       []string
 	lookups       atomic.Int32
 	tokenRequests []map[string]any
 	tokenStatus   int
 	tokenMessage  string
 	tokenHeader   http.Header
+}
+
+type move struct {
+	from, to  string
+	redirects bool
+}
+
+func (f *fakeGitHub) answerInstallation(w http.ResponseWriter, repository string) {
+	id, ok := f.installed[repository]
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"Not Found"}`))
+		return
+	}
+	reply := map[string]any{"id": id, "account": nil}
+	if login, ok := f.accounts[id]; ok {
+		reply["account"] = map[string]string{"login": login}
+	}
+	_ = json.NewEncoder(w).Encode(reply)
 }
 
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -60,14 +83,17 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"id":1,"slug":"tsuneagent"}`))
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/repos/") && strings.HasSuffix(r.URL.Path, "/installation"):
 		f.lookups.Add(1)
-		repository := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/repos/"), "/installation")
-		id, ok := f.installed[repository]
-		if !ok {
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"message":"Not Found"}`))
-			return
+		repository := strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/repos/"), "/installation"))
+		switch {
+		case repository != f.moved.from:
+			f.answerInstallation(w, repository)
+		case f.moved.redirects:
+			http.Redirect(w, r, "/repositories/7/installation", http.StatusMovedPermanently)
+		default:
+			f.answerInstallation(w, f.moved.to)
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": id})
+	case r.Method == http.MethodGet && r.URL.Path == "/repositories/7/installation":
+		f.answerInstallation(w, f.moved.to)
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/app/installations/"):
 		id, _ := strconv.ParseInt(strings.Split(r.URL.Path, "/")[3], 10, 64)
 		if !slices.Contains(slices.Collect(maps.Values(f.installed)), id) {
@@ -86,8 +112,22 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(map[string]string{"message": cmp.Or(f.tokenMessage, "Resource not accessible by integration")})
 			return
 		}
+		var reached []string
+		var repositories []map[string]any
+		names, _ := body["repositories"].([]any)
+		for _, name := range names {
+			repository := fmt.Sprintf("%s/%s", f.accounts[id], name)
+			if f.installed[strings.ToLower(repository)] != id {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_, _ = w.Write([]byte(`{"message":"There is at least one repository that does not exist or is not accessible to the parent installation."}`))
+				return
+			}
+			reached = append(reached, repository)
+			repositories = append(repositories, map[string]any{"name": name, "full_name": repository, "owner": map[string]string{"login": f.accounts[id]}})
+		}
+		f.reached = append(f.reached, reached...)
 		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(`{"token":"ghs_scoped","expires_at":"2030-01-01T00:00:00Z"}`))
+		_ = json.NewEncoder(w).Encode(map[string]any{"token": "ghs_scoped", "expires_at": "2030-01-01T00:00:00Z", "repositories": repositories})
 	default:
 		f.t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
 		w.WriteHeader(http.StatusTeapot)
@@ -120,7 +160,7 @@ func (f *fakeGitHub) checkJWT(header string) {
 
 func newApp(t *testing.T) (*App, *fakeGitHub) {
 	key := testKey(t)
-	fake := &fakeGitHub{t: t, key: &key.PublicKey, installed: map[string]int64{"owner/repo": 42, "owner/other": 42}}
+	fake := &fakeGitHub{t: t, key: &key.PublicKey, installed: map[string]int64{"owner/repo": 42, "owner/other": 42}, accounts: map[int64]string{42: "owner", 43: "owner"}}
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
 	return New(1234, key).WithBaseURL(server.URL, server.Client()), fake
