@@ -58,3 +58,23 @@ func TestAJobGoesOnAfterItsCheckoutAlsoFetchesTheBaseBranch(t *testing.T) {
 		t.Errorf("the branch is at %s, want the commit %s that the gate showed", on, saved.HeadSHA)
 	}
 }
+
+func TestAnApprovalDoesNotCountAfterTheBranchLeftTheForge(t *testing.T) {
+	s := startWith(t, options{factory: func(t *testing.T, directory string) {
+		writeFile(t, filepath.Join(directory, "pipelines", "default.yaml"), ownBranchPipeline, 0o600)
+	}})
+	id := s.startJob(t, "own-branch", "default").ID
+	branch := s.waitForState(t, id, jobs.Waiting).Branch()
+	theirs := s.personPushes(t, "main", branch)
+	if _, err := s.jobClient().SendBackGate(t.Context(), withToken(connect.NewRequest(&tsunev1.SendBackGateRequest{JobId: id, Message: "Again."}), s.token)); err != nil {
+		t.Fatal(err)
+	}
+	if shown := s.commitsAtGate(t, id, 2); slices.Contains(shown, theirs) {
+		t.Fatalf("the gate shows the commit %s, so this test checks nothing", theirs)
+	}
+	git(t, s.remote, "update-ref", "-d", "refs/heads/"+branch)
+	_, err := s.jobClient().ApproveGate(t.Context(), withToken(connect.NewRequest(&tsunev1.ApproveGateRequest{JobId: id}), s.token))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "base branch") {
+		t.Fatalf("approval = %v, want it refused with the way out", err)
+	}
+}

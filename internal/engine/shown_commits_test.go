@@ -11,12 +11,42 @@ import (
 	"github.com/LeonBerner/tsune/internal/runs"
 )
 
-func TestAnApprovalCountsAfterTheBranchIsGoneFromTheForge(t *testing.T) {
-	e, job := jobWithGates(t, gated(bothGates))
-	saved := &runnerv1.Checkpoint{FailedStep: "g1", HeadSHA: "head", BranchHead: "pushed"}
-	complete(t, e, startsAt(t, e, "").RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: "g1", Checkpoint: saved})
-	approve(t, e, job)
-	startsAt(t, e, "build")
+func TestAnApprovalWithNoBranchOnTheForgeCountsOnlyIfTheGateShowsEachCommit(t *testing.T) {
+	for name, test := range map[string]struct {
+		baseRef, baseSHA string
+		counts           bool
+	}{
+		"a base branch":                        {"origin/main", outside, true},
+		"no base branch, and no other commits": {"", "", true},
+		"no base branch":                       {"", outside, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, job := jobWithGates(t, gated(bothGates))
+			saved := &runnerv1.Checkpoint{FailedStep: "g1", HeadSHA: "head", BranchHead: "pushed", BaseRef: test.baseRef, BaseSHA: test.baseSHA}
+			complete(t, e, startsAt(t, e, "").RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: "g1", Checkpoint: saved})
+			if !test.counts {
+				if err := approvalOf(t, e, job); err == nil || !strings.Contains(err.Error(), "base branch") {
+					t.Fatalf("err = %v, want it to ask for the base branch", err)
+				}
+				return
+			}
+			approve(t, e, job)
+			startsAt(t, e, "build")
+		})
+	}
+}
+
+func TestARunBehindAGateDoesNotStartAfterItsBranchLeftTheForge(t *testing.T) {
+	e, job, run := atBuild(t, gated(bothGates))
+	failsAt(t, e, run, "build", withoutBase)
+	signal(t, e, job, orchestrator.Rerun{By: "alice", FromStep: "build"})
+	queueRuns(t, e)
+	if run := assign(t, e); run != nil {
+		t.Fatalf("a run starts at %q", run.ResumeFromStep)
+	}
+	if said := lastMessage(t, e, job.ID); !strings.Contains(said, "base branch") {
+		t.Fatalf("the job says %q, want it to ask for the base branch", said)
+	}
 }
 
 func TestARefusedRunNamesTheSameStepAsItsPageWhenItsGateIsGone(t *testing.T) {
@@ -37,12 +67,14 @@ func TestARefusedRunNamesTheSameStepAsItsPageWhenItsGateIsGone(t *testing.T) {
 	}
 }
 
-func withoutBase(c *runnerv1.Completion) { c.Checkpoint.BaseRef = "" }
+const outside = "0a1b2c3d4e5f0a1b2c3d4e5f0a1b2c3d4e5f0a1b"
+
+func withoutBase(c *runnerv1.Completion) { c.Checkpoint.BaseRef, c.Checkpoint.BaseSHA = "", outside }
 
 func waitsWithoutBase(t *testing.T, e *engine.Engine, job record.Job, run *runnerv1.RunRequest, gate string) {
 	t.Helper()
 	head := "sha-" + run.RunID
-	complete(t, e, run.RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: gate, Checkpoint: &runnerv1.Checkpoint{FailedStep: gate, HeadSHA: head}})
+	complete(t, e, run.RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: gate, Checkpoint: &runnerv1.Checkpoint{FailedStep: gate, HeadSHA: head, BaseSHA: outside}})
 	branchAt(e, job, head)
 }
 
