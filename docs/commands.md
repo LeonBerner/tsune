@@ -473,7 +473,8 @@ Turn it [off](merging.md#roll-out-auto-merge) if a person must read each change.
 
    This one is only an example, so write a rule of your own. It says yes when each changed file is in `docs/`, and no
    file becomes a program, a link or a submodule. The work must also start from the newest commit of the base branch.
-   The rule does not read the lines of the change:
+   The rule does not read the lines of the change. It also cannot see that a file that only moved is a link or a
+   program:
 
    ```sh
    #!/bin/sh
