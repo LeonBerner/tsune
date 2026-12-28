@@ -212,7 +212,7 @@ func TestStartSaysNothingAboutAFolderThatItDidNotMake(t *testing.T) {
 			return mustRun(t, "start")
 		},
 		"a folder of init": func(t *testing.T, _ string) string {
-			mustRun(t, "init")
+			mustRun(t, "init", "--login")
 			return mustRun(t, "start")
 		},
 		"a file that --config names": func(t *testing.T, folder string) string {

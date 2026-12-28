@@ -83,11 +83,13 @@ func TestInitInstallsDefaultConfiguration(t *testing.T) {
 		"Set github.repositories in config.yaml",
 		`tsune token create "$USER"`,
 		"GH_TOKEN=$(gh auth token) tsune start",
-		"GH_TOKEN=$(gh auth token) tsune runner start",
 	} {
 		if !strings.Contains(stdout.String(), wantText) {
 			t.Fatalf("stdout missing %q:\n%s", wantText, stdout.String())
 		}
+	}
+	if strings.Contains(stdout.String(), "runner start") {
+		t.Fatalf("the next steps ask for a second process:\n%s", stdout.String())
 	}
 }
 
@@ -172,16 +174,14 @@ func TestInitFlagsPrePopulateConfigAndRunner(t *testing.T) {
 		for _, wantText := range []string{
 			"1. Create an operator token to sign in:",
 			`tsune token create "$USER"`,
-			"2. Start the control plane:",
+			"2. Start ",
 			"GH_TOKEN=$(gh auth token) tsune start",
-			"3. In another terminal, start the local runner:",
-			"GH_TOKEN=$(gh auth token) tsune runner start",
 		} {
 			if !strings.Contains(out, wantText) {
 				t.Fatalf("stdout missing %q:\n%s", wantText, out)
 			}
 		}
-		if strings.Contains(out, "Set github.handle") || strings.Contains(out, "ANTHROPIC_API_KEY") {
+		if strings.Contains(out, "Set github.handle") || strings.Contains(out, "ANTHROPIC_API_KEY") || strings.Contains(out, "runner start") {
 			t.Fatalf("ready-to-run init should not ask user to edit config/runner:\n%s", out)
 		}
 	})

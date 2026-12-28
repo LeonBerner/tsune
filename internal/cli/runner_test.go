@@ -72,12 +72,12 @@ func writeTestRSAKey(t *testing.T, directory, name string) string {
 	return writeConfigFile(t, directory, name, string(block))
 }
 
-func runStartUntilListening(t *testing.T, configPath string) string {
+func runStartUntilListening(t *testing.T, configPath string, flags ...string) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	stderr := &cancelOnListen{cancel: cancel}
-	exitCode := Execute(ctx, []string{"start", "--config=" + configPath}, strings.NewReader(""), &bytes.Buffer{}, stderr, "test")
+	exitCode := Execute(ctx, append([]string{"start", "--config=" + configPath}, flags...), strings.NewReader(""), &bytes.Buffer{}, stderr, "test")
 	if exitCode != 0 {
 		t.Fatalf("start exit code = %d, stderr = %q", exitCode, stderr.body.String())
 	}

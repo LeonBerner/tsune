@@ -11,7 +11,7 @@ import (
 func TestAPersonGetsFromStartToAJobWithWhatEachCommandSays(t *testing.T) {
 	newMachine(t)
 	fakegh.Install(t, "octo")
-	server := startWith(t)
+	server := startWith(t, "--no-runner")
 	defer server.wait(t)
 	stops := regexp.MustCompile("[<,;.\"'`\n]")
 	next := func(said, command string) []string {
@@ -54,9 +54,9 @@ func TestTheStepsOfInitEndWithTheFirstJob(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			newMachine(t)
 			output := mustRun(t, append([]string{"init"}, test.args...)...)
-			runner, job := strings.Index(output, "tsune runner start"), strings.Index(output, "tsune job start --repo "+test.repo)
-			if runner < 0 || job < runner {
-				t.Errorf("want the first job after the runner:\n%s", output)
+			start, job := strings.Index(output, "tsune start"), strings.Index(output, "tsune job start --repo "+test.repo)
+			if start < 0 || job < start {
+				t.Errorf("want the first job after the start:\n%s", output)
 			}
 		})
 	}

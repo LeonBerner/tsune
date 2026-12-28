@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"context"
 	"net/http"
 	"os"
 	"os/exec"
@@ -14,22 +13,37 @@ import (
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
+	"github.com/LeonBerner/tsune/internal/config"
 	"github.com/LeonBerner/tsune/internal/database"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	jobstore "github.com/LeonBerner/tsune/internal/jobs/store"
 )
 
-func TestOnANewMachineAJobPassesWithNoSettingsFileOfTheServer(t *testing.T) {
+func TestOnANewMachineOneCommandTakesAJobToItsPullRequest(t *testing.T) {
+	for name, flags := range map[string][]string{"with GH_TOKEN": nil, "with the login of the GitHub CLI": {"--gh-login=yes"}} {
+		t.Run(name, func(t *testing.T) { runOnANewMachine(t, flags...) })
+	}
+}
+
+func runOnANewMachine(t *testing.T, flags ...string) {
+	const ofThePerson, ofTheServer = "must-not-leak-login", "must-not-leak-metrics"
 	found := prepare(t, options{claude: claudeScript, noFactory: true})
+	if len(flags) > 0 {
+		t.Setenv("GH_TOKEN", "")
+		t.Setenv("TSUNE_READ_TOKEN", "")
+		found.github.SetStoredLogin(ofThePerson)
+	} else {
+		t.Setenv("GH_TOKEN", ofThePerson)
+	}
 	home := t.TempDir()
 	folder := filepath.Join(home, ".tsune")
 	tsune := func(args ...string) *exec.Cmd {
 		command := exec.Command(filepath.Join(tsuneBin, "tsune"), args...)
 		command.Dir = t.TempDir()
-		command.Env = append(os.Environ(), "HOME="+home, "TSUNE_LISTEN=127.0.0.1:0", "TSUNE_URL=", "TSUNE_TOKEN=", "DATABASE_URL=")
+		command.Env = append(os.Environ(), "HOME="+home, "TSUNE_LISTEN=127.0.0.1:0", "TSUNE_URL=", "TSUNE_TOKEN=", "DATABASE_URL=", config.MetricsTokenEnv+"="+ofTheServer)
 		return command
 	}
-	server, log := tsune("start"), &lockedBuffer{}
+	server, log := tsune(append([]string{"start"}, flags...)...), &lockedBuffer{}
 	server.Stdout, server.Stderr = log, log
 	if err := server.Start(); err != nil {
 		t.Fatal(err)
@@ -75,25 +89,19 @@ func TestOnANewMachineAJobPassesWithNoSettingsFileOfTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runnerToken, err := tsune("token", "create", "runner-1", "--runner").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	_, runnerLog, runnerDone := found.runRunner(t, ctx, address, strings.TrimSpace(string(runnerToken)))
-	defer func() {
-		cancel()
-		if err := <-runnerDone; err != nil {
-			t.Error(err)
-		}
-		if t.Failed() {
-			t.Logf("log of the runner:\n%s", runnerLog)
-		}
-	}()
-
+	s.wantRunnerOfStart(t)
 	job := s.waitForState(t, s.createJob(t, request).Id, jobs.PRReady)
 	if job.PRNumber != 7 || len(s.github.Merged()) != 0 {
 		t.Errorf("pull request %d, merged %v; want an open pull request that waits for the person", job.PRNumber, s.github.Merged())
+	}
+	environment := s.read(t, "env")
+	for _, secret := range []string{ofThePerson, ofTheServer, "fixture-anthropic", s.token} {
+		if strings.Contains(environment, secret) {
+			t.Errorf("a step gets the secret %q:\n%s", secret, environment)
+		}
+	}
+	if !strings.Contains(environment, "ANTHROPIC_API_KEY=tsune-placeholder-") {
+		t.Errorf("the agent cannot use the exported key:\n%s", environment)
 	}
 	if entries, err := os.ReadDir(folder); err != nil || len(entries) != 1 {
 		t.Errorf("the folder holds %v, err = %v; want only state", entries, err)

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LeonBerner/tsune/internal/config"
 	"github.com/LeonBerner/tsune/internal/database"
@@ -15,7 +16,7 @@ import (
 	jobstore "github.com/LeonBerner/tsune/internal/jobs/store"
 )
 
-func TestAStartOnPostgreSQLMakesNoTokenForTheCommands(t *testing.T) {
+func TestAStartOnPostgreSQLMakesNoTokenAndRunsNoSteps(t *testing.T) {
 	address := databasetest.PostgresDatabase(t, databasetest.RequirePostgres(t))
 	t.Setenv(config.DatabaseURLEnv, address)
 	found := prepare(t, options{})
@@ -26,10 +27,18 @@ func TestAStartOnPostgreSQLMakesNoTokenForTheCommands(t *testing.T) {
 	defer db.Close()
 	store := jobstore.New(db)
 	listen := freeAddress(t)
-	c := &crashable{configPath: found.writeConfig(t, options{}, listen), system: &system{db: db, store: store, log: &lockedBuffer{}, address: listen}}
+	c := &crashable{configPath: found.writeConfig(t, options{}, listen), runsSteps: true, system: &system{db: db, store: store, log: &lockedBuffer{}, address: listen}}
+	writeFile(t, filepath.Join(found.root, "runner.yaml"), "no_such_key: 1\n", 0o600)
 
-	c.start(t)
-	c.stop()
+	for _, role := range []string{"", "api"} {
+		c.role = role
+		c.start(t)
+		time.Sleep(2 * time.Second)
+		if runners, err := fleet.New(db, store).Runners(t.Context()); err != nil || len(runners) != 0 {
+			t.Errorf("role %q: runners = %+v, err = %v; want none on a server that other machines share", role, runners, err)
+		}
+		c.stop()
+	}
 
 	if tokens, err := identity.New(db, fleet.New(db, store)).ListTokens(t.Context()); err != nil || len(tokens) != 0 {
 		t.Errorf("tokens = %+v, err = %v; want none", tokens, err)

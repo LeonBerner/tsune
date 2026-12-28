@@ -121,7 +121,7 @@ class DeploymentTests(unittest.TestCase):
     def test_the_scripts_read_the_database_the_control_plane_writes(self):
         repo=Path(__file__).resolve().parents[2]
         dockerfile=(repo/'deploy/kubernetes/control-plane.Dockerfile').read_text()
-        config_dir=re.search(r'CMD \["start", "--config=(/[^"]*)/config\.yaml"\]',dockerfile).group(1)
+        config_dir=re.search(r'CMD \["start", (?:"--no-runner", )?"--config=(/[^"]*)/config\.yaml"\]',dockerfile).group(1)
         source=(repo/'internal/config/config.go').read_text()
         state_dir=re.search(r'StateDir\s*=\s*"([^"]+)"',source).group(1)
         default=re.search(r'defaultDatabase\s*=\s*StateDir \+ "([^"]+)"',source).group(1)
@@ -130,6 +130,10 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn("pathlib.Path('"+config_dir+'/'+deploy.DATABASE+"')",deploy.STATUS)
         self.assertIn("root=pathlib.Path('"+config_dir+"')",deploy.BACKUP)
         self.assertIn("source_path=root/'"+deploy.DATABASE+"'",deploy.BACKUP)
+
+    def test_the_control_plane_image_runs_no_steps(self):
+        dockerfile=(Path(__file__).resolve().parent/'control-plane.Dockerfile').read_text()
+        self.assertIn('"--no-runner"',re.search(r'(?m)^CMD (.*)$',dockerfile).group(1))
 
     def test_backup_copies_the_database_without_mutating_source(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -415,10 +415,10 @@ func TestAStartOrAStopLeavesTheAddressOfAnotherLiveServer(t *testing.T) {
 	clearServerVariables(t)
 	fakegh.Install(t, "tsune-bot")
 	configPath := writeStartConfig(t)
-	first := startInBackground(t, configPath)
+	first := startWith(t, "--no-runner", "--config="+configPath)
 
 	t.Setenv(config.ListenEnv, strings.TrimPrefix(first.url, "http://"))
-	if code, output := run(t, "start", "--config="+configPath); code == 0 || !strings.Contains(output, "address already in use") {
+	if code, output := run(t, "start", "--no-runner", "--config="+configPath); code == 0 || !strings.Contains(output, "address already in use") {
 		t.Fatalf("code = %d, output = %q; want the port in use", code, output)
 	}
 	t.Setenv(config.ListenEnv, "127.0.0.1:0")
@@ -426,7 +426,7 @@ func TestAStartOrAStopLeavesTheAddressOfAnotherLiveServer(t *testing.T) {
 		t.Errorf("code = %d, output = %q; want the first server after a start that failed", code, output)
 	}
 
-	second := startInBackground(t, configPath)
+	second := startWith(t, "--no-runner", "--config="+configPath)
 	first.wait(t)
 	if code, output := runLocalReload(t, configPath, "--url="+second.url); code != 0 {
 		t.Errorf("code = %d, output = %q; want the second server after the first one stopped", code, output)

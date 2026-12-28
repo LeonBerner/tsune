@@ -25,7 +25,7 @@ import (
 
 type startFlags struct {
 	role, ghLogin, tokenFile string
-	namesTokenFile           bool
+	namesTokenFile, noRunner bool
 }
 
 func newStartCommand(options *commandOptions) *cobra.Command {
@@ -42,6 +42,7 @@ func newStartCommand(options *commandOptions) *cobra.Command {
 	command.Flags().StringVar(&flags.role, "role", controlplane.RoleAll.String(), "the part of the control plane to run: "+controlplane.Roles()+". A role other than all needs PostgreSQL")
 	command.Flags().StringVar(&flags.ghLogin, "gh-login", "", "yes or no: whether Tsune may use the stored login of the GitHub CLI when GH_TOKEN is not set. Tsune keeps the answer for the next start")
 	command.Flags().StringVar(&flags.tokenFile, tokenFileFlag, "", "with PostgreSQL, the file for the token of the commands on this machine")
+	command.Flags().BoolVar(&flags.noRunner, "no-runner", false, "run the control plane alone, and no steps")
 	return command
 }
 

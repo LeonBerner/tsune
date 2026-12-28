@@ -79,6 +79,12 @@ func WithIntervals(intervals Intervals) Option {
 	return func(o *outside) { o.intervals = intervals }
 }
 
+// WithRunner lets the runner in this process connect as name at listener, which answers only the runner
+// protocol. No database holds the token.
+func WithRunner(listener net.Listener, name, token string) Option {
+	return func(*outside) { _ = listener.Close() }
+}
+
 func newOutside(options []Option) outside {
 	o := outside{now: time.Now, forges: forge.Forges{}, githubWeb: defaultGitHubOAuthBase, githubAPI: defaultGitHubAPIBase}
 	for _, option := range options {

@@ -452,7 +452,7 @@ class SetupVMTests(unittest.TestCase):
 
     def test_a_new_machine_needs_no_config_in_its_units(self):
         self.set_up()
-        self.assertEqual(self.start_command("tsune-control-plane.service"), "ExecStart=/usr/local/bin/tsune start")
+        self.assertEqual(self.start_command("tsune-control-plane.service"), "ExecStart=/usr/local/bin/tsune start --no-runner")
         self.assertEqual(self.start_command("tsune-runner.service"), "ExecStart=/usr/local/bin/tsune runner start")
 
     def test_a_copy_that_stops_loses_nothing_and_leaves_no_half_file(self):
