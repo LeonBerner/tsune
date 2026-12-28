@@ -80,15 +80,17 @@ func TestFolderTellsARefusalOfTheAppFromNoAnswer(t *testing.T) {
 	}
 	for _, each := range []struct {
 		name                string
+		account             string
 		installation, token int
 		message             string
 		want                forge.ErrorKind
 	}{
-		{"not installed", http.StatusNotFound, 0, "Not Found", forge.Permanent},
-		{"suspended", http.StatusOK, http.StatusForbidden, "This installation has been suspended", forge.Permanent},
-		{"a missing permission", http.StatusOK, http.StatusUnprocessableEntity, "The permissions requested are not granted to this installation.", forge.Permanent},
-		{"a rate limit", http.StatusOK, http.StatusForbidden, "You have exceeded a secondary rate limit", forge.RateLimited},
-		{"no answer", http.StatusOK, http.StatusBadGateway, "Bad Gateway", forge.Transient},
+		{"not installed", "owner", http.StatusNotFound, 0, "Not Found", forge.Permanent},
+		{"suspended", "owner", http.StatusOK, http.StatusForbidden, "This installation has been suspended", forge.Permanent},
+		{"a missing permission", "owner", http.StatusOK, http.StatusUnprocessableEntity, "The permissions requested are not granted to this installation.", forge.Permanent},
+		{"a rate limit", "owner", http.StatusOK, http.StatusForbidden, "You have exceeded a secondary rate limit", forge.RateLimited},
+		{"no answer", "owner", http.StatusOK, http.StatusBadGateway, "Bad Gateway", forge.Transient},
+		{"another owner", "elsewhere", http.StatusOK, http.StatusCreated, "", forge.Permanent},
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			status := each.installation
@@ -96,7 +98,7 @@ func TestFolderTellsARefusalOfTheAppFromNoAnswer(t *testing.T) {
 				status = each.token
 			}
 			w.WriteHeader(status)
-			_, _ = fmt.Fprintf(w, `{"id":42,"message":%q}`, each.message)
+			_, _ = fmt.Fprintf(w, `{"id":42,"account":{"login":%q},"message":%q}`, each.account, each.message)
 		}))
 		t.Cleanup(server.Close)
 		app := githubapp.New(1, key).WithBaseURL(server.URL, server.Client())
