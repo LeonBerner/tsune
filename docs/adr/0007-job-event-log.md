@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-06
-*   **Issue:** [#79](https://github.com/LeonBerner/jidoka/issues/79)
+*   **Issue:** [#79](https://github.com/LeonBerner/tsune/issues/79)
 
 ## Context
 
@@ -41,7 +41,7 @@ In the job log, it would drown the decisions and tie two retention policies toge
 
 ### Versioning
 
-- Nothing updates or deletes a row, except when Jidoka deletes its whole job.
+- Nothing updates or deletes a row, except when Tsune deletes its whole job.
 - A new optional field keeps the version. If you remove or rename a field, or change its
   meaning, bump the version. A reader must decode every version that it can meet. While
   [ADR 0002](0002-no-backward-compatibility.md) holds, a database may start fresh instead.

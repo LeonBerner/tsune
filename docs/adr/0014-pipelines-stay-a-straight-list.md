@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-08
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#93](https://github.com/LeonBerner/jidoka/issues/93)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#93](https://github.com/LeonBerner/tsune/issues/93)
 
 ## Context
 
@@ -19,13 +19,13 @@ a run would be runner code and a change to the runner protocol. It would not use
 
 ### What already branches
 
-Jidoka already has conditions, loops and fan-out. None of them sit in the list of steps.
+Tsune already has conditions, loops and fan-out. None of them sit in the list of steps.
 
 - **Conditions inside a step.** A script checks whether its step has work and ends with
   `exit 0` when it has none. `publish.sh` pushes nothing when the branch has no commits.
   `merge-gate.sh` skips the merge gate when there are no commits or the review was not
   accepted. `revise.sh` runs no agent unless the review's verdict is `revision_needed`.
-- **Conditions in the control plane.** `jidoka merge` hands the pull request to the control
+- **Conditions in the control plane.** `tsune merge` hands the pull request to the control
   plane. The control plane merges it only when `github.auto_merge` is on, the merge gate
   approved it and its checks passed.
 - **A person at a gate.** A `gate:` step pauses the job. Approve resumes it from a checkpoint, Send back runs
@@ -71,21 +71,21 @@ two in a script, and it reads what an earlier step left.
 
 An `if:` has to read the workspace, because that is where an earlier step left its verdict. It
 would be a shell test that the runner runs before the step. That is what
-`[ "$(jidoka verdict)" = revision_needed ] || exit 0` in `revise.sh` already is. The one thing
+`[ "$(tsune verdict)" = revision_needed ] || exit 0` in `revise.sh` already is. The one thing
 `if:` would add is that the job page shows the step as skipped, not succeeded.
 
 With parallel steps in one workspace, two agents write one git tree and one branch at once.
 If each step gets its own workspace, each is a separate run. A separate run with its own branch
 is a linked job.
 
-Jidoka runs headless steps that end in a pull request. A job is one branch and at most one pull
+Tsune runs headless steps that end in a pull request. A job is one branch and at most one pull
 request, and a person reviews it by reading its steps from top to bottom. A graph of steps
-makes that page harder to read for the person Jidoka is built for. `VISION.md` rules out a
+makes that page harder to read for the person Tsune is built for. `VISION.md` rules out a
 general workflow engine.
 
 ## Decision
 
-Pipelines stay a straight list of steps. Jidoka adds no `if:`, no parallel steps, no loops and
+Pipelines stay a straight list of steps. Tsune adds no `if:`, no parallel steps, no loops and
 no graph syntax inside a pipeline.
 
 - A condition belongs to the step that has it. A script that finds no work ends with `exit 0`,

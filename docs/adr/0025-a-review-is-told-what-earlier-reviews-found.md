@@ -37,7 +37,7 @@ reviews is something an earlier step wrote.
   sandboxed step cannot change it. A job with no earlier review gets no file.
 - **The merge gate run gets them too.** This fits ADR 0019 because the history has no path to the
   merge:
-  - `jidoka merge` and `jidoka verdict` read only `review.json` in the run's own control
+  - `tsune merge` and `tsune verdict` read only `review.json` in the run's own control
     directory, and `review.sh` removes that file before it reviews. A missing review still holds
     the pull request.
   - The control plane takes the verdict only from the merge gate run's hand-off, never from a

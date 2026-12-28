@@ -3,7 +3,7 @@
 *   **Status:** Accepted. The code follows a part of the rules.
     [What the code does not follow yet](#what-the-code-does-not-follow-yet) lists the rest
 *   **Date:** 2026-12-24
-*   **Epic:** [#727](https://github.com/LeonBerner/jidoka/issues/727)
+*   **Epic:** [#727](https://github.com/LeonBerner/tsune/issues/727)
 
 ## Context
 
@@ -32,7 +32,7 @@ The modules are the groups of ADR 0032. They are not folders, and the packages o
 
 | Module | What it decides | Tables that only it reads and writes |
 | --- | --- | --- |
-| `job` | The states of a job and its runs, who may have Jidoka read or write, and the order of linked jobs | `jobs`, `job_events`, `job_entries`, `human_touches`, `outbox`, `runs` and each `run_*` table |
+| `job` | The states of a job and its runs, who may have Tsune read or write, and the order of linked jobs | `jobs`, `job_events`, `job_entries`, `human_touches`, `outbox`, `runs` and each `run_*` table |
 | `shipping` | When a pull request merges, and when PR Steward runs | None. It keeps its watch on the job |
 | `dispatch` | Which runner gets which run, and what the run may read | None. It claims runs through `job` |
 | `workflow` | What a job does next | None. It delivers the outbox through `job` |
@@ -90,7 +90,7 @@ Dependencies point to the core. The building blocks are below everything.
 | Core | `workflow`, `shipping`, `dispatch`, `intake`, `job`, `factory` | Its own ports, and never an adapter |
 | Adapters that the core calls | The stores, GitHub, Forgejo and Linear | The port that it fills, and the types of the core in it |
 | Runner | `runner`, `step` | The protocol. Its executors, sandboxes and egress proxy are adapters too |
-| Building blocks | `platform` | Nothing of Jidoka |
+| Building blocks | `platform` | Nothing of Tsune |
 
 **Rule 8. A store is an adapter.** `job` has the types of a job and its runs. `job/store` has the
 SQL, and turns rows into those types. Each module of the core names the few steps that it needs in a
@@ -101,7 +101,7 @@ transaction. The store calls `job/decide` inside that transaction, so the locks 
 port has no general `Save` or `Find`.
 
 **Rule 9. A building block stands alone.** Each package of `platform` imports nothing else from
-Jidoka. It has its own types and its own tests. Another Go project could copy the folder and use it.
+Tsune. It has its own types and its own tests. Another Go project could copy the folder and use it.
 
 **Rule 10. Settings come in as values.** A building block, an adapter or a store gets the options
 that it needs. It does not import the code that reads `config.yaml`.
@@ -136,8 +136,8 @@ These must become building blocks too, and do not stand alone yet:
 | Between | How |
 | --- | --- |
 | The control plane and a runner | The protocol in `api/runner/v1` is the shared language. Each side converts it at its edge |
-| The control plane and the web app, the CLI or an agent | The contract in `api/jidoka/v1` |
-| Jidoka and a forge or a tracker | A port in Jidoka's words. An adapter translates, so no word of GitHub or Linear gets into a rule |
+| The control plane and the web app, the CLI or an agent | The contract in `api/tsune/v1` |
+| Tsune and a forge or a tracker | A port in Tsune's words. An adapter translates, so no word of GitHub or Linear gets into a rule |
 | A step and the control plane | `step/contract` is a small shared kernel. A change to it needs both sides |
 
 ## Alternatives considered
@@ -156,7 +156,7 @@ These must become building blocks too, and do not stand alone yet:
   module then depends on it. A building block has one job and a name for it.
 - **Types of its own for every layer.** Copied types make a feature large. So only the building blocks and
   `job/decide` have types of their own. The harnesses keep the types of the runner protocol.
-- **Public packages in `pkg/`.** Nobody outside Jidoka uses these packages, and a public package is
+- **Public packages in `pkg/`.** Nobody outside Tsune uses these packages, and a public package is
   a promise.
 - **The OpenTelemetry API in each module.** ADR 0011 refused live spans, because a job is longer
   than a process.

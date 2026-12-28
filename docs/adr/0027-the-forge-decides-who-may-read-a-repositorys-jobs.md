@@ -7,10 +7,10 @@
 
 A job's prompt, output, patch and screenshots hold its repository's code. Before this decision, every
 signed-in person could read every job, so Tsune showed a private repository to people that the forge keeps
-out of it. [ADR 0024](0024-the-forge-decides-who-may-have-jidoka-write.md) settled the same question for
+out of it. [ADR 0024](0024-the-forge-decides-who-may-have-tsune-write.md) settled the same question for
 writes, and linked people to their forge accounts.
 
-Jidoka asks about reading far more often than about writing. Take 30 people and 40 projects, with
+Tsune asks about reading far more often than about writing. Take 30 people and 40 projects, with
 a question about each person on each project every five minutes. That is 14,400 calls an hour,
 and a GitHub installation token has 5,000.
 
@@ -32,10 +32,10 @@ and a GitHub installation token has 5,000.
 - **One job or run that the caller cannot read is `NOT_FOUND`**, as one that does not exist. With
   no answer to go by, it is `UNAVAILABLE`, so a link does not look dead while the forge is down.
 - **A write to a job or an automation that the caller cannot read gets the same refusal**, before
-  anything that depends on its state. The audit log has the refusal, with the repository. Jidoka
+  anything that depends on its state. The audit log has the refusal, with the repository. Tsune
   tells someone who can read the repository why they cannot write.
 - **To move an automation, a person needs two kinds of access.** The person needs read access to the
-  repository that it leaves, and write access to the one that it is saved to. Jidoka does less in the
+  repository that it leaves, and write access to the one that it is saved to. Tsune does less in the
   repository that it leaves, as when someone deletes the automation or cancels a job. Those actions need
   read access too. To run an automation in another repository, a person needs the same.
 - **Each RPC that shows something of a repository declares `FORGE_PERMISSION_READ`**. A test calls
@@ -53,13 +53,13 @@ and a GitHub installation token has 5,000.
   | Each person on each private repository | at most 1,200 |
   | Whether each account exists, when a repository is public | at most 30 |
 
-  Jidoka asks GitHub with the last answer's ETag, and GitHub does not count an unchanged answer.
+  Tsune asks GitHub with the last answer's ETag, and GitHub does not count an unchanged answer.
   The budget does not depend on the ETag, because an ETag might not outlive the installation token
   that it came with. A person about whom the forge answers "not found" can cost three calls,
-  because Jidoka follows a rename. A control plane with several API processes asks from each.
+  because Tsune follows a rename. A control plane with several API processes asks from each.
 - **People who read nothing cost nothing**, because only a read asks the forge.
 - **A read outlives a short outage.** While the forge fails with an error that can pass, the last
-  answer stands for up to two hours. Jidoka asks the forge again once a minute. A refusal for good
+  answer stands for up to two hours. Tsune asks the forge again once a minute. A refusal for good
   hides the repository at once.
 
 ## Alternatives considered
@@ -72,9 +72,9 @@ and a GitHub installation token has 5,000.
 
 ## Consequences
 
-- Someone who gets or loses access on the forge can wait an hour for Jidoka to follow. Writes still
+- Someone who gets or loses access on the forge can wait an hour for Tsune to follow. Writes still
   follow within minutes, and what a write finds counts for reading at once.
-- A member or viewer with no linked account sees an empty Jidoka. The empty jobs list says why.
+- A member or viewer with no linked account sees an empty Tsune. The empty jobs list says why.
 - Lists hide a repository whose forge gives no answer, without an error. The control plane's log
   says so once an hour.
 - The first screen someone opens asks about every project, eight at a time.

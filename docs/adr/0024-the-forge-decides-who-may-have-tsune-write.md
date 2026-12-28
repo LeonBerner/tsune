@@ -1,4 +1,4 @@
-# 0024: The forge decides who may have Jidoka write
+# 0024: The forge decides who may have Tsune write
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-16
@@ -13,11 +13,11 @@ someone lost access on the forge.
 
 ## Options
 
-| | The forge's own permission (chosen) | Access per project in Jidoka | Act with each person's token |
+| | The forge's own permission (chosen) | Access per project in Tsune | Act with each person's token |
 | --- | --- | --- | --- |
-| Who decides | The repository's admins, on the forge | Jidoka's admins, again | The forge |
+| Who decides | The repository's admins, on the forge | Tsune's admins, again | The forge |
 | When someone loses access | Counts within minutes | When somebody remembers | At once |
-| What Jidoka keeps | A linked account ID for each member | A table of people and projects | A token for each person |
+| What Tsune keeps | A linked account ID for each member | A table of people and projects | A token for each person |
 | A job that outlives its person's session | Works | Works | Needs a refresh token kept for them |
 
 ## Decision
@@ -30,14 +30,14 @@ someone lost access on the forge.
   closed: an unknown person, no linked account and no answer are refusals. The engine asks it in
   `Start` and `Signal`, which every job source and the API go through, so a new source cannot skip
   it. Saving an automation asks it in the control plane.
-- **Jidoka asks it again before it writes**:
+- **Tsune asks it again before it writes**:
   - as a run starts
   - before each step of a runner that asks for a token
   - at each heartbeat
   - in `guardedPull`, before a merge, an update of the branch or a new run of a check.
 - **A person merges on the forge.** Tsune merges by itself only with auto-merge, so no person merges with the
   account of Tsune.
-- **Each RPC declares `(jidoka.v1.forge_permission)`** next to `(jidoka.v1.access)`. A test refuses
+- **Each RPC declares `(tsune.v1.forge_permission)`** next to `(tsune.v1.access)`. A test refuses
   an RPC without one. The test calls each RPC that writes as four members:
   - one who can write
   - one who cannot
@@ -45,7 +45,7 @@ someone lost access on the forge.
   - one about whom the forge does not answer.
 - **A label covers what its sender read.** An issue starts nothing if its text possibly changed
   after the label went on, unless its author can write too.
-- **Jidoka keeps the starter apart from who a job acts for.** The job's first event records the
+- **Tsune keeps the starter apart from who a job acts for.** The job's first event records the
   starter, because the job's commits and pull request name them. Someone who replies later must not
   take their place.
 - **The check does not ask about admins and the operator.** They can change the config and the
@@ -66,7 +66,7 @@ someone lost access on the forge.
   member with a linked account.
 - Forgejo does not say when an issue's text changed, so a label there starts a job only on an issue
   whose author can write.
-- While the forge is down, members start nothing and Jidoka merges nothing.
+- While the forge is down, members start nothing and Tsune merges nothing.
 - Docker and Kubernetes runners ask for no token between steps. After a refusal, their runs stop
   at the next heartbeat, not before the next step.
 - No job checks out someone else's pull request head. A job source that does must also check the

@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-08
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#97](https://github.com/LeonBerner/jidoka/issues/97)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#97](https://github.com/LeonBerner/tsune/issues/97)
 
 ## Context
 
@@ -35,7 +35,7 @@ each process can get for itself.
   on every replica, as it already was for a change made on GitHub. Each request reads from the
   database the projects that the cache answers for. When `AddProject` clears the cache, only the
   next answer of the same replica becomes fresh at once.
-- `JIDOKA_E2E_API_REPLICAS=3` runs every e2e test that `startWith` builds on a fresh PostgreSQL
+- `TSUNE_E2E_API_REPLICAS=3` runs every e2e test that `startWith` builds on a fresh PostgreSQL
   database, as one `scheduler` and three `api` processes. A proxy in front of them sends each
   request to the next replica in turn. It speaks HTTP/2 without TLS, so the runner's stream goes
   through it. CI runs the whole suite in this mode in the PostgreSQL job.

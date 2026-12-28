@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-05
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#72](https://github.com/LeonBerner/jidoka/issues/72)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#72](https://github.com/LeonBerner/tsune/issues/72)
 
 ## Context
 
@@ -20,7 +20,7 @@ Define the API in protobuf and serve it with Connect.
   `api/tsune/v1/<service>.proto` in the proto package `tsune.v1`. The runner protocol in `api/runner/v1` is
   plain Go types and not protobuf ([ADR 0015](0015-runner-protocol-over-one-stream.md)).
 - **What is generated.** `buf generate` writes the Go messages next to the protos, the
-  Connect handler interfaces in `api/jidoka/v1/jidokav1connect`, and the TypeScript
+  Connect handler interfaces in `api/tsune/v1/tsunev1connect`, and the TypeScript
   messages and service descriptors in `web/src/gen`. The repository
   holds the generated files, and CI fails when `scripts/generate.sh` (`just generate`)
   changes them. The Go plugins are `tool` directives in `go.mod`. Buf and the TypeScript
@@ -31,7 +31,7 @@ Define the API in protobuf and serve it with Connect.
   ([ADR 0031](0031-other-agents-read-as-their-owner-through-the-control-plane.md)). One interceptor reads
   the option from the method's descriptor. There is no table of routes to keep in step, and a Go test fails
   when a method has no `access`. A second option, `forge_permission`, says what the forge must allow the
-  caller ([ADR 0024](0024-the-forge-decides-who-may-have-jidoka-write.md)).
+  caller ([ADR 0024](0024-the-forge-decides-who-may-have-tsune-write.md)).
 - **Where it is mounted.** The control plane mounts every service under `/api/`, so a
   procedure is at `/api/tsune.v1.RunnerService/ListRunners`. These stay outside the contract: the
   runner protocol, the GitHub sign-in, `/healthz`, the reads under `/forge/` and the files of the web app.
@@ -48,16 +48,16 @@ Define the API in protobuf and serve it with Connect.
 - **Curl still works.** Connect speaks plain HTTP and JSON. A read:
 
   ```sh
-  curl -H "Authorization: Bearer $JIDOKA_TOKEN" \
-    "http://127.0.0.1:7331/api/jidoka.v1.RunnerService/ListRunners?encoding=json&message=%7B%7D"
+  curl -H "Authorization: Bearer $TSUNE_TOKEN" \
+    "http://127.0.0.1:7331/api/tsune.v1.RunnerService/ListRunners?encoding=json&message=%7B%7D"
   ```
 
   A call that changes something is a POST with the request as the JSON body:
 
   ```sh
-  curl -X POST -H "Authorization: Bearer $JIDOKA_TOKEN" -H "Content-Type: application/json" \
+  curl -X POST -H "Authorization: Bearer $TSUNE_TOKEN" -H "Content-Type: application/json" \
     -d '{"name": "old-laptop"}' \
-    http://127.0.0.1:7331/api/jidoka.v1.RunnerService/RemoveRunner
+    http://127.0.0.1:7331/api/tsune.v1.RunnerService/RemoveRunner
   ```
 
 ## Alternatives considered

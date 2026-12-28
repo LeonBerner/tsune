@@ -3,7 +3,7 @@
 *   **Status:** Accepted. It is open whether a loop on the leader replaces DBOS
     ([#747](https://github.com/LeonBerner/tsune/issues/747))
 *   **Date:** 2026-12-07
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#88](https://github.com/LeonBerner/jidoka/issues/88)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#88](https://github.com/LeonBerner/tsune/issues/88)
 
 ## Context
 
@@ -25,11 +25,11 @@ The versions are those of December 2026, when the spike ran.
 | What it is | Durable workflows as a library | A job queue as a library | Durable execution server | Durable execution server |
 | Go SDK | Yes, v1.10.0 | Yes, v0.51.2 | Yes | Yes, the most mature |
 | Extra service for self-hosters | None | None | The Restate server | The Temporal server and its database |
-| SQLite | Yes, through `modernc.org/sqlite`, the driver Jidoka already uses | Yes, `riversqlite`, slower than PostgreSQL | No. It keeps its own log. | Only in the development server |
+| SQLite | Yes, through `modernc.org/sqlite`, the driver Tsune already uses | Yes, `riversqlite`, slower than PostgreSQL | No. It keeps its own log. | Only in the development server |
 | Waits and signals | `Recv` with a timeout, `Send`, `Sleep` | None. Workflows are in River Pro, which is paid. | Yes | Yes |
 | Changing workflow code | A fixed `ApplicationVersion`, with `Patch` and `DeprecatePatch` | Not needed, because jobs are not replayed | Each deployment is immutable | `GetVersion` and Worker Versioning |
 | Licence | MIT | MPL-2.0 | Server BSL 1.1, SDK MIT | MIT |
-| Operations | Its tables in Jidoka's database | Its tables in Jidoka's database | A second process with its own storage | A cluster of services and a database |
+| Operations | Its tables in Tsune's database | Its tables in Tsune's database | A second process with its own storage | A cluster of services and a database |
 
 Restate and Temporal each need a service that self-hosters would have to run. That breaks the
 rule of one binary, so the spike tested only DBOS and River.
@@ -39,8 +39,8 @@ rule of one binary, so the spike tested only DBOS and River.
 The spike ran one path on each engine, on SQLite and on PostgreSQL 17. A gate waits with a 6 s
 timeout. The script kills the process with `SIGKILL`, and a new process starts. Then either the
 timeout or an approval ends the gate. The code, the script and every number are on the branch
-[`spike/88-durable-engine`](https://github.com/LeonBerner/jidoka/tree/spike/88-durable-engine/spike/durable),
-in [`RESULTS.md`](https://github.com/LeonBerner/jidoka/blob/spike/88-durable-engine/spike/durable/RESULTS.md).
+[`spike/88-durable-engine`](https://github.com/LeonBerner/tsune/tree/spike/88-durable-engine/spike/durable),
+in [`RESULTS.md`](https://github.com/LeonBerner/tsune/blob/spike/88-durable-engine/spike/durable/RESULTS.md).
 The table below comes from 24 runs, three of each case.
 
 | | DBOS, SQLite | DBOS, PostgreSQL | River, SQLite | River, PostgreSQL |
@@ -61,18 +61,18 @@ The table below comes from 24 runs, three of each case.
   hash of the binary, the new binary never recovered the gate.
 
 River would replace the timers and nothing else. The gate's state, the race between an approval and a
-timeout, and every signal would stay Jidoka's code. DBOS replaces the loops. A job's waits for a gate, for
+timeout, and every signal would stay Tsune's code. DBOS replaces the loops. A job's waits for a gate, for
 CI and for a merge can then be one function. In the code of today, this is the loop of the workflow around
 `Engine.Advance`.
 
 ## Decision
 
-DBOS Transact Go is Jidoka's durable execution engine. It is the adapter behind the
+DBOS Transact Go is Tsune's durable execution engine. It is the adapter behind the
 `Orchestrator` port, in `internal/engine/durable.go`.
 
 - **One engine on both databases.** DBOS runs on SQLite and on PostgreSQL, so SQLite mode needs no engine of
-  its own. On PostgreSQL, DBOS keeps its tables in the `dbos` schema of Jidoka's database. On SQLite, DBOS
-  keeps them in Jidoka's database file. Their names do not clash with Jidoka's tables. A backup of the
+  its own. On PostgreSQL, DBOS keeps its tables in the `dbos` schema of Tsune's database. On SQLite, DBOS
+  keeps them in Tsune's database file. Their names do not clash with Tsune's tables. A backup of the
   database holds both.
 - **The `jobs` row is the truth.** A workflow holds no job state
   ([ADR 0034](0034-the-jobs-row-is-the-truth.md)). Its one step, `Engine.Advance`, reads the job, does what
@@ -82,18 +82,18 @@ DBOS Transact Go is Jidoka's durable execution engine. It is the adapter behind 
 - **A supervisor closes the gap between two transactions.** The change of a job and the wake of its workflow
   are two transactions, and a crash can come between them. The leader looks for live jobs without a workflow
   and starts one for each.
-- **A fixed application version.** Jidoka sets `ApplicationVersion` to a constant in code and
+- **A fixed application version.** Tsune sets `ApplicationVersion` to a constant in code and
   changes workflow code with `dbos.Patch`. It never uses DBOS's default, because the default
   leaves a gate waiting forever after an upgrade. The constant changes only together with a
   fresh database ([ADR 0002](0002-no-backward-compatibility.md)).
 - **One executor, on the leader.** Open-source DBOS recovers only the workflows of its own
   `ExecutorID`. To recover the workflows of another executor, DBOS needs Conductor or Transact
-  Enterprise. Jidoka runs workflows only in the process that holds `leader_leases`, with one
+  Enterprise. Tsune runs workflows only in the process that holds `leader_leases`, with one
   fixed `ExecutorID`. The other replicas start and signal workflows with a DBOS client.
 - **The leader handover.** A new leader launches DBOS with the same `ExecutorID`, so it
   recovers the workflows of the leader before it. An old leader that loses the lease stops
   DBOS before the lease runs out. `TestANewLeaderRecoversTheWorkflowsOfTheLast` holds this.
-- **No paid features.** Jidoka does not use Conductor or Transact Enterprise. It uses no
+- **No paid features.** Tsune does not use Conductor or Transact Enterprise. It uses no
   `SuspendMode`, `AutoUpgrade` or `Sharding`. Without `SuspendMode`, each waiting job holds one
   goroutine on the leader.
 - **DBOS migrates its own tables.** They are outside the goose history in
@@ -109,5 +109,5 @@ DBOS Transact Go is Jidoka's durable execution engine. It is the adapter behind 
   three approvals the spike measured.
 - Workflow code must follow DBOS's rules: it must be deterministic, and side effects go in steps.
   [Jobs and runs](../dev/jobs-and-runs.md#the-workflow) states those rules.
-- Only the leader runs workflows. To run them on every replica, Jidoka needs another way to recover a dead
+- Only the leader runs workflows. To run them on every replica, Tsune needs another way to recover a dead
   replica's workflows, and a new record.

@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-06
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#74](https://github.com/LeonBerner/jidoka/issues/74)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#74](https://github.com/LeonBerner/tsune/issues/74)
 
 ## Context
 
@@ -37,19 +37,19 @@ history for both engines.
   Each later change adds one version.
 - **Old and new databases.** A database at an older version has no upgrade path: delete
   it and start fresh ([ADR 0002](0002-no-backward-compatibility.md)). `Open` refuses a
-  database whose version is past the newest migration that it has. A newer Jidoka made that
-  database, and this build does not know its schema. Jidoka never migrates down.
+  database whose version is past the newest migration that it has. A newer Tsune made that
+  database, and this build does not know its schema. Tsune never migrates down.
 - **Adding a change.** Add `NNNNN_name.sql` to both folders, with `-- +goose Up`.
-  Write no `Down` section: Jidoka never migrates down.
+  Write no `Down` section: Tsune never migrates down.
 
 ## Alternatives
 
 - **Atlas.** Atlas diffs a declared schema against a live database and plans the
   change. Atlas needs its CLI and a scratch database at development time. Its
-  declarative mode hides the SQL that a reviewer needs to read. Jidoka's changes are small
+  declarative mode hides the SQL that a reviewer needs to read. Tsune's changes are small
   and additive, so plain SQL files are enough.
 - **A hand-written runner.** PostgreSQL had one before. goose already handles
-  version tracking, statement splitting and locking, so Jidoka gains nothing from a
+  version tracking, statement splitting and locking, so Tsune gains nothing from a
   runner of its own.
 
 ## Consequences

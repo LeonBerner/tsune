@@ -1,9 +1,9 @@
-# 0038: Jidoka is first a tool for one person, in the terminal
+# 0038: Tsune is first a tool for one person, in the terminal
 
 *   **Status:** Accepted. Most of it is built.
     [What does not exist yet](#what-does-not-exist-yet) lists the rest
 *   **Date:** 2026-12-26
-*   **Epic:** [#844](https://github.com/LeonBerner/jidoka/issues/844)
+*   **Epic:** [#844](https://github.com/LeonBerner/tsune/issues/844)
 
 ## Context
 
@@ -44,7 +44,7 @@ owner and not in this repository, so the findings here are a summary:
   inbox. Each action on a job is also a command that can print JSON. The web app stays.
 - **Tsune owns its engine.** It needs no special terminal, and it depends on no code of a terminal. It is to
   report its state with a status protocol that a terminal can read.
-- **Parts to build with.** Jidoka gives steps, agents, gates, triggers, events and an API. What is
+- **Parts to build with.** Tsune gives steps, agents, gates, triggers, events and an API. What is
   built in uses only those parts. A new workflow is a pipeline or a recipe, and the engine gets
   only the general part that the workflow needs.
 - **Safe by default.** The sandbox of a local runner is on. A step cannot reach the controls of the server, read
@@ -52,7 +52,7 @@ owner and not in this repository, so the findings here are a summary:
   credential, on loopback too. A person can change a default.
 - **Layers.** The defaults live in the program, with one built-in pipeline. The folder of the
   person holds only their changes, and only that folder can replace a built-in file.
-- **No hosted service.** Jidoka has no server of ours, no account, no relay and no telemetry.
+- **No hosted service.** Tsune has no server of ours, no account, no relay and no telemetry.
 - **More machines later.** Runners on other machines work today. Later each machine runs the same
   server, and one server has the main role for work that needs one owner. Five rules keep this possible:
   1. The server stays two parts in one program: one decides, and one runs steps. They talk

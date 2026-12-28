@@ -47,7 +47,7 @@ tools that we tried.
   cannot see into.
 - **The runner hides its own environment.** On macOS any process of the same user, a sandboxed
   step included, can read the environment that a process started with. No Seatbelt rule stops
-  it, so `jidoka start` and `jidoka runner` pass their environment to themselves through a pipe
+  it, so `tsune start` and `tsune runner` pass their environment to themselves through a pipe
   and start over without it.
 
 ## Consequences

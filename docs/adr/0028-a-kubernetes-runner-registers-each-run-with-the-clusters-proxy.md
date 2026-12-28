@@ -29,7 +29,7 @@ Kubernetes held its token. Any Pod that reached the proxy could also use every k
   one of the Secret's keys. The proxy mounts both and the runner names them, so the runner still never reads
   the Secret.
 - **Only the runner registers.** The proxy takes registrations on `127.0.0.1:3129` in its own Pod,
-  which the runner reaches with `kubectl exec deploy/jidoka-egress -- jidoka kubernetes register`.
+  which the runner reaches with `kubectl exec deploy/tsune-egress -- tsune kubernetes register`.
   A step reaches only port 3128.
 - **The Pod gets the password and placeholders with its request**, never in the Job's spec and
   never a value.

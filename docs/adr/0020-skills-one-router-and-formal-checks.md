@@ -2,9 +2,9 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-10
-*   **Epic:** [#208](https://github.com/LeonBerner/jidoka/issues/208), issues
-    [#202](https://github.com/LeonBerner/jidoka/issues/202) to
-    [#206](https://github.com/LeonBerner/jidoka/issues/206)
+*   **Epic:** [#208](https://github.com/LeonBerner/tsune/issues/208), issues
+    [#202](https://github.com/LeonBerner/tsune/issues/202) to
+    [#206](https://github.com/LeonBerner/tsune/issues/206)
 
 ## Context
 
@@ -22,11 +22,11 @@ What shipped:
   `internal/archtest/skills.go` rejects `TSUNE_` and `factory/` anywhere under `skills/`, so the
   skills work in any harness.
 - **The router.** The `core` skill, with eight playbooks and nine principles (#226, #227, #239).
-  The implement agent writes its route to `route.json`, and `jidoka pr open` adds it to the pull
+  The implement agent writes its route to `route.json`, and `tsune pr open` adds it to the pull
   request.
-- **Formal checks.** `jidoka verify` runs the checks under `.jidoka/verify/` that a change
-  touches, and `jidoka merge` holds the pull request when one fails or drifted (#240). Four
-  checks of Jidoka's own core came first (#243, #244, #245, #246).
+- **Formal checks.** `tsune verify` runs the checks under `.tsune/verify/` that a change
+  touches, and `tsune merge` holds the pull request when one fails or drifted (#240). Four
+  checks of Tsune's own core came first (#243, #244, #245, #246).
 
 The epic set four defaults before the work started. This record says what the epic decided and
 shipped for each. Two differ from the defaults: there are nine principles, not eight, and the
@@ -63,7 +63,7 @@ router and its name in `route.go` in one change.
 
 The recipe `examples/pipelines/formal-verify.yaml` is `default` plus a `verify` step in the merge gate run,
 after `merge-gate` and last before `merge`. A person copies it into the factory. A job then names it, or
-`default_pipeline: formal-verify` sets it for each job. `jidoka merge` reads `verify.json` only when the run
+`default_pipeline: formal-verify` sets it for each job. `tsune merge` reads `verify.json` only when the run
 wrote one, so `default` holds no merge for a formal check. In a repository with no formal checks,
 `formal-verify` merges as `default` does.
 
@@ -76,7 +76,7 @@ each of their mutants. That condition holds, but the step does not move.
 A check calls the real code when the code is a function that a test can call with every input
 inside a bound. A check is a TLA+ model when the property depends on how processes interleave,
 which a Go test cannot enumerate. A Go check cannot drift from the code that it calls, but a
-person must update a model by hand with the code. Jidoka therefore keeps TLA+ to the parts where
+person must update a model by hand with the code. Tsune therefore keeps TLA+ to the parts where
 processes run at once.
 
 | Check | Tool | What it searches |
@@ -131,7 +131,7 @@ session's context. One router also gives #207 one thing to measure.
 The agent file names the router on purpose. In #231 the skills index alone did not route. A model
 fixed a planted bug and opened no skill. With `implement.md` sending it to the router, the same
 kind of run opened `skills/core/SKILL.md`, then `bug-fix.md`, and wrote a failing test before the
-fix (#239). Jidoka measured both, with one run each.
+fix (#239). Tsune measured both, with one run each.
 
 ## Consequences
 
@@ -142,11 +142,11 @@ fix (#239). Jidoka measured both, with one run each.
   a person replaces the built-in one.
 - With `formal-verify`, every change to code that a check covers goes to a person. The change
   drifts unless it updates its check, and an update to the check trips the tripwire (#240).
-- The tripwire covers only a check's folder. Jidoka's own Go checks keep their tests in
+- The tripwire covers only a check's folder. Tsune's own Go checks keep their tests in
   `internal/` and their commands in the `Justfile`. A change that weakens one of those files and
   touches no covered code neither drifts nor trips the tripwire. A list of files that a
   check trusts (#205) would close that gap, and nobody built it.
-- CI installs Java 21 and the pinned TLA+ tools. No shipped runner image does, and Jidoka builds
+- CI installs Java 21 and the pinned TLA+ tools. No shipped runner image does, and Tsune builds
   no image for the `formal` runner label. A TLA+ check in a job's `verify` step fails on a runner
   without them, and holds the change for a person.
 - Whether the router earns its place is open. #207 measures it by merge rate, human touches and

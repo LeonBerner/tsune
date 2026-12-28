@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-23
-*   **Issue:** [#677](https://github.com/LeonBerner/jidoka/issues/677)
+*   **Issue:** [#677](https://github.com/LeonBerner/tsune/issues/677)
 
 ## Context
 

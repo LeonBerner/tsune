@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-08
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#96](https://github.com/LeonBerner/jidoka/issues/96)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#96](https://github.com/LeonBerner/tsune/issues/96)
 
 ## Context
 
@@ -25,7 +25,7 @@ lead wakes a workflow through a DBOS client ([ADR 0013](0013-durable-execution-w
 
 ## Decision
 
-`jidoka start --role=api|scheduler|fanout|all` picks the part of the control plane that a process runs.
+`tsune start --role=api|scheduler|fanout|all` picks the part of the control plane that a process runs.
 `all` is the default, so a self-hosted control plane is one process. With SQLite, that process also runs the
 steps ([ADR 0038](0038-first-a-tool-for-one-person.md)).
 
@@ -52,7 +52,7 @@ when it wakes. A notification can get lost while the listening connection reconn
 costs the same as a missed wake under ADR 0008. The stream catches up when its client
 reconnects, and a runner looks again after its backstop.
 
-On SQLite, `jidoka start` refuses a role other than `all`. SQLite has no `NOTIFY`, and one
+On SQLite, `tsune start` refuses a role other than `all`. SQLite has no `NOTIFY`, and one
 host runs the database.
 
 ## Consequences

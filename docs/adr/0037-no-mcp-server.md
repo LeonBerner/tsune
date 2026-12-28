@@ -1,4 +1,4 @@
-# 0037: Jidoka has no MCP server
+# 0037: Tsune has no MCP server
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-26
@@ -19,7 +19,7 @@ The server had a cost:
 - **No second action.** Each tool ran a procedure of the run API, so the run API can do all that
   the tools did.
 
-Jidoka has no users, so nothing depends on the endpoint
+Tsune has no users, so nothing depends on the endpoint
 ([ADR 0002](0002-no-backward-compatibility.md)).
 
 ## Decision

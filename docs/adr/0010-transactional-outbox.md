@@ -1,8 +1,8 @@
-# 0010: What Jidoka sends outside itself goes through a transactional outbox
+# 0010: What Tsune sends outside itself goes through a transactional outbox
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-07
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#82](https://github.com/LeonBerner/jidoka/issues/82)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#82](https://github.com/LeonBerner/tsune/issues/82)
 
 ## Context
 
@@ -57,5 +57,5 @@ The job page shows the deliveries of a job.
   `next_attempt_at`.
 - When a shutdown cuts off a send, the worker sends it again once its claim runs out, after at
   most two minutes.
-- Delivered rows stay until Jidoka deletes their job. Retention keeps them too
+- Delivered rows stay until Tsune deletes their job. Retention keeps them too
   ([ADR 0012](0012-retention-by-kind-of-data.md)).

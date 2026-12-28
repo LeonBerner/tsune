@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-06
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#81](https://github.com/LeonBerner/jidoka/issues/81)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#81](https://github.com/LeonBerner/tsune/issues/81)
 
 ## Context
 
@@ -17,7 +17,7 @@ log for that job. The control plane knows when a job changes and in what order.
 
 Two server-streaming procedures in the contract, `api/tsune/v1/jobs.proto`, carry changes.
 The same protobuf as the rest of the API types them. The same Connect handlers and access
-checks serve them. Jidoka did not need plain SSE: Connect streams over HTTP/1.1 and
+checks serve them. Tsune did not need plain SSE: Connect streams over HTTP/1.1 and
 HTTP/2, and Connect-Web reads them in the browser with `fetch`.
 
 - **`WatchJob(job_id, since_seq)`** sends the job's events after `since_seq`, in order and
@@ -46,7 +46,7 @@ list, the board, the inbox, the stats and every cached job that names the change
 job page adds one `WatchJob` stream for its job and the output of its runs.
 
 Both streams close while the tab is hidden. A browser allows six HTTP/1.1 connections to one
-host across all its tabs. `jidoka start` serves HTTP/1.1 on localhost, so hidden tabs must
+host across all its tabs. `tsune start` serves HTTP/1.1 on localhost, so hidden tabs must
 not hold connections.
 
 The job, board, inbox, run output and dashboard queries do not poll. The queries that still poll are those

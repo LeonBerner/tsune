@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-06
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#116](https://github.com/LeonBerner/jidoka/issues/116)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#116](https://github.com/LeonBerner/tsune/issues/116)
 
 ## Context
 

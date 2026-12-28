@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-17
-*   **Epic:** [#501](https://github.com/LeonBerner/jidoka/issues/501), issue [#502](https://github.com/LeonBerner/jidoka/issues/502)
+*   **Epic:** [#501](https://github.com/LeonBerner/tsune/issues/501), issue [#502](https://github.com/LeonBerner/tsune/issues/502)
 
 ## Context
 
@@ -28,7 +28,7 @@ People start their agents there. Before this decision, two things did not work i
 
 | | The operator's configuration (chosen) | The pointers in the home repository's `AGENTS.md` |
 | --- | --- | --- |
-| What it is | A setting Jidoka checks when it loads | Prose, written for people and agents |
+| What it is | A setting Tsune checks when it loads | Prose, written for people and agents |
 | Who can widen what a run's tokens reach | The operator, and an admin for projects added in the web app | Anyone whose pull request merges in the home repository |
 
 ## Decision
@@ -58,7 +58,7 @@ the planning agent knows which repositories a request touches.
 ## Alternatives considered
 
 - **Read the list of projects from the home repository.** A file there could name them in a form
-  that Jidoka can check. A merged pull request could then still widen what every later run
+  that Tsune can check. A merged pull request could then still widen what every later run
   reaches.
 - **Let `config.yaml` name a home repository that was only added in the web app.** `LoadConfig`
   does not read the database, so `tsune setup check` and the control plane would disagree on

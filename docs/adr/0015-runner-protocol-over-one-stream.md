@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-08
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#94](https://github.com/LeonBerner/jidoka/issues/94)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#94](https://github.com/LeonBerner/tsune/issues/94)
 
 ## Context
 
@@ -36,7 +36,7 @@ number is the revision of the protocol, so two revisions never exchange a run.
   `api/runner/v1`, pinned by golden JSON files. Both sides pass `runnerv1.Codec`, which is
   `encoding/json`, to Connect. The wire is ordinary Connect JSON, which a runner in another
   language can speak.
-- **h2c on the control plane.** `jidoka start` serves HTTP/1.1, HTTP/2 over TLS and HTTP/2
+- **h2c on the control plane.** `tsune start` serves HTTP/1.1, HTTP/2 over TLS and HTTP/2
   with prior knowledge on a plain port. A runner on `http://` therefore gets the stream with no
   TLS.
 - **A third procedure, `RefreshToken`**, gives a running step a new forge token.

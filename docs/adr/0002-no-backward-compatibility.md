@@ -3,7 +3,7 @@
 *   **Status:** Accepted
 *   **Date:** 2026-12-05
 
-Jidoka has no users yet, so a change can break the public API, the runner protocol,
+Tsune has no users yet, so a change can break the public API, the runner protocol,
 `config.yaml`, factory files, CLI flags and database schemas. Rename without aliases.
 Delete a route instead of deprecating it. Start a database fresh instead of migrating its
 data. Runners and the control plane ship together, so neither has to understand an older

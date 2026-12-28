@@ -10,7 +10,7 @@ Before this decision, GitHub Issues and Forgejo issues implemented the same work
 1. List the open issues that carry the trigger label.
 2. Read who put each label on from the issue's timeline.
 3. Start (open, label, claim, comment).
-4. Read replies with Jidoka's marker left out.
+4. Read replies with Tsune's marker left out.
 5. Hand back, fail, finish and read states.
 
 Even the comments were the same text. Each copy had its own tests of the same behaviour.
@@ -23,7 +23,7 @@ With two copies, each change of that workflow needs two edits and two sets of te
 ## Decision
 
 - **One core, `internal/forge/labeltracker`.** `labeltracker.Tracker` implements
-  `tracker.Tracker` once. It decides which issues are Jidoka's and who gave them. It also owns
+  `tracker.Tracker` once. It decides which issues are Tsune's and who gave them. It also owns
   the start and the milestones, replies, states, the marker, and the warnings about the claim and
   the status that it logs once.
 - **A thin port per forge, `labeltracker.Host`.** It lists labelled issues, the label events of
@@ -72,6 +72,6 @@ With two copies, each change of that workflow needs two edits and two sets of te
 - A forge whose issues a label hands over needs a `Host` of about 250 lines, mostly its wire
   types. It does not need a tracker of 500 to 800 lines.
 - A rule about who may start work is one change in `labeltracker` and one host method. The rule of
-  [ADR 0024](0024-the-forge-decides-who-may-have-jidoka-write.md) came in that way.
+  [ADR 0024](0024-the-forge-decides-who-may-have-tsune-write.md) came in that way.
 - `gh` must be on the control plane's `PATH` for GitHub Issues, as for the GitHub
   forge.

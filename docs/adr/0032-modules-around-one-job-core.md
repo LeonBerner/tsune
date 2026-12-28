@@ -3,7 +3,7 @@
 *   **Status:** Accepted. The rules hold, and nobody moved the code into the modules of the table.
     It is open whether that move is still a goal
 *   **Date:** 2026-12-23
-*   **Epic:** [#671](https://github.com/LeonBerner/jidoka/issues/671)
+*   **Epic:** [#671](https://github.com/LeonBerner/tsune/issues/671)
 
 ## Context
 

@@ -12,7 +12,7 @@ runner. `merge-gate.sh` diffs the branch and has `agents/merge-gate.md` write `m
 It then hands the pull request to the control plane through a pipe that only it gets.
 
 The control plane already trusts little of what a run says about merging. It takes the merge
-rules from the factory's own `jidoka merge` step. It holds a hand-off that names no head. It runs
+rules from the factory's own `tsune merge` step. It holds a hand-off that names no head. It runs
 the tripwire on the diff the forge sends, and it merges only the head that it gave the run.
 
 The merge gate must judge the agent's work from outside that work, and within one run it cannot.
@@ -32,7 +32,7 @@ and a job one branch with at most one pull request.
 
 | | A merge gate run (chosen) | A second list of steps | One run, stricter process cleanup | A linked job that merges | Split implied by the merge step |
 | --- | --- | --- | --- | --- | --- |
-| What it is | `merge_gate_run: <step>` names where a second run of the same job starts | A `merge_gate:` list beside `steps:` | Kill every process a step leaves, or a fresh OS user per step | `on_pr:` starts a job that judges and merges the parent's pull request | The steps after the last one before `jidoka merge` |
+| What it is | `merge_gate_run: <step>` names where a second run of the same job starts | A `merge_gate:` list beside `steps:` | Kill every process a step leaves, or a fresh OS user per step | `on_pr:` starts a job that judges and merges the parent's pull request | The steps after the last one before `tsune merge` |
 | Pipelines | Still one straight list ([ADR 0014](0014-pipelines-stay-a-straight-list.md)) | Two lists, and `extends` needs rules for both | Unchanged | Two pipelines for one change | One list, but no way to put a review in the merge gate run |
 | Fresh workspace and control directory | Yes | Yes | No | Yes | Yes |
 | Every runner kind | Yes: an ordinary run | Yes | Each runner and sandbox its own way | Yes | Yes |
@@ -56,7 +56,7 @@ before it opened a pull request.
 - **`extends` inherits the key.** A child pipeline can name another step. The shipped default
   sets `merge_gate_run: merge-gate`. `cross-model-review` sets `final-review`, a review of the
   pull request's head, because the merge reads only a review that its own run wrote.
-- **The factory checks the key at load.** A pipeline with a `jidoka merge` step must have a merge
+- **The factory checks the key at load.** A pipeline with a `tsune merge` step must have a merge
   gate run, and the merge step must be in it. A step named `checkout` comes before it. No
   `gate:` step is in it. The step just before it is not a `gate:` step either, because an
   approval resumes the run that paused.
@@ -71,7 +71,7 @@ before it opened a pull request.
   ends. The job's log records the head on the `run.ended` event. `jobs.Decide` has a row for it:
   `working | run ended: pull request for the merge gate run | -> working`.
 - **The merge gate run starts clean at that head.** The run's `RunRequest.HeadSHA` is the head,
-  and its steps get it as `JIDOKA_HEAD_SHA`. The shipped `checkout.sh` switches the job's branch
+  and its steps get it as `TSUNE_HEAD_SHA`. The shipped `checkout.sh` switches the job's branch
   to it. The run restores no checkpoint and saves none, and the control plane drops a checkpoint
   that a runner sends for it.
 - **The factory alone says which agent judges.** The job's own agent options, such as another harness or
@@ -81,7 +81,7 @@ before it opened a pull request.
   from any other run. It holds a hand-off whose head is not the head that the run got, so a
   commit pushed after the first run never merges.
 
-How it meets the rest of Jidoka:
+How it meets the rest of Tsune:
 
 | | Behaviour |
 | --- | --- |
@@ -91,7 +91,7 @@ How it meets the rest of Jidoka:
 | Input | The merge gate run does not read a reply that comes while it waits or runs. When it ends, the job runs from its first step with the reply, and that run's pull request gets a merge gate run of its own. |
 | PR Steward, Run again | Each runs the job from its first step, so the pull request it leaves gets a merge gate run. |
 | `on_merge:` | It fires once when the pull request merges: through the merge gate run's hand-off, by a person, or before a run ends. The control plane sees a merge made while the job waits for its merge gate run when that run ends. |
-| Evals | An eval job gets a merge gate run too. Jidoka never merges it. |
+| Evals | An eval job gets a merge gate run too. Tsune never merges it. |
 | A reload | The merge gate run uses the factory that is current when the run enters the queue. If that pipeline has no merge gate run, the control plane refuses the run, and the job fails with a message that says so. |
 
 ## Consequences
@@ -104,6 +104,6 @@ How it meets the rest of Jidoka:
 - A pipeline is still one straight list, and the job page shows the two runs as one attempt.
 - The merge gate run is a run boundary, not a sandbox. On a local runner without the sandbox, it
   separates directories, not processes.
-- Jidoka cannot yet retry only the merge gate run after it failed for good. If people need it,
+- Tsune cannot yet retry only the merge gate run after it failed for good. If people need it,
   "Retry from the merge gate" can queue a merge gate run at the head that the failed one judged.
 

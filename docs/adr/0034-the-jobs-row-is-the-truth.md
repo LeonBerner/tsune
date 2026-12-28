@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-23
-*   **Issue:** [#676](https://github.com/LeonBerner/jidoka/issues/676)
+*   **Issue:** [#676](https://github.com/LeonBerner/tsune/issues/676)
 
 ## Context
 
@@ -54,5 +54,5 @@ transaction, from the same values. A wrong decision or a lost database file ther
   the log. The log still says what happened to the job. To get the row back, restore a backup of the
   database.
 - A job can no longer move to another database as its log
-  ([#84](https://github.com/LeonBerner/jidoka/issues/84)). Move the whole database instead.
+  ([#84](https://github.com/LeonBerner/tsune/issues/84)). Move the whole database instead.
 - The database is smaller, because an event holds only its facts.
