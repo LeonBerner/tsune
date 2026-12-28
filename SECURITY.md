@@ -158,7 +158,7 @@ Tsune does not protect the file from a program that runs as that OS user:
   [protected path](docs/sandbox.md#protected-paths). If `runner.yaml` is in another directory, add the
   `state/` of the control plane to `sandbox.deny`.
 
-To protect the file, run the runner as another OS user or turn on the sandbox. Neither one covers the
+To protect the file, run the runner as another OS user or keep the sandbox on. Neither one covers the
 case above in which the control plane ends. A step on a local runner is also a program on the
 machine. To cover that case too, run the steps in containers with a network of their own, or on another
 machine.
@@ -212,8 +212,10 @@ Such a step can encode the value, commit it, or send it over the network.
 
 ### Runners
 
-What a step can reach depends on its runner. On a local runner with neither the sandbox nor
-`step_users`, a step can do anything that the runner's OS user can. The sandbox is off by default.
+What a step can reach depends on its runner. A local runner runs each step in the sandbox, and does not
+start if the machine cannot run it. `sandbox.enabled: false` in `runner.yaml` turns the sandbox off. With
+neither the sandbox nor `step_users`, a step can do anything that the runner's OS user can.
+[One container](docs/docker.md#why-the-sandbox-is-off) turns the sandbox off and uses `step_users`.
 
 With the sandbox on, the runner's proxy refuses private addresses, also the one in
 `control_plane`. The proxy is the only way out of a step. A step can neither connect to the port of

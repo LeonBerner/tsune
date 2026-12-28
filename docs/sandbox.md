@@ -1,11 +1,10 @@
 # Sandbox and isolation
 
 **Isolation** is how strongly a runner keeps a run from the machine that it runs on and from other
-runs. A local runner runs each step as a process of its own OS user, with nothing in between. Two
-options make a local runner stronger:
+runs. A local runner has two ways to keep them apart:
 
-- **The sandbox**: the runner runs every step under a Seatbelt profile on macOS, or under
-  bubblewrap on Linux. A sandboxed step can write only its own run and the paths that you allow.
+- **The sandbox**, which is on by default: the runner runs every step under a Seatbelt profile on macOS, or
+  under bubblewrap on Linux. A sandboxed step can write only its own run and the paths that you allow.
 - **Step users**: on Linux, a runner that runs as root runs each run's steps as an OS user of its
   own. A step cannot read another run's workspace or environment, or signal its processes.
 
@@ -48,10 +47,12 @@ each step.
 bwrap cannot mount `/proc` when parts of the runner's own `/proc` are covered. An unprivileged
 container covers them, and so does each of the three systemd settings.
 
-## Turn on the sandbox
+## Run steps in the sandbox
+
+A local runner uses the sandbox without any setting. If the machine cannot run it, the runner does not start.
 
 1. On Linux, [prepare the host](#prepare-a-linux-host-for-the-sandbox).
-2. Add a `sandbox:` block to `runner.yaml`:
+2. If steps need more than the sandbox opens, add a `sandbox:` block to `runner.yaml`:
 
    ```yaml
    control_plane: http://10.0.0.5:7331
@@ -63,7 +64,6 @@ container covers them, and so does each of the three systemd settings.
        hosts: [api.anthropic.com]
 
    sandbox:
-     enabled: true
      read: []    # extra paths steps may read
      write: []   # extra paths steps may read and write
      reach: []   # private addresses and services of this machine that steps may reach
@@ -79,7 +79,33 @@ container covers them, and so does each of the three systemd settings.
 6. Run `tsune runner start`. The Runners page shows the runner as `local (seatbelt)` on macOS and
    as `local (bubblewrap)` on Linux.
 
-The sandbox is off by default. To run steps without it, set `sandbox.enabled: false`.
+## Run steps without the sandbox
+
+Steps that use Docker, OrbStack, Colima or Podman need this, such as `docker compose` or Testcontainers. No
+setting of the sandbox opens the socket of a container engine.
+
+**Warning:** Without the sandbox, a step can read and write everything that the runner's OS user can, such as
+your SSH keys and your logins. The runner warns about this when it starts.
+
+1. Set this in `runner.yaml`:
+
+   ```yaml
+   sandbox:
+     enabled: false
+   ```
+
+2. Restart the runner.
+
+## Turn the sandbox on for a runner that ran without it
+
+The first contact of a runner sets the strongest isolation that its token can claim. So the control plane
+refuses a runner that ran without the sandbox and comes back with it.
+
+1. Stop the runner.
+2. Wait 90 seconds, until the Runners page shows the runner as not responding. Then remove it there as an
+   admin. Its token stays the same.
+3. Remove `enabled: false` from `runner.yaml`, if it is there.
+4. Start the runner.
 
 ## Let steps read or write a path
 
@@ -91,6 +117,13 @@ that other programs keep there.
    it.
 2. On Linux, create the path before the step starts. A step sees it only if it exists then.
 3. Restart the runner.
+
+- **A settings file in your home**, such as `~/.npmrc`: a tool looks for it in its `HOME`, which is private in a
+  step. With `login: true`, name the file in [`login.copy`](credentials.md#copy-more-login-files) and not in
+  `sandbox.read`. A step can then read each token in the file.
+- **SSH keys and the `gh` login**: do not open them. `git` over SSH cannot leave the sandbox. For the repository
+  of the job, `git` in a step uses HTTPS and the token of the run, so you must do nothing. Another private
+  repository, such as a submodule or a Go module, needs a token of its own.
 
 [Sandbox settings](#sandbox-settings) says how the runner reads a path. Neither setting opens a
 [protected path](#protected-paths).
@@ -107,7 +140,6 @@ The runner protects its own files by itself. Other files need an entry, such as 
 
    ```yaml
    sandbox:
-     enabled: true
      read: [~/projects]
      deny: [~/projects/secrets]
    ```
@@ -134,7 +166,6 @@ A tool that does not use the proxy cannot connect:
 
    ```yaml
    sandbox:
-     enabled: true
      reach: [forge.home:3000, localhost:11434]
    ```
 
@@ -193,7 +224,6 @@ instead, so no run can change what a later run builds with.
    env: [GOMODCACHE, npm_config_cache, XDG_CACHE_HOME]
 
    sandbox:
-     enabled: true
      write: [~/go/pkg/mod, ~/.npm, ~/.cache]
    ```
 
@@ -256,8 +286,8 @@ weakest first:
 
 | Level | Runner | What stands between a run and the host |
 | --- | --- | --- |
-| `none` | Local without the sandbox | Nothing: steps run as processes of the runner's user |
-| `process` | Local with `sandbox.enabled: true` | The Seatbelt profile on macOS, or bubblewrap's namespaces on Linux, around each step |
+| `none` | Local with `sandbox.enabled: false` | Nothing: steps run as processes of the runner's user |
+| `process` | Local, with the sandbox on by default | The Seatbelt profile on macOS, or bubblewrap's namespaces on Linux, around each step |
 | `container` | Docker with the default runtime, or any `runtime` but `runsc` | A hardened container on the host's kernel |
 | `gvisor` | Docker with `runtime: runsc`, and every Kubernetes runner | A container under gVisor, whose own kernel handles the run's system calls |
 | `microvm` | None of Tsune's own. A [runner of your own](runner-protocol.md) may report it | A virtual machine for each run |
@@ -269,7 +299,7 @@ weakest first:
 
 | Key | Meaning |
 | --- | --- |
-| `sandbox.enabled` | Run every step in the sandbox. Default `false` |
+| `sandbox.enabled` | Run every step in the sandbox. Default `true` for a local runner |
 | `sandbox.read` | More paths that steps can read |
 | `sandbox.write` | More paths that steps can read and write |
 | `sandbox.reach` | The private addresses that the runner's proxy opens, each as `host:port`. An entry for `localhost` also opens that port directly |
@@ -492,8 +522,11 @@ It also has [a network of its own](#the-network-of-a-step-on-linux).
 The sandbox is the same with and without `login: true`. With `login: true` and the sandbox, the
 step keeps its private `HOME`. Before the first step, the runner copies files from your home into
 it. It copies the Codex and Pi login files, and any paths that you list under `login.copy`. It
-does this outside the sandbox. It copies contents only, refuses symbolic links and never copies
-anything back.
+does this outside the sandbox. It copies contents only and never copies anything back.
+
+If a login file, a path in `login.copy` or a folder above one of them is a symbolic link, each run fails before its first step. This is common
+when a tool manages your dotfiles. Replace the link with the file itself, or use an API key without
+`login: true`. If Codex keeps its login in the keychain, the runner copies nothing, so a step does not find it.
 
 A step then reads the logins in its private `HOME`. It still cannot read or write anything in your
 real home: not `~/.claude/settings.json`, `~/.claude.json`, `~/.ssh`, `~/.aws` or
@@ -504,7 +537,7 @@ what a token refresh inside a run costs.
 ### The agents' own sandboxes
 
 Tsune starts Claude Code, Codex and Antigravity with their own permission checks and sandboxes
-off. With `sandbox.enabled: true`, the Tsune sandbox is the one sandbox around the agent. On macOS
+off. The Tsune sandbox is the one sandbox around the agent. On macOS
 an agent's own sandbox could not run inside it anyway, because Seatbelt profiles do not nest.
 
 ### The startup check
@@ -516,7 +549,7 @@ steps without the sandbox instead.
 | Host | The check fails when |
 | --- | --- |
 | macOS | The runner already runs inside another sandbox, because Seatbelt profiles do not nest. Start the runner from an ordinary terminal |
-| Linux | `bwrap` is not on the runner's `PATH`, user or network namespaces are blocked, bwrap cannot mount `/proc`, or `tsune` cannot open the ports of a step. The message includes bwrap's own error. See [Prepare a Linux host for the sandbox](#prepare-a-linux-host-for-the-sandbox) |
+| Linux | `bwrap` is not on the runner's `PATH`, user or network namespaces are blocked, bwrap cannot mount `/proc`, or `tsune` cannot open the ports of a step. An ordinary container blocks some of this, and so does a systemd unit with `ProtectKernelTunables`, `ProtectKernelLogs` or `ProtectHostname`. The message includes bwrap's own error. See [Prepare a Linux host for the sandbox](#prepare-a-linux-host-for-the-sandbox) |
 
 With `step_users`, the check runs bwrap as each step user. It then fails when one of them cannot
 make user namespaces, even where root can. It also fails when one of them cannot start `tsune`.
@@ -555,7 +588,7 @@ that go at the same time run as two users. A step in one run cannot:
 - read the environment of the other run's processes, with its forge token and the values of `env`
 - signal or trace the other run's processes
 
-With `sandbox.enabled: true` as well, bwrap runs as each run's user and confines each step to its
+With the sandbox on, bwrap runs as each run's user and confines each step to its
 own run. The sandbox leaves out any path to read that the run's user cannot reach.
 
 ### How a runner matches a pipeline's level
@@ -698,5 +731,6 @@ runner that gives the level, or lower the pipeline's `isolation:`.
 - **`/tmp` with step users**: without the sandbox, a tool that writes to `/tmp` itself, and not to
   `TMPDIR`, leaves files there that outlive the run. Other runs can read them unless the tool makes
   them private.
-- **Browsers on macOS**: Tsune never loosens the Seatbelt profile so that a browser can start in
+- **Browsers on macOS**: a browser does not start in a step, such as Chromium for Playwright. Use a Linux
+  runner for these jobs. Tsune never loosens the Seatbelt profile so that a browser can start in
   it. See [Runners with a browser](runners.md#runners-with-a-browser).

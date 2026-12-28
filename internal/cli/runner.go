@@ -8,7 +8,9 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/LeonBerner/tsune/api/runner/sdk"
@@ -19,6 +21,14 @@ import (
 	"github.com/LeonBerner/tsune/internal/step/contract"
 	"github.com/spf13/cobra"
 )
+
+// macOS has this file only when Claude Code cannot use the keychain.
+const claudeLoginFile = ".claude/.credentials.json"
+
+var claudeSignIns = []string{
+	"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
+	"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+}
 
 func newRunnerCommand(options *commandOptions) *cobra.Command {
 	root := newGroup("runner", "Run agents for a control plane", "")
@@ -49,6 +59,7 @@ func newRunnerCommand(options *commandOptions) *cobra.Command {
 				return err
 			}
 			warnAboutSignIn(options.stderr, runnerConfig, settings)
+			warnAboutClaudeLogin(options.stderr, runnerConfig, settings)
 			daemon, err := agentrunner.NewDaemon(runnerConfig, executor, options.stderr)
 			if err != nil {
 				return err
@@ -106,11 +117,39 @@ func warnAboutSignIn(stderr io.Writer, runnerConfig agentrunner.Settings, settin
 	if len(runnerConfig.Credentials)+len(runnerConfig.EffectiveEnv()) > 0 || runnerConfig.Login.Enabled {
 		return
 	}
-	remedy := "name a key in credentials"
+	remedy := "name a key in credentials, such as CLAUDE_CODE_OAUTH_TOKEN from claude setup-token"
 	if runnerConfig.Local() {
-		remedy += ", or set login: true to use the logins on this machine,"
+		remedy += ", or set login: true to use the logins of Codex and Pi on this machine,"
 	}
 	fmt.Fprintf(stderr, "tsune: warning: the agents of this runner have no way to sign in; %s in %s\n", remedy, settings)
+}
+
+func warnAboutClaudeLogin(stderr io.Writer, runnerConfig agentrunner.Settings, settings string) {
+	if !runnerConfig.Login.Enabled || !runnerConfig.Sandbox.Enabled || copiesClaudeLogin(runnerConfig.Login.Copy) {
+		return
+	}
+	if _, err := exec.LookPath("claude"); err != nil {
+		return
+	}
+	names := runnerConfig.EffectiveEnv()
+	for _, credential := range runnerConfig.Credentials {
+		names = append(names, credential.Name)
+	}
+	if slices.ContainsFunc(names, func(name string) bool { return slices.Contains(claudeSignIns, name) }) {
+		return
+	}
+	fmt.Fprintf(stderr, "tsune: warning: if an agent uses Claude Code, run claude setup-token, export the token as CLAUDE_CODE_OAUTH_TOKEN, and name that in credentials in %s, because a step in the sandbox does not find your login\n", settings)
+}
+
+func copiesClaudeLogin(paths []string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	if _, err := os.Stat(filepath.Join(home, claudeLoginFile)); err != nil {
+		return false
+	}
+	return slices.Contains(paths, claudeLoginFile) || slices.Contains(paths, filepath.Dir(claudeLoginFile))
 }
 
 func prepareRunnerState(options *commandOptions, runnerConfig agentrunner.Settings) error {

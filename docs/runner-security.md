@@ -28,9 +28,9 @@ Each kind of runner keeps a run from its host differently:
 
 | Runner | Isolation | What stands between a step and the host | What it does not stop |
 | --- | --- | --- | --- |
-| Local | `none` | Nothing. A step reads and writes anything the runner's OS user can | Concurrent runs read each other's files and environments. The network is open |
-| Local with `step_users` (Linux) | `none` | Each concurrent run runs its steps as an OS user of its own, without the runner's token, data or logins, and cannot reach the other runs. The runner kills that user's processes before and after each run | Every process's command line, and files a tool leaves in `/tmp` rather than `TMPDIR`. The network is open |
-| Local with the sandbox | `process` | Seatbelt on macOS, bubblewrap on Linux, around each step. See [The local sandbox](#the-local-sandbox) | The gaps listed there. A kernel exploit |
+| Local with `sandbox.enabled: false` | `none` | Nothing. A step reads and writes anything the runner's OS user can | Concurrent runs read each other's files and environments. The network is open |
+| Local with `step_users` and `sandbox.enabled: false` (Linux) | `none` | Each concurrent run runs its steps as an OS user of its own, without the runner's token, data or logins, and cannot reach the other runs. The runner kills that user's processes before and after each run | Every process's command line, and files a tool leaves in `/tmp` rather than `TMPDIR`. The network is open |
+| Local, with the sandbox on by default | `process` | Seatbelt on macOS, bubblewrap on Linux, around each step. See [The local sandbox](#the-local-sandbox) | The gaps listed there. A kernel exploit |
 | [One container](docker.md) | `none`, or `process` with its sandbox | The container, and each concurrent run runs its steps as a `tsune-step-N` user of its own, which cannot read `/data`, the runner's token, the control plane's environment or another run | Steps share one container while they run. The network is open |
 | Docker | `container` | A hardened container for each run, on the host's kernel | A kernel exploit. The network is open, a cloud metadata address included, unless you set `docker.network` ([Network](runners.md#network)) |
 | Docker with `runtime: runsc` | `gvisor` | The same container under gVisor | The network is open, a cloud metadata address included, unless you set `docker.network` |
@@ -58,7 +58,7 @@ It is the only way out of a step. If the runner itself uses a proxy, that proxy 
 Run a local runner as a dedicated OS account. If a runner shares an OS user with the control
 plane, an agent can read and change its database. It can also read
 [the token for the commands](../SECURITY.md#the-token-for-the-commands). The [VM setup](vm-deployment.md) runs the
-runner as `tsune-runner`, apart from the control plane's `tsune`, and turns the sandbox on.
+runner as `tsune-runner`, apart from the control plane's `tsune`, and installs what the sandbox needs.
 
 ## Warm workspaces
 
@@ -78,10 +78,9 @@ for the project's later runs.
 
 ## The local sandbox
 
-`sandbox.enabled: true` in `runner.yaml` runs every step under a Seatbelt profile on macOS, and
-under bubblewrap on Linux. It is off by default. The [VM setup](vm-deployment.md) turns it on,
-and installs the agents where no step can change them. See
-[Sandboxing local runs](sandbox.md) for what a step can read and write.
+A local runner runs every step under a Seatbelt profile on macOS, and under bubblewrap on Linux.
+`sandbox.enabled: false` in `runner.yaml` turns this off. The [VM setup](vm-deployment.md) installs
+bubblewrap, and the agents where no step can change them. See [Sandboxing local runs](sandbox.md) for what a step can read and write.
 
 With the sandbox on, a step cannot do these things:
 

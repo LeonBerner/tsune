@@ -33,7 +33,7 @@ func TestInitGivesTheCommandThatReplacesALostRunnerToken(t *testing.T) {
 			address := freeAddress(t)
 			configPath := found.writeConfig(t, options{}, address)
 			runnerPath := filepath.Join(found.root, "runner.yaml")
-			writeFile(t, runnerPath, fmt.Sprintf("control_plane: http://%s\ntoken_file: state/runner.token\ndata_directory: runner-data\nenv: [ANTHROPIC_API_KEY]\n", address), 0o600)
+			writeFile(t, runnerPath, fmt.Sprintf("control_plane: http://%s\ntoken_file: state/runner.token\ndata_directory: runner-data\nenv: [ANTHROPIC_API_KEY]\nsandbox:\n  enabled: false\n", address), 0o600)
 			run := func(command string) {
 				t.Helper()
 				if output, err := shell(t, command); err != nil {

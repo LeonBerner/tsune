@@ -21,40 +21,40 @@ credentials:
 # them. Keep keys in credentials instead.
 env: []
 
-# Let steps use the logins on this machine, for your own machine only. Without
-# the sandbox below, a step gets your real home, USER and LOGNAME, so a tool
-# finds its login as it does in your terminal.
-# login: true
-#
-# With the sandbox, steps keep a private home instead. The runner copies only
+# Let steps use the logins on this machine, for your own machine only. Steps
+# keep a private home in the sandbox below. The runner copies only
 # ~/.codex/auth.json and ~/.pi/agent/auth.json into it, never copies anything
 # back, and refuses symbolic links. Claude Code and Antigravity keep their
 # logins in the keychain, so give Claude a long-lived token: run
 # `claude setup-token`, export CLAUDE_CODE_OAUTH_TOKEN and list it in
-# credentials above, with the host api.anthropic.com.
+# credentials above, with the host api.anthropic.com. Without the sandbox, a
+# step gets your real home, USER and LOGNAME instead, so a tool finds its login
+# as it does in your terminal.
+# login: true
+#
 # A Codex or Pi login that refreshes inside a run can invalidate your own, so
 # prefer OPENAI_API_KEY or the provider's key; see docs/credentials.md.
-# To copy more paths below your home (sandbox only, contents only):
+# To copy more paths below your home (in the sandbox only, contents only):
 # login:
 #   copy: [.claude/skills, .claude/CLAUDE.md]
 
-# Run every step inside a sandbox: Seatbelt on macOS, bubblewrap (bwrap) on
-# Linux. A step can then read the system and the programs on its PATH, write
-# only its own run (workspace, control directory, private home and TMPDIR),
-# and use the network through the runner's proxy. Your home, other runs and container engines stay out of
-# reach. This file, config.yaml, state/ and ~/.tsune stay closed whatever read
-# says. The runner does not start when write has a folder around them, around
-# factory/ beside this file, or around the tsune program. The runner's proxy
-# refuses private addresses that reach does not name. On macOS, the proxy is the
-# only way out of a step, and a service on this machine needs an entry in reach.
-# On Linux, a step can still go around the proxy. The runner refuses to start if it cannot apply the sandbox,
-# for example inside another Seatbelt sandbox, or on Linux without bwrap or
-# user namespaces. Works with login: true, which then seeds a private home; not
-# available with Docker or Kubernetes.
+# Every step runs inside a sandbox: Seatbelt on macOS, bubblewrap (bwrap) on
+# Linux. This needs no setting. A step can read the system and the programs on
+# its PATH, write only its own run (workspace, control directory, private home
+# and TMPDIR), and use the network only through the runner's proxy. Your home,
+# other runs and container engines stay out of reach. This file, config.yaml,
+# state/ and ~/.tsune stay closed whatever read says. The runner does not start
+# when write has a folder around them, around factory/ beside this file, or
+# around the tsune program. The proxy refuses private addresses that reach does
+# not name. A service on this machine needs an entry in reach too.
+# The runner refuses to start if it cannot apply the sandbox, for example inside
+# another Seatbelt sandbox, or on Linux without bwrap or user namespaces. To run
+# the steps without the sandbox, set enabled: false. Leave this block out with
+# Docker or Kubernetes.
 # On macOS, a failed step's log ends with what the sandbox denied it. The
 # Runners page shows this runner as Local (seatbelt) or Local (bubblewrap).
 # sandbox:
-#   enabled: true
+#   enabled: true   # false runs every step without the sandbox
 #   read: []    # extra paths steps may read, such as ~/.cache/tool
 #   write: []   # extra paths steps may read and write
 #   reach: []   # private addresses and services of this machine, such as forge.home:3000

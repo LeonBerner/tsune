@@ -113,7 +113,7 @@ func TestARunnerNamesTheSettingsOfTheServerAndNotItsOwnForANewToken(t *testing.T
 			if !hasServer {
 				removeFile(t, configPath)
 			}
-			runnerPath := writeConfigFile(t, folder, "runner.yaml", "control_plane: http://127.0.0.1:1\n")
+			runnerPath := writeConfigFile(t, folder, "runner.yaml", unsandboxedRunner)
 
 			code, output := run(t, "runner", "start", "--config", runnerPath)
 

@@ -60,7 +60,7 @@ func (a runnerAPI) RemoveRunner(ctx context.Context, request *connect.Request[ts
 	case errors.Is(err, fleet.ErrRunnerBusy):
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("runner %q has running jobs, so it cannot be removed until they end", name))
 	case errors.Is(err, fleet.ErrRunnerOnline):
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("runner %q is online, so it cannot be removed; stop it first", name))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("runner %q is online, so it cannot be removed; stop it first, or wait %.0f seconds after it stopped", name, fleet.OnlineWindow.Seconds()))
 	case err != nil:
 		return nil, apicall.Error(err)
 	}

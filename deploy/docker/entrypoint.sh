@@ -84,8 +84,7 @@ runner_yaml() {
 	fi
 	((${#programs[@]} == 0)) || echo "acp: [${programs[*]}]"
 	case ${TSUNE_SANDBOX:-false} in
-	true) printf 'sandbox:\n  enabled: true\n' ;;
-	false) ;;
+	true | false) printf 'sandbox:\n  enabled: %s\n' "${TSUNE_SANDBOX:-false}" ;;
 	*) fail "TSUNE_SANDBOX must be true or false, not $TSUNE_SANDBOX" ;;
 	esac
 }

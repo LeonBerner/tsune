@@ -30,7 +30,7 @@ func (c Credential) Value() (string, error) {
 	value = strings.TrimSpace(value)
 	switch {
 	case value == "" && c.File == "":
-		return "", fmt.Errorf("%s is not set; export it or name a file that holds it with file, remove it from credentials in runner.yaml, or set login: true there to use the logins on this machine", c.Name)
+		return "", fmt.Errorf("%s is not set; export it or name a file that holds it with file, remove it from credentials in runner.yaml, or set login: true there to use the logins of Codex and Pi on this machine", c.Name)
 	case value == "":
 		return "", fmt.Errorf("%s is empty", source)
 	case strings.ContainsAny(value, "\r\n\x00"):

@@ -272,7 +272,7 @@ var wrongRunners = []wrongFile{
 	{aRunner + "login: {copy: [../.ssh]}\nsandbox: {enabled: true}\n", `login.copy: "../.ssh" must name a path below your home directory, such as .claude/skills`, nil},
 	{aRunner + "login: {copy: [.]}\nsandbox: {enabled: true}\n", `login.copy: "." must name a path below your home directory, such as .claude/skills`, nil},
 	{aRunner + "login: {copy: [\"\"]}\nsandbox: {enabled: true}\n", `login.copy: "" must name a path below your home directory, such as .claude/skills`, nil},
-	{aRunner + "login: {copy: [.claude/skills]}\n", "login.copy: only a sandboxed run has a private home to copy into; set sandbox.enabled: true, or remove copy, since an unsandboxed login run already uses your real home", nil},
+	{aRunner + "login: {copy: [.claude/skills]}\nsandbox: {enabled: false}\n", "login.copy: only a sandboxed run has a private home to copy into; set sandbox.enabled: true, or remove copy, since an unsandboxed login run already uses your real home", nil},
 	{aRunner + "sandbox: {enabled: true}\nkubernetes: {secret: s}\n", "sandbox: Kubernetes runners isolate steps in pods; remove the sandbox block", nil},
 	{aRunner + "sandbox: {enabled: true}\ndocker: {image: img}\n", "sandbox: Docker runners isolate steps in containers; remove the sandbox block", nil},
 	{aRunner + "sandbox: {enabled: true, read: [\"\"]}\n", "sandbox.read: a path is empty", nil},

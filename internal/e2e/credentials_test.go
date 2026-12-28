@@ -54,7 +54,7 @@ echo '{"type":"result","subtype":"success","num_turns":1,"duration_ms":1,"total_
 		factory: func(t *testing.T, directory string) {
 			writeFile(t, filepath.Join(directory, "pipelines/ask.yaml"), "description: Ask.\nsteps:\n  - name: ask\n    run: tsune agent implement\n", 0o600)
 		},
-		runner: fmt.Sprintf("credentials:\n  - name: MODEL_KEY\n    hosts: [%q]\nsandbox:\n  enabled: true\n  write: [%q]\n", strings.TrimPrefix(api.URL, "https://"), shared),
+		runner: fmt.Sprintf("credentials:\n  - name: MODEL_KEY\n    hosts: [%q]\nsandbox:\n  write: [%q]\n", strings.TrimPrefix(api.URL, "https://"), shared),
 	})
 	job, _, err := s.store.CreateJob(t.Context(), record.NewJob{ActsFor: jobs.ActsForOperator, Source: "api", Repo: "owner/repo", Title: "Ask", Body: "THE REQUEST", Agent: "ask", CreatedBy: "alice", SourceKey: "api:1"})
 	if err != nil {
@@ -72,7 +72,18 @@ echo '{"type":"result","subtype":"success","num_turns":1,"duration_ms":1,"total_
 	if !strings.Contains(string(environment), "MODEL_KEY=tsune-placeholder-") {
 		t.Fatalf("the agent holds no placeholder:\n%s", environment)
 	}
-	history, err := s.store.RunsOf(t.Context(), job.ID)
+	log := s.logOfItsOnlyRun(t, job.ID)
+	if !strings.Contains(log, "tsune-placeholder-") {
+		t.Fatalf("the log misses what the agent said:\n%s", log)
+	}
+	if strings.Contains(string(environment)+log+s.log.String()+s.runnerLog.String(), key) {
+		t.Fatal("the key shows in the agent's environment or a log")
+	}
+}
+
+func (s *system) logOfItsOnlyRun(t *testing.T, jobID string) string {
+	t.Helper()
+	history, err := s.store.RunsOf(t.Context(), jobID)
 	if err != nil || len(history) != 1 {
 		t.Fatalf("runs = %+v, err = %v", history, err)
 	}
@@ -92,10 +103,5 @@ echo '{"type":"result","subtype":"success","num_turns":1,"duration_ms":1,"total_
 		}
 		fmt.Fprintf(&log, "%s %s\n", event.Message, output)
 	}
-	if !strings.Contains(log.String(), "tsune-placeholder-") {
-		t.Fatalf("the log misses what the agent said:\n%s", log.String())
-	}
-	if strings.Contains(string(environment)+log.String()+s.log.String()+s.runnerLog.String(), key) {
-		t.Fatal("the key shows in the agent's environment or a log")
-	}
+	return log.String()
 }

@@ -70,7 +70,7 @@ class SystemdUnitTests(unittest.TestCase):
             self.assertNotEqual(runner.get(key), "yes", key)
         script = (ROOT / "scripts" / "setup-vm.sh").read_text(encoding="utf-8")
         self.assertRegex(script, r"apt-get install -y [^\n]*\bbubblewrap\b")
-        self.assertIn("tsune init --sandbox", script)
+        self.assertIn("tsune init'", script)
 
     def test_a_unit_names_no_settings(self):
         # test_setup_vm.py runs the script and checks the folder that each unit reads.

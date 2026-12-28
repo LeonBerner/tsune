@@ -25,5 +25,12 @@ func load(path string, decode func(path string, target any) error) (agentrunner.
 	if err := decode(absolute, &settings); err != nil {
 		return agentrunner.Settings{}, err
 	}
+	if settings.Local() {
+		// Only a local runner has this default, and the first read says which kind of runner the file describes.
+		settings = agentrunner.Settings{Sandbox: agentrunner.Sandbox{Enabled: true}}
+		if err := decode(absolute, &settings); err != nil {
+			return agentrunner.Settings{}, err
+		}
+	}
 	return settings.Complete(filepath.Dir(absolute))
 }

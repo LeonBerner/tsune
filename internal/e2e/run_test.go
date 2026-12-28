@@ -225,7 +225,7 @@ type outside struct {
 
 func prepare(t *testing.T, chosen options) outside {
 	t.Helper()
-	found := outside{root: t.TempDir(), output: t.TempDir(), remote: newRemote(t), github: fakegh.Install(t, "tsune-bot"), slots: max(chosen.slots, 1), warm: chosen.warm, runner: cmp.Or(chosen.runner, "env: [ANTHROPIC_API_KEY]\n")}
+	found := outside{root: t.TempDir(), output: t.TempDir(), remote: newRemote(t), github: fakegh.Install(t, "tsune-bot"), slots: max(chosen.slots, 1), warm: chosen.warm, runner: cmp.Or(chosen.runner, "env: [ANTHROPIC_API_KEY]\nsandbox:\n  enabled: false\n")}
 	found.github.SetRemote(found.remote)
 	serveGit(t, "https://github.com/owner/repo.git", found.remote)
 	bin := filepath.Join(found.root, "bin")

@@ -91,10 +91,10 @@ func TestInitInstallsDefaultConfiguration(t *testing.T) {
 	}
 }
 
-func TestInitWithSandboxTurnsOnTheRunnersSandbox(t *testing.T) {
+func TestInitLeavesTheRunnersSandboxOn(t *testing.T) {
 	directory := personFolder(t)
 	var stdout, stderr bytes.Buffer
-	if exitCode := Execute(t.Context(), []string{"init", "--sandbox"}, strings.NewReader(""), &stdout, &stderr, "test"); exitCode != 0 {
+	if exitCode := Execute(t.Context(), []string{"init"}, strings.NewReader(""), &stdout, &stderr, "test"); exitCode != 0 {
 		t.Fatalf("exit code = %d, stderr = %q", exitCode, stderr.String())
 	}
 	runnerCfg, err := runnerconfig.Load(filepath.Join(directory, "runner.yaml"))
@@ -102,7 +102,7 @@ func TestInitWithSandboxTurnsOnTheRunnersSandbox(t *testing.T) {
 		t.Fatalf("load runner.yaml: %v", err)
 	}
 	if !runnerCfg.Sandbox.Enabled {
-		t.Fatal("runner.yaml leaves the sandbox off")
+		t.Fatal("runner.yaml turns the sandbox off")
 	}
 }
 

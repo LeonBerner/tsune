@@ -463,7 +463,7 @@ class SetupVMTests(unittest.TestCase):
                 self.stop_when(kind)
                 for run in ("first", "second"):
                     self.set_up(fails=True)
-                    self.assertIsNone(self.read("tsune-runner/.tsune/runner.yaml"), "a runner with a part of its settings has no sandbox")
+                    self.assertIsNone(self.read("tsune-runner/.tsune/runner.yaml"), "a runner with a part of its settings can lack its credentials or its sandbox.deny")
                     self.assertEqual(self.read("tsune/.tsune/runner.yaml"), "slots: 7\n", f"the {run} run deletes the only copy")
                 self.go_on(kind)
                 self.set_up()
@@ -754,7 +754,7 @@ class SetupVMTests(unittest.TestCase):
         self.assertEqual(self.files(), before)
         self.assertNoTokenChanged()
         self.assertEqual(started, [])
-        self.assertRegex(self.said, r"runner\.yaml.*enabled: true.*again")
+        self.assertRegex(self.said, r"runner\.yaml.*credentials.*sandbox\.deny.*again")
 
     def test_the_script_stops_if_the_settings_do_not_reach_the_runner(self):
         fails = """[ -e "$ROOT/home/tsune/.tsune/state/runner.token" ] && [ "$ACCOUNT" = tsune ] && exit 1
@@ -764,7 +764,7 @@ class SetupVMTests(unittest.TestCase):
         _, started = self.set_up(fails=True)
         self.assertEqual(self.read("tsune/.tsune/runner.yaml"), "made\n")
         self.assertEqual(self.read("tsune/.tsune/state/runner.token"), "made\n")
-        self.assertIsNone(self.read("tsune-runner/.tsune/state/runner.token"), "the steps of the runner would run without the sandbox")
+        self.assertIsNone(self.read("tsune-runner/.tsune/state/runner.token"), "the runner would start without the settings of the person")
         self.assertEqual(started, [])
         self.program(self.root / "bin/test", LOGS + 'PATH=/usr/bin:/bin; exec test "$@"')
         self.set_up()

@@ -38,7 +38,7 @@ func newRunnerFolder(t *testing.T) string {
 	return folder
 }
 
-const sandboxedRunnerBody = "# the text of runner.yaml\ncontrol_plane: http://127.0.0.1:1\nsandbox:\n  enabled: true\n"
+const sandboxedRunnerBody = "# the text of runner.yaml\ncontrol_plane: http://127.0.0.1:1\nsandbox:\n"
 
 func executorOf(t *testing.T, options *commandOptions) (sdk.Executor, error) {
 	t.Helper()
@@ -160,4 +160,59 @@ func TestARunnerWithNoSettingsFileClosesTheFolderOfThePerson(t *testing.T) {
 		}
 	}
 	wantAbsent(t, folder)
+}
+
+func TestARunnerSaysThatItsSandboxHidesTheLoginOfClaudeCode(t *testing.T) {
+	for name, test := range map[string]struct {
+		settings string
+		agent    string
+		warns    int
+	}{
+		"the logins of this machine":     {"", "claude", 1},
+		"a key of another agent":         {"env: [OPENAI_API_KEY]\n", "claude", 1},
+		"a token of Claude Code":         {"credentials:\n  - name: CLAUDE_CODE_OAUTH_TOKEN\n    hosts: [api.anthropic.com]\n", "claude", 0},
+		"a key of Anthropic":             {"env: [ANTHROPIC_API_KEY]\n", "claude", 0},
+		"no sandbox":                     {"sandbox:\n  enabled: false\n", "claude", 0},
+		"no Claude Code on this machine": {"", "codex", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bin := t.TempDir()
+			if err := os.WriteFile(filepath.Join(bin, test.agent), []byte("#!/bin/sh\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+":/usr/bin:/bin")
+			for _, key := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"} {
+				t.Setenv(key, "fixture")
+			}
+			path := writeConfigFile(t, newRunnerFolder(t), "runner.yaml", "control_plane: http://127.0.0.1:1\nlogin: true\n"+test.settings)
+			code, output := runRunnerOnce(t, path)
+			if code != 0 {
+				t.Fatalf("code = %d, output = %q", code, output)
+			}
+			if lines := linesWith(output, "tsune: warning: ", "Claude Code", "claude setup-token", "CLAUDE_CODE_OAUTH_TOKEN", path); len(lines) != test.warns {
+				t.Errorf("%d lines say what Claude Code needs in the sandbox, want %d:\n%s", len(lines), test.warns, output)
+			}
+		})
+	}
+}
+
+func TestARunnerNamesTheLoginOfClaudeCodeOnlyWhenItsStepsCanMissIt(t *testing.T) {
+	folder, home, bin := newRunnerFolder(t), t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	t.Setenv("HOME", home)
+	t.Setenv("OPENAI_API_KEY", "fixture")
+	writeConfigFile(t, home, claudeLoginFile, "{}")
+	for name, settings := range map[string]string{
+		"only a key of OpenAI":          "env: [OPENAI_API_KEY]\n",
+		"a copy of the login of Claude": "login: {copy: [.claude/.credentials.json]}\n",
+	} {
+		path := writeConfigFile(t, folder, "runner.yaml", "control_plane: http://127.0.0.1:1\n"+settings)
+		code, output := runRunnerOnce(t, path)
+		if lines := linesWith(output, "tsune: warning: ", path); code != 0 || len(lines) != 0 {
+			t.Errorf("%s: code = %d, and the runner warns %q", name, code, lines)
+		}
+	}
 }
