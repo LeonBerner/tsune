@@ -52,7 +52,6 @@ type Server struct {
 	queueTimeout            time.Duration
 	configDir               string
 	factoryNamed            bool
-	places                  []factory.Place
 }
 
 func (s Server) EffectiveDefaultPipeline() string {
@@ -62,15 +61,11 @@ func (s Server) EffectiveDefaultPipeline() string {
 	return defaultPipeline
 }
 
-func (s Server) FactoryFolder() factory.Folder {
-	folder := factory.Folder{Path: s.Factory, Shared: !s.factoryNamed, Places: slices.Clone(s.places)}
+func (s Server) factoryFolder() factory.Folder {
+	folder := factory.Folder{Path: s.Factory, Shared: !s.factoryNamed}
 	if s.factoryNamed {
 		folder.NamedBy = "server.factory"
 	}
-	for _, file := range dsn.Files(s.Database) {
-		folder.Places = append(folder.Places, factory.Place{Setting: "server.database", Path: file, Private: true})
-	}
-	folder.Places = append(folder.Places, factory.Place{Setting: "server.tls_cert", Path: s.TLSCert}, factory.Place{Setting: "server.tls_key", Path: s.TLSKey, Private: true})
 	return folder
 }
 
@@ -349,12 +344,21 @@ func (c Config) LoadAgain() (Config, error) {
 // WithPlaces adds the paths that something other than config.yaml names, such as runner.yaml.
 func (c Config) WithPlaces(places ...factory.Place) Config {
 	c.others = append(slices.Clone(c.others), places...)
-	c.Server.places = append(slices.Clone(c.Server.places), places...)
 	return c
 }
 
+// FactoryFolder knows each path that a setting names, so that none of them puts a secret in the factory.
+func (c Config) FactoryFolder() factory.Folder {
+	folder := c.Server.factoryFolder()
+	folder.Places = append(c.ownPlaces(), c.others...)
+	return folder
+}
+
 func (c Config) ownPlaces() []factory.Place {
-	places := []factory.Place{{Path: c.path}, {Path: filepath.Join(c.Server.configDir, StateDir)}}
+	places := []factory.Place{{Path: c.path}, {Path: filepath.Join(c.Server.configDir, StateDir)}, {Setting: "server.tls_cert", Path: c.Server.TLSCert}, {Setting: "server.tls_key", Path: c.Server.TLSKey, Private: true}}
+	for _, file := range dsn.Files(c.Server.Database) {
+		places = append(places, factory.Place{Setting: "server.database", Path: file, Private: true})
+	}
 	if app := c.GitHub.App; app != nil {
 		places = append(places, factory.Place{Setting: "github.app.private_key_file", Path: app.PrivateKeyFile, Private: true})
 		for _, word := range absolute(app.PrivateKeyCommand) {
@@ -418,7 +422,6 @@ func load(path string, optional bool) (Config, error) {
 	if tsuneConfig.Telemetry, err = checkTelemetry(tsuneConfig.Telemetry, tsuneConfig.Server.Listen, os.Getenv); err != nil {
 		return Config{}, err
 	}
-	tsuneConfig.Server.places = tsuneConfig.ownPlaces()
 	return tsuneConfig, nil
 }
 

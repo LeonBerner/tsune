@@ -82,7 +82,7 @@ func TestTheNextVersionReachesAPersonWhoRanInitExceptInTheFilesThatTheyReplaced(
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := factory.LoadOver(next, tsuneConfig.Server.FactoryFolder())
+	loaded, err := factory.LoadOver(next, tsuneConfig.FactoryFolder())
 	if err != nil {
 		t.Fatal(err)
 	}

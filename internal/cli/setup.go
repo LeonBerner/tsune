@@ -348,7 +348,7 @@ func setupFolder(command *cobra.Command, tsuneConfig config.Config) factory.Fold
 	if flag := command.Flags().Lookup(setupFolderFlag); flag.Changed {
 		return factory.Folder{Path: flag.Value.String(), NamedBy: "--" + setupFolderFlag}
 	}
-	return tsuneConfig.Server.FactoryFolder()
+	return tsuneConfig.FactoryFolder()
 }
 
 type setupRead struct {

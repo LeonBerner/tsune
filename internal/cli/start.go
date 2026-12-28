@@ -66,7 +66,7 @@ func start(ctx context.Context, options *commandOptions, flags startFlags) error
 		}
 		tsuneConfig = tsuneConfig.WithPlaces(factory.Place{Setting: "--" + tokenFileFlag, Path: tokenFile, Private: true})
 	}
-	folder := tsuneConfig.Server.FactoryFolder()
+	folder := tsuneConfig.FactoryFolder()
 	loaded, err := factory.LoadFor(folder, tsuneConfig.Server.EffectiveDefaultPipeline(), tsuneConfig.Repositories())
 	if err != nil {
 		return fmt.Errorf("load factory:\n%s\nRun tsune setup check%s to check a fix without starting", factory.ProblemText(err, folder.Path), configFlag(options.configPath))

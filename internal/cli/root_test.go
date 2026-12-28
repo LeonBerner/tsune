@@ -291,7 +291,7 @@ func assertStarterFactoryAndTokenWork(t *testing.T, directory string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := factory.LoadFor(tsuneConfig.Server.FactoryFolder(), "default", nil)
+	loaded, err := factory.LoadFor(tsuneConfig.FactoryFolder(), "default", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -49,7 +49,7 @@ var ownPathSettings = []struct {
 			if c.Server.Factory == "" {
 				return OwnPaths{}
 			}
-			return OwnPaths{Unwritable: c.Server.FactoryFolder().Paths()}
+			return OwnPaths{Unwritable: c.Server.factoryFolder().Paths()}
 		},
 		func(next *Config, running Config) {
 			next.Server.Factory, next.Server.factoryNamed = running.Server.Factory, running.Server.factoryNamed

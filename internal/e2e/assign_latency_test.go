@@ -201,7 +201,7 @@ func startLatencySystem(b *testing.B, executor sdk.Executor) (string, string, *s
 	if err != nil {
 		b.Fatal(err)
 	}
-	loaded, err := factory.LoadOver(factory.Shipped(), tsuneConfig.Server.FactoryFolder())
+	loaded, err := factory.LoadOver(factory.Shipped(), tsuneConfig.FactoryFolder())
 	if err != nil {
 		b.Fatal(err)
 	}

@@ -69,7 +69,7 @@ func TestAFactoryFolderIsNamedWhenTheConfigHasTheSetting(t *testing.T) {
 			t.Fatal(err)
 		}
 		want.Path = filepath.Join(directory, filepath.FromSlash(want.Path))
-		if got := loaded.Server.FactoryFolder(); got.Path != want.Path || got.NamedBy != want.NamedBy {
+		if got := loaded.FactoryFolder(); got.Path != want.Path || got.NamedBy != want.NamedBy {
 			t.Errorf("with %q, the folder = %+v, want %+v", body, got, want)
 		}
 	}

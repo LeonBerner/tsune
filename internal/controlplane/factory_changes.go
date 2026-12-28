@@ -27,7 +27,7 @@ func (a pipelineAPI) GetFactoryChanges(context.Context, *connect.Request[tsunev1
 		live = &factory.Factory{}
 	}
 	response := &tsunev1.GetFactoryChangesResponse{RestartToApply: a.role != RoleAll}
-	folder := st.config.Server.FactoryFolder()
+	folder := st.config.FactoryFolder()
 	onDisk, err := factory.ReadLayers(factory.Shipped(), folder)
 	if err != nil {
 		response.Problem = problemOnPage(err, folder)

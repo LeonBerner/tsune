@@ -43,7 +43,7 @@ func TestExampleConfigsAndFactoryLoad(t *testing.T) {
 				if cfg.Server.DefaultPipeline != "default" || cfg.Server.EffectiveDefaultPipeline() != "default" {
 					t.Fatalf("DefaultPipeline = %q (effective %q), want default", cfg.Server.DefaultPipeline, cfg.Server.EffectiveDefaultPipeline())
 				}
-				if folder := cfg.Server.FactoryFolder(); folder.NamedBy != "" {
+				if folder := cfg.FactoryFolder(); folder.NamedBy != "" {
 					t.Fatalf("the config names the factory folder with %s, so a person cannot remove the folder", folder.NamedBy)
 				}
 				if cfg.GitHub.Handle != "" {

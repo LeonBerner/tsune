@@ -212,7 +212,7 @@ func loadCandidate(options *commandOptions, directory string, folderOnly bool) (
 		if err != nil {
 			return "", nil, err
 		}
-		folder = cfg.Server.FactoryFolder()
+		folder = cfg.FactoryFolder()
 	}
 	builtIn := factory.Shipped()
 	if folderOnly {

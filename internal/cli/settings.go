@@ -81,7 +81,7 @@ func placesOfRunner(settings agentrunner.Settings, folder string) []factory.Plac
 func checkRunnerPlaces(settings agentrunner.Settings, folder string) error {
 	inEffect := factory.Folder{Path: folder, Shared: true}
 	if server, err := config.LoadOptional(filepath.Join(folder, configFile)); err == nil {
-		inEffect = server.Server.FactoryFolder()
+		inEffect = server.FactoryFolder()
 	}
 	inEffect.Places = placesOfRunner(settings, folder)
 	return inEffect.CheckPlaces()

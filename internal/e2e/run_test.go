@@ -314,7 +314,7 @@ func startWith(t *testing.T, chosen options) *system {
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := factory.LoadOver(factory.Shipped(), tsuneConfig.Server.FactoryFolder())
+	loaded, err := factory.LoadOver(factory.Shipped(), tsuneConfig.FactoryFolder())
 	if err != nil {
 		t.Fatal(err)
 	}
