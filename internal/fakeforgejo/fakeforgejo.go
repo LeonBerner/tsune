@@ -34,6 +34,15 @@ type Server struct {
 	// requests may run.
 	MaxResponseItems int
 	SignInRequired   bool
+	// TreesPerPage is the setting DEFAULT_GIT_TREES_PER_PAGE, and is 1000 when
+	// not positive.
+	TreesPerPage int
+	// NoBlobList makes the server answer as Forgejo v11 does, which reads one
+	// blob at a time.
+	NoBlobList bool
+	// MaxBlobSize is the setting DEFAULT_MAX_BLOB_SIZE, over which Forgejo sends
+	// a blob with no content. It is 10 MiB when not positive.
+	MaxBlobSize int
 	// Answered runs after each answer, before the server takes another request.
 	// It can change the server's state without Update.
 	Answered func(r *http.Request)
@@ -246,6 +255,9 @@ func (s *Server) routes() http.Handler {
 	handle("GET /api/v1/repos/{owner}/{repo}/actions/runs/{id}/jobs", s.listRunJobs)
 	handle("GET /api/v1/repos/{owner}/{repo}/actions/jobs/{id}/logs", s.getJobLog)
 	handle("GET /api/v1/repos/{owner}/{repo}/git/commits/{sha}", s.getCommit)
+	handle("GET /api/v1/repos/{owner}/{repo}/git/trees/{sha}", s.getTree)
+	handle("GET /api/v1/repos/{owner}/{repo}/git/blobs", s.getBlobs)
+	handle("GET /api/v1/repos/{owner}/{repo}/git/blobs/{sha}", s.getBlob)
 	handle("GET /api/v1/repos/{owner}/{repo}/compare/{basehead...}", s.compare)
 	handle("GET /api/v1/repos/{owner}/{repo}/contents/{path...}", s.getContents)
 	handle("GET /api/v1/repos/{owner}/{repo}/raw/{path...}", s.getRaw)

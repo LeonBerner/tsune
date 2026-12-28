@@ -3,6 +3,7 @@ package ghclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -19,11 +20,18 @@ func (c *Client) graphql(ctx context.Context, repository, operation, query strin
 		args = append(args, "-f", field)
 	}
 	output, err := c.run(ctx, repository, operation, nil, args...)
-	if err != nil {
-		return err
-	}
 	var answer struct {
-		Data json.RawMessage `json:"data"`
+		Data   json.RawMessage `json:"data"`
+		Errors []struct {
+			Type string `json:"type"`
+		} `json:"errors"`
+	}
+	if err != nil {
+		var failure *Error
+		if errors.As(err, &failure) && json.Unmarshal(output, &answer) == nil && len(answer.Errors) > 0 {
+			failure.Type = answer.Errors[0].Type
+		}
+		return err
 	}
 	if err := decode(operation, output, &answer); err != nil {
 		return err

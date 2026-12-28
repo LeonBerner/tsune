@@ -6,6 +6,7 @@ import (
 	"crypto/sha1"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/LeonBerner/tsune/internal/forge"
@@ -15,6 +16,18 @@ func (f *Forge) SetCommit(repo, commit string, files map[string]string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.trees[ref(repo).String()+" "+commit] = maps.Clone(files)
+}
+
+const (
+	ModeLink      = "120000"
+	ModeSubmodule = "160000"
+)
+
+// SetMode makes a file that SetCommit gave a link or a submodule.
+func (f *Forge) SetMode(repo, commit, path, mode string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.modes[ref(repo).String()+" "+commit+" "+path] = mode
 }
 
 // SetBranch removes the branch when commit is empty.
@@ -75,10 +88,64 @@ func (f *Forge) Blobs(ctx context.Context, repo forge.RepoRef, at string, paths 
 	blobs := map[string]string{}
 	for _, path := range paths {
 		if content, ok := files[path]; ok {
-			blobs[path] = fmt.Sprintf("%x", sha1.Sum(fmt.Appendf(nil, "blob %d\x00%s", len(content), content)))
+			blobs[path] = blobID(content)
 		}
 	}
 	return commit, blobs, nil
+}
+
+func blobID(content string) string {
+	return fmt.Sprintf("%x", sha1.Sum(fmt.Appendf(nil, "blob %d\x00%s", len(content), content)))
+}
+
+func (f *Forge) Folder(ctx context.Context, repo forge.RepoRef, at, path string) (string, map[string][]byte, error) {
+	if f.FolderFunc != nil {
+		return f.FolderFunc(ctx, repo, at, path)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	folders, err := forge.FoldersTo(path)
+	if err != nil {
+		return "", nil, err
+	}
+	commit, tree, err := f.tree(repo, at)
+	if err != nil {
+		return "", nil, err
+	}
+	entry := func(file string) forge.TreeEntry {
+		content := tree[file]
+		found := forge.TreeEntry{Type: "blob", Mode: "100644", ID: blobID(content), Size: int64(len(content))}
+		if mode := f.modes[repo.String()+" "+commit+" "+file]; mode != "" {
+			found.Mode = mode
+		}
+		if found.Mode == ModeSubmodule {
+			found.Type = "commit"
+		}
+		return found
+	}
+	for _, folder := range folders {
+		if _, found := tree[folder]; found {
+			return "", nil, forge.CheckFolder(folder, entry(folder))
+		}
+	}
+	listing, contents := forge.NewListing(path), map[string][]byte{}
+	for _, file := range slices.Sorted(maps.Keys(tree)) {
+		below, found := strings.CutPrefix(file, path+"/")
+		if !found {
+			continue
+		}
+		each := entry(file)
+		each.Path = below
+		if err := listing.Add(each); err != nil {
+			return "", nil, err
+		}
+		contents[each.ID] = []byte(tree[file])
+	}
+	files, err := listing.Files(contents)
+	if err != nil {
+		return "", nil, err
+	}
+	return commit, files, nil
 }
 
 func (f *Forge) File(_ context.Context, repo forge.RepoRef, commit, path string) ([]byte, error) {

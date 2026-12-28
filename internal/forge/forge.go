@@ -113,6 +113,14 @@ type Forge interface {
 	// File reads a file at a commit. It returns ErrNoFile when the commit has
 	// no file at path.
 	File(ctx context.Context, repo RepoRef, commit, path string) ([]byte, error)
+	// Folder reads the commit ref names, a branch or a commit, and each file
+	// below path at that one commit, by its path below path. A commit with no
+	// such folder has no files, and that is no error. A link or a submodule, in
+	// the folder or on the way to it, is a Permanent error. So is a folder over
+	// MaxFolderFiles, MaxFolderFileBytes or MaxFolderBytes, and a list that the
+	// forge cuts off. IsTransient tells a forge that gives no answer from one
+	// that refuses.
+	Folder(ctx context.Context, repo RepoRef, ref, path string) (commit string, files map[string][]byte, err error)
 	// StepToken mints a short-lived token for one repository, for a run's
 	// steps, which can do what scope says. A forge that cannot narrow its token
 	// gives the one it has for ScopeJob and ScopeReadCode. It returns

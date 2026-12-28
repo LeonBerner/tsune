@@ -249,6 +249,7 @@ case "$method $endpoint" in
   cat "$file";;
 "GET repos/"*"/issues/comments?"*) page comments;;
 "POST graphql")
+  if [ -f "$dir/graphql-refusal" ]; then cat "$dir/graphql-refusal"; cat "$dir/graphql-message" >&2; exit 1; fi
   case "$fields" in *isInMergeQueue*)
     number=$(printf %s "$fields" | sed -n 's/.*pullRequest(number: \([0-9]*\)).*/\1/p')
     enabled=false; if [ -f "$dir/merge-queue" ]; then enabled=true; fi
@@ -275,6 +276,25 @@ case "$method $endpoint" in
   remote=$(cat "$dir/remote" 2>/dev/null)
   if [ -z "$remote" ]; then echo '{"data":{"repository":{"object":null}}}'; exit 0; fi
   repo() { git --git-dir "$remote" --literal-pathspecs "$@"; }
+  # A query with $bN reads the text of blobs. GitHub has no text for a binary
+  # one, and does not send bytes that are not UTF-8 as they are.
+  blobs=$(printf '%s' "$fields" | sed -n 's/^\(b[0-9]*\)=.*/\1/p')
+  if [ -n "$blobs" ]; then
+    separator=
+    printf '{"data":{"repository":{'
+    for name in $blobs; do
+      oid=$(field "$name")
+      if [ "$(repo cat-file blob "$oid" | LC_ALL=C tr -d '\000' | wc -c)" -ne "$(repo cat-file -s "$oid")" ]; then
+        text=null
+      else
+        text=$(repo cat-file blob "$oid" | iconv -c -f UTF-8 -t UTF-8 | json_text)
+      fi
+      printf '%s"%s":{"text":%s}' "$separator" "$name" "$text"
+      separator=,
+    done
+    echo '}}}'
+    exit 0
+  fi
   expression=$(field expression)
   if [ -n "$expression" ]; then
     oid=$(repo rev-parse --verify --quiet --end-of-options "$expression")
@@ -430,6 +450,17 @@ case "$method $endpoint" in
   esac
   if [ -z "$answer" ]; then echo 'gh: Not Found (HTTP 404)' >&2; exit 1; fi
   printf '%s\n' "$answer";;
+"GET repos/"*"/git/trees/"*"?recursive=1")
+  tree=${endpoint#*/git/trees/}
+  tree=${tree%%\?*}
+  # git quotes an odd name almost as JSON does.
+  git -c core.quotePath=false --git-dir "$(cat "$dir/remote")" ls-tree -r -t -l "$tree" | awk -F '\t' -v tree="$tree" -v limit="$(cat "$dir/tree-limit" 2>/dev/null)" '
+    limit != "" && NR > limit { truncated = 1; exit }
+    { split($1, about, " "); name = $2; if (name !~ /^"/) name = "\"" name "\""; size = about[4] == "-" ? "" : ",\"size\":" about[4]
+      list = list (NR > 1 ? "," : "") "{\"path\":" name ",\"mode\":\"" about[1] "\",\"type\":\"" about[2] "\",\"sha\":\"" about[3] "\"" size "}" }
+    END { print "{\"sha\":\"" tree "\",\"tree\":[" list "],\"truncated\":" (truncated ? "true" : "false") "}" }';;
+"GET repos/"*"/git/blobs/"*)
+  printf '{"encoding":"base64","content":"%s"}\n' "$(git --git-dir "$(cat "$dir/remote")" cat-file blob "${endpoint##*/}" | base64 | awk '{ printf "%s\\n", $0 }')";;
 "GET repos/"*"/issues?"*) page issues;;
 "GET repos/"*"/pulls?"*) page pulls;;
 "GET repos/"*"/issues/"*"/timeline?"*) page "timeline-$(printf %s "$endpoint" | sed -n 's/.*issues\/\([0-9]*\)\/timeline.*/\1/p')";;
