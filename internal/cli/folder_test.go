@@ -474,7 +474,7 @@ func TestStartSaysHowToNameTheFirstRepository(t *testing.T) {
 	folder := newMachine(t)
 	fakegh.Install(t, "octo")
 	saysSo := func() bool {
-		output := mustRun(t, "start")
+		output := mustRun(t, "start", "--no-runner")
 		says := strings.Contains(output, "github.repositories")
 		if says {
 			wantAll(t, output, filepath.Join(folder, "config.yaml"), "tsune reload")

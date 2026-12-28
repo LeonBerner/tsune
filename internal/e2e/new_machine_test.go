@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -27,6 +28,7 @@ func TestOnANewMachineOneCommandTakesAJobToItsPullRequest(t *testing.T) {
 
 func runOnANewMachine(t *testing.T, flags ...string) {
 	const ofThePerson, ofTheServer = "must-not-leak-login", "must-not-leak-metrics"
+	needSandbox(t)
 	found := prepare(t, options{claude: claudeScript, noFactory: true})
 	if len(flags) > 0 {
 		t.Setenv("GH_TOKEN", "")
@@ -37,6 +39,8 @@ func runOnANewMachine(t *testing.T, flags ...string) {
 	}
 	home := t.TempDir()
 	folder := filepath.Join(home, ".tsune")
+	opensTheFakes := filepath.Join(folder, "runner.yaml")
+	writeFile(t, opensTheFakes, fmt.Sprintf("sandbox:\n  write: [%q, %q, %q]\n", found.output, found.github.Folder(), found.remote), 0o600)
 	tsune := func(args ...string) *exec.Cmd {
 		command := exec.Command(filepath.Join(tsuneBin, "tsune"), args...)
 		command.Dir = t.TempDir()
@@ -69,6 +73,9 @@ func runOnANewMachine(t *testing.T, flags ...string) {
 		}
 		return address != ""
 	})
+	if err := os.Remove(opensTheFakes); err != nil {
+		t.Fatal(err)
+	}
 	token, err := os.ReadFile(filepath.Join(folder, "state", "commands.token"))
 	if err != nil {
 		t.Fatal(err)

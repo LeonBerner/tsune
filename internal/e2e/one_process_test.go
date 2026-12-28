@@ -14,7 +14,6 @@ import (
 	"github.com/LeonBerner/tsune/internal/fleet"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/runs"
-	"github.com/LeonBerner/tsune/internal/sandbox"
 )
 
 func startOneProcess(t *testing.T, chosen options) *crashable {
@@ -93,12 +92,10 @@ func TestARunThatTheEndOfTheProcessCutsShortPassesAfterTheNextStart(t *testing.T
 }
 
 func TestAStepReadsNoFileOfTheServerInItsProcess(t *testing.T) {
-	if _, err := sandbox.New(sandbox.Options{Home: t.TempDir()}); err != nil {
-		t.Skipf("no sandbox here: %v", err)
-	}
+	needSandbox(t)
 	const files = "jobs.db jobs.db-wal jobs.db-shm config.yaml runner.yaml state/commands.token"
 	c := startOneProcess(t, options{
-		runner: "sandbox:\n  enabled: true\n  read: [.]\n",
+		runner: "sandbox:\n  read: [.]\n",
 		factory: func(t *testing.T, directory string) {
 			root := filepath.Dir(directory)
 			writeFile(t, filepath.Join(root, "beside"), "beside the files\n", 0o600)

@@ -14,11 +14,16 @@ import (
 	"github.com/LeonBerner/tsune/internal/sandbox"
 )
 
-func newMachineWithASandbox(t *testing.T) (folder string) {
+func needSandbox(t *testing.T) {
 	t.Helper()
 	if _, err := sandbox.New(sandbox.Options{Home: t.TempDir()}); err != nil {
 		t.Skipf("no sandbox here: %v", err)
 	}
+}
+
+func newMachineWithASandbox(t *testing.T) (folder string) {
+	t.Helper()
+	needSandbox(t)
 	folder = newMachine(t)
 	fakegh.Install(t, "octo")
 	return folder
@@ -55,15 +60,15 @@ func TestNoSettingLetsAStepReachTheServerThatStartedIt(t *testing.T) {
 			if strings.HasSuffix(host, ":") {
 				entry += port
 			}
-			path := writeConfigFile(t, folder, "runner.yaml", "sandbox:\n  enabled: true\n  reach: ['"+entry+"']\n")
+			path := writeConfigFile(t, folder, "runner.yaml", "sandbox:\n  reach: ['"+entry+"']\n")
 			requireNoServer(t, path, "sandbox.reach", entry)
 		})
 	}
 	t.Run("another service of this machine", func(t *testing.T) {
 		folder := newMachineWithASandbox(t)
 		address, _ := freePort(t)
-		writeConfigFile(t, folder, "runner.yaml", "sandbox:\n  enabled: true\n  reach: ['"+address+"']\n")
-		server := startWith(t)
+		writeConfigFile(t, folder, "runner.yaml", "sandbox:\n  reach: ['"+address+"']\n")
+		server := startWithRunner(t)
 		waitForRunner(t, server, folder, anyRunner)
 		server.wait(t)
 	})
@@ -96,7 +101,7 @@ func TestStartRefusesToLetAStepWriteAFileOfTheServer(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeConfigFile(t, folder, "config.yaml", settings(t, around))
-			writeConfigFile(t, folder, "runner.yaml", "sandbox:\n  enabled: true\n  write: ["+around+"]\n")
+			writeConfigFile(t, folder, "runner.yaml", "sandbox:\n  write: ["+around+"]\n")
 			requireNoServer(t, "sandbox.write", around, "Name another folder")
 		})
 	}
@@ -109,7 +114,7 @@ func TestStartRefusesToLetAStepWriteItsSettingsFileWithAnotherName(t *testing.T)
 		t.Fatal(err)
 	}
 	path := writeConfigFile(t, folder, "server.yaml", "")
-	writeConfigFile(t, folder, "runner.yaml", "sandbox:\n  enabled: true\n  write: ["+path+"]\n")
+	writeConfigFile(t, folder, "runner.yaml", "sandbox:\n  write: ["+path+"]\n")
 	code, output := run(t, "start", "--config", path)
 	if code == 0 || strings.Contains(output, "listening on") {
 		t.Errorf("code = %d, want no server:\n%s", code, output)

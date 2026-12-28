@@ -28,6 +28,16 @@ import (
 	"github.com/LeonBerner/tsune/internal/identity"
 )
 
+const withoutSandbox = "sandbox:\n  enabled: false\n"
+
+func newMachineWithoutASandbox(t *testing.T) (folder string) {
+	t.Helper()
+	folder = newMachine(t)
+	fakegh.Install(t, "octo")
+	writeConfigFile(t, folder, "runner.yaml", withoutSandbox)
+	return folder
+}
+
 func runnersOf(t *testing.T, server *runningStart, folder string, client *http.Client) []*tsunev1.Runner {
 	t.Helper()
 	request := connect.NewRequest(&tsunev1.ListRunnersRequest{})
@@ -60,9 +70,8 @@ func waitForRunnerWith(t *testing.T, client *http.Client, server *runningStart, 
 func anyRunner(*tsunev1.Runner) bool { return true }
 
 func TestTheTokenOfTheRunnerOfStartIsNowhere(t *testing.T) {
-	folder := newMachine(t)
-	fakegh.Install(t, "octo")
-	server := startWith(t)
+	folder := newMachineWithoutASandbox(t)
+	server := startWithRunner(t)
 	name := waitForRunner(t, server, folder, anyRunner).Name
 
 	commands, whole := readTokenFile(t, filepath.Join(folder, "config.yaml")), regexp.MustCompile(identity.TokenPrefix+`[0-9a-f]{64}`)
@@ -111,16 +120,16 @@ func TestTheRunnerOfStartFollowsTheRunnerFileBesideTheSettingsOfTheServer(t *tes
 	fakegh.Install(t, "octo")
 	folder := t.TempDir()
 	flag := "--config=" + writeConfigFile(t, folder, "config.yaml", "")
-	writeConfigFile(t, folder, "runner.yaml", "slots: 3\n")
-	server := startWith(t, flag)
+	writeConfigFile(t, folder, "runner.yaml", "slots: 3\n"+withoutSandbox)
+	server := startWithRunner(t, flag)
 	before := waitForRunner(t, server, folder, anyRunner)
 	if before.Slots != 3 || len(before.Labels) != 0 {
 		t.Errorf("the runner is %v, want the 3 slots of runner.yaml and no label", before)
 	}
 	server.wait(t)
 
-	writeConfigFile(t, folder, "runner.yaml", "labels: [mac]\n")
-	server = startWith(t, flag)
+	writeConfigFile(t, folder, "runner.yaml", "labels: [mac]\n"+withoutSandbox)
+	server = startWithRunner(t, flag)
 	after := waitForRunner(t, server, folder, func(runner *tsunev1.Runner) bool { return slices.Equal(runner.Labels, []string{"mac"}) })
 	if after.Name != before.Name {
 		t.Errorf("the runner was %q and is %q, so it cannot report the runs that it lost", before.Name, after.Name)
@@ -157,13 +166,13 @@ func TestAStartWhoseRunnerCannotWorkEndsWithTheReason(t *testing.T) {
 }
 
 func TestOneFolderHasOneRunner(t *testing.T) {
-	for name, settings := range map[string]string{"on this machine": "", "in Docker": "docker:\n  image: tsune-runner:latest\n"} {
+	for name, settings := range map[string]string{"on this machine": withoutSandbox, "in Docker": "docker:\n  image: tsune-runner:latest\n"} {
 		t.Run("two starts "+name, func(t *testing.T) {
 			folder := newMachine(t)
 			fakegh.Install(t, "octo")
 			installFakeDockerCLI(t, `{"runc":{"path":"runc"}}`)
 			writeConfigFile(t, folder, "runner.yaml", settings)
-			first := startWith(t)
+			first := startWithRunner(t)
 			waitForRunner(t, first, folder, anyRunner)
 
 			code, output := run(t, "start", "--gh-login=no")
@@ -180,16 +189,15 @@ func TestOneFolderHasOneRunner(t *testing.T) {
 			}
 			mustRun(t, "reload")
 			first.wait(t)
-			startWith(t).wait(t)
+			startWithRunner(t).wait(t)
 		})
 	}
 	t.Run("a runner beside a start", func(t *testing.T) {
-		folder := newMachine(t)
-		fakegh.Install(t, "octo")
-		server := startWith(t)
+		folder := newMachineWithoutASandbox(t)
+		server := startWithRunner(t)
 		waitForRunner(t, server, folder, anyRunner)
 		writeConfigFile(t, folder, "state/runner.token", mustRun(t, "token", "create", "second", "--runner"))
-		writeConfigFile(t, folder, "runner.yaml", "control_plane: "+server.url+"\n")
+		writeConfigFile(t, folder, "runner.yaml", "control_plane: "+server.url+"\n"+withoutSandbox)
 		code, output := run(t, "runner", "start")
 		if code == 0 {
 			t.Errorf("code = 0, want an error:\n%s", output)
@@ -201,9 +209,8 @@ func TestOneFolderHasOneRunner(t *testing.T) {
 
 func TestAStartWithNoCodingAgentOnlyWarns(t *testing.T) {
 	t.Setenv("PATH", "/usr/bin:/bin")
-	folder := newMachine(t)
-	fakegh.Install(t, "octo")
-	server := startWith(t)
+	folder := newMachineWithoutASandbox(t)
+	server := startWithRunner(t)
 	if runner := waitForRunner(t, server, folder, anyRunner); !slices.Equal(runner.Harnesses, []string{"steps"}) {
 		t.Fatalf("the runner has %q, so this test proves nothing", runner.Harnesses)
 	}
@@ -214,11 +221,10 @@ func TestAStartWithNoCodingAgentOnlyWarns(t *testing.T) {
 }
 
 func TestTheRunnerOfStartReachesAServerWithACertificateForAnotherName(t *testing.T) {
-	folder := newMachine(t)
-	fakegh.Install(t, "octo")
+	folder := newMachineWithoutASandbox(t)
 	settings, client := writeCertificateFor(t, t.TempDir(), "tsune.example.com")
 	writeConfigFile(t, folder, "config.yaml", "server:\n"+settings)
-	server := startWith(t)
+	server := startWithRunner(t)
 	waitForRunnerWith(t, client, server, folder, anyRunner)
 	server.wait(t)
 }
@@ -255,15 +261,14 @@ func TestStartNamesEachExportedKeyThatItsStepsUse(t *testing.T) {
 	names := []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"}
 	for name, exported := range map[string][]string{"every key": names, "no key": nil} {
 		t.Run(name, func(t *testing.T) {
-			folder := newMachine(t)
-			fakegh.Install(t, "octo")
+			folder := newMachineWithoutASandbox(t)
 			for _, key := range names {
 				t.Setenv(key, "")
 			}
 			for _, key := range exported {
 				t.Setenv(key, "value-of-"+key)
 			}
-			server := startWith(t)
+			server := startWithRunner(t)
 			waitForRunner(t, server, folder, anyRunner)
 			server.wait(t)
 			for _, key := range exported {

@@ -40,22 +40,22 @@ func TestEachCommandThatAHintNamesKeepsTheConfigOfTheCall(t *testing.T) {
 		"no account": {func(t *testing.T, folder string) {
 			t.Setenv("GH_TOKEN", "")
 			writeConfigFile(t, folder, "config.yaml", "")
-		}, []string{"start"}, []string{"tsune start"}},
+		}, []string{"start", "--no-runner"}, []string{"tsune start"}},
 		"a factory that does not load": {func(t *testing.T, folder string) {
 			writeConfigFile(t, folder, "factory/pipelines/default.yaml", "steps: [\n")
-		}, []string{"start"}, []string{"tsune setup check"}},
-		"the first start": {func(*testing.T, string) {}, []string{"start"}, []string{"tsune token create", "tsune reload"}},
+		}, []string{"start", "--no-runner"}, []string{"tsune setup check"}},
+		"the first start": {func(*testing.T, string) {}, []string{"start", "--no-runner"}, []string{"tsune token create", "tsune reload"}},
 		"a token file that is empty": {func(t *testing.T, folder string) {
 			writeConfigFile(t, folder, "state/.gitignore", "*\n")
 			writeConfigFile(t, folder, "state/commands.token", "")
-		}, []string{"start"}, []string{"tsune start"}},
+		}, []string{"start", "--no-runner"}, []string{"tsune start"}},
 		"a lock of another program": {func(t *testing.T, folder string) {
 			wait := stateLockWait
 			stateLockWait = 100 * time.Millisecond
 			t.Cleanup(func() { stateLockWait = wait })
 			state := filepath.Dir(writeConfigFile(t, folder, "state/.gitignore", "*\n"))
 			lockFile(t, state, syscall.LOCK_EX)
-		}, []string{"start"}, []string{"tsune start"}},
+		}, []string{"start", "--no-runner"}, []string{"tsune start"}},
 		"no server": {func(*testing.T, string) {}, []string{"reload"}, []string{"tsune start"}},
 		"a server and no token file": {func(t *testing.T, folder string) {
 			path := writeConfigFile(t, folder, "state/control-plane.json", "")
@@ -162,7 +162,7 @@ func TestStartSaysOnceThatItMadeTheFolder(t *testing.T) {
 	}
 	setTrap(t, here, serveReload(t, nil))
 
-	first, second := mustRun(t, "start"), mustRun(t, "start")
+	first, second := mustRun(t, "start", "--no-runner"), mustRun(t, "start", "--no-runner")
 
 	said := linesAboutANewFolder(folder, first)
 	if len(said) != 1 {
@@ -209,15 +209,15 @@ func TestStartSaysNothingAboutAFolderThatItDidNotMake(t *testing.T) {
 			if err := os.Mkdir(folder, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			return mustRun(t, "start")
+			return mustRun(t, "start", "--no-runner")
 		},
 		"a folder of init": func(t *testing.T, _ string) string {
 			mustRun(t, "init", "--login")
-			return mustRun(t, "start")
+			return mustRun(t, "start", "--no-runner")
 		},
 		"a file that --config names": func(t *testing.T, folder string) string {
 			defer wantAbsent(t, folder)
-			return mustRun(t, "start", "--config", writeConfigFile(t, t.TempDir(), "config.yaml", ""))
+			return mustRun(t, "start", "--no-runner", "--config", writeConfigFile(t, t.TempDir(), "config.yaml", ""))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -316,7 +316,7 @@ func TestStartWarnsAboutAFolderThatEveryUserCanChange(t *testing.T) {
 				t.Fatal(err)
 			}
 			changeMode(t, folder, mode)
-			warned := slices.ContainsFunc(slices.Collect(strings.Lines(mustRun(t, "start"))), func(line string) bool {
+			warned := slices.ContainsFunc(slices.Collect(strings.Lines(mustRun(t, "start", "--no-runner"))), func(line string) bool {
 				return strings.Contains(line, "tsune: warning: ") && strings.Contains(line, folder+" ") && strings.Contains(line, "other users")
 			})
 			if warned != warns {
@@ -353,7 +353,7 @@ func TestEachStartPrintsTheAccountAndWhatNamesIt(t *testing.T) {
 			writeConfigFile(t, folder, "config.yaml", test.settings)
 
 			for _, start := range []string{"first", "second"} {
-				output := mustRun(t, "start")
+				output := mustRun(t, "start", "--no-runner")
 				var said []string
 				for line := range strings.Lines(output) {
 					if strings.Contains(line, "works on GitHub as "+test.account) {

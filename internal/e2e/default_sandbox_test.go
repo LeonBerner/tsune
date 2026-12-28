@@ -26,15 +26,15 @@ const (
 )
 
 func TestAStepOfARunnerThatSaysNothingAboutTheSandboxReachesNothingOfThePerson(t *testing.T) {
-	if _, err := sandbox.New(sandbox.Options{Home: t.TempDir()}); err != nil {
-		t.Skipf("no sandbox here: %v", err)
-	}
+	needSandbox(t)
+	const alone = "env: [ANTHROPIC_API_KEY]\n"
 	for name, test := range map[string]struct {
 		settings string
 		reaches  string
 	}{
-		"it says nothing": {"", "no"},
-		"it turns it off": {"sandbox:\n  enabled: false\n", "yes"},
+		"it says nothing":                    {alone, "no"},
+		"it turns it off":                    {alone + "sandbox:\n  enabled: false\n", "yes"},
+		"it is in tsune start, with no file": {"", "no"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var asked atomic.Int64
@@ -42,8 +42,9 @@ func TestAStepOfARunnerThatSaysNothingAboutTheSandboxReachesNothingOfThePerson(t
 			private := httptest.NewServer(answer)
 			t.Cleanup(private.Close)
 			agent := serveAgent(t, answer)
-			chosen := options{claude: claudeScript, runner: "env: [ANTHROPIC_API_KEY]\n" + test.settings}
+			chosen := options{claude: claudeScript, oneProcess: test.settings == ""}
 			found := prepare(t, chosen)
+			found.runner = test.settings
 			c := found.startPlaneProcess(t, chosen)
 
 			ofThePerson := map[string]string{
@@ -70,7 +71,9 @@ func TestAStepOfARunnerThatSaysNothingAboutTheSandboxReachesNothingOfThePerson(t
 			writeFile(t, filepath.Join(found.root, "factory", "pipelines", "look.yaml"), "description: Test.\nsteps:\n  - name: look\n    run: |\n"+script.String(), 0o600)
 			c.stop()
 			c.start(t)
-			c.startRunnerProcess(t, found.writeRunnerConfig(t, c.address, c.runnerToken))
+			if !chosen.oneProcess {
+				c.startRunnerProcess(t, found.writeRunnerConfig(t, c.address, c.runnerToken))
+			}
 			job := c.startJob(t, "api:look", "look")
 			c.waitForState(t, job.ID, jobs.Done)
 
@@ -90,6 +93,13 @@ func TestAStepOfARunnerThatSaysNothingAboutTheSandboxReachesNothingOfThePerson(t
 				t.Errorf("the file of the step: %v, and the services of the person got %d requests", err, asked.Load())
 			}
 		})
+	}
+}
+
+func needSandbox(t *testing.T) {
+	t.Helper()
+	if _, err := sandbox.New(sandbox.Options{Home: t.TempDir()}); err != nil {
+		t.Skipf("no sandbox here: %v", err)
 	}
 }
 

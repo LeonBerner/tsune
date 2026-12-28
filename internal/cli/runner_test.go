@@ -77,7 +77,7 @@ func runStartUntilListening(t *testing.T, configPath string, flags ...string) st
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	stderr := &cancelOnListen{cancel: cancel}
-	exitCode := Execute(ctx, append([]string{"start", "--config=" + configPath}, flags...), strings.NewReader(""), &bytes.Buffer{}, stderr, "test")
+	exitCode := Execute(ctx, append([]string{"start", "--no-runner", "--config=" + configPath}, flags...), strings.NewReader(""), &bytes.Buffer{}, stderr, "test")
 	if exitCode != 0 {
 		t.Fatalf("start exit code = %d, stderr = %q", exitCode, stderr.body.String())
 	}

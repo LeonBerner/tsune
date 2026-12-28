@@ -491,3 +491,5 @@ func (g *GitHub) SetScopes(scopes string) {
 	g.t.Helper()
 	g.writeText("scopes", scopes)
 }
+
+func (g *GitHub) Folder() string { return g.dir }

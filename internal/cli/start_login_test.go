@@ -125,6 +125,7 @@ func wantLoginNotKept(t *testing.T, folder, output string) {
 }
 
 func TestStartAsksOnceBeforeItUsesTheLoginOfTheGitHubCLI(t *testing.T) {
+	needSandbox(t)
 	folder, github := signedInMachine(t)
 	first := startAt(t)
 	first.wantQuestion(t)
@@ -152,7 +153,7 @@ func TestStartAsksOnceBeforeItUsesTheLoginOfTheGitHubCLI(t *testing.T) {
 		t.Errorf("the folder holds %v, err = %v; want only state, where no step can change the answer", entries, err)
 	}
 
-	second := startWith(t)
+	second := startWithRunner(t)
 	if got := accountOf(t, second, folder); got != "octo" {
 		t.Errorf("the account is %q at the second start, want the one of the login", got)
 	}
@@ -230,7 +231,7 @@ func TestWhatAPersonTypedBeforeTheQuestionIsNoAnswer(t *testing.T) {
 			s := sitAtTerminal(t)
 			s.Type(t, test.before)
 			s.wantSoon(t, "what the person typed", func(seen string) bool { return seen == test.before })
-			s.start(t)
+			s.start(t, "--no-runner")
 			s.wantQuestion(t)
 			s.Type(t, test.answer)
 			if test.yes {
@@ -345,8 +346,9 @@ func TestAServerWithTheLoginSaysThatARunnerNeedsATokenOfItsOwn(t *testing.T) {
 		}
 	})
 	t.Run("not when its own runner gets the login", func(t *testing.T) {
-		signedInMachine(t)
-		server := startWith(t, "--gh-login=yes")
+		folder, _ := signedInMachine(t)
+		writeConfigFile(t, folder, "runner.yaml", withoutSandbox)
+		server := startWithRunner(t, "--gh-login=yes")
 		server.wait(t)
 		if strings.Contains(logOf(server), "tsune runner start") {
 			t.Errorf("start sends the person to a second runner:\n%s", logOf(server))
@@ -399,7 +401,7 @@ func TestAnAnswerThatAnotherUserCanWriteIsNoAnswer(t *testing.T) {
 				t.Errorf("code = 0, want no server on an answer that another user can give:\n%s", output)
 			}
 			wantAll(t, output, path, "other users", sayYes)
-			asked := startAt(t)
+			asked := startAt(t, "--no-runner")
 			asked.wantQuestion(t)
 			if calls := usesOfTheLogin(github); len(calls) != before {
 				t.Errorf("Tsune used the login before a new answer: %q", calls[before:])
@@ -570,7 +572,7 @@ func TestStartDoesNotAskWhenItHasAnotherWayToGitHub(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			folder, github := signedInMachine(t)
 			prepare(t, folder)
-			s := startAt(t)
+			s := startAt(t, "--no-runner")
 			s.wantServer(t)
 			s.stop()
 			if code := s.end(t); code != 0 || loginQuestion.MatchString(s.Seen()) {

@@ -56,7 +56,7 @@ func (found outside) startPlaneProcess(t *testing.T, chosen options) *crashable 
 	t.Helper()
 	address := freeAddress(t)
 	c := &crashable{configPath: found.writeConfig(t, chosen, address), runsSteps: chosen.oneProcess}
-	if chosen.oneProcess {
+	if chosen.oneProcess && found.runner != "" {
 		writeFile(t, filepath.Join(found.root, "runner.yaml"), "data_directory: runner-data\n"+found.runner, 0o600)
 	}
 	path := filepath.Join(found.root, "jobs.db")

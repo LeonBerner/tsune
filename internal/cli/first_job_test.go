@@ -43,7 +43,7 @@ func requireRefusedStart(t *testing.T) string {
 
 func TestStartWithNoRepositoryNamesTheCommandThatConnectsOne(t *testing.T) {
 	_, configPath := otherFolder(t)
-	requireNextCommands(t, mustRun(t, "start", "--config", configPath), configPath, "tsune project add")
+	requireNextCommands(t, mustRun(t, "start", "--no-runner", "--config", configPath), configPath, "tsune project add")
 }
 
 func TestTheStepsOfInitEndWithTheFirstJob(t *testing.T) {
