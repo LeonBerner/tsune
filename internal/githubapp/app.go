@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/LeonBerner/tsune/internal/forge"
+	"github.com/LeonBerner/tsune/internal/platform/redirect"
 )
 
 const (
@@ -109,13 +110,19 @@ func refuses(response *http.Response, message string) bool {
 }
 
 func New(id int64, key *rsa.PrivateKey) *App {
-	return &App{id: id, key: key, baseURL: defaultBaseURL, client: &http.Client{Timeout: requestTimeout}, now: time.Now, installations: map[string]int64{}, cached: map[string]token{}}
+	return &App{id: id, key: key, baseURL: defaultBaseURL, client: withinAddress(&http.Client{Timeout: requestTimeout}), now: time.Now, installations: map[string]int64{}, cached: map[string]token{}}
 }
 
 func (a *App) WithBaseURL(url string, client *http.Client) *App {
 	a.baseURL = strings.TrimSuffix(url, "/")
-	a.client = client
+	a.client = withinAddress(client)
 	return a
+}
+
+func withinAddress(client *http.Client) *http.Client {
+	own := *client
+	own.CheckRedirect = redirect.WithinAddress
+	return &own
 }
 
 func parseKey(body []byte) (*rsa.PrivateKey, error) {
@@ -202,7 +209,7 @@ func (a *App) mint(ctx context.Context, permissions map[string]string, repositor
 			return token{}, fmt.Errorf("invalid repository %q", repository)
 		}
 		other, name, _ := strings.Cut(repository, "/")
-		if !strings.EqualFold(other, owner) {
+		if !sameOwner(other, owner) {
 			return token{}, fmt.Errorf("one token cannot reach both %s and %s, which have different owners", repositories[0], repository)
 		}
 		names[index] = name
@@ -217,14 +224,27 @@ func (a *App) mint(ctx context.Context, permissions map[string]string, repositor
 	}
 	request := map[string]any{"repositories": names, "permissions": permissions}
 	var reply struct {
-		Token     string    `json:"token"`
-		ExpiresAt time.Time `json:"expires_at"`
+		Token        string    `json:"token"`
+		ExpiresAt    time.Time `json:"expires_at"`
+		Repositories []struct {
+			Name  string  `json:"name"`
+			Owner account `json:"owner"`
+		} `json:"repositories"`
 	}
 	status, err := a.call(ctx, http.MethodPost, "/app/installations/"+strconv.FormatInt(installation, 10)+"/access_tokens", request, &reply)
-	if status == http.StatusNotFound || status == http.StatusUnprocessableEntity {
+	doubtful := status == http.StatusNotFound || status == http.StatusUnprocessableEntity
+	if err == nil {
+		for _, reached := range reply.Repositories {
+			if err = reached.Owner.mustBe(owner, owner+"/"+reached.Name); err != nil {
+				break
+			}
+		}
+		doubtful = err != nil || remembered && len(reply.Repositories) == 0
+	}
+	if doubtful {
 		a.forget(repositories[0])
 		if remembered {
-			// A person can install the App again, and it then has a new ID.
+			// The ID can be old, because a person can install the App again and an owner can change their name.
 			return a.mint(ctx, permissions, repositories...)
 		}
 	}
@@ -237,6 +257,22 @@ func (a *App) mint(ctx context.Context, permissions map[string]string, repositor
 	return token{value: reply.Token, expires: reply.ExpiresAt}, nil
 }
 
+type account struct {
+	Login string `json:"login"`
+}
+
+func (a account) mustBe(owner, repository string) error {
+	if a.Login == "" {
+		return fmt.Errorf("GitHub did not name the owner of %s", repository)
+	}
+	if !sameOwner(a.Login, owner) {
+		return refusal{fmt.Errorf("%s now belongs to %s and not to %s. Change the repository in the settings of Tsune to its new name", repository, a.Login, owner)}
+	}
+	return nil
+}
+
+func sameOwner(a, b string) bool { return strings.EqualFold(a, b) }
+
 func (a *App) installation(ctx context.Context, repository string) (id int64, remembered bool, err error) {
 	a.mu.Lock()
 	id, remembered = a.installations[repository]
@@ -245,11 +281,16 @@ func (a *App) installation(ctx context.Context, repository string) (id int64, re
 		return id, true, nil
 	}
 	var reply struct {
-		ID int64 `json:"id"`
+		ID      int64   `json:"id"`
+		Account account `json:"account"`
 	}
 	status, err := a.call(ctx, http.MethodGet, "/repos/"+repository+"/installation", nil, &reply)
 	if status == http.StatusNotFound {
 		return 0, false, refusal{fmt.Errorf("the GitHub App is not installed on %s", repository)}
+	}
+	if err == nil {
+		owner, _, _ := strings.Cut(repository, "/")
+		err = reply.Account.mustBe(owner, repository)
 	}
 	if err != nil {
 		return 0, false, fmt.Errorf("find the GitHub App's installation on %s: %w", repository, err)
@@ -342,7 +383,7 @@ func (a *App) request(ctx context.Context, method, path, token string, body, rep
 	}
 	response, err := a.client.Do(request)
 	if err != nil {
-		return 0, err
+		return 0, redirect.Cause(err)
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxReplyBytes))

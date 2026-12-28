@@ -44,6 +44,10 @@ a request to a host that the credential is bound to
   because a host can publish those.
 - Give a token as little as it needs. If you widen `githubapp.Permissions`, you widen what every run can
   do. A right that one call needs gets a token of its own, as `RerunPermissions` does.
+- A token of the GitHub App is only for the owner that the caller named. GitHub follows a repository to its new
+  owner, but Tsune checked the access of a person under the old one. So `internal/githubapp` checks the owner of
+  the installation, and the owner of each repository in the answer with the token. It remembers an installation only after
+  this check. It drops a token that fails the check, and names it in no error.
 - An agent gets the token that only reads. `forgeauth.ForAgent` puts it in place of the one that
   writes. Without `TSUNE_FORGE_AGENT_TOKEN`, the agent keeps the token of its step.
 - To remove the tokens of a step, ask `forgeauth.HoldsToken`. It is the only complete list of the
@@ -73,8 +77,8 @@ a request to a host that the credential is bound to
   `bearer.RoundTrip` of `api/runner/sdk`, because `http.Client` can give back the redirect of a stream without a
   call of `CheckRedirect`.
 - `http.Client` sends a body again on some redirects, and a token to each port of the same host. So the clients
-  of Forgejo and of the webhook, and those that send a client secret to Linear or GitHub, have
-  `redirect.WithinAddress` as their `CheckRedirect`. It follows a redirect only to the same scheme, host and
+  of Forgejo, of the GitHub App and of the webhook have `redirect.WithinAddress` as their `CheckRedirect`. So do
+  those that send a client secret to Linear or GitHub. It follows a redirect only to the same scheme, host and
   port, and only with the same method. Give a new client with a credential the same rule.
 - Report an error of such a client through `redirect.Cause`. Else it can show the whole address of a request or
   of a redirect.
@@ -200,6 +204,7 @@ the other.
 | Boundary | The test that holds it |
 | --- | --- |
 | A runner token calls no method of a person | `TestARunnerTokenCallsNoMethodOfAPerson` in `internal/controlplane` |
+| A token of the GitHub App is only for the owner that the caller named, and the login of the App stays at the address of GitHub | `TestATokenIsForTheOwnerThatTheCallerNamed`, `TestARememberedInstallationIsForTheOwnerThatTheCallerNamed`, `TestATokenForAnotherOwnerNeverReachesTheCaller` and `TestTheLoginOfTheAppStaysAtTheAddressOfGitHub` in `internal/githubapp` |
 | A placeholder gets its value only at its own hosts, on every kind of runner | `TestEveryRunnerBindsTheSamePlaceholdersToTheSameHosts` in `internal/agentrunner` |
 | The steps of a local runner are in the sandbox until `runner.yaml` turns it off, also those of `tsune start`, and a runner that cannot run the sandbox does not start | `TestTheStepsOfALocalRunnerAreInTheSandboxUntilTheFileTurnsItOff` in `internal/runnerconfig`, `TestAStepOfARunnerThatSaysNothingAboutTheSandboxReachesNothingOfThePerson` in `internal/e2e`, `TestARunnerThatCannotRunTheSandboxDoesNotStart` in `cmd/tsune` |
 | The proxy of a sandboxed runner opens no private address that `sandbox.reach` does not name, and never the address in `control_plane` | `TestTheProxyOfASandboxedRunnerOpensOnlyReach` in `internal/agentrunner`, `TestReachNeverOpensTheControlPlane` in `internal/egress` |
