@@ -501,30 +501,28 @@ func checkpointGitEnv(base []string) []string {
 }
 
 // resolveCheckpointBase reads whole names only, because git takes a tag before a
-// branch on origin when a name is short. The branch in except is never the base,
-// and a job with a base branch has no other base.
+// branch on origin when a name is short. The base is the base branch of the job, or
+// else the default branch of the forge, and never the branch in except.
 func resolveCheckpointBase(ctx context.Context, git workspaceGit, baseBranch, except string) (string, error) {
-	candidates := []string{originHead, originBranches + "main", originBranches + "master"}
+	base := originHead
 	if baseBranch != "" {
-		candidates = []string{originBranches + baseBranch}
+		base = originBranches + baseBranch
 	}
-	for _, candidate := range candidates {
-		found, _, err := git.answer(ctx, "show-ref", "--verify", "--quiet", candidate)
-		if err != nil {
-			return "", fmt.Errorf("look for %s: %w", candidate, err)
-		}
-		if !found {
-			continue
-		}
-		name, err := branchName(ctx, git, candidate)
-		if err != nil {
-			return "", fmt.Errorf("read the name of %s: %w", candidate, err)
-		}
-		if except == "" || name != except {
-			return candidate, nil
-		}
+	found, _, err := git.answer(ctx, "show-ref", "--verify", "--quiet", base)
+	if err != nil {
+		return "", fmt.Errorf("look for %s: %w", base, err)
 	}
-	return "", nil
+	if !found {
+		return "", nil
+	}
+	name, err := branchName(ctx, git, base)
+	if err != nil {
+		return "", fmt.Errorf("read the name of %s: %w", base, err)
+	}
+	if except != "" && name == except {
+		return "", nil
+	}
+	return base, nil
 }
 
 func ensureCommit(ctx context.Context, git workspaceGit, baseSHA string) error {

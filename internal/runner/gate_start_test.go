@@ -2,6 +2,7 @@ package runner
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
@@ -52,15 +53,18 @@ func TestAGateShowsWhereTheWorkStarts(t *testing.T) {
 	}
 }
 
-func TestTheBranchOfTheJobIsNeverItsOwnBase(t *testing.T) {
+func TestAJobThatNamesNoBaseBranchHasOnlyTheDefaultBranchOfTheForgeAsItsBase(t *testing.T) {
 	bare := seedRemote(t, "", "")
-	runTestShell(t, bare, "git branch tsune/j_1 main\ngit symbolic-ref HEAD refs/heads/tsune/j_1")
-	if base := (gateRepository{}).saved(t, bare, "").BaseRef; base != originBranches+"main" {
-		t.Errorf("the base is %q, want main", base)
-	}
-	runTestShell(t, bare, "git branch -D main")
-	if base := (gateRepository{}).saved(t, bare, "").BaseRef; base != "" {
-		t.Errorf("the base is %q, want none", base)
+	for name, checkout := range map[string]string{
+		"no default branch":                           `git clone --quiet "$REMOTE" . && git remote set-head origin --delete && git rev-parse --quiet --verify refs/remotes/origin/main`,
+		"the branch of the job as the default branch": `git clone --quiet "$REMOTE" . && git update-ref refs/remotes/origin/tsune/j_1 HEAD && git remote set-head origin tsune/j_1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			repository := gateRepository{checkout: strings.ReplaceAll(checkout, "$REMOTE", "file://"+bare)}
+			if base := repository.saved(t, bare, "").BaseRef; base != "" {
+				t.Errorf("the base is %q, want none", base)
+			}
+		})
 	}
 }
 
