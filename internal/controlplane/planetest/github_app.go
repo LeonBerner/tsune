@@ -4,10 +4,13 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -34,6 +37,7 @@ var appKey = sync.OnceValues(func() ([]byte, error) {
 type githubApp struct {
 	refusal   string
 	installed map[string]bool
+	owners    []string
 	looks     map[string]int
 	meeting   *meeting
 }
@@ -124,9 +128,48 @@ func (g *GitHubAPI) mountApp(mux *http.ServeMux) {
 		answer(w, http.StatusOK, map[string]any{"id": 7, "slug": AppSlug})
 	}))
 	mux.HandleFunc("GET /repos/{owner}/{name}/installation", asApp(g.installation))
-	mux.HandleFunc("POST /app/installations/{id}/access_tokens", asApp(func(w http.ResponseWriter, _ *http.Request) {
-		answer(w, http.StatusCreated, map[string]any{"token": AppToken, "expires_at": time.Now().Add(time.Hour).UTC()})
-	}))
+	mux.HandleFunc("POST /app/installations/{id}/access_tokens", asApp(g.accessToken))
+}
+
+const firstInstallation = 11
+
+func (g *GitHubAPI) installationOf(owner string) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	index := slices.Index(g.app.owners, owner)
+	if index < 0 {
+		index = len(g.app.owners)
+		g.app.owners = append(g.app.owners, owner)
+	}
+	return firstInstallation + index
+}
+
+func (g *GitHubAPI) accessToken(w http.ResponseWriter, r *http.Request) {
+	var asked struct {
+		Repositories []string `json:"repositories"`
+	}
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil || json.NewDecoder(r.Body).Decode(&asked) != nil {
+		answer(w, http.StatusBadRequest, map[string]string{"message": "Problems parsing JSON"})
+		return
+	}
+	index := id - firstInstallation
+	g.mu.Lock()
+	known := index >= 0 && index < len(g.app.owners)
+	var owner string
+	if known {
+		owner = g.app.owners[index]
+	}
+	g.mu.Unlock()
+	if !known {
+		answer(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+		return
+	}
+	var repositories []map[string]any
+	for _, name := range asked.Repositories {
+		repositories = append(repositories, map[string]any{"name": name, "full_name": owner + "/" + name, "owner": map[string]string{"login": owner}})
+	}
+	answer(w, http.StatusCreated, map[string]any{"token": AppToken, "expires_at": time.Now().Add(time.Hour).UTC(), "repositories": repositories})
 }
 
 func asApp(next http.HandlerFunc) http.HandlerFunc {
@@ -161,5 +204,6 @@ func (g *GitHubAPI) installation(w http.ResponseWriter, r *http.Request) {
 		answer(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
 		return
 	}
-	answer(w, http.StatusOK, map[string]any{"id": 11})
+	owner := strings.ToLower(r.PathValue("owner"))
+	answer(w, http.StatusOK, map[string]any{"id": g.installationOf(owner), "account": map[string]string{"login": owner}})
 }

@@ -109,11 +109,28 @@ If the job fails before any step runs, `tsune job show <job>` and the job page s
 
 | Message | Fix |
 | --- | --- |
-| `the GitHub App is not installed on owner/name` | Install the app on that repository, as in step 3 |
+| `the GitHub App is not installed on owner/name` | Install the app on that repository, as in step 3. If the repository moved, see [When a repository gets a new owner](#when-a-repository-gets-a-new-owner) |
+| `owner/name now belongs to other and not to owner` | The repository moved, or its owner has a new name. [Change the repository to its new name](#when-a-repository-gets-a-new-owner) |
 | `GitHub replied 422: The permissions requested are not granted to this installation` | The app or its installation is missing a permission. [Change the app's permissions](#change-the-apps-permissions) |
 
 You can add more projects with `tsune project add owner/name` or on Settings → Projects, with no restart.
 Install the app on each one first.
+
+### When a repository gets a new owner
+
+Tsune makes a token only for the owner that its settings name. If a repository moves to another owner, or its
+owner changes their name, Tsune makes no new token for the old name.
+
+1. Check that the app is installed for the new owner. An app with **Only on this account** works only for the
+   account that owns the app.
+2. If `config.yaml` names the repository, change each use of the old name, such as in `github.repositories` and
+   `projects`. Then run `tsune reload`.
+3. If you added it with `tsune project add` or on Settings → Projects, remove the old name and add the new one.
+4. Change the name in each automation that you made in the web app. For each forge access token with the old name,
+   make a new one with `tsune token create`.
+
+An open job keeps the old name, so Tsune does not follow or merge its pull request. Finish that pull request by hand, or
+start the job again under the new name.
 
 ## Read the key from a password manager
 
