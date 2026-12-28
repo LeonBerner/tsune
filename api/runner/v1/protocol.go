@@ -124,9 +124,10 @@ type Checkpoint struct {
 	// it. It is empty when HeadSHA does not contain it.
 	BranchHead string `json:"branch_head,omitempty"`
 	BaseRef    string `json:"base_ref,omitempty"`
-	BaseSHA    string `json:"base_sha,omitempty"`
-	Patch      []byte `json:"patch,omitempty"`
-	Worktree   []byte `json:"worktree,omitempty"`
+	// BaseSHA is a commit that the work builds on and Patch does not list. It is empty when Patch lists every commit.
+	BaseSHA  string `json:"base_sha,omitempty"`
+	Patch    []byte `json:"patch,omitempty"`
+	Worktree []byte `json:"worktree,omitempty"`
 	// Tree is the Git tree of the workspace with Worktree applied.
 	Tree         string            `json:"tree,omitempty"`
 	ControlFiles map[string]string `json:"control_files,omitempty"`

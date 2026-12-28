@@ -141,7 +141,8 @@ A checkpoint is the change of the job and some control files, at most 4 MiB in a
 | `patch` | Each commit of the job, parents first, in base64. It has the form below |
 | `worktree` | The changes not committed, as `git diff --binary --full-index` writes them, in base64 |
 | `tree` | The Git tree of `head_sha` with `worktree` applied |
-| `base_ref`, `base_sha` | The base branch and where the job left it, for a person to read |
+| `base_ref` | The base branch. It is empty when the `checkout` step left none. Then [an approval counts only in one case](gates.md#new-commits-on-the-branch) |
+| `base_sha` | A commit that the work builds on and `patch` does not list. It is empty when `patch` lists every commit of the work |
 | `control_files` | The control files by name |
 | `start` | Where the work starts, when that is not the tip of the base branch. It has the `base_branch`, the `sha` and how many commits the work is `behind`. That is 0 when a shallow clone cannot count them. Without a `sha`, the work has no history in common with the base branch |
 | `allowed_secrets` | A hash of each secret that a person allowed, so that a later run does not stop at it |
