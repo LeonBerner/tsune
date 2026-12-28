@@ -195,24 +195,30 @@ func TestAStepReadsTheFactoryAndRunsTsune(t *testing.T) {
 	}
 }
 
-func warningsOf(t *testing.T, folder, settings string) []string {
+func warningsAtStart(t *testing.T, folder, settings string) (found []string, refusal error) {
 	t.Helper()
 	t.Setenv("TSUNE_READ_TOKEN", "fixture-read")
 	path := writeConfigFile(t, folder, "runner.yaml", sandboxedRunnerBody+settings)
 	var stderr bytes.Buffer
-	if _, err := executorOf(t, &commandOptions{configPath: path, stderr: &stderr}); err != nil {
-		t.Fatal(err)
-	}
-	var found []string
+	_, refusal = executorOf(t, &commandOptions{configPath: path, stderr: &stderr})
 	for line := range strings.Lines(stderr.String()) {
 		if strings.Contains(line, "warning") {
 			found = append(found, line)
 		}
 	}
+	return found, refusal
+}
+
+func warningsOf(t *testing.T, folder, settings string) []string {
+	t.Helper()
+	found, err := warningsAtStart(t, folder, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return found
 }
 
-func TestARunnerWarnsOnceThatNoStepCanRunTsune(t *testing.T) {
+func TestARunnerRefusesOnLinuxAndWarnsOnceOnMacOSWhenNoStepCanRunTsune(t *testing.T) {
 	folder := newRunnerFolder(t)
 	executable, err := os.Executable()
 	if err != nil {
@@ -223,7 +229,21 @@ func TestARunnerWarnsOnceThatNoStepCanRunTsune(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, closed := range map[string]string{"the folder of tsune": filepath.Dir(executable), "tsune": executable} {
-		found := warningsOf(t, folder, "  deny: ["+strconv.Quote(closed)+"]\n")
+		settings := "  deny: [" + strconv.Quote(closed) + "]\n"
+		if runtime.GOOS == "linux" {
+			_, err := warningsAtStart(t, folder, settings)
+			if err == nil {
+				t.Errorf("%s in sandbox.deny: the runner started, but each step starts through tsune", name)
+				continue
+			}
+			for _, want := range []string{"sandbox: no step can ", executable, closed, "Each step starts through this program", "another folder"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("%s in sandbox.deny: the refusal %q lacks %q", name, err, want)
+				}
+			}
+			continue
+		}
+		found := warningsOf(t, folder, settings)
 		if len(found) != 1 {
 			t.Errorf("%s in sandbox.deny gives the warnings %q, want one", name, found)
 			continue
