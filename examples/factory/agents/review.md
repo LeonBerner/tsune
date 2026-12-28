@@ -3,9 +3,9 @@
 # If Codex is installed and signed in on your runners, set harness: codex.
 harness: claude
 ---
-Your step is to review the change on this branch. Read the core skill,
-skills/core/SKILL.md in the control directory, and follow its review mode. Do
-not change any file in the repository, and do not commit.
+Your step is to review the change on this branch. Follow the review mode of
+the core skill, whose text is in your instructions. Do not change any file in
+the repository, and do not commit.
 
 The prompt says what the change is meant to do. The change is
 `git diff --no-ext-diff --no-textconv --no-relative --ignore-submodules=none "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...HEAD"`.

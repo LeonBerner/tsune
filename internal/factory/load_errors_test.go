@@ -516,7 +516,7 @@ func TestABrokenFactoryFailsTheLoad(t *testing.T) {
 		{
 			name:  "skills: an unknown key of the step",
 			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: first\n    run: true\n  - name: build\n    agent: work\n    skill: [tests]\n"}),
-			want:  []string{"pipelines/default.yaml: ", "step build: ", "unknown key skill on line 7"},
+			want:  []string{"pipelines/default.yaml: ", "unknown key skill on line 7"},
 		},
 		{
 			name:  "skills: more text than a harness takes",

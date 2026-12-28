@@ -371,10 +371,10 @@ func (x *GetStatsResponse) GetContext() *ContextTokens {
 }
 
 // ContextTokens estimates, at four bytes a token, what Tsune put into its
-// agents' context before their task. That is the router skill, the
-// repository's CLAUDE.md and AGENTS.md, and their instructions. The
-// instructions say where they work, and hold the factory's rules, the skills
-// index and the agent file's prompt. tokens over runs
+// agents' context before their task. That is the repository's CLAUDE.md and
+// AGENTS.md, and their instructions. The instructions say where they work, and
+// hold the factory's rules, the text of the step's skills and the agent file's
+// prompt. tokens over runs
 // is the context a run starts with, so a factory that grows shows here.
 type ContextTokens struct {
 	state protoimpl.MessageState `protogen:"open.v1"`

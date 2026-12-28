@@ -150,6 +150,7 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 						existing.timeoutMillis = 0
 						existing.idleTimeoutMillis = 0
 						existing.options = contract.AgentOptions{}
+						existing.skills = nil
 						existing.budget = nil
 					}
 				case override.trigger != nil:
@@ -185,6 +186,7 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 						existing.timeoutMillis = 0
 						existing.idleTimeoutMillis = 0
 						existing.options = contract.AgentOptions{}
+						existing.skills = nil
 						existing.budget = nil
 					}
 				case override.hasCommand:
@@ -199,6 +201,9 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 						existing.idleTimeoutMillis = override.idleTimeoutMillis
 					}
 					existing.options = contract.MergeAgentOptions(existing.options, override.options)
+					if override.hasSkills {
+						existing.skills = override.skills
+					}
 					existing.budget = OverrideBudget(existing.budget, override.budget)
 				default:
 					if existing.gate != nil {
@@ -211,6 +216,9 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 						if override.options != (contract.AgentOptions{}) {
 							return rawPipeline{}, fmt.Errorf("%s: step %s: gate steps cannot set %s", name, override.name, contract.AgentOptionNames("or"))
 						}
+						if override.hasSkills {
+							return rawPipeline{}, fmt.Errorf("%s: step %s: gate steps cannot set skills", name, override.name)
+						}
 						if override.budget != nil {
 							return rawPipeline{}, fmt.Errorf("%s: step %s: only a step that runs a command takes a budget", name, override.name)
 						}
@@ -220,6 +228,9 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 						}
 						if override.options != (contract.AgentOptions{}) {
 							return rawPipeline{}, fmt.Errorf("%s: step %s: trigger steps cannot set %s", name, override.name, contract.AgentOptionNames("or"))
+						}
+						if override.hasSkills {
+							return rawPipeline{}, fmt.Errorf("%s: step %s: trigger steps cannot set skills", name, override.name)
 						}
 						if override.budget != nil {
 							return rawPipeline{}, fmt.Errorf("%s: step %s: only a step that runs a command takes a budget", name, override.name)
@@ -232,6 +243,9 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 							existing.idleTimeoutMillis = override.idleTimeoutMillis
 						}
 						existing.options = contract.MergeAgentOptions(existing.options, override.options)
+						if override.hasSkills {
+							existing.skills = override.skills
+						}
 						existing.budget = OverrideBudget(existing.budget, override.budget)
 					}
 				}
@@ -363,6 +377,7 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 				TimeoutMillis:     step.timeoutMillis,
 				IdleTimeoutMillis: step.idleTimeoutMillis,
 				AgentOptions:      contract.MergeAgentOptions(done.options, step.options),
+				Skills:            slices.Clone(step.skills),
 				Budget:            step.budget,
 			}
 		}

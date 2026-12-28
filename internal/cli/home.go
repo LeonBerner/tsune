@@ -144,8 +144,8 @@ type listedSkill struct {
 	Path string
 }
 
-// homeSkills leaves out the skills in taken, because the shipped agents depend on the factory's
-// skills. A skill that does not read only gets a warning, so one repository's mistake does not stop
+// homeSkills leaves out the skills in taken, because the agent has the text of the factory's skill
+// of that name. A skill that does not read only gets a warning, so one repository's mistake does not stop
 // its projects' jobs.
 func homeSkills(taken []string, warn io.Writer) []listedSkill {
 	_, directory, cloned := homeClone()
@@ -177,7 +177,7 @@ func homeSkills(taken []string, warn io.Writer) []listedSkill {
 			case skill.Name != filepath.Base(relative):
 				fmt.Fprintf(warn, "tsune: left out the home repository's skill in %s: SKILL.md names the skill %q, not its folder's\n", relative, skill.Name)
 			case slices.Contains(taken, skill.Name):
-				fmt.Fprintf(warn, "tsune: left out the home repository's skill in %s: the factory has a skill %s, which wins\n", relative, skill.Name)
+				fmt.Fprintf(warn, "tsune: left out the home repository's skill in %s: the step names the skill %s of the factory, which wins\n", relative, skill.Name)
 			case slices.ContainsFunc(skills, func(listed listedSkill) bool { return listed.Name == skill.Name }):
 				fmt.Fprintf(warn, "tsune: left out the home repository's skill in %s: the home has another skill %s, listed first\n", relative, skill.Name)
 			default:

@@ -19,7 +19,7 @@ import (
 
 // snapshotVersion is the layout of an encoded snapshot. Raise it when a
 // snapshot written by this version could not be read by the one before.
-const snapshotVersion = 2
+const snapshotVersion = 3
 
 const maxCachedConfigs = 32
 

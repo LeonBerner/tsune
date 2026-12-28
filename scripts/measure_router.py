@@ -5,7 +5,7 @@ past jobs, and compares them with `tsune eval compare --wait`:
 
   router      the factory as it is
   implement   agents/implement.md with the prompt from before the router, kept beside this script
-  baseline    that prompt, and no skills/ folder at all
+  baseline    that prompt, no skills/ folder at all, and no step that names a skill
 
 With --prune it adds one variant for each principle file in skills/core/references/principles:
 the router without that file, and without every table row or sentence that links to it, so the
@@ -54,6 +54,10 @@ STEPS = re.compile(r"^steps:[ \t]*(?:#.*)?$", re.MULTILINE)
 # A line that starts a top-level key, which ends the steps: list.
 TOP_LEVEL = re.compile(r"^[^\s#-]", re.MULTILINE)
 STEP_ITEM = re.compile(r"^([ \t]*)- ", re.MULTILINE)
+# The skills: key of a step, with its list in brackets or as items on the lines after it.
+SKILLS_KEY = re.compile(
+    r"^([ \t]+)skills:[ \t]*(?:\[[^\]]*\][ \t]*(?:#.*)?(?:\n|\Z)|(?:#.*)?\n(?:\1[ \t]*- .*(?:\n|\Z))+)", re.MULTILINE
+)
 HOLDOUT_STEP = "holdout"
 
 
@@ -82,6 +86,8 @@ def without_router(factory):
 def without_skills(factory):
     """Takes the skills: list out of each step of each pipeline, because a pipeline that names a
     skill that is not in skills/ does not load."""
+    for path in sorted((factory / "pipelines").glob("*.yaml")):
+        path.write_text(SKILLS_KEY.sub("", path.read_text(encoding="utf-8")), encoding="utf-8")
 
 
 def links_to(line, source, target):
@@ -195,6 +201,7 @@ def build(factory, skills, out, with_prune, holdout=None):
     baseline = out / "baseline"
     shutil.copytree(implement, baseline)
     shutil.rmtree(baseline / "skills")
+    without_skills(baseline)
     variants.append(Variant("baseline", f"{IMPLEMENT} without the router, and no skills/"))
 
     if with_prune:

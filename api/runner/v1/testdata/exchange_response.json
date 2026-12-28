@@ -35,7 +35,7 @@
         "files": {
           "prompts/plan.md": "Plan it."
         },
-        "pipeline_steps": [
+        "run_steps": [
           {
             "name": "plan",
             "run": "claude -p",

@@ -130,13 +130,14 @@ type RunRequest struct {
 	Vars      map[string]string `json:"vars,omitempty"`
 	Inputs    map[string]string `json:"inputs,omitempty"`
 	Prompt    string            `json:"prompt"`
-	// Files are the factory's agents, prompts, scripts and skills, by a path
-	// FilePath matches, such as prompts/plan.md or skills/core/SKILL.md. They
-	// are written to the control directory.
+	// Files are the factory's agents, prompts and scripts, and the skills that
+	// a step of the pipeline names, by a path FilePath matches, such as
+	// prompts/plan.md or skills/core/SKILL.md. They are written to the control
+	// directory.
 	Files map[string]string `json:"files,omitempty"`
-	// Steps had the key "steps" before Checkpoint.Tree, so an older Tsune in a
+	// Steps had the key "pipeline_steps" before Step.Skills, so an older Tsune in a
 	// runner image finds no step to run.
-	Steps         []Step `json:"pipeline_steps"`
+	Steps         []Step `json:"run_steps"`
 	TimeoutMillis int64  `json:"timeout_millis"`
 	GitName       string `json:"git_name"`
 	GitEmail      string `json:"git_email"`

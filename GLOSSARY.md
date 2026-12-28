@@ -167,18 +167,19 @@ _Avoid_: pin, version
 ## Skills
 
 **Skill**:
-A folder under `skills/` with a `SKILL.md` that tells an agent how to work, in any harness.
+A folder under `skills/` with a `SKILL.md` that tells an agent how to work, in any harness. A step
+names its skills, and its agents get their text.
 _Avoid_: prompt, rule
 
 **Router**:
-The `core` skill. An agent reads it first, and it sends the agent to a playbook and to the
-principles that apply. Its review mode is for an agent that judges a change instead of making one.
+The `core` skill. It sends the agent to a playbook and to the principles that apply. Its review mode
+is for an agent that judges a change instead of making one.
 _Avoid_: dispatcher, orchestrator
 
 **Context tokens**:
 An estimate, at four bytes a token, of what Tsune gives an agent before its task. That is its
-system prompt, the router, and the repository's `CLAUDE.md` and `AGENTS.md`. The system prompt
-holds where the agent works, `prompts/rules.md`, the skills index and the agent file's prompt. A
+system prompt, and the repository's `CLAUDE.md` and `AGENTS.md`. The system prompt holds where the
+agent works, `prompts/rules.md`, the text of the step's skills and the agent file's prompt. A
 run's context tokens are its agents' added up.
 _Avoid_: context budget, prompt size
 

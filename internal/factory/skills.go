@@ -9,8 +9,13 @@ import (
 	"slices"
 	"strings"
 
+	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"go.yaml.in/yaml/v3"
 )
+
+// The instructions of an agent are one argument of its harness, and Linux takes
+// at most 128 KiB in one.
+const maxStepSkills = 64 << 10
 
 type Skill struct {
 	Name        string
@@ -43,14 +48,47 @@ func ParseSkill(body string) (Skill, error) {
 	return skill, nil
 }
 
+// stepSkills gives each name once, at its first place.
+func stepSkills(names []string, sources map[string]string) ([]string, error) {
+	var skills []string
+	total := 0
+	for _, name := range names {
+		if slices.Contains(skills, name) {
+			continue
+		}
+		body, ok := sources[skillsKind.directory+"/"+name+"/SKILL.md"]
+		if !ok || strings.Contains(name, "/") {
+			return nil, fmt.Errorf("skill %q is not in %s/", name, skillsKind.directory)
+		}
+		skills = append(skills, name)
+		total += len(body)
+	}
+	if total > maxStepSkills {
+		return nil, fmt.Errorf("the SKILL.md files of its skills are %d bytes together, and a step takes at most %d KiB", total, maxStepSkills>>10)
+	}
+	return skills, nil
+}
+
+// FilesFor gives what a run of the pipeline carries. It has all agents, because
+// a script can start one by a name that nobody can find before.
+func (f *Factory) FilesFor(pipeline Pipeline) map[string]string {
+	files := maps.Clone(f.Files)
+	maps.DeleteFunc(files, func(file, _ string) bool {
+		relative, ok := strings.CutPrefix(file, skillsKind.directory+"/")
+		folder, _, _ := strings.Cut(relative, "/")
+		return ok && !slices.ContainsFunc(pipeline.Steps, func(step runnerv1.Step) bool { return slices.Contains(step.Skills, folder) })
+	})
+	return files
+}
+
 var (
 	link     = regexp.MustCompile(`\[[^\]]*\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)`)
 	codeSpan = regexp.MustCompile("``.*?``|`[^`]*`")
 	scheme   = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
 )
 
-// CheckSkills refuses a relative link that leaves skills/, because a run
-// carries only that folder.
+// CheckSkills refuses a relative link that leaves skills/. It accepts one to
+// another skill, whose files a run has only if its pipeline names that skill too.
 func CheckSkills(files map[string]string) []error {
 	var paths []string
 	inside := map[string]bool{".": true}

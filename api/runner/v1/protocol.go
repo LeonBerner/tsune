@@ -260,9 +260,9 @@ type Agent struct {
 	// none apart.
 	CachedInputTokens *int64 `json:"cached_input_tokens,omitempty"`
 	// ContextTokens estimates what Tsune put into the agent's context before
-	// its task, at four bytes a token. That is its instructions, the router
-	// skill, and the repository's CLAUDE.md and AGENTS.md. It is zero when
-	// nothing measured it.
+	// its task, at four bytes a token. That is its instructions, with the text
+	// of the step's skills, and the repository's CLAUDE.md and AGENTS.md. It is
+	// zero when nothing measured it.
 	ContextTokens int64 `json:"context_tokens,omitempty"`
 	// Tools are the agent's first MaxToolCalls tool calls, in the order they
 	// started. ToolsDropped counts the calls after those.

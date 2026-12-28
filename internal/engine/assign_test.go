@@ -117,3 +117,30 @@ func TestARunCarriesTheSkillsThatItsPipelineNamesAndAllAgents(t *testing.T) {
 		}
 	}
 }
+
+func TestEachRunOfAJobCarriesTheSkillsOfTheWholePipeline(t *testing.T) {
+	files := map[string]string{
+		"pipelines/default.yaml": "description: Build and judge.\nmerge_gate_run: judge\nsteps:\n  - name: checkout\n    run: git-clone\n  - name: build\n    run: make\n    skills: [tests]\n  - name: judge\n    run: judge.sh\n    skills: [risk]\n  - name: merge\n    run: tsune merge\n",
+		"scripts/judge.sh":       "#!/bin/sh\n",
+	}
+	for _, name := range []string{"tests", "risk", "spare"} {
+		files["skills/"+name+"/SKILL.md"] = "---\nname: " + name + "\ndescription: How to do it.\n---\n"
+	}
+	e := newSnapshotEngine(t, loadSources(t, files))
+	judgedPull(e)
+	newJob(t, e, record.NewJob{})
+	want := []string{"scripts/judge.sh", "skills/risk/SKILL.md", "skills/tests/SKILL.md"}
+
+	first := assignRun(t, e)
+	if got := slices.Sorted(maps.Keys(first.Files)); first.HeadSHA != "" || !slices.Equal(got, want) {
+		t.Errorf("the first run at head %q carries %q, want %q", first.HeadSHA, got, want)
+	}
+	opened(t, e, first)
+	gate := assignRun(t, e)
+	if got := slices.Sorted(maps.Keys(gate.Files)); gate.HeadSHA != "sha1" || !slices.Equal(got, want) {
+		t.Errorf("the merge gate run at head %q carries %q, want %q", gate.HeadSHA, got, want)
+	}
+	if got := stepList(gate); got != "checkout judge merge" || !slices.Equal(gate.Steps[1].Skills, []string{"risk"}) {
+		t.Errorf("the merge gate run has the steps %s, and judge has the skills %q", got, gate.Steps[1].Skills)
+	}
+}

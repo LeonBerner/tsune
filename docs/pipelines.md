@@ -103,6 +103,7 @@ steps:
 
   - name: implement
     agent: implement   # runs factory/agents/implement.md
+    skills: [core]     # its agent gets the text of factory/skills/core/SKILL.md
 
   - name: test
     idle_timeout: 30m # stop it after this long with no output; optional
@@ -159,9 +160,11 @@ steps:
     agent: plan
   - name: review
     after: implement
+    skills: [core]
     run: review.sh
   - name: revise
     after: implement
+    skills: [core]
     run: revise.sh
 ```
 
@@ -254,6 +257,7 @@ retry:
 | `name` | Letters, digits, hyphens and underscores, with a letter or a digit first. Unique in the pipeline |
 | `run` | Shell commands. Use `run: \|` for more than one line |
 | `agent` | The name of a file in `agents/`. The step runs `tsune agent <name>` |
+| `skills` | The skills of the step, as a list of folders in `skills/`, such as `[core]`. Each agent that the step starts gets their text. See [How agents use skills](agents-and-skills.md#how-agents-use-skills) |
 | `gate` | A question that pauses the job for a person. See [Gates](gates.md) |
 | `trigger` | A pipeline to start as a linked job. See [Linked jobs](linked-jobs.md) |
 | `timeout` | The longest time that this step takes, such as `5m` |
@@ -263,8 +267,8 @@ retry:
 | `budget` | What this step can spend. See [Budgets](budgets.md) |
 
 A step has exactly one of `run`, `agent`, `gate` or `trigger`. A `gate` or `trigger` step cannot
-set `timeout`, `idle_timeout`, `harness`, `model`, `effort`, `advisor` or `budget`. Put a gate's timeout
-inside `gate:`.
+set `timeout`, `idle_timeout`, `harness`, `model`, `effort`, `advisor`, `skills` or `budget`. Put a gate's
+timeout inside `gate:`.
 
 ## Extends
 
@@ -300,6 +304,7 @@ Rules for new steps:
 Rules for a step that has the name of an inherited step:
 
 - A command step keeps its `run` or `agent` and its timeouts, unless the new step sets them.
+- It also keeps its `skills`. A new list replaces all of them, and `skills: []` removes them.
 - A gate merges `message`, `timeout`, `details` and `send_back_to` into the inherited gate. A
   `send_back_to` with no value brings the default back.
 - A trigger with the same target pipeline merges `vars`. A trigger with another `pipeline`

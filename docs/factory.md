@@ -256,7 +256,7 @@ The [tripwire](merging.md#tripwire-paths) sends each pull request that changes a
 person, also a file that is not in this table.
 
 A [home repository](home-repository.md) can also give skills, from its default branch. A skill
-of the factory wins over a skill of the home with the same name. The tripwire does not cover the
+of the factory that a step names wins over a skill of the home with the same name. The tripwire does not cover the
 skills of a home.
 
 ### Loads and reloads

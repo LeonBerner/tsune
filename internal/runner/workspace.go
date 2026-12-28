@@ -536,6 +536,7 @@ func maskResult(result *runnerv1.Completion, secrets []string) {
 
 func stepOverrideEnvironment(base []string, step runnerv1.Step) []string {
 	own := append(contract.AgentOptionEnvironment(step.AgentOptions),
+		contract.Variable{Name: contract.SkillsEnv, Value: strings.Join(step.Skills, " ")},
 		contract.Variable{Name: "TRACEPARENT", Value: step.TraceParent},
 		// Set by runStep, never inherited.
 		contract.Variable{Name: contract.BudgetEnv}, contract.Variable{Name: contract.ApprovedGateEnv})
