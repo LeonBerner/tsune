@@ -11,7 +11,6 @@ import { spend, stepTime, type RunView, type StepView } from "@/shared/step-log"
 import { gateDecisionNote, noStepsNote, repeatWords, spendTitle } from "./run-words";
 import { RunAgain } from "./actions";
 import { Changes } from "./changes";
-import { Route } from "./route";
 import { runLabel, type StepTab } from "./runs";
 import { LogSkeleton, StepLog } from "./step";
 import { stepAndon, stepWords } from "@/components/job-states";
@@ -78,8 +77,7 @@ export function StepPanel({ view, step, tab, onTab, now, loaded, error, onRetry,
 }) {
   const label = runLabel(view);
   const agent = Boolean(step?.agents?.length);
-  const route = agent ? view.run.route : undefined;
-  const shown = (tab === "transcript" && !agent) || (tab === "route" && !route) ? "log" : tab;
+  const shown = tab === "transcript" && !agent ? "log" : tab;
   const rerun = rerunFrom && <div className="flex flex-wrap items-center gap-2 sm:ml-auto"><RunAgain jobId={jobId} fromStep={rerunFrom} primary={rerunFirst} /></div>;
   const output = (read: Reading) => <TabsContent value={read} className="flex min-w-0 flex-col gap-3">
     {error && <ErrorBanner message={error} onRetry={onRetry} />}
@@ -97,7 +95,6 @@ export function StepPanel({ view, step, tab, onTab, now, loaded, error, onRetry,
           <TabsTrigger value="log">Log</TabsTrigger>
           {agent && <TabsTrigger value="transcript">Transcript</TabsTrigger>}
           <TabsTrigger value="changes">Changes</TabsTrigger>
-          <TabsTrigger value="route" disabled={!route}>Route</TabsTrigger>
         </TabsList>
         <p data-step-heading className="flex min-w-0 flex-wrap items-center gap-2 pb-1 text-sm text-text-secondary">
           <span>{label}</span>
@@ -110,9 +107,6 @@ export function StepPanel({ view, step, tab, onTab, now, loaded, error, onRetry,
       <TabsContent value="changes">
         <Changes view={view} pullRequest={pullRequest} />
       </TabsContent>
-      {route && <TabsContent value="route">
-        <Route route={route} run={label} />
-      </TabsContent>}
     </Tabs>
   </section>;
 }

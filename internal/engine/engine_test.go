@@ -521,19 +521,6 @@ func TestCompleteRejectsAPatchTooLarge(t *testing.T) {
 	}
 }
 
-func TestCompleteRejectsARouteNoRunnerCouldHaveRead(t *testing.T) {
-	e := newEngine(t)
-	newJob(t, e, record.NewJob{})
-	request := assignRun(t, e)
-	for _, route := range []runnerv1.Route{{}, {Playbook: "bug-fix", Invalid: "route.json has no reason"}, {Invalid: strings.Repeat("x", runnerv1.MaxControlFileBytes)}} {
-		completion := succeed("no_change", "Done")
-		completion.Route = &route
-		if err := e.Complete(t.Context(), request.RunID, completion); !errors.Is(err, engine.ErrInvalidCompletion) {
-			t.Fatalf("route %.80v: error = %v", route, err)
-		}
-	}
-}
-
 func TestCompleteRejectsUnknownStateAndInactiveRuns(t *testing.T) {
 	e := newEngine(t)
 	newJob(t, e, record.NewJob{})

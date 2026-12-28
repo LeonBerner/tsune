@@ -1,7 +1,7 @@
 import { HistoryKind, RunState, type HistoryEntry, type Run } from "@/gen/tsune/v1/jobs_pb";
 import type { RunView, StepStateName } from "@/shared/step-log";
 
-export type StepTab = "log" | "transcript" | "changes" | "route";
+export type StepTab = "log" | "transcript" | "changes";
 
 export type Selection = { runId: string; step: string; tab: StepTab };
 

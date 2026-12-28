@@ -498,13 +498,6 @@ func (w Workspace) namedSecrets(atStart []string) []ship.Secret {
 func maskResult(result *runnerv1.Completion, secrets []string) {
 	result.Error = mask.MaskSecrets(result.Error, secrets...)
 	result.GateDetails = mask.MaskSecrets(result.GateDetails, secrets...)
-	if route := result.Route; route != nil {
-		route.Reason = mask.MaskSecrets(route.Reason, secrets...)
-		route.Invalid = mask.MaskSecrets(route.Invalid, secrets...)
-		for index := range route.Checks {
-			route.Checks[index] = mask.MaskSecrets(route.Checks[index], secrets...)
-		}
-	}
 	if holdout := result.Holdout; holdout != nil {
 		holdout.Output = mask.MaskSecrets(holdout.Output, secrets...)
 		for index := range holdout.Command {

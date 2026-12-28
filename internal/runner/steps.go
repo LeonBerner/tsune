@@ -364,7 +364,6 @@ func (r *stepsRun) finish() runnerv1.Completion {
 	output.Tokens, output.Cost = totals(output.Stages)
 	output.Patch = savedPatch(r.workspace.Control)
 	output.Change = captureChange(r.workspace, r.request.BaseBranch, r.request.BaseSHA)
-	output.Route = runRoute(r.workspace.Control)
 	output.Holdout = runHoldout(r.workspace.Control)
 	if output.State == StateSucceeded {
 		output.Ship = r.handedOver

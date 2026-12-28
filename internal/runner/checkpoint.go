@@ -435,7 +435,6 @@ var checkpointControlFiles = []string{
 	contract.FirstReviewFile,
 	contract.AssumptionsFile,
 	contract.GateFile,
-	contract.RouteFile,
 	contract.ScreenshotsFile,
 	contract.LinkedJobsFile,
 }

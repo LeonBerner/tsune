@@ -66,13 +66,6 @@ func finishRun(ctx context.Context, tx transaction, c record.Completion, now tim
 		params.Additions = sql.NullInt64{Int64: int64(change.Additions), Valid: true}
 		params.Deletions = sql.NullInt64{Int64: int64(change.Deletions), Valid: true}
 	}
-	if c.Route != nil {
-		body, err := json.Marshal(c.Route)
-		if err != nil {
-			return err
-		}
-		params.Route = sql.NullString{String: string(body), Valid: true}
-	}
 	if len(c.Reviews) > 0 {
 		body, err := json.Marshal(c.Reviews)
 		if err != nil {

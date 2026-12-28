@@ -228,7 +228,6 @@ commit never picks them up. Each file must be a regular file of at most 64 KiB, 
 | `prompt.md` | The request of the job and the replies, which Tsune writes |
 | `result.md` | When every step passes, its text is the result of the job. Without it, the result is "Every step passed." When a step fails after it wrote this file, the text says why the job failed |
 | `assumptions.md` | The choices that the agent made with nobody to ask. The publish step adds the list to the pull request under **Assumptions** |
-| `route.json` | How an agent did its step. See [Route](#route). No built-in agent writes it. If an agent of your own does, the runner reports it when the run ends, and the job page shows it on the **Route** tab of the agent steps of the run. A file that breaks the rules, has another field, or names a playbook or principle that Tsune does not ship shows there as not valid |
 | `review.json` | What a review step found: its `verdict`, a `summary` and its `findings`. The runner reads it after each step and reports each review when the run ends, for the [reviews of later runs](pr-steward.md#repeat-reviews) |
 | `prompts/review-history.json` | The [reviews of earlier runs](pr-steward.md#repeat-reviews), which Tsune writes |
 | `merge-gate.json` | The [judgment of the merge gate](merging.md#merge-gate): its `decision`, its `risk` and a `reason` |
@@ -243,17 +242,6 @@ commit never picks them up. Each file must be a regular file of at most 64 KiB, 
 | `verify.json` | What `tsune verify` found: `head`, the commit that it ran on, and `checks`. Each check is a [formal check](checks.md#formal-checks) that the change touches, with its `name`, its `result` (`pass`, `fail` or `drift`) and a `detail` that says why it failed or drifted. `tsune merge` leaves the pull request open unless every check passed at its head |
 | `jobs.json` | The linked jobs that a [trigger step with `from`](linked-jobs.md#start-linked-jobs-from-a-file) starts, usually from a planning step. Each entry is a [linked job entry](linked-jobs.md#linked-job-entries) |
 | `holdout.json` | What `tsune holdout` found in the merge gate run of an eval job: the `pull_request` that its [held-out tests](evals.md#held-out-tests) came from, the `files`, the `command`, its `exit_code`, whether it `passed`, and the end of its `output`. The run reports it, and the eval report and comparison read it |
-
-### Route
-
-`route.json` has these fields:
-
-| Field | Value |
-| --- | --- |
-| `playbook` | The file name of a playbook in `skills/core/playbooks` |
-| `reason` | One sentence on why the playbook fit |
-| `principles` | File names from `skills/core/references/principles` |
-| `checks` | The commands that the agent ran |
 
 ### Screenshots
 

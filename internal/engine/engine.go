@@ -259,11 +259,6 @@ func (e *Engine) Complete(ctx context.Context, runID string, completion runnerv1
 			return fmt.Errorf("%w: %v", ErrInvalidCompletion, err)
 		}
 	}
-	if completion.Route != nil {
-		if err := completion.Route.Validate(); err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalidCompletion, err)
-		}
-	}
 	if err := runnerv1.ValidateReviews(completion.Reviews); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidCompletion, err)
 	}
@@ -469,7 +464,7 @@ func (e *Engine) Complete(ctx context.Context, runID string, completion runnerv1
 		}
 	}
 	ending.StepTriggers, ending.MergeTriggers = len(stepTriggers) > 0, len(onMergeTriggers) > 0
-	_, moved, err := e.Store.CompleteRun(ctx, record.Completion{RunID: runID, Status: runStatus, Report: runReport, Tokens: completion.Tokens, Cost: completion.Cost, Stages: completion.Stages, Patch: completion.Patch, FailedStep: failedStep, Checkpoint: completion.Checkpoint, Change: completion.Change, Route: completion.Route, Reviews: completion.Reviews, Holdout: completion.Holdout, GatePlan: plan}, ending, stepTriggers, onMergeTriggers)
+	_, moved, err := e.Store.CompleteRun(ctx, record.Completion{RunID: runID, Status: runStatus, Report: runReport, Tokens: completion.Tokens, Cost: completion.Cost, Stages: completion.Stages, Patch: completion.Patch, FailedStep: failedStep, Checkpoint: completion.Checkpoint, Change: completion.Change, Reviews: completion.Reviews, Holdout: completion.Holdout, GatePlan: plan}, ending, stepTriggers, onMergeTriggers)
 	if moved {
 		e.changed(loadedJob.ID)
 	}

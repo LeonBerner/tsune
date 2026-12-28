@@ -10,7 +10,6 @@ const (
 	PromptFile = "prompt.md"
 	// ResultFile holds the summary of the run's report.
 	ResultFile = "result.md"
-	RouteFile  = "route.json"
 	ReviewFile = "review.json"
 	// FirstReviewFile is the review revise.sh set aside, with the reviser's
 	// marks, before it had the change reviewed again.

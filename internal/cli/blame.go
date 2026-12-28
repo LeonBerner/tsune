@@ -294,7 +294,6 @@ func findBlamedJobs(ctx context.Context, options *commandOptions, server serverF
 			answer.pulls[found.Commit] = found.PullRequests
 		}
 		for _, job := range response.Msg.Jobs {
-			job.Route = nil
 			answer.jobs[job.GetJob().GetId()] = job
 		}
 	}

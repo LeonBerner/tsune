@@ -194,8 +194,8 @@ func (q *Queries) ExpireRun(ctx context.Context, arg ExpireRunParams) (int64, er
 const finishRun = `-- name: FinishRun :execrows
 UPDATE runs SET status = ?1, tokens = ?2, cost = ?3, report = ?4, failed_step = ?5, ended_at = ?6,
   base_sha = ?7, files_changed = ?8, additions = ?9, deletions = ?10,
-  route = ?11, holdout = ?12, reviews = ?13, gate_plan = ?14
-WHERE id = ?15 AND status = ?16
+  holdout = ?11, reviews = ?12, gate_plan = ?13
+WHERE id = ?14 AND status = ?15
 `
 
 type FinishRunParams struct {
@@ -209,7 +209,6 @@ type FinishRunParams struct {
 	FilesChanged sql.NullInt64
 	Additions    sql.NullInt64
 	Deletions    sql.NullInt64
-	Route        sql.NullString
 	Holdout      sql.NullString
 	Reviews      sql.NullString
 	GatePlan     string
@@ -230,7 +229,6 @@ func (q *Queries) FinishRun(ctx context.Context, arg FinishRunParams) (int64, er
 		arg.FilesChanged,
 		arg.Additions,
 		arg.Deletions,
-		arg.Route,
 		arg.Holdout,
 		arg.Reviews,
 		arg.GatePlan,
@@ -412,7 +410,7 @@ const getQueuedRun = `-- name: GetQueuedRun :one
 SELECT id, job_id, kind, reviewer, harness, runner, status, tokens, cost, report, started_at, ended_at,
   CAST(CASE WHEN EXISTS(SELECT 1 FROM run_patches WHERE run_patches.run = runs.id) THEN 1 ELSE 0 END AS BIGINT) AS has_patch,
   CAST(CASE WHEN EXISTS(SELECT 1 FROM run_checkpoints WHERE run_checkpoints.run = runs.id) THEN 1 ELSE 0 END AS BIGINT) AS has_checkpoint,
-  failed_step, resume_from_step, checkpoint_run_id, cancel_requested_at, factory_snapshot, head_sha, queued_at, queue_timeout_at, route, home_repo, home_sha, steps
+  failed_step, resume_from_step, checkpoint_run_id, cancel_requested_at, factory_snapshot, head_sha, queued_at, queue_timeout_at, home_repo, home_sha, steps
 FROM runs WHERE job_id = ?1 AND status = ?2 ORDER BY seq DESC, id DESC LIMIT 1
 `
 
@@ -444,7 +442,6 @@ type GetQueuedRunRow struct {
 	HeadSha           string
 	QueuedAt          sql.NullString
 	QueueTimeoutAt    sql.NullString
-	Route             sql.NullString
 	HomeRepo          string
 	HomeSha           string
 	Steps             string
@@ -477,7 +474,6 @@ func (q *Queries) GetQueuedRun(ctx context.Context, arg GetQueuedRunParams) (Get
 		&i.HeadSha,
 		&i.QueuedAt,
 		&i.QueueTimeoutAt,
-		&i.Route,
 		&i.HomeRepo,
 		&i.HomeSha,
 		&i.Steps,
@@ -489,7 +485,7 @@ const getRun = `-- name: GetRun :one
 SELECT id, job_id, kind, reviewer, harness, runner, status, tokens, cost, report, started_at, ended_at,
   CAST(CASE WHEN EXISTS(SELECT 1 FROM run_patches WHERE run_patches.run = runs.id) THEN 1 ELSE 0 END AS BIGINT) AS has_patch,
   CAST(CASE WHEN EXISTS(SELECT 1 FROM run_checkpoints WHERE run_checkpoints.run = runs.id) THEN 1 ELSE 0 END AS BIGINT) AS has_checkpoint,
-  failed_step, resume_from_step, checkpoint_run_id, cancel_requested_at, factory_snapshot, head_sha, queued_at, queue_timeout_at, route, home_repo, home_sha, steps
+  failed_step, resume_from_step, checkpoint_run_id, cancel_requested_at, factory_snapshot, head_sha, queued_at, queue_timeout_at, home_repo, home_sha, steps
 FROM runs WHERE id = ?1
 `
 
@@ -516,7 +512,6 @@ type GetRunRow struct {
 	HeadSha           string
 	QueuedAt          sql.NullString
 	QueueTimeoutAt    sql.NullString
-	Route             sql.NullString
 	HomeRepo          string
 	HomeSha           string
 	Steps             string
@@ -548,7 +543,6 @@ func (q *Queries) GetRun(ctx context.Context, id string) (GetRunRow, error) {
 		&i.HeadSha,
 		&i.QueuedAt,
 		&i.QueueTimeoutAt,
-		&i.Route,
 		&i.HomeRepo,
 		&i.HomeSha,
 		&i.Steps,
@@ -865,7 +859,7 @@ const listExpiredRuns = `-- name: ListExpiredRuns :many
 SELECT id, job_id, kind, reviewer, harness, runner, status, tokens, cost, report, started_at, ended_at,
   CAST(CASE WHEN EXISTS(SELECT 1 FROM run_patches WHERE run_patches.run = runs.id) THEN 1 ELSE 0 END AS BIGINT) AS has_patch,
   CAST(CASE WHEN EXISTS(SELECT 1 FROM run_checkpoints WHERE run_checkpoints.run = runs.id) THEN 1 ELSE 0 END AS BIGINT) AS has_checkpoint,
-  failed_step, resume_from_step, checkpoint_run_id, cancel_requested_at, factory_snapshot, head_sha, queued_at, queue_timeout_at, route, home_repo, home_sha, steps
+  failed_step, resume_from_step, checkpoint_run_id, cancel_requested_at, factory_snapshot, head_sha, queued_at, queue_timeout_at, home_repo, home_sha, steps
 FROM runs WHERE status = ?1 AND lease_expires_at <= ?2 ORDER BY seq, id
 `
 
@@ -897,7 +891,6 @@ type ListExpiredRunsRow struct {
 	HeadSha           string
 	QueuedAt          sql.NullString
 	QueueTimeoutAt    sql.NullString
-	Route             sql.NullString
 	HomeRepo          string
 	HomeSha           string
 	Steps             string
@@ -936,7 +929,6 @@ func (q *Queries) ListExpiredRuns(ctx context.Context, arg ListExpiredRunsParams
 			&i.HeadSha,
 			&i.QueuedAt,
 			&i.QueueTimeoutAt,
-			&i.Route,
 			&i.HomeRepo,
 			&i.HomeSha,
 			&i.Steps,
@@ -1075,7 +1067,7 @@ const listJobRuns = `-- name: ListJobRuns :many
 SELECT id, job_id, kind, reviewer, harness, runner, status, tokens, cost, report, started_at, ended_at,
   CAST(CASE WHEN EXISTS(SELECT 1 FROM run_patches WHERE run_patches.run = runs.id) THEN 1 ELSE 0 END AS BIGINT) AS has_patch,
   CAST(CASE WHEN EXISTS(SELECT 1 FROM run_checkpoints WHERE run_checkpoints.run = runs.id) THEN 1 ELSE 0 END AS BIGINT) AS has_checkpoint,
-  failed_step, resume_from_step, checkpoint_run_id, cancel_requested_at, factory_snapshot, head_sha, queued_at, queue_timeout_at, route, home_repo, home_sha, steps
+  failed_step, resume_from_step, checkpoint_run_id, cancel_requested_at, factory_snapshot, head_sha, queued_at, queue_timeout_at, home_repo, home_sha, steps
 FROM runs WHERE job_id = ?1 ORDER BY seq, id
 `
 
@@ -1102,7 +1094,6 @@ type ListJobRunsRow struct {
 	HeadSha           string
 	QueuedAt          sql.NullString
 	QueueTimeoutAt    sql.NullString
-	Route             sql.NullString
 	HomeRepo          string
 	HomeSha           string
 	Steps             string
@@ -1140,7 +1131,6 @@ func (q *Queries) ListJobRuns(ctx context.Context, jobID string) ([]ListJobRunsR
 			&i.HeadSha,
 			&i.QueuedAt,
 			&i.QueueTimeoutAt,
-			&i.Route,
 			&i.HomeRepo,
 			&i.HomeSha,
 			&i.Steps,
