@@ -608,7 +608,7 @@ func TestARunnerWithoutAReadTokenWarnsThatAgentsCanPush(t *testing.T) {
 	} {
 		var stderr bytes.Buffer
 		warnAboutAgentToken(&stderr, func(name string) string { return test.env[name] })
-		if warned := strings.Contains(stderr.String(), "agents of a run on GH_TOKEN can push"); warned != test.warn {
+		if warned := strings.Contains(stderr.String(), "agents of a run on github.com can push"); warned != test.warn {
 			t.Errorf("%s: stderr = %q, want a warning: %v", test.name, stderr.String(), test.warn)
 		}
 		if strings.Contains(stderr.String(), "ghp_writes") {
