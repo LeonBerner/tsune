@@ -82,7 +82,8 @@ There is no public ingress.
 Restoring an older image without the matching state is unsafe after a database migration. Never
 delete the live PVC as a rollback step.
 
-1. Read the previous image digests and the snapshot name in the release record.
+1. Read the previous image digests and the snapshot name in the [release record](#release-record). After a failed
+   release, only the copy on the disk exists.
 2. If the rollback needs the old state too, use a PVC restored from the snapshot.
 
 ## Options
@@ -100,8 +101,9 @@ delete the live PVC as a rollback step.
 
 ## Release record
 
-`deploy.py` writes the release record to the file that `--output` names. It also writes a copy
-next to the SQLite backup. The record holds:
+After the backup, `deploy.py` writes the release record to `release.json` next to the SQLite backup, on the disk of
+the control plane. After a release that passed each check, it also writes the record to the file that `--output`
+names. So a failed release leaves no such file. The record holds:
 
 - the source revision
 - the current and the previous image digests
@@ -119,8 +121,8 @@ next to the SQLite backup. The record holds:
 - **Back up the database.** It mounts the existing PVC in a temporary Pod that runs as a user
   other than root, with no service account token. It makes an SQLite backup under
   `/var/lib/tsune/deployments/<release>/`, and checks the integrity of the backup.
-- **Snapshot the disk.** It creates a retained snapshot of the whole runtime disk. It waits for
-  `readyToUse=true` before it changes anything.
+- **Snapshot the disk.** It creates a retained snapshot of the whole runtime disk. It waits until the snapshot is
+  ready before it changes anything.
 - **Update the images.** It removes the temporary Pod and updates the agent image in the runner's
   ConfigMap. Then it rolls out the egress proxy and the control plane.
 - **Check the release.** It checks that `/healthz` answers, and that `tsune version` in the same Pod

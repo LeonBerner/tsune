@@ -18,10 +18,10 @@ and the disclosure after they understand the report.
 
 ## Supported versions
 
-Tsune is under active development. Only the latest release and the latest commit on `main`
-receive security fixes. The Go version in `go.mod` is the minimum supported toolchain. The
-minimum versions of dependencies and of the toolchain may increase when a security fix requires
-it.
+Tsune is under active development, and no release exists yet. The latest commit on `main` receives security
+fixes. After the first release, the latest release receives them too. The Go version in `go.mod` is the
+minimum supported toolchain. The minimum versions of dependencies and of the toolchain may increase
+when a security fix requires it.
 
 ## Trust model
 
@@ -36,11 +36,11 @@ something, the part below says so. Two parts have pages of their own:
 | Who | Can | Cannot |
 | --- | --- | --- |
 | Admin | Everything a member can, plus settings, projects, tokens, the team, runners, evals and deleting jobs | Take runs |
-| Member | Everything a viewer can, plus cancel jobs. In a repository their own forge account may write to: start, rerun and reply to jobs, decide gates, merge held pull requests and save automations | Change settings, tokens or the team. Have Tsune write where they may not |
+| Member | Everything a viewer can, plus cancel jobs. In a repository their own forge account may write to: start, rerun and reply to jobs, decide gates, allow held pushes and save automations | Change settings, tokens or the team. Have Tsune write where they may not |
 | Viewer | In a repository their own forge account may read: read its jobs, with their prompts, output, events and saved patches, and its insights and automations. Also runners and pipelines | Start, stop or decide anything. Read settings, tokens or the team. Read what is of another repository |
 | Runner token | Take runs it matches and report on the runs it holds | Anything a person can do |
 | Forge access token | Read the repositories that it names on their forge, while its owner may read them there. It is for [an agent outside Tsune](docs/other-agents.md) | Anything else |
-| Anyone who can write on a tracker or forge | Write issue text, comments and files that a step's agent reads | Start a job or reply to one, unless they are a team member who may write to the repository or, on Linear, in `linear.allowed_users` |
+| Anyone who can write on a tracker or forge | Write issue text, comments and files that a step's agent reads | Start a job or reply to one, unless they are a team member who may write to the repository or, on Linear, in `linear.allowed_users`. An app in `github_issues.allowed_apps` can start a job too |
 
 ### Access through the forge
 
@@ -290,7 +290,10 @@ approved.
 
 ### The control plane on a network
 
-The control plane may face the internet. Tsune supports these three deployments:
+For one person, `tsune start` keeps the control plane on `127.0.0.1` of the machine that it runs on. No other machine
+reaches it until you change `server.listen` or put [something in front of it](docs/remote-access.md).
+
+The control plane may face the internet. For a server, Tsune supports these three deployments:
 
 - The [VM deploy](docs/vm-deployment.md) keeps it on `127.0.0.1`, and you reach it over SSH.
 - [One container](docs/docker.md) publishes it on the host's `127.0.0.1` only.
@@ -335,7 +338,7 @@ current browser.
   address. Trust no address that an agent step can connect from
   ([Trust only your proxy](docs/remote-access.md#trust-only-your-proxy)).
 
-A public control plane is as exposed as any sign-in page, so run the latest release.
+A public control plane is as exposed as any sign-in page, so keep it up to date.
 
 #### Linear
 
@@ -352,11 +355,8 @@ checks that signature against the public key built into the binary, before it do
 archive. Then it checks the archive's SHA-256 against `checksums.txt`. It refuses a release older
 than the running one, unless you pass `--allow-downgrade`.
 
-Tsune does not check these things:
+Tsune does not check these two things:
 
-- **Old releases.** v0.2.0 and earlier came out before signing. Their `checksums.txt` has no
-  signature, and their `tsune update` does not check one, so check your first update from them by
-  hand.
 - **The install script.** `install.sh` checks the archive's SHA-256 against `checksums.txt`, but
   not the signature. When the GitHub CLI is signed in, it also checks that this repository's
   release workflow built the archive. Without the GitHub CLI, `install.sh` skips that check and
@@ -368,8 +368,8 @@ Tsune does not check these things:
 ## Local data
 
 Tsune reads its settings only from `~/.tsune`, or from the directory of the file that `--config` names.
-It never reads the directory that you are in, so a cloned repository cannot say what Tsune runs. `tsune start`
-and `tsune init` make `~/.tsune` with mode `0700`.
+It never reads the directory that you are in, so a cloned repository cannot say what Tsune runs. `tsune start`,
+`tsune init` and `tsune runner set-token` make `~/.tsune` with mode `0700`.
 
 Tsune keeps its state in `state/` in that directory. It holds the job database, the run history, the
 runner token and [the token for the commands](#the-token-for-the-commands). Protect it, and keep it out

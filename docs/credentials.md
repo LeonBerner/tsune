@@ -14,7 +14,7 @@ Credentials live on runners. The control plane never gets them from a runner tha
 
 Every step of every pipeline on a runner gets that runner's credentials. Run pipelines that need
 different credentials on different runners. On a Kubernetes runner, `credentials` and `env` both
-name keys of one Secret, as [What steps can use](runners.md#add-a-kubernetes-runner) describes.
+name keys of one Secret, as [Add a Kubernetes runner](runners.md#add-a-kubernetes-runner) describes.
 
 ## Keep keys out of steps
 
@@ -193,7 +193,7 @@ Without an app, steps use the runner's `GH_TOKEN`, or the login of the GitHub CL
 and `git` can clone, push and open pull requests. On a local, Docker or Kubernetes runner, steps hold a
 placeholder for it. Use a token limited to the repositories that the bot works on.
 
-`tsune runner check` and `tsune runner start` check a classic token's scopes and print a warning
+`tsune start`, `tsune runner start` and `tsune runner check` check a classic token's scopes and print a warning
 in these cases:
 
 | The classic token | The warning |

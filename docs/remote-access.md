@@ -1,7 +1,7 @@
 # Reach Tsune from another device
 
 The control plane answers on one port, `7331`, and by default only to the machine that it runs
-on. To decide a gate from your phone or open a job from another computer, put something in front
+on. To decide a gate from your phone or use Tsune from another computer, put something in front
 of that port. It can be a private network such as a mesh VPN, a tunnel, or a reverse proxy. Tsune
 has no plugin for any of them and relies on none. You choose one, tell Tsune how people reach it,
 and run the checks to confirm that the setup is safe.
@@ -15,6 +15,21 @@ and run the checks to confirm that the setup is safe.
 3. Set the [reach settings](#reach-settings) in `config.yaml` or in the environment.
 4. Restart the control plane. It reads these settings only when it starts.
 5. Run the checks in [Check your setup](#check-your-setup).
+
+## Use the terminal from another computer
+
+The web app needs only a browser. The [terminal interface](terminal.md) and `tsune job` work from another computer
+too. They cannot pass a [sign-in page](#sign-in-for-each-setup) in front of Tsune.
+
+1. On the machine of Tsune, make a token with `tsune token create <name>`.
+2. On the other computer, install `tsune`, and set the address and the token:
+
+   ```sh
+   export TSUNE_URL=https://tsune.example.net
+   export TSUNE_TOKEN=<the token>
+   ```
+
+3. Run `tsune`.
 
 ## Run it in a container
 
@@ -167,8 +182,8 @@ with `match: email` there.
 2. If the proxy runs on another machine, list its address in `server.trusted_proxies`. Then a
    secret that leaks is not enough on its own.
 3. If the proxy runs on Tsune's own machine, leave `server.trusted_proxies` empty. If Tsune
-   trusts loopback, every local process can name any address in `X-Forwarded-For`. Agent steps
-   can too, and the secret does not prevent that.
+   trusts loopback, every local process can name any address in `X-Forwarded-For`. An agent step without the
+   sandbox can too, and the secret does not prevent that.
 4. Restart the control plane.
 5. Make the proxy set the header to the person that it signed in, on every request. The header
    must replace any copy that the browser sent. This includes the paths that the proxy lets
@@ -311,8 +326,8 @@ can also hide behind another address in the audit log.
 List an address only if code that you do not trust cannot connect from it. Agent steps are such
 code, and they share an address with a proxy in these ways:
 
-- The steps of a runner with isolation `none` or `process` share the network of its machine. On
-  the proxy's machine, they connect from `127.0.0.1` as the proxy does.
+- The steps of a local runner without the [sandbox](sandbox.md#what-a-sandboxed-step-can-reach) share the network of
+  its machine. On the proxy's machine, they connect from `127.0.0.1` as the proxy does.
 - In the [Docker image](docker.md), the steps share the container's network. They connect from
   `127.0.0.1` and from the container's own address.
 - Every process on a host reaches a port published on the host's `127.0.0.1` from the gateway of

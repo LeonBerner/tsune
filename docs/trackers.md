@@ -11,9 +11,11 @@ to all three.
 A tracker's jobs run the `pipeline` set in its config section, or `server.default_pipeline` when that
 is not set. To run another pipeline for one issue, do these steps:
 
-1. Add a `pipeline:<name>` label to the issue, such as `pipeline:cross-model-review`. The `pipeline:`
+1. Make sure that the pipeline is in your factory. The one in the next step is a [recipe](recipes.md), so copy it
+   there first.
+2. Add a `pipeline:<name>` label to the issue, such as `pipeline:cross-model-review`. The `pipeline:`
    prefix matches in any case, and Tsune trims whitespace around the name.
-2. Hand the issue to Tsune as usual. In Linear, a label that was on the issue when someone created
+3. Hand the issue to Tsune as usual. In Linear, a label that was on the issue when someone created
    it counts too.
 
 If the label does not count, Tsune comments on the issue to say why, once each time that the issue
@@ -118,6 +120,6 @@ no public address.
 - **Edits after the label.** On GitHub, an edit after the label went on, by someone who may not
   write, stops the job from starting. Forgejo does not say when an issue's text changed. There, a
   label starts a job only on an issue whose author may write to the repository. Start any other job
-  from the web app, with the text that you read.
+  with `tsune job start` or in the web app, with the text that you read.
 - **A comment can post twice.** GitHub and Forgejo comments take no ID. A control plane crash between
   posting a comment and recording it can post that comment twice.

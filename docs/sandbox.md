@@ -314,14 +314,16 @@ The runner reads each path in `sandbox.read`, `sandbox.write` and `sandbox.deny`
 - A relative path is read from the directory of `runner.yaml`.
 - A path does not have to exist when the runner starts. On Linux, a step sees it only if it exists
   when the step starts.
-- The runner resolves symlinks when it loads the file, so on macOS `/tmp` becomes `/private/tmp`.
+- The runner resolves the symlinks in `read` and `write` when it loads the file, so on macOS `/tmp` becomes
+  `/private/tmp`. A path in `deny` keeps its links, because a step could change one.
 
 ### What a sandboxed step can read
 
 - the system. On macOS, that is `/bin`, `/sbin`, `/usr`, `/System`, `/Library`, `/opt`,
   `/private/etc`, `/private/var/db` and `/dev`. On Linux, it is `/usr`, `/bin`, `/sbin`, the `/lib`
   directories, `/etc` and `/opt`.
-- the file that `/etc/resolv.conf` links to, so that DNS works
+- the file that `/etc/resolv.conf` links to. A step still has no DNS, because
+  [the proxy looks up names](#what-a-sandboxed-step-can-reach)
 - every directory on its `PATH`, and the install directory of each program linked from one. The
   exception is a directory that contains your home directory, the run or a
   [protected path](#protected-paths), or that is in a protected path.
@@ -545,8 +547,8 @@ an agent's own sandbox could not run inside it anyway, because Seatbelt profiles
 
 ### The startup check
 
-`tsune runner check` and `tsune runner start` run a trivial command in the sandbox before they
-take any work. If the command fails, the runner refuses to start and gives the reason. It never runs
+`tsune start`, `tsune runner start` and `tsune runner check` run a trivial command in the sandbox before they
+take any work. If the command fails, they stop and give the reason. It never runs
 steps without the sandbox instead.
 
 | Host | The check fails when |

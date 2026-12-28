@@ -100,19 +100,20 @@ the app is installed on.
 
 1. Open **Settings** in the web app. **Integrations → GitHub** shows the app's bot account, and warns
    about default branches with no protection.
-2. Open **Projects** in Settings. It flags each project that the app is not installed on.
-3. Start a job on one of the repositories, from the web app's **New job** form or the
-   [run API](run-api.md). If the checkout step succeeds, the app works.
+2. Run `tsune project list`. `PROBLEM` names each repository that the app is not installed on. **Projects** in Settings
+   shows the same.
+3. Start a job on one of the repositories, with `tsune job start --repo owner/name "<what the agent must do>"` or
+   **New job**. If the checkout step succeeds, the app works.
 
-If the job fails before any step runs, its page says why:
+If the job fails before any step runs, `tsune job show <job>` and the job page say why:
 
 | Message | Fix |
 | --- | --- |
 | `the GitHub App is not installed on owner/name` | Install the app on that repository, as in step 3 |
 | `GitHub replied 422: The permissions requested are not granted to this installation` | The app or its installation is missing a permission. [Change the app's permissions](#change-the-apps-permissions) |
 
-You can add more projects on Settings → Projects, with no restart. Install the app on each one
-first.
+You can add more projects with `tsune project add owner/name` or on Settings → Projects, with no restart.
+Install the app on each one first.
 
 ## Read the key from a password manager
 

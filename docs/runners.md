@@ -99,7 +99,8 @@ away from the steps.
 On Linux, start the runner with `deploy/systemd/tsune-runner.service`, so that the steps of a
 runner that crashed stop with it.
 
-Run a local runner under a dedicated OS account. You can also run the control plane and a runner
+Run a runner that you start on its own under a dedicated OS account. The runner of `tsune start` needs none on the
+machine of one person, because the sandbox confines its steps. You can also run the control plane and a runner
 in [one container](docker.md).
 
 ## Add a Docker runner
@@ -675,8 +676,9 @@ Before each run, the runner checks that the Secret exists, and asks only for its
 ### When a runner is lost
 
 A run has a lease of 10 minutes, which the runner renews every 30 seconds. If a runner dies and
-does not come back, the lease expires. The control plane marks the run interrupted, and the job
-starts again from the first step on any runner. The old steps can then overlap with the new run.
+does not come back, the lease expires. The control plane marks the run interrupted. The job
+then starts again from the first step on any runner, as the `runner_lost` [retry policy](pipelines.md#retries)
+says. The old steps can then overlap with the new run.
 Git rejects the push from whichever falls behind, and the work that was not pushed is lost.
 
 A local runner that starts again does not wait for the lease. Before it takes a run, it looks in

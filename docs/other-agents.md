@@ -170,7 +170,7 @@ the timeline of an issue, which can name other repositories.
 | --- | --- |
 | `could not reach control plane` | Start the control plane, then run the command again |
 | `token "helper" cannot read owner/name` | Make a new token that names the repository too |
-| `owner/name is not a project in Tsune` | Add the project in **Settings → Projects** |
+| `owner/name is not a project in Tsune` | Add the project with `tsune project add` or in **Settings → Projects** |
 | `octocat may not read all of its code, issues and pull requests` | Give the owner read access on the forge, or make a token for another owner |
 | `octocat has no linked account on git.example.com` | [Link the account](forgejo.md#6-link-your-teams-forgejo-accounts) |
 | `cannot tell who may read the code` | Add the bot to the team that the message names |

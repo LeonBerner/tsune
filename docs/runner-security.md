@@ -125,7 +125,7 @@ With the sandbox on, a step cannot do these things:
 - read or write a [protected path](sandbox.md#protected-paths), such as `~/.tsune`, `state/`, other runs or
   the runner's token, also when you allow a folder around it
 - read your home directory, apart from the home directories on its `PATH` and the paths that you allow
-- use the SSH agent of the runner
+- use the SSH agent of the runner, unless `sandbox.write` has [a folder around its socket](sandbox.md#limits) on Linux
 - reach container engines
 - write `factory/` beside the settings file, or the `tsune` program
 - on macOS, reach another Unix socket outside its run and its `sandbox.write` paths
