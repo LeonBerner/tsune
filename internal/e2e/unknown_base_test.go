@@ -15,14 +15,32 @@ import (
 )
 
 func TestAJobGoesOnAfterItsCheckoutAlsoFetchesTheBaseBranch(t *testing.T) {
+	for _, trunk := range []string{"main", "trunk"} {
+		t.Run(trunk, func(t *testing.T) { goesOnAfterItsCheckoutAlsoFetches(t, trunk) })
+	}
+}
+
+func goesOnAfterItsCheckoutAlsoFetches(t *testing.T, trunk string) {
+	t.Helper()
 	changed := filepath.Join(t.TempDir(), "changed")
-	pipeline := strings.Replace(ownBranchPipeline, "git clone --quiet --single-branch", fmt.Sprintf(`git clone --quiet $(test -e '%s' || echo --single-branch)`, changed), 1)
+	pipeline := strings.Replace(ownBranchPipeline, "      fi\n", fmt.Sprintf(`      fi
+      if [ -e '%s' ]; then
+        git fetch --quiet origin "+refs/heads/%s:refs/remotes/origin/%s"
+        git remote set-head origin --auto
+      fi
+`, changed, trunk, trunk), 1)
 	s := startWith(t, options{factory: func(t *testing.T, directory string) {
 		writeFile(t, filepath.Join(directory, "pipelines", "default.yaml"), pipeline, 0o600)
 	}})
+	git(t, s.remote, "branch", "--force", trunk, "main")
+	git(t, s.remote, "symbolic-ref", "HEAD", "refs/heads/"+trunk)
+	if trunk != "main" {
+		git(t, s.remote, "branch", "-D", "main")
+	}
+	s.github.SetRepository(map[string]any{"default_branch": trunk, "permissions": map[string]bool{"admin": true}})
 	id := s.startJob(t, "unknown-base", "default").ID
 	branch := s.waitForState(t, id, jobs.Waiting).Branch()
-	theirs := s.personPushes(t, "main", branch)
+	theirs := s.personPushes(t, trunk, branch)
 	sendBack := func() {
 		t.Helper()
 		if _, err := s.jobClient().SendBackGate(t.Context(), withToken(connect.NewRequest(&tsunev1.SendBackGateRequest{JobId: id, Message: "Again."}), s.token)); err != nil {
@@ -35,8 +53,8 @@ func TestAJobGoesOnAfterItsCheckoutAlsoFetchesTheBaseBranch(t *testing.T) {
 	}
 	sendBack()
 	s.commitsAtGate(t, id, 2)
-	if err := approve(); err == nil {
-		t.Fatal("the approval counts")
+	if err := approve(); err == nil || !strings.Contains(err.Error(), "git remote set-head origin --auto") {
+		t.Fatalf("approval = %v, want it refused with the way out", err)
 	}
 	if err := os.WriteFile(changed, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -53,9 +71,12 @@ func TestAJobGoesOnAfterItsCheckoutAlsoFetchesTheBaseBranch(t *testing.T) {
 	if err := approve(); err != nil {
 		t.Fatal(err)
 	}
-	s.waitForState(t, id, jobs.PRReady)
-	if on := git(t, s.remote, "rev-parse", "refs/heads/"+branch); on != saved.HeadSHA {
-		t.Errorf("the branch is at %s, want the commit %s that the gate showed", on, saved.HeadSHA)
+	eventually(t, "the commit that the gate showed on the forge", func() bool {
+		return git(t, s.remote, "rev-parse", "refs/heads/"+branch) == saved.HeadSHA
+	})
+	// The fake forge knows only pull requests into main.
+	if trunk == "main" {
+		s.waitForState(t, id, jobs.PRReady)
 	}
 }
 
