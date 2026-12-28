@@ -144,9 +144,11 @@ each provider.
 
 ## Which tools work behind the proxy
 
-Each tool ran with only a placeholder behind a test proxy that answered as the vendor's API. The
-table therefore shows what each tool sends and accepts. Nobody made a run with a real key for
-this page.
+Each tool in this table ran with only a placeholder behind a test proxy that answered as the vendor's
+API. The table therefore shows what each tool sends and accepts. It does not show that a vendor accepts
+a key that the proxy of Tsune fills in. For this page, one model key was also tried for real:
+`CLAUDE_CODE_OAUTH_TOKEN` with Claude Code, in [one job](#one-job-with-a-real-token). What the table says
+about the other model keys comes only from the test proxy.
 
 | Tool | Versions | Works | Header with the key |
 | --- | --- | --- | --- |
@@ -158,6 +160,24 @@ this page.
 | `gh` | 2.102.0, 2.107.0 | Yes | `Authorization: token` |
 
 All of them ran on Linux in the runner image. Claude Code, `git` and `gh` ran on macOS too.
+
+### One job with a real token
+
+On 2026-12-28, Claude Code did one small job with a real `CLAUDE_CODE_OAUTH_TOKEN`, and Anthropic accepted
+the token that the proxy filled in.
+
+| What | Result |
+| --- | --- |
+| Setup | Claude Code 2.1.358 with the model `claude-haiku-5-5`, on a local runner on macOS 27.3.1. The sandbox was on, as it is by default. `credentials` bound the token to `api.anthropic.com` |
+| Work of the agent | It made a file and read it back, and ended well after 3 turns in 5 seconds |
+| Live output | 4 of the 6 lines came before the agent ended |
+| Environment | In a script step before the agent, `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` and `TSUNE_FORGE_TOKEN` held only placeholders. The test did not look at the environment of the agent's own step |
+| Settings of Tsune | In a script step before the agent, `config.yaml` could not be read. The test did not try this in the agent's own step |
+| Git | `git` cloned the repository from GitHub. The test did not see if GitHub needed the login for that |
+| Hosts that `tsune start` connected to, for itself and for the job | `api.anthropic.com`, `api.github.com`, `github.com` and `http-intake.logs.us5.datadoghq.com`. The test did not see which program called the last one |
+
+For this page, nobody tried these with a real model key: `ANTHROPIC_API_KEY`, Codex, Pi, Antigravity, a Docker
+runner and a Kubernetes runner.
 
 ## The login of the GitHub CLI
 
