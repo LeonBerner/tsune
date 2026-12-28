@@ -22,6 +22,10 @@ const (
 	portsTaken     = "taken"
 	exitNotStarted = 125
 	lastBytesLimit = 2 * time.Second
+	// oneSidedLimit is how long a step can go on to send to a service that sends nothing more.
+	oneSidedLimit = 10 * time.Second
+	// maxConnections keeps one command from using up the open files of the runner, and no usual build reaches it.
+	maxConnections = 256
 )
 
 var becomesStep bool
@@ -94,11 +98,16 @@ func openThenStart(socket string, ports, command []string) error {
 
 // handOver carries what a step sends to a port in its own network to the same port of this machine.
 type handOver struct {
-	ports  []uint16
+	ports []uint16
+	// proxy is the one of the ports where another program must never answer.
+	proxy  uint16
 	runner *net.UnixConn
 	step   *os.File
 
-	listeners []net.Listener
+	listeners []*net.TCPListener
+	// places has an entry for each open connection. When it is full, the next connection waits.
+	places    chan struct{}
+	closing   chan struct{}
 	received  sync.WaitGroup
 	accepting sync.WaitGroup
 	sending   sync.WaitGroup
@@ -108,7 +117,7 @@ type handOver struct {
 }
 
 // openPorts returns a command that opens the ports, waits until the runner has them, and becomes the given command.
-func openPorts(program string, ports []uint16, command []string, files []*os.File) (wrapped []string, inherited []*os.File, cleanup func(), err error) {
+func openPorts(program string, network Network, command []string, files []*os.File) (wrapped []string, inherited []*os.File, cleanup func(), err error) {
 	if !becomesStep {
 		return nil, nil, nil, errors.New("sandbox: this program does not call sandbox.BecomeStep, so it cannot start a step in a network of its own")
 	}
@@ -116,7 +125,8 @@ func openPorts(program string, ports []uint16, command []string, files []*os.Fil
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("sandbox: open a socket for the ports of a step: %w", err)
 	}
-	h := &handOver{ports: ports, runner: runner, step: step}
+	ports := network.ports()
+	h := &handOver{ports: ports, proxy: network.Proxy, runner: runner, step: step, places: make(chan struct{}, maxConnections), closing: make(chan struct{})}
 	h.ctx, h.end = context.WithCancel(context.Background())
 	h.received.Go(h.receive)
 	var list []string
@@ -150,14 +160,14 @@ func socketPair() (runner *net.UnixConn, step *os.File, err error) {
 }
 
 func (h *handOver) receive() {
-	answer := portsTaken
 	if err := h.takeListeners(); err != nil {
-		answer = err.Error()
+		_, _ = h.runner.Write([]byte(err.Error()))
+		return
 	}
 	for index, listener := range h.listeners {
 		h.accepting.Go(func() { h.accept(listener, h.ports[index]) })
 	}
-	_, _ = h.runner.Write([]byte(answer))
+	_, _ = h.runner.Write([]byte(portsTaken))
 }
 
 func (h *handOver) takeListeners() error {
@@ -188,24 +198,37 @@ func (h *handOver) takeListeners() error {
 	if len(files) != len(h.ports) {
 		return fmt.Errorf("the step opened %d ports, not %d", len(files), len(h.ports))
 	}
-	var listeners []net.Listener
 	for _, file := range files {
-		listener, err := net.FileListener(file)
+		listener, err := tcpListener(file)
 		if err != nil {
-			for _, each := range listeners {
-				_ = each.Close()
-			}
 			return err
 		}
-		listeners = append(listeners, listener)
+		h.listeners = append(h.listeners, listener)
 	}
-	h.listeners = listeners
 	return nil
 }
 
-func (h *handOver) accept(listener net.Listener, port uint16) {
+// tcpListener looks at the socket first, because Go panics when it closes a Unix listener without an address.
+func tcpListener(file *os.File) (*net.TCPListener, error) {
+	address, err := syscall.Getsockname(int(file.Fd()))
+	if err != nil {
+		return nil, err
+	}
+	switch address.(type) {
+	case *syscall.SockaddrInet4, *syscall.SockaddrInet6:
+	default:
+		return nil, errors.New("the step gave a socket that is not TCP")
+	}
+	listener, err := net.FileListener(file)
+	if err != nil {
+		return nil, err
+	}
+	return listener.(*net.TCPListener), nil
+}
+
+func (h *handOver) accept(listener *net.TCPListener, port uint16) {
 	for {
-		conn, err := listener.Accept()
+		step, err := listener.AcceptTCP()
 		if errors.Is(err, net.ErrClosed) {
 			return
 		}
@@ -214,13 +237,17 @@ func (h *handOver) accept(listener net.Listener, port uint16) {
 			time.Sleep(10 * time.Millisecond)
 			continue
 		}
-		step, ok := conn.(*net.TCPConn)
-		if !ok {
-			_ = conn.Close()
-			continue
+		select {
+		case h.places <- struct{}{}:
+		case <-h.closing:
+			_ = step.Close()
+			return
 		}
 		h.sending.Add(1)
-		h.carrying.Go(func() { h.carry(step, port) })
+		h.carrying.Go(func() {
+			h.carry(step, port)
+			<-h.places
+		})
 	}
 }
 
@@ -243,6 +270,9 @@ func (h *handOver) carry(step *net.TCPConn, port uint16) {
 		pass(service, step)
 	})
 	pass(step, service)
+	// A client can keep its side open for good, although the service is gone.
+	oneSided := time.AfterFunc(oneSidedLimit, func() { _ = step.Close() })
+	defer oneSided.Stop()
 	toService.Wait()
 }
 
@@ -255,14 +285,20 @@ func pass(to, from *net.TCPConn) {
 	_ = to.CloseWrite()
 }
 
-// dial also tries other addresses, because localhost can be ::1 for a step and 127.0.0.1 for the service.
+// dial also tries other addresses, because localhost can be ::1 for a step and 127.0.0.1 for the service. The
+// proxy listens only on 127.0.0.1, and another program can have its port at another address.
 func (h *handOver) dial(asked net.Addr, port uint16) (*net.TCPConn, error) {
 	address, err := netip.ParseAddrPort(asked.String())
 	if err != nil || !address.Addr().Unmap().IsLoopback() {
 		return nil, fmt.Errorf("%s is not a loopback address", asked)
 	}
+	usual := netip.AddrFrom4([4]byte{127, 0, 0, 1})
+	hosts := []netip.Addr{usual}
+	if port != h.proxy {
+		hosts = []netip.Addr{address.Addr().Unmap(), usual, netip.IPv6Loopback()}
+	}
 	var failed error
-	for _, host := range []netip.Addr{address.Addr().Unmap(), netip.AddrFrom4([4]byte{127, 0, 0, 1}), netip.IPv6Loopback()} {
+	for _, host := range hosts {
 		conn, err := (&net.Dialer{}).DialContext(h.ctx, "tcp", netip.AddrPortFrom(host, port).String())
 		if err == nil {
 			return conn.(*net.TCPConn), nil
@@ -274,6 +310,7 @@ func (h *handOver) dial(asked net.Addr, port uint16) (*net.TCPConn, error) {
 
 // close runs after the command, so each connection already has all that the command sent.
 func (h *handOver) close() {
+	close(h.closing)
 	_ = h.step.Close()
 	_ = h.runner.Close()
 	h.received.Wait()

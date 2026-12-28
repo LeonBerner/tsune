@@ -58,8 +58,8 @@ type Policy struct {
 
 func (p Policy) Wrap(command []string, files []*os.File) (wrapped []string, inherited []*os.File, cleanup func(), err error) {
 	cleanup = func() {}
-	if ports := p.Network.ports(); p.backend.ownNetwork && len(ports) > 0 {
-		if command, files, cleanup, err = openPorts(p.program, ports, command, files); err != nil {
+	if p.backend.ownNetwork && len(p.Network.ports()) > 0 {
+		if command, files, cleanup, err = openPorts(p.program, p.Network, command, files); err != nil {
 			return nil, nil, nil, err
 		}
 	}
