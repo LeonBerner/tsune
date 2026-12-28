@@ -196,18 +196,23 @@ func TestARunnerSaysThatItsSandboxHidesTheLoginOfClaudeCode(t *testing.T) {
 	}
 }
 
-func TestARunnerThatCopiesTheLoginOfClaudeCodeGivesNoWarningAboutIt(t *testing.T) {
-	path := writeConfigFile(t, newRunnerFolder(t), "runner.yaml", "control_plane: http://127.0.0.1:1\nlogin: {copy: [.claude/.credentials.json]}\n")
-	home, bin := t.TempDir(), t.TempDir()
+func TestARunnerNamesTheLoginOfClaudeCodeOnlyWhenItsStepsCanMissIt(t *testing.T) {
+	folder, home, bin := newRunnerFolder(t), t.TempDir(), t.TempDir()
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+":/usr/bin:/bin")
 	t.Setenv("HOME", home)
-	for _, warns := range []int{1, 0} {
-		if _, output := runRunnerOnce(t, path); len(linesWith(output, "tsune: warning: ", "claude setup-token")) != warns {
-			t.Errorf("want %d warnings about the login of Claude Code:\n%s", warns, output)
+	t.Setenv("OPENAI_API_KEY", "fixture")
+	writeConfigFile(t, home, claudeLoginFile, "{}")
+	for name, settings := range map[string]string{
+		"only a key of OpenAI":          "env: [OPENAI_API_KEY]\n",
+		"a copy of the login of Claude": "login: {copy: [.claude/.credentials.json]}\n",
+	} {
+		path := writeConfigFile(t, folder, "runner.yaml", "control_plane: http://127.0.0.1:1\n"+settings)
+		code, output := runRunnerOnce(t, path)
+		if lines := linesWith(output, "tsune: warning: ", path); code != 0 || len(lines) != 0 {
+			t.Errorf("%s: code = %d, and the runner warns %q", name, code, lines)
 		}
-		writeConfigFile(t, home, claudeLoginFile, "{}")
 	}
 }

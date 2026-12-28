@@ -99,8 +99,8 @@ The first contact of a runner sets the strongest isolation that its token can cl
 refuses a runner that ran without the sandbox and comes back with it.
 
 1. Stop the runner.
-2. When the Runners page shows the runner as not responding, remove it there as an admin. Its token stays the
-   same.
+2. Wait 90 seconds, until the Runners page shows the runner as not responding. Then remove it there as an
+   admin. Its token stays the same.
 3. Remove `enabled: false` from `runner.yaml`.
 4. Start the runner.
 

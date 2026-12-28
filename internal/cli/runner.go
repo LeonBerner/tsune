@@ -117,7 +117,7 @@ func warnAboutSignIn(stderr io.Writer, runnerConfig agentrunner.Settings, settin
 	if len(runnerConfig.Credentials)+len(runnerConfig.EffectiveEnv()) > 0 || runnerConfig.Login.Enabled {
 		return
 	}
-	remedy := "name a key in credentials"
+	remedy := "name a key in credentials, such as CLAUDE_CODE_OAUTH_TOKEN from claude setup-token"
 	if runnerConfig.Local() {
 		remedy += ", or set login: true to use the logins of Codex and Pi on this machine,"
 	}
@@ -125,7 +125,10 @@ func warnAboutSignIn(stderr io.Writer, runnerConfig agentrunner.Settings, settin
 }
 
 func warnAboutClaudeLogin(stderr io.Writer, runnerConfig agentrunner.Settings, settings string) {
-	if _, err := exec.LookPath("claude"); err != nil || !runnerConfig.Sandbox.Enabled || copiesClaudeLogin(runnerConfig.Login.Copy) {
+	if !runnerConfig.Login.Enabled || !runnerConfig.Sandbox.Enabled || copiesClaudeLogin(runnerConfig.Login.Copy) {
+		return
+	}
+	if _, err := exec.LookPath("claude"); err != nil {
 		return
 	}
 	names := runnerConfig.EffectiveEnv()
