@@ -78,6 +78,8 @@ type Connector struct {
 	ACP          []string
 	Warm         *runner.WarmStore
 	RefreshToken func(ctx context.Context, runID string) (runnerv1.RefreshedToken, error)
+	// GitHubToken is for a run that brings no token, when GH_TOKEN is not set.
+	GitHubToken string
 
 	// Test hooks. Production code leaves these nil.
 	runCmd         func(ctx context.Context, env []string, limit int, args ...string) ([]byte, error)
@@ -409,7 +411,7 @@ func (c Connector) Execute(ctx context.Context, request runnerv1.RunRequest, dat
 	if err := runner.CheckTokenLasts(request, timeout, "a Docker run"); err != nil {
 		return runner.Ended(ctx, err)
 	}
-	tokens, err := runner.RunTokens(request, c.getEnv)
+	tokens, err := runner.RunTokens(request, runner.WithGitHubToken(c.getEnv, c.GitHubToken))
 	if err != nil {
 		return runner.Ended(ctx, err)
 	}

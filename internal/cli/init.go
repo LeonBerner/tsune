@@ -233,9 +233,9 @@ func customizeInitRunner(body []byte, opts initOptions) ([]byte, error) {
 func printInitNextSteps(output io.Writer, directory string, opts initOptions) {
 	fmt.Fprintln(output, "\nNext steps:")
 	step := 1
-	var server, runner string
+	var server string
 	if directory != "" {
-		server, runner = configFlag(filepath.Join(directory, configFile)), configFlag(filepath.Join(directory, runnerFile))
+		server = configFlag(filepath.Join(directory, configFile))
 	}
 	if note := initConfigStepNote(opts); note != "" {
 		fmt.Fprintf(output, "  %d. %s\n", step, note)
@@ -243,9 +243,7 @@ func printInitNextSteps(output io.Writer, directory string, opts initOptions) {
 	}
 	fmt.Fprintf(output, "  %d. Create an operator token to sign in:\n       tsune token create \"$USER\"%s\n", step, server)
 	step++
-	fmt.Fprintf(output, "  %d. Start the control plane:\n       GH_TOKEN=$(gh auth token) tsune start%s\n", step, server)
-	step++
-	fmt.Fprintf(output, "  %d. In another terminal, start the local runner:\n       GH_TOKEN=$(gh auth token) tsune runner start%s\n", step, runner)
+	fmt.Fprintf(output, "  %d. Start Tsune:\n       GH_TOKEN=$(gh auth token) tsune start%s\n", step, server)
 	step++
 	repository := "owner/name"
 	if len(opts.repos) > 0 {
@@ -268,7 +266,7 @@ func initConfigStepNote(opts initOptions) string {
 	case configPart != "":
 		return configPart + "."
 	case needRunner:
-		return "Export ANTHROPIC_API_KEY for the runner, or set credentials: [] and login: true in runner.yaml to use your logins of Codex and Pi."
+		return "Export ANTHROPIC_API_KEY, or set credentials: [] and login: true in runner.yaml to use your logins of Codex and Pi."
 	default:
 		return ""
 	}

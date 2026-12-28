@@ -55,7 +55,11 @@ func NewDaemon(runnerConfig Settings, executor sdk.Executor, log io.Writer) (*Da
 		log = io.Discard
 	}
 	if runnerConfig.Local() && !runnerConfig.Sandbox.Enabled && len(runnerConfig.StepUsers) == 0 {
-		fmt.Fprintln(log, "tsune: warning: steps run as this runner's own user without a sandbox, so a step can read the runner's credentials from its files and its process; remove sandbox.enabled: false from runner.yaml, or set step_users (https://github.com/LeonBerner/tsune/blob/main/SECURITY.md#what-a-step-holds)")
+		can, page := "read the runner's credentials from its files and its process", "what-a-step-holds"
+		if runnerConfig.InServer() {
+			can, page = "read and change the files of Tsune, and use its credentials and your logins", "the-control-plane-and-the-steps-in-one-process"
+		}
+		fmt.Fprintf(log, "tsune: warning: steps run as this runner's own user without a sandbox, so a step can %s; remove sandbox.enabled: false from runner.yaml, or set step_users (https://github.com/LeonBerner/tsune/blob/main/SECURITY.md#%s)\n", can, page)
 	}
 	daemon := &Daemon{config: runnerConfig, token: token, executor: executor, log: log}
 	switch {
@@ -91,13 +95,20 @@ func (d *Daemon) InstalledHarnesses() ([]string, bool) {
 }
 
 func (d *Daemon) Run(ctx context.Context) error {
-	var recoverLost func(context.Context, func(context.Context, runnerv1.Completion) error)
-	if recoverer, ok := d.executor.(lostRunRecoverer); ok {
-		lock, err := recoverer.Lock()
+	if d.config.Kubernetes == nil {
+		lock, err := d.config.Lock()
 		if err != nil {
 			return err
 		}
 		defer lock.Close()
+	}
+	return d.RunLocked(ctx)
+}
+
+// RunLocked is for a caller that holds the lock of the data directory.
+func (d *Daemon) RunLocked(ctx context.Context) error {
+	var recoverLost func(context.Context, func(context.Context, runnerv1.Completion) error)
+	if recoverer, ok := d.executor.(lostRunRecoverer); ok {
 		recoverLost = func(ctx context.Context, report func(context.Context, runnerv1.Completion) error) {
 			recoverer.RecoverLost(ctx, report, d.log)
 		}

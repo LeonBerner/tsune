@@ -22,52 +22,19 @@ build: frontend
     mkdir -p bin
     go build -tags webapp -o bin/tsune ./cmd/tsune
 
-# Start the local control plane.
-control-plane: build
+# Start the control plane and a runner in one process.
+local: build
     ./bin/tsune init "${TSUNE_DIR:-../tsune-dev}" > /dev/null
     ./bin/tsune start --config "${TSUNE_DIR:-../tsune-dev}/config.yaml"
 
-# Start a local runner.
+# Start the control plane alone.
+control-plane: build
+    ./bin/tsune init "${TSUNE_DIR:-../tsune-dev}" > /dev/null
+    ./bin/tsune start --no-runner --config "${TSUNE_DIR:-../tsune-dev}/config.yaml"
+
+# Start a runner for `just control-plane`.
 runner: build
     ./bin/tsune runner start --config "${TSUNE_DIR:-../tsune-dev}/runner.yaml"
-
-# Start the local control plane and a runner together.
-local: build
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    cleanup() {
-        trap - EXIT INT TERM
-        while IFS= read -r child_pid; do
-            kill "$child_pid" 2>/dev/null || true
-        done < <(jobs -pr)
-        wait 2>/dev/null || true
-    }
-    trap cleanup EXIT
-    trap 'exit 130' INT TERM
-
-    # init keeps files that exist.
-    directory=${TSUNE_DIR:-../tsune-dev}
-    tsune="$PWD/bin/tsune"
-    "$tsune" init "$directory" >/dev/null
-    "$tsune" start --config "$directory/config.yaml" &
-    control_plane_pid=$!
-    "$tsune" runner start --config "$directory/runner.yaml" &
-    runner_pid=$!
-
-    status=0
-    while true; do
-        if ! kill -0 "$control_plane_pid" 2>/dev/null; then
-            wait "$control_plane_pid" || status=$?
-            break
-        fi
-        if ! kill -0 "$runner_pid" 2>/dev/null; then
-            wait "$runner_pid" || status=$?
-            break
-        fi
-        sleep 1
-    done
-    exit "$status"
 
 # Run the Go tests with the race detector, as the Linux tests of CI do.
 test:

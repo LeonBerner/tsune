@@ -70,6 +70,10 @@ func (s *Store) ForgetRunner(ctx context.Context, tx *sql.Tx, name string) error
 	return s.bind(tx).DeleteRunner(ctx, name)
 }
 
+func (s *Store) Forget(ctx context.Context, name string) error {
+	return s.db.InTx(ctx, func(tx *sql.Tx) error { return s.ForgetRunner(ctx, tx, name) })
+}
+
 func (s *Store) RemoveRunner(ctx context.Context, name string, onlineSince time.Time) error {
 	return s.db.InTx(ctx, func(tx *sql.Tx) error {
 		queries := s.bind(tx)

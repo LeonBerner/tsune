@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
@@ -94,6 +95,17 @@ func RunTokens(request runnerv1.RunRequest, getenv func(string) string) (Tokens,
 		}
 	}
 	return tokens, nil
+}
+
+// WithGitHubToken is getenv with token as the value of GH_TOKEN where getenv has none.
+func WithGitHubToken(getenv func(string) string, token string) func(string) string {
+	return func(name string) string {
+		value := getenv(name)
+		if name == forge.GitHubTokenEnv && strings.TrimSpace(value) == "" && token != "" {
+			return token
+		}
+		return value
+	}
 }
 
 func RunToken(request runnerv1.RunRequest, fallback string) (string, error) {

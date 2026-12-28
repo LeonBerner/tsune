@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -51,6 +50,7 @@ type Settings struct {
 	TokenFile      string                 `yaml:"token_file"`
 	DataDirectory  string                 `yaml:"data_directory"`
 	Slots          int                    `yaml:"slots"`
+	server         ServerOfRunner
 }
 
 type Login struct {
@@ -92,7 +92,12 @@ type Sandbox struct {
 	Unwritable []string `yaml:"-"`
 }
 
-func (s Settings) Token() (string, error) { return readToken(s.TokenFile) }
+func (s Settings) Token() (string, error) {
+	if s.InServer() {
+		return s.server.Token, nil
+	}
+	return readToken(s.TokenFile)
+}
 
 func (s Settings) Kind() string {
 	switch {
@@ -319,7 +324,7 @@ func (s *Settings) applySandboxDefaults(directory string) error {
 }
 
 func (s *Settings) checkReach() error {
-	reach, err := egress.CheckReach(s.Sandbox.Reach, s.controlPlaneAddress())
+	reach, err := egress.CheckReach(s.Sandbox.Reach, s.controlPlaneAddresses()...)
 	if err != nil {
 		return fmt.Errorf("%s: %w", reachSetting, err)
 	}
@@ -426,16 +431,8 @@ func readTokenFile(path string) ([]byte, error) {
 	return body, nil
 }
 
-func (s Settings) controlPlaneAddress() string {
-	parsed, err := url.Parse(s.ControlPlane)
-	if err != nil || parsed.Host == "" {
-		return ""
-	}
-	port := parsed.Port()
-	if port == "" {
-		port = map[string]string{"http": "80", "https": "443"}[parsed.Scheme]
-	}
-	return net.JoinHostPort(strings.ToLower(parsed.Hostname()), port)
+func (s Settings) controlPlaneAddresses() []string {
+	return append([]string{AddressOf(s.ControlPlane)}, s.server.Addresses...)
 }
 
 func checkControlPlane(text string) error {

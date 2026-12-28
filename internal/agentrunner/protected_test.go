@@ -58,7 +58,7 @@ func TestEachSettingOfALocalRunnerIsProtectedOrHoldsNoSecretFile(t *testing.T) {
 		t.Errorf("protected = %q, want %q", got, want)
 	}
 	protected := []string{"TokenFile", "DataDirectory", "Credentials.File", "Sandbox.Deny"}
-	noSecretFile := []string{"Env", "Credentials.Name", "Credentials.Hosts", "Labels", "ACP", "Sandbox.Read", "Sandbox.Write", "Sandbox.Unwritable", "Sandbox.Reach", "Login.Copy", "StepUsers", "ControlPlane"}
+	noSecretFile := []string{"Env", "Credentials.Name", "Credentials.Hosts", "Labels", "ACP", "Sandbox.Read", "Sandbox.Write", "Sandbox.Unwritable", "Sandbox.Reach", "Login.Copy", "StepUsers", "ControlPlane", "server.URL", "server.Addresses", "server.Token", "server.GitHubToken"}
 	for _, name := range textsIn(reflect.TypeFor[Settings](), "") {
 		if strings.HasPrefix(name, "Kubernetes.") || strings.HasPrefix(name, "Docker.") {
 			continue

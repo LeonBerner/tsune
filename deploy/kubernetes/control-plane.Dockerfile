@@ -39,4 +39,4 @@ ENV HOME=/var/lib/tsune/home GIT_TERMINAL_PROMPT=0
 USER 1000:1000
 WORKDIR /var/lib/tsune
 ENTRYPOINT ["tsune"]
-CMD ["start", "--config=/var/lib/tsune/config.yaml"]
+CMD ["start", "--no-runner", "--config=/var/lib/tsune/config.yaml"]

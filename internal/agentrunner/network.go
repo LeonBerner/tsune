@@ -23,8 +23,9 @@ func (s Settings) network(proxy net.Addr) (sandbox.Network, error) {
 		return sandbox.Network{}, fmt.Errorf("%s: %w", reachSetting, err)
 	}
 	var closed []uint16
-	for _, controlPlane := range []string{defaultControlPlane, cmp.Or(s.ControlPlane, defaultControlPlane)} {
-		_, text, err := net.SplitHostPort(Settings{ControlPlane: controlPlane}.controlPlaneAddress())
+	s.ControlPlane = cmp.Or(s.ControlPlane, defaultControlPlane)
+	for _, controlPlane := range append([]string{AddressOf(defaultControlPlane)}, s.controlPlaneAddresses()...) {
+		_, text, err := net.SplitHostPort(controlPlane)
 		if err != nil {
 			return sandbox.Network{}, fmt.Errorf("control_plane: %w", err)
 		}

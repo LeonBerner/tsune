@@ -27,6 +27,8 @@ type outside struct {
 	linear           string
 	metricsListening func(net.Addr)
 	holdsLoopback    bool
+	listeners        []net.Listener
+	ownRunner        ownRunner
 }
 
 // Intervals are how often the leader does its work, and how often an open
@@ -82,7 +84,12 @@ func WithIntervals(intervals Intervals) Option {
 // WithRunner lets the runner in this process connect as name at listener, which answers only the runner
 // protocol. No database holds the token.
 func WithRunner(listener net.Listener, name, token string) Option {
-	return func(*outside) { _ = listener.Close() }
+	return func(o *outside) { o.ownRunner = ownRunner{listener: listener, name: name, token: token} }
+}
+
+// WithListeners takes the place of server.listen and of WithLoopbackHeld.
+func WithListeners(listeners []net.Listener) Option {
+	return func(o *outside) { o.listeners = listeners }
 }
 
 func newOutside(options []Option) outside {

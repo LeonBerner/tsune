@@ -50,12 +50,17 @@ func loadRunnerConfig(options *commandOptions) (agentrunner.Settings, error) {
 	if options.configPath == "" {
 		load = runnerconfig.LoadOptional
 	}
+	return readRunnerSettings(options.stderr, path, load)
+}
+
+// readRunnerSettings closes both settings files and the state folder beside path to each step.
+func readRunnerSettings(stderr io.Writer, path string, load func(path string) (agentrunner.Settings, error)) (agentrunner.Settings, error) {
 	settings, err := load(path)
 	if err != nil {
 		return agentrunner.Settings{}, err
 	}
 	if settings.Sandbox.Enabled {
-		warnAboutMissingDeny(options.stderr, settings.Sandbox.Deny)
+		warnAboutMissingDeny(stderr, settings.Sandbox.Deny)
 	}
 	folder := filepath.Dir(path)
 	settings.Sandbox.Deny = append(settings.Sandbox.Deny, path, filepath.Join(folder, configFile), filepath.Join(folder, config.StateDir))

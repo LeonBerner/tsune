@@ -42,6 +42,8 @@ func NewDocker(ctx context.Context, runnerConfig Settings, log io.Writer) (*Dock
 		Env:      effectiveEnv,
 		RunnerID: dockerrunner.RunnerID(runnerConfig.DataDirectory),
 		ACP:      runnerConfig.ACP,
+
+		GitHubToken: runnerConfig.server.GitHubToken,
 	}
 	if err := connector.CheckRuntime(ctx, log); err != nil {
 		return nil, err

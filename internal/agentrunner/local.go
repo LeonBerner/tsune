@@ -166,7 +166,7 @@ func (l *Local) proxyOptions(log io.Writer) egress.Options {
 	if !l.config.Sandbox.Enabled {
 		return egress.Options{Log: log}
 	}
-	return egress.Options{Log: log, PublicOnly: true, Reach: l.config.Sandbox.Reach, ReachSetting: reachSetting, ControlPlane: l.config.controlPlaneAddress()}
+	return egress.Options{Log: log, PublicOnly: true, Reach: l.config.Sandbox.Reach, ReachSetting: reachSetting, ControlPlane: AddressOf(l.config.ControlPlane), AlsoControlPlane: l.config.server.Addresses}
 }
 
 // No run may be open when Close is called.
@@ -229,7 +229,7 @@ func environmentOf(getenv func(string) string, names []string) []string {
 }
 
 func (l *Local) openCredentials(request runnerv1.RunRequest) (*runner.RunCredentials, error) {
-	tokens, err := runner.RunTokens(request, l.getenv)
+	tokens, err := runner.RunTokens(request, l.config.EnvironmentOfRuns(l.getenv))
 	if err != nil {
 		return nil, err
 	}

@@ -32,7 +32,7 @@ func newStartCommand(options *commandOptions) *cobra.Command {
 	var flags startFlags
 	command := &cobra.Command{
 		Use:   "start",
-		Short: "Start the Tsune control plane",
+		Short: "Start the control plane, and a runner for the steps of jobs",
 		Args:  cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			flags.namesTokenFile = command.Flags().Changed(tokenFileFlag)
@@ -78,7 +78,8 @@ func start(ctx context.Context, options *commandOptions, flags startFlags) error
 		}
 		return refuseForeignState(tsuneConfig.Path())
 	})
-	login := loginOfGitHubCLI{options: options, configPath: tsuneConfig.Path(), log: log, prepareFolder: prepareFolder}
+	steps := runsSteps(role, tsuneConfig, flags)
+	login := loginOfGitHubCLI{options: options, configPath: tsuneConfig.Path(), runsSteps: steps, log: log, prepareFolder: prepareFolder}
 	if tsuneConfig, err = login.withGitHubLogin(ctx, tsuneConfig, flags.ghLogin); err != nil {
 		return err
 	}
@@ -91,16 +92,31 @@ func start(ctx context.Context, options *commandOptions, flags startFlags) error
 	if err := prepareFolder(); err != nil {
 		return err
 	}
+	var runner *ownRunner
+	if steps {
+		if runner, err = holdOwnRunner(options, tsuneConfig, log); err != nil {
+			return err
+		}
+		defer runner.close()
+	}
 	db, err := openDatabaseOf(tsuneConfig, log)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	server := &startedServer{options: options, config: tsuneConfig, factory: loaded, role: role, tokenFile: tokenFile, log: log}
+	if runner != nil {
+		if err := runner.connect(ctx, options, tsuneConfig, log); err != nil {
+			return err
+		}
+	}
+	server := &startedServer{options: options, config: tsuneConfig, factory: loaded, role: role, tokenFile: tokenFile, runner: runner, log: log}
 	if err := server.open(ctx, db); err != nil {
 		return err
 	}
-	return server.serve(ctx)
+	if runner == nil {
+		return server.serve(ctx, func() {})
+	}
+	return runParts(ctx, server.serve, runner.daemon.RunLocked)
 }
 
 type startedServer struct {
@@ -111,6 +127,8 @@ type startedServer struct {
 	log     io.Writer
 	// tokenFile is empty when the person named none.
 	tokenFile string
+	// runner is nil for a server that runs no steps.
+	runner *ownRunner
 
 	people        *identity.Store
 	saved         *factory.Store
@@ -129,7 +147,9 @@ func (s *startedServer) open(ctx context.Context, db *database.DB) error {
 	fmt.Fprintf(s.log, "tsune: %s\n", s.factory.Folder.Summary())
 	fmt.Fprintf(s.log, "tsune: works on GitHub as %s, %s\n", s.config.GitHub.Handle, whatNamesTheAccount(s.config.GitHub))
 	var outside []controlplane.Option
-	if holdsLoopback {
+	if s.runner != nil {
+		outside = s.runner.options()
+	} else if holdsLoopback {
 		outside = append(outside, controlplane.WithLoopbackHeld())
 	}
 	stores := controlplane.Stores{Workflows: s.config.Server.Database, Jobs: store, Leases: database.NewLeases(db), Changes: changes, Identity: s.people, Fleet: runners, Factory: s.saved, Database: db}
@@ -163,7 +183,7 @@ func (s *startedServer) warnAboutProxies(ctx context.Context) {
 	}
 }
 
-func (s *startedServer) serve(ctx context.Context) error {
+func (s *startedServer) serve(ctx context.Context, ready func()) error {
 	hints := s.hints(ctx)
 	serving, stopServing := context.WithCancel(context.WithoutCancel(ctx))
 	var state sync.Mutex
@@ -191,6 +211,7 @@ func (s *startedServer) serve(ctx context.Context) error {
 		for _, hint := range hints {
 			fmt.Fprintf(s.log, "tsune: %s\n", hint)
 		}
+		ready()
 	})
 }
 
@@ -207,7 +228,7 @@ func (s *startedServer) hints(ctx context.Context) (hints []string) {
 			fmt.Sprintf("hint: or add it to github.repositories in %s, then run tsune reload%s", s.config.Path(), flag))
 	}
 	switch token, source := s.config.GitHub.Token(os.Getenv); {
-	case s.config.GitHub.App != nil:
+	case s.config.GitHub.App != nil, source == config.GitHubCLI && s.runner != nil:
 	case source == config.GitHubCLI:
 		var runner string
 		if s.options.configPath != "" {

@@ -29,6 +29,8 @@ type setupAPI struct {
 	fleet    *fleet.Store
 	intake   *sources.Intake
 	now      func() time.Time
+	// runsSteps says that this process also has a runner, which gets the token of the control plane.
+	runsSteps bool
 }
 
 func (a setupAPI) GetSetup(ctx context.Context, request *connect.Request[tsunev1.GetSetupRequest]) (*connect.Response[tsunev1.GetSetupResponse], error) {

@@ -63,6 +63,13 @@ func TestTheTokenOfTheBuiltInRunnerWorksOnlyForTheRunnerProtocol(t *testing.T) {
 	}
 }
 
+func TestTheTokenOfTheBuiltInRunnerCountsOnlyAtItsOwnAddress(t *testing.T) {
+	p, _ := startWithBuiltIn(t)
+	if _, err := p.RunnerWith(builtInName, builtInToken).Exchange(t); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("err = %v, want it refused at the address for people", err)
+	}
+}
+
 func TestAServerWithNoBuiltInRunnerRefusesTheEmptyToken(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
 	if _, err := p.RunnerWith("", "").Exchange(t); connect.CodeOf(err) != connect.CodeUnauthenticated {
