@@ -168,15 +168,17 @@ const (
 // The forge's answers to the calls a look makes. An answer that has a person
 // push is last, so it can be left out once the person pushed enough.
 var (
-	diffAnswers   = []string{"clean", "a tripwire hit", "unreadable"}
-	mergeAnswers  = []string{"merged", "refused", "refused, then behind", "refused, then conflicting", "refused, then unknown", "refused after a person's push"}
-	updateAnswers = []string{"updated", "refused: conflict", "refused", "refused: conflict after a person's push"}
+	diffAnswers    = []string{"clean", "a tripwire hit", "unreadable"}
+	compareAnswers = []string{"certain", "not certain", "unreadable"}
+	mergeAnswers   = []string{"merged", "refused", "refused, then behind", "refused, then conflicting", "refused, then unknown", "refused after a person's push"}
+	updateAnswers  = []string{"updated", "refused: conflict", "refused", "refused: conflict after a person's push"}
 )
 
 type mergeCall struct {
 	head   string
 	pull   pull
 	diff   string
+	result string
 	merged bool
 }
 
@@ -189,7 +191,18 @@ type fakePull struct {
 	asked  []int
 	said   []string
 	diff   string
+	result string
 	merges []mergeCall
+}
+
+func (f *fakePull) Compare(context.Context, string) (forge.Comparison, error) {
+	switch f.result = f.answer(compareAnswers, false); f.result {
+	case "not certain":
+		return forge.Comparison{Ahead: 1, Behind: 1, Removed: true}, nil
+	case "unreadable":
+		return forge.Comparison{}, forge.Classify(forge.Permanent, errors.New("no comparison"))
+	}
+	return forge.Comparison{Ahead: 1, Behind: 1}, nil
 }
 
 func (f *fakePull) answer(answers []string, canPush bool) string {
@@ -245,7 +258,7 @@ func (f *fakePull) Diff(context.Context) (string, error) {
 }
 
 func (f *fakePull) Merge(_ context.Context, head string) (forge.MergeResult, error) {
-	call := mergeCall{head: head, pull: f.pull, diff: f.diff}
+	call := mergeCall{head: head, pull: f.pull, diff: f.diff, result: f.result}
 	answer := f.answer(mergeAnswers, true)
 	call.merged = answer == "merged"
 	f.merges = append(f.merges, call)
@@ -501,6 +514,8 @@ func (c mergeCall) problem() string {
 		return fmt.Sprintf("Merge was called with checks %q at the head and %q on the head before the branch update", c.pull.checks, c.pull.seen)
 	case c.diff != "clean":
 		return "Merge was called after the diff was " + cmp.Or(c.diff, "never read")
+	case c.result != "certain":
+		return "Merge was called while its result was " + cmp.Or(c.result, "never compared")
 	}
 	return ""
 }
@@ -515,6 +530,8 @@ func TestMergeRuleMergesOnlyAnApprovedHeadWithPassingChecks(t *testing.T) {
 		"a refused merge":                                          false,
 		"a tripwire hit that left the pull request open":           false,
 		"a held hand-off whose checks passed":                      false,
+		"a result that is not certain, so the branch was updated":  false,
+		"a comparison that is unreadable, left open":               false,
 		"checks that did not come back after an update":            false,
 		"a check that stayed pending past the limit, left open":    false,
 		"a branch that fell behind after three updates, left open": false,
@@ -539,6 +556,8 @@ func TestMergeRuleMergesOnlyAnApprovedHeadWithPassingChecks(t *testing.T) {
 				found.see("a refused merge", !call.merged)
 			}
 			found.see("a tripwire hit that left the pull request open", o.fake.diff == "a tripwire hit" && o.look.Outcome == LeftOpen)
+			found.see("a result that is not certain, so the branch was updated", o.fake.result == "not certain" && o.fake.updates > o.before.updates)
+			found.see("a comparison that is unreadable, left open", o.fake.result == "unreadable" && o.look.Outcome == LeftOpen)
 			found.see("a held hand-off whose checks passed", key.hold != "" && o.before.checks == allPassed && o.look.Outcome == LeftOpen)
 			found.see("checks that did not come back after an update", o.before.updates > 0 && !o.before.checks.passedWith(o.before.seen) && o.before.checks != testRunning && o.look.Outcome == LeftOpen)
 			found.see("a check that stayed pending past the limit, left open", strings.Contains(o.look.Message, "stayed pending") && o.look.Outcome == LeftOpen)

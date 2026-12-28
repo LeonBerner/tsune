@@ -36,6 +36,14 @@ type fakeGitHub struct {
 	reran      []forge.Check
 	required   []forge.RequiredCheck
 	requireErr error
+	comparison forge.Comparison
+	compareErr error
+	compared   []string
+}
+
+func (f *fakeGitHub) Compare(_ context.Context, head string) (forge.Comparison, error) {
+	f.compared = append(f.compared, head)
+	return f.comparison, f.compareErr
 }
 
 func (f *fakeGitHub) CheckOutput(context.Context, forge.Check) (forge.CheckOutput, error) {
