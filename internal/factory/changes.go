@@ -35,12 +35,6 @@ func (l Layers) Change(path string) Change {
 	return ChangeChanged
 }
 
-// IsOverlay says that a file changes the shared files for one project only.
-func IsOverlay(path string) bool {
-	kind, _ := kindOf(path)
-	return kind == projectsKind
-}
-
 func (l Layers) Diff(path string) string {
 	if l.Change(path) != ChangeChanged {
 		return ""

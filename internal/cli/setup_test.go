@@ -157,16 +157,14 @@ func TestSetupShowNamesTheOriginOfEachFileInEffect(t *testing.T) {
 		}, nil, "%d files in effect. The folder is %s.\n"},
 		{"changed, equal and new files", func(t *testing.T) string {
 			return folderWith(t, map[string]string{
-				"agents/implement.md":                    ourAgent,
-				"agents/security.md":                     ourAgent,
-				"prompts/rules.md":                       builtIn(t, "prompts/rules.md"),
-				"projects/acme/widgets/prompts/rules.md": "Rules of one project.\n",
+				"agents/implement.md": ourAgent,
+				"agents/security.md":  ourAgent,
+				"prompts/rules.md":    builtIn(t, "prompts/rules.md"),
 			})
 		}, map[string]string{
-			"agents/implement.md":                    "folder (changed)",
-			"agents/security.md":                     "folder (new)",
-			"projects/acme/widgets/prompts/rules.md": "folder (new)",
-			"prompts/rules.md":                       "folder (equal)",
+			"agents/implement.md": "folder (changed)",
+			"agents/security.md":  "folder (new)",
+			"prompts/rules.md":    "folder (equal)",
 		}, "%d files in effect. The folder is %s.\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

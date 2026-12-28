@@ -9,8 +9,8 @@ import (
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 )
 
-// Any agent may read prompts/, skills/ and projects/, so Touched counts a
-// change there against every pipeline with an agent step.
+// Any agent may read prompts/ and skills/, so Touched counts a change there
+// against every pipeline with an agent step.
 func Touched(live, candidate *Factory) []string {
 	shared := sharedFilesDiffer(live, candidate)
 	var touched []string
@@ -28,7 +28,7 @@ func sharedFilesDiffer(live, candidate *Factory) bool {
 	for _, sources := range []map[string]string{live.Sources, candidate.Sources} {
 		for path := range sources {
 			directory, _, _ := strings.Cut(path, "/")
-			if (directory == "prompts" || directory == "skills" || directory == "projects") && fileDiffers(live, candidate, path) {
+			if (directory == "prompts" || directory == "skills") && fileDiffers(live, candidate, path) {
 				return true
 			}
 		}

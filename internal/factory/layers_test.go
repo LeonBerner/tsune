@@ -137,7 +137,7 @@ func TestAReplacedFileIsWhatARunGets(t *testing.T) {
 	if got := loaded.Agents["implement"].Harness; got != "codex" {
 		t.Errorf("the implement agent uses %q, want codex", got)
 	}
-	files := loaded.FilesFor("owner/repo")
+	files := loaded.Files
 	if files["prompts/rules.md"] != "Our rules.\n" || files["scripts/checkout.sh"] != "#!/bin/sh\necho built in\n" {
 		t.Errorf("a run gets %v", files)
 	}

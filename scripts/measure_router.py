@@ -167,9 +167,6 @@ def build(factory, skills, out, with_prune, holdout=None):
     holdout, every variant runs the held-out tests with that command."""
     if not (factory / IMPLEMENT).is_file():
         raise SystemExit(f"{factory} has no {IMPLEMENT}")
-    overlays = sorted(factory.glob("projects/**/skills/core"))
-    if overlays:
-        raise SystemExit(f"{overlays[0].relative_to(factory)} replaces the core skill for one project, which the variants do not vary")
     router = out / "router"
     shutil.copytree(factory, router, ignore=shutil.ignore_patterns(".git"))
     about = "the factory as it is"

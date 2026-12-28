@@ -164,12 +164,6 @@ The exact factory and run settings that Tsune queued a run with. Tsune keeps it 
 never changes a run already queued. An eval job keeps its candidate's snapshot for every run.
 _Avoid_: pin, version
 
-**Project overlay**:
-The prompts and skills in `factory/projects/<repo>/`, which apply only to that project's jobs.
-Tsune adds its prompt after the shared prompt of the same name. Its skill takes the place of the
-shared skill of the same name.
-_Avoid_: project factory, override, repo config
-
 ## Skills
 
 **Skill**:

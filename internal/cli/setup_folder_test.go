@@ -16,7 +16,6 @@ func TestSetupNeverSaysThatFilesAreInEffectWhenTheFactoryDoesNotLoad(t *testing.
 	const theirRules = "Our rules.\n"
 	for _, test := range []struct{ name, path, body, problem string }{
 		{"a prompt in another case", "prompts/Rules.md", theirRules, "prompts/Rules.md and prompts/rules.md differ only in case"},
-		{"an overlay in another case", "projects/owner/app/prompts/Rules.md", theirRules, "projects/owner/app/prompts/Rules.md and prompts/rules.md differ only in case"},
 		{"another extension", "prompts/rules.markdown", theirRules, "prompts/rules.markdown: nothing reads this name"},
 		{"a wrong agent", "agents/review.md", brokenAgent, "agents/review.md: must start with ---"},
 		{"a wrong pipeline", "pipelines/careful.yaml", "description: [not closed\n", "pipelines/careful.yaml: "},
@@ -209,18 +208,6 @@ func TestSetupShowAndDiffFindTheProblemThatOnlyALoadFinds(t *testing.T) {
 		if exitCode, _, stderr := setup(t, command); exitCode != 1 || !strings.Contains(stderr, problem) || !strings.HasSuffix(stderr, notInEffect) {
 			t.Errorf("setup %s exits %d, stderr = %q; want %q", command, exitCode, stderr, problem)
 		}
-	}
-}
-
-func TestSetupDiffListsProjectOverlaysApart(t *testing.T) {
-	const overlay = "projects/owner/app/prompts/rules.md"
-	folderWith(t, map[string]string{"agents/security.md": ourAgent, overlay: "Rules of one project.\n"})
-	want := "New files, with no built-in file:\n  agents/security.md\n\nProject overlays, which change the shared files for one project:\n  " + overlay + "\n"
-	if got := requireSetup(t, "diff"); got != want {
-		t.Errorf("setup diff prints %q, want %q", got, want)
-	}
-	if got, want := requireSetup(t, "diff", overlay), overlay+" is a project overlay, which changes the shared files for one project.\n"; got != want {
-		t.Errorf("setup diff of an overlay prints %q, want %q", got, want)
 	}
 }
 

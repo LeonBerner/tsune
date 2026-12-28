@@ -136,7 +136,6 @@ projects that are missing and goes on, and fails only when it could clone none.
 | Pointers to each project, and what each one does | The home's `AGENTS.md` | The planning agent reads it first to find its way |
 | What is true of one repository: how to build and test it, its layout, its own decisions | That repository's `AGENTS.md` and docs | Its agents and its people read them there, with or without Tsune |
 | Tsune's own pipelines, agents and prompts | The [factory](factory.md) | They decide how Tsune runs, not what the code should be |
-| Tsune guidance for one project only | A [project overlay](agents-and-skills.md#add-a-project-overlay), `factory/projects/<repo>/` | It reaches that project's jobs and no others |
 
 A skill in the factory wins over a skill of the same name in the home. The shipped agents depend on
 the factory's skills ([Skills](agents-and-skills.md#add-a-skill)). Do not copy the home's skills or docs
@@ -179,8 +178,8 @@ prompt:
 - **Its skills**, in the [skills index](agents-and-skills.md#add-a-skill).
 
 A project with no home gets none of this. Tsune reads the home at the tip of its default branch, so
-its text went through review there, as a project overlay does. Nothing in a job's prompt or an
-issue chooses which home Tsune reads.
+its text went through review there. Nothing in a job's prompt or an issue chooses which home Tsune
+reads.
 
 ### The projects of a home repository
 

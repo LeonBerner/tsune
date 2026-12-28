@@ -133,8 +133,8 @@ Each job is one DBOS workflow ([ADR 0013](../adr/0013-durable-execution-with-dbo
 
 ## What a run keeps
 
-A run keeps the factory, the settings and the project overlay that it was queued with. A reload changes
-only the runs that Tsune queues after it. These stay live, because an old value could do harm:
+A run keeps the factory and the settings that it was queued with. A reload changes only the runs that
+Tsune queues after it. These stay live, because an old value could do harm:
 
 - the forges and their tokens
 - the answer to who can write

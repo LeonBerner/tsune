@@ -174,7 +174,7 @@ func TestAFailedWriteLeavesNoFile(t *testing.T) {
 
 func TestANewlineInAFileNameNeverStartsANewLineInAProblem(t *testing.T) {
 	const forged = "factory loads: 9 pipelines"
-	for _, name := range []string{"x\n" + forged, "pipelines/x\n" + forged, "prompts/x\n" + forged + ".md", "skills/core/x\n" + forged, "projects/owner/x\n" + forged + "/prompts/rules.md"} {
+	for _, name := range []string{"x\n" + forged, "pipelines/x\n" + forged, "prompts/x\n" + forged + ".md", "skills/core/x\n" + forged, "skills/x\n" + forged + "/SKILL.md"} {
 		_, err := ReadLayers(builtInFiles(), Folder{Path: writeFiles(t, map[string]string{name: "x"})})
 		if err == nil || strings.Contains(err.Error(), "\n") || !strings.Contains(err.Error(), forged) {
 			t.Errorf("err = %q, want %q on one line", err, name)

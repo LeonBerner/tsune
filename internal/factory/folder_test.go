@@ -24,9 +24,6 @@ func TestTwoFilesThatDifferOnlyInCaseAreRefused(t *testing.T) {
 		{"scripts", map[string]string{"scripts/check.sh": "true\n", "scripts/check.SH": "false\n"}, [2]string{"scripts/check.SH", "scripts/check.sh"}},
 		{"automations", map[string]string{"automations/nightly.md": nightly, "automations/Nightly.md": nightly}, [2]string{"automations/Nightly.md", "automations/nightly.md"}},
 		{"files of a skill", map[string]string{"skills/core/SKILL.md": skill, "skills/core/notes.md": "One.\n", "skills/core/Notes.md": "Two.\n"}, [2]string{"skills/core/Notes.md", "skills/core/notes.md"}},
-		{"files of an overlay", map[string]string{"projects/owner/app/prompts/house.md": "One.\n", "projects/owner/app/prompts/House.md": "Two.\n"}, [2]string{"projects/owner/app/prompts/House.md", "projects/owner/app/prompts/house.md"}},
-		{"an overlay and a shared prompt", map[string]string{"prompts/rules.md": "Shared.\n", "projects/owner/app/prompts/Rules.md": "Ours.\n"}, [2]string{"projects/owner/app/prompts/Rules.md", "prompts/rules.md"}},
-		{"an overlay and a shared skill", map[string]string{"skills/core/SKILL.md": skill, "projects/owner/app/skills/Core/SKILL.md": strings.Replace(skill, "name: core", "name: Core", 1)}, [2]string{"projects/owner/app/skills/Core/SKILL.md", "skills/core/SKILL.md"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			files := validFactory()
@@ -46,23 +43,11 @@ func TestAFileOfTheFolderInAnotherCaseThanTheBuiltInOneIsRefused(t *testing.T) {
 		{"prompts/Rules.md", "Our rules.\n", "prompts/rules.md"},
 		{"agents/Review.md", builtInAgent, "agents/review.md"},
 		{"pipelines/Default.yaml", "description: Ours.\nsteps:\n  - name: a\n    run: true\n", "pipelines/default.yaml"},
-		{"projects/owner/app/prompts/Rules.md", "Our rules.\n", "prompts/rules.md"},
 	} {
 		_, err := LoadOver(builtInFiles(), Folder{Path: writeFiles(t, map[string]string{test.path: test.body})})
 		if err == nil || !strings.Contains(err.Error(), test.path) || !strings.Contains(err.Error(), test.builtIn) {
 			t.Errorf("err = %v, want it to name %s and %s", err, test.path, test.builtIn)
 		}
-	}
-}
-
-func TestAnOverlaySkillThatReplacesTheSharedOneCanNameItsFilesInAnotherCase(t *testing.T) {
-	files := validFactory()
-	files["skills/core/SKILL.md"] = "---\nname: core\ndescription: Read first.\n---\nStart.\n"
-	files["skills/core/notes.md"] = "Shared.\n"
-	files["projects/owner/app/skills/core/SKILL.md"] = files["skills/core/SKILL.md"]
-	files["projects/owner/app/skills/core/Notes.md"] = "Ours.\n"
-	if _, err := FromSources(files); err != nil {
-		t.Fatalf("err = %v, want no error, because no run gets both files", err)
 	}
 }
 
@@ -77,7 +62,7 @@ func TestAFileOfTheFolderThatNothingReadsIsAnErrorBesideTheRest(t *testing.T) {
 		{"agents/sub/x.md", "agents/sub"},
 		{"scripts/lib/x.sh", "scripts/lib"},
 		{"skills/core.md", "skills/core.md"},
-		{"projects/rules.md", "projects/rules.md"},
+		{"projects/owner/app/prompts/rules.md", "projects: nothing reads this name"},
 		{"merge-policy.md", "merge-policy.md"},
 		{"price.yaml", "price.yaml"},
 		{"prompt/rules.md", "prompt"},
@@ -132,33 +117,28 @@ func TestEachPartOfTheFolderWithAProblemIsNamedOnce(t *testing.T) {
 
 func TestFilesThatPeopleKeepInTheFolderAreLeftOut(t *testing.T) {
 	directory := writeFiles(t, map[string]string{
-		"prompts/rules.md":                     "Our rules.\n",
-		"README.md":                            "# Our factory\n",
-		".DS_Store":                            "x",
-		".gitignore":                           "x",
-		".git/config":                          "x",
-		".github/CODEOWNERS":                   "x",
-		"agents/README.md":                     "# Our agents\n",
-		"agents/.gitkeep":                      "",
-		"pipelines/README.md":                  "# Our pipelines\n",
-		"prompts/README.md":                    "# Our prompts\n",
-		"prompts/.rules.md.swp":                "x",
-		"prompts/.house.md":                    "x",
-		"scripts/README.md":                    "# Our scripts\n",
-		"scripts/.DS_Store":                    "x",
-		"skills/README.md":                     "# Our skills\n",
-		"skills/.git/config":                   "x",
-		"skills/ours/SKILL.md":                 "---\nname: ours\ndescription: Ours.\n---\nStart.\n",
-		"skills/ours/.DS_Store":                "x",
-		"skills/ours/.env":                     "x",
-		"skills/ours/README.md":                "# About this skill\n",
-		"projects/README.md":                   "# Our projects\n",
-		"projects/owner/app/README.md":         "# About this project\n",
-		"projects/owner/app/prompts/README.md": "# Its prompts\n",
-		"projects/owner/app/prompts/.DS_Store": "x",
-		"projects/owner/app/skills/README.md":  "# Its skills\n",
-		"automations/README.md":                "# Our automations\n",
-		"automations/.gitkeep":                 "",
+		"prompts/rules.md":      "Our rules.\n",
+		"README.md":             "# Our factory\n",
+		".DS_Store":             "x",
+		".gitignore":            "x",
+		".git/config":           "x",
+		".github/CODEOWNERS":    "x",
+		"agents/README.md":      "# Our agents\n",
+		"agents/.gitkeep":       "",
+		"pipelines/README.md":   "# Our pipelines\n",
+		"prompts/README.md":     "# Our prompts\n",
+		"prompts/.rules.md.swp": "x",
+		"prompts/.house.md":     "x",
+		"scripts/README.md":     "# Our scripts\n",
+		"scripts/.DS_Store":     "x",
+		"skills/README.md":      "# Our skills\n",
+		"skills/.git/config":    "x",
+		"skills/ours/SKILL.md":  "---\nname: ours\ndescription: Ours.\n---\nStart.\n",
+		"skills/ours/.DS_Store": "x",
+		"skills/ours/.env":      "x",
+		"skills/ours/README.md": "# About this skill\n",
+		"automations/README.md": "# Our automations\n",
+		"automations/.gitkeep":  "",
 	})
 	if err := os.Symlink("person@machine.1234", filepath.Join(directory, "prompts", ".#rules.md")); err != nil {
 		t.Fatal(err)
@@ -218,7 +198,7 @@ func TestReadLayersNeverShowsABuiltInFileThatTheFolderHasInAnotherCase(t *testin
 
 func TestAProblemWithANameSaysWhichNamesAreValid(t *testing.T) {
 	for path, want := range map[string]string{
-		"prompt/rules.md":     "agents/, automations/, pipelines/, prices.yaml, projects/, prompts/, scripts/, skills/",
+		"prompt/rules.md":     "agents/, automations/, pipelines/, prices.yaml, prompts/, scripts/, skills/",
 		"agents/two words.md": "agents/two words.md: invalid file name: use letters, digits, - and _",
 		"scripts/two words":   "scripts/two words: invalid file name: use letters, digits, dots, - and _",
 	} {

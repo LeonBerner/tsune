@@ -15,7 +15,6 @@ factory/
   prompts/<name>.md         text every agent shares, such as rules.md
   scripts/<name>            shell scripts that steps run
   skills/<name>/SKILL.md    a skill: how an agent works, with the files it links to
-  projects/<repo>/          a project overlay: prompts/ and skills/ for one project's jobs
   automations/<name>.md     YAML front matter and a prompt
   prices.yaml               what each model's tokens cost, for an agent that reports no cost
 ```
@@ -43,14 +42,8 @@ of steps that call them.
 3. To see how your files differ from the built-in ones, run `tsune setup diff`.
    Add a file to compare only that file.
 
-One job can get something else than these files say, for two reasons:
-
-- **The merge policy of a repository.** The merge gate uses `prompts/merge-policy.md` only for a
-  repository that has no [`.tsune/merge-policy.md`](merging.md#choose-a-merge-policy) on its default
-  branch.
-- **A [project overlay](agents-and-skills.md#how-an-overlay-applies).** A file in `projects/<repo>/`
-  changes the shared files for the jobs of one project. Tsune adds a prompt of the overlay after the
-  shared prompt. A skill of the overlay replaces the whole shared skill.
+The merge gate uses `prompts/merge-policy.md` only for a repository that has no
+[`.tsune/merge-policy.md`](merging.md#choose-a-merge-policy) on its default branch.
 
 ## Change a built-in file
 
@@ -136,7 +129,7 @@ no database. They take the directory from `~/.tsune/config.yaml`, from the file 
 | --- | --- | --- | --- |
 | `program` | `program` | Not there | The built-in file |
 | `folder (changed)` | `folder` | `changed` | Your file replaces a built-in file and differs from it |
-| `folder (new)` | `folder` | `new` | Your file has no built-in file. A project overlay has this mark too |
+| `folder (new)` | `folder` | `new` | Your file has no built-in file |
 | `folder (equal)` | `folder` | `equal` | Your file is a copy of the built-in file, and gets no updates |
 
 | Exit code | Meaning |
@@ -165,7 +158,7 @@ JSON holds only UTF-8, so a byte that is not UTF-8 becomes the character U+FFFD.
 | Triggers and linked jobs | [Linked jobs](linked-jobs.md) |
 | The commands, variables and files of a step | [Step reference](step-reference.md) |
 | Pipelines to copy | [Pipeline recipes](recipes.md) |
-| Agents, harnesses, skills and project overlays | [Agents](agents-and-skills.md) |
+| Agents, harnesses and skills | [Agents](agents-and-skills.md) |
 | Jobs that start on a schedule or by hand | [Automations](automations.md) |
 | The merge gate, merge policies and the tripwire | [Merging](merging.md) |
 | The changes that Tsune holds before a push | [Push guard](push-guard.md) |
@@ -232,13 +225,13 @@ So the factory does not load in these cases, and the error names each path:
 - **Two paths that differ only in case**, such as `prompts/Rules.md` beside the built-in
   `prompts/rules.md`. On some disks, they are one file.
 - **A file or a folder that Tsune cannot read.** Tsune never uses a built-in file in its place. The
-  `skills/` and `projects/` directories cannot be links or hold links.
+  `skills/` directory cannot be a link or hold links.
 
 Tsune leaves out these names, so you can keep them in the directory:
 
 - a name with a dot at the start, such as `.git` or `.DS_Store`
-- a `README.md` directly in the folder of a kind such as `agents/`, or in a project
-  overlay. A `README.md` in a skill is a file of the skill
+- a `README.md` directly in the folder of a kind such as `agents/`. A `README.md` in a skill is a file
+  of the skill
 - at the top: `README` and `LICENSE` with any extension, `CODEOWNERS`, `AGENTS.md` and `CLAUDE.md`, in any
   case
 
