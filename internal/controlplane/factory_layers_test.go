@@ -225,6 +225,48 @@ func TestAnOldFactoryFolderStopsAReloadUntilTheSettingsNameIt(t *testing.T) {
 	r.changes(t, "prompt updated: merge-policy.md")
 }
 
+func TestAPageNamesASecretInTheFactoryOnlyByItsSettingAndItsFolder(t *testing.T) {
+	for name, folder := range map[string]string{"beside the settings": "", "a folder that they name": "factory"} {
+		t.Run(name, func(t *testing.T) {
+			files, outside := factoryFiles{root: t.TempDir(), folder: folder}, t.TempDir()
+			server := "server:\n  listen: 127.0.0.1:0\n  database: " + filepath.Join(outside, "secrets", "jobs.db") + "\n"
+			if folder != "" {
+				server += "  factory: " + folder + "\n"
+				put(t, files.path("README.md"), "")
+			}
+			files.configure(t, withSections(server))
+			r := &reloadable{Plane: files.start(t, planetest.Options{}), files: files}
+			if err := os.Symlink(filepath.Join(outside, "secrets"), files.path("prompts")); err != nil {
+				t.Fatal(err)
+			}
+			_, err := startEval(t, r.Plane, &tsunev1.StartEvalRequest{CandidateOnDisk: true})
+			if planetest.CodeOf(err) != connect.CodeFailedPrecondition {
+				t.Fatalf("an eval of the files on disk = %v", err)
+			}
+			for page, problem := range map[string]string{"the factory page": r.onDisk(t).Problem, "an eval": err.Error()} {
+				if want := "server.database is in prompts/"; !strings.Contains(problem, want) {
+					t.Errorf("%s says %q, want %q", page, problem, want)
+				}
+				for _, secret := range []string{files.root, outside, filepath.Base(files.root), "secrets", "jobs.db"} {
+					if strings.Contains(problem, secret) {
+						t.Errorf("%s says %q, which shows %s", page, problem, secret)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestAReloadRefusesASecretInTheFactory(t *testing.T) {
+	r := startBesideTheSettings(t)
+	r.files.write(t, "scripts/app.pem", "not read")
+	r.files.configure(t, strings.Replace(withSections("server:\n  listen: 127.0.0.1:0\n"), "github:\n", "github:\n  app: {id: 7, private_key_file: scripts/app.pem}\n", 1))
+	r.refuses(t, "github.app: "+r.files.path("scripts/app.pem"))
+	r.files.configure(t, withSections("server:\n  listen: 127.0.0.1:0\n"))
+	r.files.remove(t, "scripts/app.pem")
+	r.unchanged(t, "after the refused reload")
+}
+
 func TestAReloadReadsNoFolderBesideTheSettingsThatNowLeadsToANewPlace(t *testing.T) {
 	files, outside := factoryFiles{root: t.TempDir()}, t.TempDir()
 	files.configure(t, withSections("server:\n  listen: 127.0.0.1:0\n"))

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/LeonBerner/tsune/internal/strictyaml"
+	"golang.org/x/text/unicode/norm"
 )
 
 // OldFolder was the default folder, beside config.yaml.
@@ -47,6 +48,10 @@ func (f Folder) Paths() []string {
 	if !f.Shared {
 		return []string{f.Path}
 	}
+	return f.topPaths()
+}
+
+func (f Folder) topPaths() []string {
 	var paths []string
 	for _, name := range TopNames() {
 		paths = append(paths, filepath.Join(f.Path, name))
@@ -54,8 +59,11 @@ func (f Folder) Paths() []string {
 	return paths
 }
 
-// folderProblem is about the folder, and not about a file in it.
-type folderProblem struct{ error }
+// folderProblem is about the folder, and not about a file in it. onPage names no folder of the host.
+type folderProblem struct {
+	error
+	onPage string
+}
 
 func (p folderProblem) Unwrap() error { return p.error }
 
@@ -67,16 +75,36 @@ func ProblemText(err error, directory string) string {
 	return WithoutDirectory(err, directory)
 }
 
+// PageText is for each reader of a page, so it names no folder of the host.
+func PageText(err error, directory string) string {
+	if problem, ofFolder := errors.AsType[folderProblem](err); ofFolder {
+		return problem.onPage
+	}
+	return strings.ReplaceAll(WithoutDirectory(err, directory), filepath.Dir(directory)+string(filepath.Separator), "")
+}
+
 // CheckPlaces refuses a setting that puts a secret, a database or a run where the loader reads, because
 // each run would get the file.
 func (f Folder) CheckPlaces() error {
+	closed := f.Paths()
+	if !f.Shared {
+		// A folder in the named one can be a link to another place.
+		closed = append(closed, f.topPaths()...)
+	}
 	for _, place := range f.Places {
 		if !place.Private {
 			continue
 		}
-		for _, path := range f.Paths() {
+		for _, path := range closed {
 			if within(place.Path, path) {
-				return folderProblem{fmt.Errorf("%s: %s is in %s, which holds factory files, so a run could get it or change it. Name a path outside it", place.Setting, place.Path, path)}
+				in := "the factory folder"
+				if path != f.Path {
+					in = filepath.Base(path) + "/"
+				}
+				return folderProblem{
+					fmt.Errorf("%s: %s is in %s, which holds factory files, so a run could get it or change it. Name a path outside it", place.Setting, place.Path, path),
+					place.Setting + " is in " + in + ", which holds factory files, so a run could get it or change it",
+				}
 			}
 		}
 	}
@@ -84,6 +112,9 @@ func (f Folder) CheckPlaces() error {
 }
 
 func (f Folder) check() error {
+	if _, err := os.Lstat(f.Path); !f.Shared && errors.Is(err, fs.ErrNotExist) {
+		return f.missing()
+	}
 	if err := f.CheckPlaces(); err != nil || !f.Shared {
 		return err
 	}
@@ -93,10 +124,14 @@ func (f Folder) check() error {
 	}
 	hasFiles, err := holdsFiles(old)
 	if err != nil {
-		return folderProblem{fmt.Errorf("%s was the factory folder before, and Tsune cannot tell if it still has files: %w", old, err)}
+		return folderProblem{
+			fmt.Errorf("%s was the factory folder before, and Tsune cannot tell if it still has files: %w", old, err),
+			OldFolder + "/ was the factory folder before, and Tsune cannot tell if it still has files",
+		}
 	}
 	if hasFiles {
-		return folderProblem{fmt.Errorf("%s still has files, and they would not count. Move its factory files one folder up, beside config.yaml, and delete the old folder. Or set server.factory: factory in config.yaml to keep it", old)}
+		const problem = " still has files, and they would not count. Move its factory files one folder up, beside config.yaml, and delete the old folder. Or set server.factory: factory in config.yaml to keep it"
+		return folderProblem{errors.New(old + problem), OldFolder + "/" + problem}
 	}
 	return nil
 }
@@ -129,18 +164,40 @@ func (f Folder) names(entry string) bool {
 	return slices.ContainsFunc(f.Places, func(place Place) bool { return within(place.Path, filepath.Join(f.Path, entry)) })
 }
 
-// within ignores case, because a disk can take the two names for one file.
+// within compares files where it can, because one folder can have two names.
 func within(path, folder string) bool {
 	if !filepath.IsAbs(path) {
 		return false
 	}
-	for _, pair := range [][2]string{{path, folder}, {strictyaml.Followed(path), strictyaml.Followed(folder)}} {
-		if relative, err := filepath.Rel(strings.ToLower(pair[1]), strings.ToLower(pair[0])); err == nil && filepath.IsLocal(relative) {
+	top, names := existing(strictyaml.Followed(folder))
+	return holds(top, names, path) || holds(top, names, strictyaml.Followed(path))
+}
+
+// existing splits path into its deepest folder or file that exists and the names after it.
+func existing(path string) (top fs.FileInfo, names []string) {
+	for ; ; path = filepath.Dir(path) {
+		if info, err := os.Stat(path); err == nil || path == filepath.Dir(path) {
+			return info, names
+		}
+		names = slices.Insert(names, 0, filepath.Base(path))
+	}
+}
+
+func holds(top fs.FileInfo, names []string, path string) bool {
+	var after []string
+	for ; ; path = filepath.Dir(path) {
+		if info, err := os.Stat(path); err == nil && os.SameFile(top, info) && len(after) >= len(names) && slices.EqualFunc(names, after[:len(names)], sameName) {
 			return true
 		}
+		if path == filepath.Dir(path) {
+			return false
+		}
+		after = slices.Insert(after, 0, filepath.Base(path))
 	}
-	return false
 }
+
+// sameName ignores case and the form of an accent, because a disk can take the two names for one file.
+func sameName(a, b string) bool { return strings.EqualFold(norm.NFD.String(a), norm.NFD.String(b)) }
 
 // Warning is empty if Tsune knows each name in the folder.
 func (f FolderFiles) Warning() string {

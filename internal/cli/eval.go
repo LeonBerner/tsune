@@ -206,13 +206,14 @@ func dialEvals(ctx context.Context, options *commandOptions, server serverFlags)
 }
 
 func loadCandidate(options *commandOptions, directory string, folderOnly bool) (string, *factory.Factory, error) {
-	folder := factory.Folder{Path: directory, NamedBy: "--factory"}
-	if directory == "" {
-		cfg, err := loadConfig(options)
-		if err != nil {
-			return "", nil, err
-		}
-		folder = cfg.FactoryFolder()
+	cfg, err := loadConfig(options)
+	folder := cfg.FactoryFolder()
+	switch {
+	case directory != "":
+		// An eval on another server needs no config.yaml here.
+		folder = factory.Folder{Path: directory, NamedBy: "--factory", Places: folder.Places}
+	case err != nil:
+		return "", nil, err
 	}
 	builtIn := factory.Shipped()
 	if folderOnly {

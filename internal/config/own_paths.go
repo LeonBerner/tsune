@@ -6,14 +6,18 @@ import (
 	"slices"
 
 	"github.com/LeonBerner/tsune/internal/database/dsn"
+	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/strictyaml"
 )
 
 // OwnPaths are the paths of the server that no step may change. No step may read Private either.
 type OwnPaths struct{ Private, Unwritable []string }
 
+const factorySetting = "server.factory"
+
 // ownPathSettings has each setting that names a path of the server. The runner of tsune start closes them
-// once, at its start, and KeepOwnPaths holds a reload to what it closed.
+// once, at its start, and KeepOwnPaths holds a reload to what it closed. No path here can be in the factory,
+// because each run gets the files of the factory.
 var ownPathSettings = []struct {
 	name  string
 	paths func(Config) OwnPaths
@@ -44,7 +48,7 @@ var ownPathSettings = []struct {
 		},
 	},
 	{
-		"server.factory",
+		factorySetting,
 		func(c Config) OwnPaths {
 			if c.Server.Factory == "" {
 				return OwnPaths{}
@@ -66,6 +70,25 @@ func named(path string) []string {
 
 func absolute(words []string) []string {
 	return slices.DeleteFunc(slices.Clone(words), func(word string) bool { return !filepath.IsAbs(word) })
+}
+
+func (c Config) ownPlaces() []factory.Place {
+	const settingsFile = "the settings file"
+	places := []factory.Place{
+		{Setting: settingsFile, Path: c.path, Private: true},
+		{Setting: "the state of " + settingsFile, Path: filepath.Join(c.Server.configDir, StateDir), Private: true},
+		{Setting: "server.tls_cert", Path: c.Server.TLSCert},
+	}
+	for _, setting := range ownPathSettings {
+		if setting.name == factorySetting {
+			continue
+		}
+		paths := setting.paths(c)
+		for _, path := range slices.Concat(paths.Private, paths.Unwritable) {
+			places = append(places, factory.Place{Setting: setting.name, Path: path, Private: true})
+		}
+	}
+	return places
 }
 
 func (c Config) OwnPaths() OwnPaths {

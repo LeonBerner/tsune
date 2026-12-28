@@ -368,6 +368,17 @@ func TestNoSettingPutsASecretOrARunWhereTheLoaderReads(t *testing.T) {
 			writeTestRSAKey(t, folder, "scripts/app.pem")
 			return "github:\n  handle: bot\n  app: {id: 7, private_key_file: scripts/app.pem}\n"
 		}, ""},
+		"the command for the key of the GitHub App": {"github.app", "scripts", func(t *testing.T, folder string) string {
+			writeTestRSAKey(t, folder, "scripts/app.pem")
+			return "github:\n  handle: bot\n  app: {id: 7, private_key_command: [cat, " + filepath.Join(folder, "scripts", "app.pem") + "]}\n"
+		}, ""},
+		"the key for PostgreSQL": {"server.database", "scripts", func(_ *testing.T, folder string) string {
+			return "server:\n  database: postgres://db.example.test/tsune?sslkey=" + filepath.Join(folder, "scripts", "db.key") + "\n"
+		}, ""},
+		"the passwords for PostgreSQL": {"server.database", "scripts", func(_ *testing.T, folder string) string {
+			return "server:\n  database: postgres://db.example.test/tsune?passfile=" + filepath.Join(folder, "scripts", "pgpass") + "\n"
+		}, ""},
+		"the login of Kubernetes":  {"kubernetes.kubeconfig", "scripts", nil, "kubernetes: {context: c, secret: s, kubeconfig: scripts/kube}\n"},
 		"the runs":                 {"data_directory", "skills/core", nil, "data_directory: skills/core\n"},
 		"the runs, through a link": {"data_directory", "skills", nil, "data_directory: to-skills/core\n"},
 		"the token of the runner":  {"token_file", "scripts", nil, "token_file: scripts/token\n"},
@@ -383,8 +394,8 @@ func TestNoSettingPutsASecretOrARunWhereTheLoaderReads(t *testing.T) {
 				writeConfigFile(t, folder, "config.yaml", test.server(t, folder))
 			} else {
 				writeConfigFile(t, folder, "state/runner.token", "fixture\n")
-				writeConfigFile(t, folder, "runner.yaml", unsandboxedRunner+test.runner)
-				commands = [][]string{{"start"}, {"runner", "start"}}
+				writeConfigFile(t, folder, "runner.yaml", runnerWith(test.runner))
+				commands = [][]string{{"start"}, {"setup", "check"}, {"runner", "start"}}
 			}
 			for _, command := range commands {
 				code, output := run(t, command...)

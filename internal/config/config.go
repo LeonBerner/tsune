@@ -64,7 +64,7 @@ func (s Server) EffectiveDefaultPipeline() string {
 func (s Server) factoryFolder() factory.Folder {
 	folder := factory.Folder{Path: s.Factory, Shared: !s.factoryNamed}
 	if s.factoryNamed {
-		folder.NamedBy = "server.factory"
+		folder.NamedBy = factorySetting
 	}
 	return folder
 }
@@ -352,20 +352,6 @@ func (c Config) FactoryFolder() factory.Folder {
 	folder := c.Server.factoryFolder()
 	folder.Places = append(c.ownPlaces(), c.others...)
 	return folder
-}
-
-func (c Config) ownPlaces() []factory.Place {
-	places := []factory.Place{{Path: c.path}, {Path: filepath.Join(c.Server.configDir, StateDir)}, {Setting: "server.tls_cert", Path: c.Server.TLSCert}, {Setting: "server.tls_key", Path: c.Server.TLSKey, Private: true}}
-	for _, file := range dsn.Files(c.Server.Database) {
-		places = append(places, factory.Place{Setting: "server.database", Path: file, Private: true})
-	}
-	if app := c.GitHub.App; app != nil {
-		places = append(places, factory.Place{Setting: "github.app.private_key_file", Path: app.PrivateKeyFile, Private: true})
-		for _, word := range absolute(app.PrivateKeyCommand) {
-			places = append(places, factory.Place{Setting: "github.app.private_key_command", Path: word})
-		}
-	}
-	return places
 }
 
 func load(path string, optional bool) (Config, error) {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LeonBerner/tsune/internal/kuberunner"
 	"github.com/LeonBerner/tsune/internal/runner"
 )
 
@@ -52,19 +53,19 @@ func TestEachSettingOfALocalRunnerIsProtectedOrHoldsNoSecretFile(t *testing.T) {
 	settings := Settings{
 		TokenFile: secret + "/token", DataDirectory: secret + "/data",
 		Credentials: []runner.Credential{{File: secret + "/key"}}, Sandbox: Sandbox{Deny: []string{secret + "/denied"}},
+		Kubernetes: &kuberunner.Settings{Kubeconfig: secret + "/kube"},
 	}
-	want := []string{"/home/me/.tsune", secret + "/token", secret + "/data", secret + "/key", secret + "/denied"}
+	want := []string{"/home/me/.tsune", secret + "/token", secret + "/data", secret + "/key", secret + "/kube", secret + "/denied"}
 	if got := settings.protectedPaths(filepath.FromSlash("/home/me")); !slices.Equal(got, want) {
 		t.Errorf("protected = %q, want %q", got, want)
 	}
-	protected := []string{"TokenFile", "DataDirectory", "Credentials.File", "Sandbox.Deny"}
-	noSecretFile := []string{"Env", "Credentials.Name", "Credentials.Hosts", "Labels", "ACP", "Sandbox.Read", "Sandbox.Write", "Sandbox.Unwritable", "Sandbox.Reach", "Login.Copy", "StepUsers", "ControlPlane", "server.URL", "server.Addresses", "server.Token", "server.GitHubToken"}
+	protected := []string{"TokenFile", "DataDirectory", "Credentials.File", "Kubernetes.Kubeconfig", "Sandbox.Deny"}
+	noSecretFile := []string{"Env", "Credentials.Name", "Credentials.Hosts", "Labels", "ACP", "Sandbox.Read", "Sandbox.Write", "Sandbox.Unwritable", "Sandbox.Reach", "Login.Copy", "StepUsers", "ControlPlane", "server.URL", "server.Addresses", "server.Token", "server.GitHubToken",
+		"Kubernetes.Context", "Kubernetes.Namespace", "Kubernetes.Image", "Kubernetes.Secret", "Kubernetes.ProxyURL", "Kubernetes.AllowedHosts", "Kubernetes.VolumeSize",
+		"Docker.Image", "Docker.Runtime", "Docker.Network", "Docker.AllowedHosts", "Docker.Memory", "Docker.Env", "Docker.Harnesses"}
 	for _, name := range textsIn(reflect.TypeFor[Settings](), "") {
-		if strings.HasPrefix(name, "Kubernetes.") || strings.HasPrefix(name, "Docker.") {
-			continue
-		}
 		if !slices.Contains(protected, name) && !slices.Contains(noSecretFile, name) {
-			t.Errorf("decide if %s can name a file that no step may read: add it to protectedPaths and to this test, or only to noSecretFile", name)
+			t.Errorf("decide if %s can name a file that no step may read: add it to PrivatePaths, which the sandbox and the loader of the factory read, and to this test, or only to noSecretFile", name)
 		}
 	}
 }

@@ -346,7 +346,7 @@ func isAbsent(path string) bool {
 
 func setupFolder(command *cobra.Command, tsuneConfig config.Config) factory.Folder {
 	if flag := command.Flags().Lookup(setupFolderFlag); flag.Changed {
-		return factory.Folder{Path: flag.Value.String(), NamedBy: "--" + setupFolderFlag}
+		return factory.Folder{Path: flag.Value.String(), NamedBy: "--" + setupFolderFlag, Places: tsuneConfig.FactoryFolder().Places}
 	}
 	return tsuneConfig.FactoryFolder()
 }

@@ -3,7 +3,6 @@ package controlplane
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -49,10 +48,8 @@ func (a pipelineAPI) GetFactoryChanges(context.Context, *connect.Request[tsunev1
 	return connect.NewResponse(response), nil
 }
 
-// problemOnPage names no folder of the host.
 func problemOnPage(err error, folder factory.Folder) string {
-	text := strings.ReplaceAll(factory.WithoutDirectory(err, folder.Path), filepath.Dir(folder.Path)+string(filepath.Separator), "")
-	return strings.ToValidUTF8(text, "\uFFFD")
+	return strings.ToValidUTF8(factory.PageText(err, folder.Path), "\uFFFD")
 }
 
 func factoryFileChanges(live, candidate map[string]string) []*tsunev1.FactoryFileChange {

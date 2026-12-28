@@ -10,14 +10,16 @@ again.
 
 1. Apply `deploy/kubernetes/control-plane-gke` once.
 2. Create the Secrets that [Runners](runners.md#run-the-runner-in-the-cluster) lists.
-3. Put `config.yaml` on the state volume. If you changed or added factory files, put them
-   [beside it](factory.md), such as in `agents/` and `prompts/`.
-4. In `config.yaml`, set `listen` to a Pod address, such as `0.0.0.0:7341`.
-5. Also set `auth.allow_token_only_public: true`, or set `server.public_url`. A Pod address is not
+3. Put `config.yaml` on the state volume. Beside it, make the folder `factory` for your
+   [factory files](factory.md). It can be empty.
+4. In `config.yaml`, set `server.factory: factory`. Without it, each start
+   [warns](factory.md#names-beside-configyaml) about the folders `home` and `deployments` on the volume.
+5. Set `server.listen` to a Pod address, such as `0.0.0.0:7341`.
+6. Also set `auth.allow_token_only_public: true`, or set `server.public_url`. A Pod address is not
    loopback, so without one of them the control plane refuses to start.
-6. If you set `server.public_url`, give the runner
+7. If you set `server.public_url`, give the runner
    [another address](#give-the-runner-an-address-that-works).
-7. Unless you will use `--snapshot-backend gcloud`, apply this snapshot class once:
+8. Unless you will use `--snapshot-backend gcloud`, apply this snapshot class once:
 
    ```yaml
    apiVersion: snapshot.storage.k8s.io/v1
@@ -27,9 +29,6 @@ again.
    driver: pd.csi.storage.gke.io
    deletionPolicy: Retain
    ```
-
-The start log has a [warning](factory.md#names-beside-configyaml) about `home` and `deployments`. You can ignore it,
-because the image and `deploy.py` make these two folders.
 
 ### Give the runner an address that works
 

@@ -42,8 +42,11 @@ func runsSteps(role controlplane.Role, tsuneConfig config.Config, flags startFla
 // holdOwnRunner comes before the first write in the folder, so that a second start changes nothing there.
 func holdOwnRunner(options *commandOptions, tsuneConfig config.Config, log io.Writer) (*ownRunner, error) {
 	own := &ownRunner{path: filepath.Join(filepath.Dir(tsuneConfig.Path()), runnerFile), withoutRunner: "tsune start --no-runner" + configFlag(options.configPath)}
-	settings, err := readRunnerSettings(log, own.path, runnerconfig.LoadOptional)
+	settings, err := runnerconfig.LoadOptional(own.path)
 	if err != nil {
+		return nil, own.cannotRun(err)
+	}
+	if settings, err = closeOwnPaths(log, settings, own.path, tsuneConfig.FactoryFolder()); err != nil {
 		return nil, own.cannotRun(err)
 	}
 	paths := tsuneConfig.OwnPaths()

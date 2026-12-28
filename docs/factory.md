@@ -206,7 +206,8 @@ repository. Tsune then reads factory files only there, and not beside `config.ya
 
 Before, the default directory was `factory/` beside `config.yaml`. If this folder still has a file, and
 `server.factory` is not set, Tsune does not start, and `tsune setup eject` copies nothing. Otherwise a strict
-merge policy in it would stop counting, and nobody would notice. Files with a dot at the start do not count.
+merge policy in it would stop counting, and nobody would notice. Each file in the folder counts, also one in
+`factory/.git/`. Only a file whose own name starts with a dot, such as `.DS_Store`, does not count.
 
 Do one of these two things:
 
@@ -214,6 +215,10 @@ Do one of these two things:
   delete `factory/`.
 - To keep the folder, set `server.factory: factory` in `config.yaml`. Do this if `config.yaml` is in a
   [home repository](home-repository.md#protect-a-factory-kept-in-the-home).
+
+Before you update, also look at each of these names that is already in `~/.tsune`: `agents/`, `automations/`,
+`pipelines/`, `prompts/`, `scripts/`, `skills/` and `prices.yaml`. Before, Tsune did not read them, and now their files
+count. `scripts/` takes any file, so a key such as `scripts/id_rsa` would go into each run.
 
 ### Copies and terminals
 
@@ -268,17 +273,33 @@ names, because one of them can be a mistake. If `runner.yaml` does not load, Tsu
 
 ### Secrets and state stay outside
 
-Each run gets the agents, prompts, scripts and skills of the factory. So no setting can put a secret, a database or the
-data of a runner where Tsune reads factory files. Tsune refuses such a setting, and names the setting and the
-folder. This is so for:
+Each run gets the agents, prompts, scripts and skills of the factory. So Tsune refuses a setting that names a secret, a
+database or the data of a runner where it reads factory files. The error names the setting and the folder. This is so
+for:
 
-- `server.database`, `server.tls_key` and `github.app.private_key_file` in `config.yaml`
-- `data_directory`, `token_file`, `kubernetes.kubeconfig` and each `file` in `credentials`, in the `runner.yaml` beside
-  `config.yaml`
-- the file of `--commands-token-file`
+- `config.yaml`, `runner.yaml` and `state/` themselves
+- `server.tls_key` and `server.database`. For PostgreSQL, Tsune checks the files that `sslkey`, `passfile` and
+  `servicefile` in the URL name, or `PGSSLKEY`, `PGPASSFILE` and `PGSERVICEFILE`
+- `private_key_file` in `github.app`, and each word of `private_key_command` that is an absolute path. Put a script
+  that prints the key outside the factory too
+- `data_directory`, `token_file`, `kubernetes.kubeconfig` and each `file` in `credentials` in `runner.yaml`
+- the file of `--commands-token-file`. `tsune setup check` does not know this option, so only `tsune start` checks it
 
 In the default directory, this closes each folder of the factory, such as `skills/`. In a directory that you name, it
-closes the whole directory. Tsune does not look for a secret that no setting names, so never put one there.
+closes the whole directory, also a folder with a dot at the start.
+
+A runner checks its paths against the factory of the `config.yaml` beside its `runner.yaml`, and of the one in `~/.tsune`.
+If such a `config.yaml` does not load, the runner prints a warning and takes the folder of the file.
+
+Tsune cannot see each secret. It does not find:
+
+- a secret that no setting names, such as a key that you put in `scripts/`
+- a hard link in the factory to a file with a secret
+- a relative path or a shell line in `private_key_command`
+- a path in a `runner.yaml` that does not load
+- a path in the settings of another server on this machine, or of a runner whose settings are in another folder. That
+  runner finds the path itself, as above, and the server does not
+- a file that only another program knows, such as one that `KUBECONFIG` or a PostgreSQL service file names
 
 ### Files from a repository
 

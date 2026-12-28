@@ -20,11 +20,27 @@ const (
 // factoryNames has each name that the loader of the factory reads, and factory/, which server.factory can name.
 var factoryNames = []string{"agents", "automations", "factory", "pipelines", "prices.yaml", "prompts", "scripts", "skills"}
 
-func (s Settings) protectedPaths(home string) []string {
-	paths := []string{filepath.Join(home, tsuneFolder), s.TokenFile, s.DataDirectory}
+// PrivatePath is a path with a secret or with the data of runs, and the setting that names it.
+type PrivatePath struct{ Setting, Path string }
+
+// PrivatePaths are the paths that no step may read, and that no factory may hold.
+func (s Settings) PrivatePaths() []PrivatePath {
+	paths := []PrivatePath{{"token_file", s.TokenFile}, {"data_directory", s.DataDirectory}}
 	for _, credential := range s.Credentials {
-		paths = append(paths, credential.File)
+		paths = append(paths, PrivatePath{"the file of " + credential.Name + " in credentials", credential.File})
 	}
+	if s.Kubernetes != nil {
+		paths = append(paths, PrivatePath{"kubernetes.kubeconfig", s.Kubernetes.Kubeconfig})
+	}
+	return paths
+}
+
+func (s Settings) protectedPaths(home string) []string {
+	paths := []string{filepath.Join(home, tsuneFolder)}
+	for _, private := range s.PrivatePaths() {
+		paths = append(paths, private.Path)
+	}
+	// A person can also deny a factory folder, so these paths are not private.
 	return append(paths, s.Sandbox.Deny...)
 }
 
