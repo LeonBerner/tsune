@@ -74,6 +74,7 @@ In a pod, with the files of `deploy/kubernetes/control-plane`:
    ```yaml
    args:
      - start
+     - --no-runner
      - --config=/var/lib/tsune/config.yaml
      - --commands-token-file=/var/lib/tsune/state/commands.token
    ```

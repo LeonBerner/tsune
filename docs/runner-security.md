@@ -88,7 +88,8 @@ control plane, do one of these things:
 - Use a [Docker runner](runners.md#add-a-docker-runner) in `runner.yaml`.
 - Start the control plane with `--no-runner`, and run the runner as another OS user.
 
-Do not run `tsune start` as root without `--no-runner`, because its steps then run as root too.
+Do not run `tsune start` as root without `--no-runner`, unless you set `step_users`. Its steps then run as root
+too.
 
 On macOS, a step can also read the environment that `gh` or the command in `private_key_command` starts with,
 while that program runs. The first holds the GitHub token of Tsune. The second holds each variable of the
@@ -163,7 +164,8 @@ The sandbox has these gaps:
 - **Files of the control plane in other places.** The runner of `tsune start` protects them. A runner that
   starts on its own does not read `config.yaml`. For it, name a database, a key of a GitHub App or a TLS key
   outside `state/` in [`sandbox.deny`](sandbox.md#close-a-path-to-every-step). Keep its `server.factory` elsewhere
-  out of `sandbox.write`.
+  out of `sandbox.write`. For both, keep a script that `private_key_command` starts out of
+  `sandbox.write`.
 - **Keychain on macOS.** The sandbox does not close off the keychain. The profile allows the macOS
   security services that TLS needs, and a step's keychain queries reach them. Do not rely on the
   sandbox to hide keychain items from a step.

@@ -90,9 +90,10 @@ a request to a host that the credential is bound to
   question does not name, ask again, and keep that answer under another word in `state/gh-login`.
 - `tsune start` runs a runner beside the secrets of the control plane. Its token stays in memory, so never
   write it to a file, a log or the database. Its port serves only `mountRunnerProtocol`.
-- When `config.yaml` gets a setting that names a file with a secret, add the file to `Config.PrivateFiles`.
-  When the control plane gets another address, add it to `ServerOfRunner.Addresses`. Steps are closed off from
-  both.
+- When `config.yaml` gets a setting that names a file with a secret or a folder that controls Tsune, add it to
+  `ownPathSettings` in `internal/config`. The sandbox of `tsune start` and `tsune reload` both use this list, so
+  a reload cannot apply a path that is open to steps. When the control plane gets another address, add it to
+  `ServerOfRunner.Addresses`. Steps are closed off from both.
 - The terminal interface takes `TSUNE_TOKEN` out of its environment before it starts, so that no program that it
   starts can get the token. Never import `lipgloss` or `bubbles`, because `lipgloss` runs `tmux` with the whole
   environment before `main`, in each command of `tsune`. Bubble Tea also runs `tmux` when a view has an image, or

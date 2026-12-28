@@ -246,7 +246,28 @@ are installed.
    install -o root -g root -m 0755 ./tsune /usr/local/bin/tsune
    ```
 
-3. When no job is `running`, restart both services. Check that `tsune version` prints the new version
+3. Install the systemd units of the same release. An older unit can start the control plane in a way that also
+   runs steps. Keep a copy of the old units for a roll back:
+
+   ```sh
+   (
+     set -e
+     version=v1.2.3 # the release that you installed
+     units=$(mktemp -d)
+     for unit in tsune-control-plane.service tsune-runner.service; do
+       curl -fsSLo "$units/$unit" "https://raw.githubusercontent.com/LeonBerner/tsune/$version/deploy/systemd/$unit"
+     done
+     for unit in tsune-control-plane.service tsune-runner.service; do
+       cp -p "/etc/systemd/system/$unit" "/etc/systemd/system/$unit.previous"
+       install -m 0644 "$units/$unit" /etc/systemd/system/
+     done
+     systemctl daemon-reload
+   )
+   ```
+
+   For a binary that you built, install the units in `deploy/systemd` of its source instead. If you changed a
+   unit, add your changes again.
+4. When no job is `running`, restart both services. Check that `tsune version` prints the new version
    and that the control plane answers:
 
    ```sh
@@ -257,21 +278,28 @@ are installed.
 
 ### Upgrade a build from source
 
-1. Pull, build and restart both services:
+1. Pull, build, install the systemd units and restart both services. If you changed a unit, add your changes
+   again before the restart:
 
    ```sh
    cd /usr/local/src/tsune && git pull --ff-only
    (cd web && npm ci && npm run build)
    go build -tags webapp -o /usr/local/bin/tsune ./cmd/tsune
+   install -m 0644 deploy/systemd/tsune-control-plane.service deploy/systemd/tsune-runner.service /etc/systemd/system/
+   systemctl daemon-reload
    systemctl restart tsune-control-plane tsune-runner
    ```
 
 ### Roll back
 
-1. Install the previous binary, and restart both services:
+1. Install the previous binary and the previous units, and restart both services:
 
    ```sh
    install -o root -g root -m 0755 /usr/local/bin/tsune.previous /usr/local/bin/tsune
+   for unit in tsune-control-plane.service tsune-runner.service; do
+     install -m 0644 "/etc/systemd/system/$unit.previous" "/etc/systemd/system/$unit"
+   done
+   systemctl daemon-reload
    systemctl restart tsune-control-plane tsune-runner
    ```
 

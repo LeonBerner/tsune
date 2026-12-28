@@ -162,12 +162,13 @@ before the question is no answer.
 
 **Warning:** With the login, the control plane reads, comments, changes issues and pull requests, and merges on
 GitHub as you. The steps of your jobs and their agents use the login too, and can push with it. The login can
-often do more, such as write to each repository that you can write to. To limit this, export a fine-grained token as `GH_TOKEN`, or set up a [GitHub App](github-app.md).
+often do more, such as write to each repository that you can write to. To limit this, export a fine-grained
+token as `GH_TOKEN`, or set up a [GitHub App](github-app.md).
 
-Tsune keeps the answer in `state/gh-login`, for that folder only. To change it, or to answer without a
-terminal, start with `--gh-login=yes` or `--gh-login=no`. A yes with `--no-runner` is only for the control
-plane, so a later start that also runs steps asks again. The answer does not count when another user owns the file
-or its folder, or can write to one of them. Then `tsune start` says so and asks again.
+Tsune keeps the answer in `state/gh-login`, for that folder only. To change it, or to answer without a terminal,
+start with `--gh-login=yes` or `--gh-login=no`. A yes with `--no-runner` is only for the control plane, so it
+does not cover a later start that also runs steps. The answer does not count when another user owns the file or
+its folder, or can write to one of them. Then `tsune start` says so and asks again.
 
 Tsune reads the login once, with `gh auth token`, and keeps it in memory. After you sign in to `gh` again or
 sign out, start Tsune again. A `GH_TOKEN` in the environment wins over the login.

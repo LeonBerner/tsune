@@ -326,6 +326,13 @@ leaves it as it was:
 - `telemetry.otlp_endpoint`
 - `telemetry.metrics_listen`
 
+With [the runner of `tsune start`](runners.md#the-runner-of-tsune-start), a reload also does not apply these
+changes. That runner closes the paths of the control plane to its steps once, at the start:
+
+- a `server.factory` that names another folder
+- a `github.app` whose `private_key_file` names another file. No other change in that `github.app` applies either.
+  A new key in the same file and a new `private_key_command` still apply.
+
 A change to one of the [environment variables](#environment-variables) of the control plane process
 also needs a restart.
 
@@ -621,8 +628,8 @@ one from `tsune token create`.
 Three cases need care:
 
 - If two control planes start from one folder, a command finds only the last one that started. Give each
-  one a folder of its own. With SQLite, a second `tsune start` stops, because the runner of the first one uses
-  `state/runner`.
+  one a folder of its own. With SQLite, a second `tsune start` stops and says that Tsune already runs there,
+  because the runner of the first one uses `state/runner`.
 - If two machines or containers share the folder, the address in it can belong to the other one. Give
   the address and a token there.
 - If the file system does not support locks, such as some network file systems, a command finds no
