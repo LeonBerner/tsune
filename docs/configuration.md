@@ -463,7 +463,8 @@ entry that is in the list, and count the request as the first entry that is not.
 
 Anything that connects from a trusted address can name any address. Do not list an address that
 code you do not trust connects from. Agent steps in the same container are such code, and so are steps without the
-sandbox on the same machine ([Trust only your proxy](remote-access.md#trust-only-your-proxy)).
+sandbox on the same machine. On macOS, a step in the sandbox can possibly connect from loopback too
+([Trust only your proxy](remote-access.md#trust-only-your-proxy)).
 
 - The control plane warns at start about an entry that holds an address of its own machine,
   loopback included.

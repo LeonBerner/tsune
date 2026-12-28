@@ -14,8 +14,8 @@ The aim is a set of parts to build with, with few opinions about how you work.
 - **Your machines, your data.** Tsune has no hosted service of ours and no account with us.
   Nobody but you holds your data. Tsune has no relay and no telemetry of ours.
 - **One command.** `tsune start` runs Tsune on one machine, and needs no settings file.
-- **The terminal first.** `tsune` opens the inbox, one list of what needs you. You can approve or deny at a gate,
-  and open a pull request, with one key. The web app stays.
+- **The terminal first.** `tsune` opens the inbox, one list of what needs you. You approve or deny at a gate there,
+  and open a pull request with one key. The web app stays.
 - **A command for each action.** Each action on a job is a command that can print JSON. A script or an agent can
   then do what a person can do.
 - **Any agent.** Claude Code, Codex, Antigravity, Pi or any other command. Each agent has a small
@@ -28,8 +28,9 @@ The aim is a set of parts to build with, with few opinions about how you work.
   `default`, is built in. Other pipelines are [recipes](docs/recipes.md) in the docs.
 - **Only your changes in your folder.** The defaults are in the program. Your folder holds only the files that you
   change, and `tsune setup show` says what is in effect and where it comes from.
-- **Safe by default.** On a local runner, a step runs in a sandbox by default, and it does not reach the
-  controls of Tsune. [Security](SECURITY.md#runners) says what each runner stops. Safety is the one place
+- **Safe by default.** On a local runner, a step runs in a sandbox by default. The sandbox closes the controls of
+  Tsune to the step, apart from [some gaps](docs/runner-security.md#the-local-sandbox), above all on macOS.
+  [Security](SECURITY.md#runners) says what each runner stops. Safety is the one place
   where Tsune has a firm opinion. You can still change each default.
 
 [The documentation](docs/README.md) describes each part.

@@ -45,8 +45,8 @@ flowchart LR
   inbound route. With SQLite, `tsune start` runs one runner in its own process. That runner also talks to the
   control plane only through the runner protocol, at a port of its own
   ([ADR 0038](docs/adr/0038-first-a-tool-for-one-person.md)).
-- **Commands.** `tsune job`, `tsune project` and the other commands of a person call the public API, and can print
-  JSON.
+- **Commands.** `tsune job`, `project`, `watch`, `reload`, `blame` and `eval` call the public API, and can print JSON.
+  `tsune token`, `user`, `invite` and `admin` open the database, and `tsune setup` reads the factory files.
 - **Web app.** Its pages are **Home**, **Jobs**, **Pipelines**, **Agents**, **Automations**,
   **Evals**, **Runners**, **Insights** and **Settings**.
 - **Terminal interface.** `tsune` with no command starts it. [`internal/tui`](internal/tui) has the screens

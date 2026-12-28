@@ -4,8 +4,9 @@ Run Tsune on your machine, and take one small change from a prompt to a merged p
 starts the control plane and a runner for the steps of the job. An agent does the work, and you merge the result
 on GitHub.
 
-Tsune runs each step in a [sandbox](sandbox.md), which keeps the agents out of your home folder. If your
-machine cannot run the sandbox, `tsune start` stops and says what to do.
+Tsune runs each step in a [sandbox](sandbox.md), which closes your home folder to the agents. It has
+[some gaps](runner-security.md#the-local-sandbox), and most of them are on macOS. If your machine cannot run the
+sandbox, `tsune start` stops and says what to do.
 
 You need these:
 
@@ -21,22 +22,40 @@ You need these:
 
 ## Install Tsune
 
-> **Note:** No release of Tsune exists yet, so the install script cannot install one.
+> **Note:** No release of Tsune exists yet, so you build it from source. After the first release, the script in
+> [Install](../README.md#install) does this for you.
 
-Until the first release, build Tsune from source, as
-[Set up and contribute](dev/setup.md#build-and-run-tsune) says.
+You need Git, and Go at the version in [`.tool-versions`](../.tool-versions).
 
-Install the latest stable release for Linux or macOS (`amd64` or `arm64`):
+1. Get the source, and build Tsune into a folder on your `PATH`:
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/LeonBerner/tsune/main/install.sh | sh
-```
+   ```sh
+   git clone https://github.com/LeonBerner/tsune.git
+   cd tsune
+   mkdir -p ~/.local/bin
+   go build -o ~/.local/bin/tsune ./cmd/tsune
+   export PATH="$HOME/.local/bin:$PATH"
+   ```
 
-[Install](../README.md#install) in the README says how to check a download and how to upgrade.
+2. Add the last line to the profile of your shell, such as `~/.zshrc`. A new terminal does not have it.
+3. Check that your shell finds the program:
+
+   ```sh
+   tsune version
+   ```
+
+This build has no web app, and this page does not need one. To have the web app too, install `just` and
+Node.js, run `just build`, and copy `bin/tsune` to the same folder.
 
 ## Prepare the logins
 
-1. Sign in to GitHub. The `workflow` scope lets a job push a change to `.github/workflows/`.
+The `workflow` scope of GitHub lets a job push a change to `.github/workflows/`. Such a change can run at once, so Tsune
+holds the push until a person [allows it](push-guard.md#allow-a-held-push).
+
+**Warning:** On macOS, do not export a token in the profile of your shell. A step in the sandbox can read the
+[environment of your other programs](runner-security.md#the-local-sandbox).
+
+1. Sign in to GitHub:
 
    ```sh
    gh auth login --scopes workflow
@@ -77,7 +96,9 @@ says more.
    It keeps the answer for the next start. With `GH_TOKEN`, it does not ask.
 
 Tsune makes the folder `~/.tsune` for its state, and needs no settings file. It says which key the agents use,
-which agents it found, and which GitHub account it works as. It is ready when it prints its address:
+which agents it found, and which GitHub account it works as. It also warns that the agents can push with the token
+that Tsune uses. This holds until you give them a [token that only reads](credentials.md#which-token-an-agent-gets), such as
+`TSUNE_READ_TOKEN`. Tsune is ready when it prints its address:
 
 ```text
 tsune: control plane listening on http://127.0.0.1:7331
@@ -113,7 +134,8 @@ wait there.
    tsune
    ```
 
-2. To see the job at work, press `w`, and then `1`. Press `l` to read what its steps print, and Esc to go back.
+2. To see the job at work, press `w`, and then `1`. Press `l` to read what its steps print.
+   To go back, press Esc until you see the inbox.
 3. When the inbox asks `Merge?`, press `o`. Your browser opens the pull request.
 
    ```text
@@ -156,8 +178,8 @@ The built-in agents use `claude`. Tsune also runs `codex`, `pi` and `agy`.
   [Configuration](configuration.md#what-tsune-init-writes) says.
 - **Your pipeline.** A pipeline is the list of steps that a job runs. To add a step, a check or a gate where the job
   waits for you, read [Pipelines](pipelines.md).
-- **The web app.** Run `tsune token create me`, open the address of Tsune in your browser, and sign in with the token
-  that the command printed.
+- **The web app.** Build Tsune [with the web app](#install-tsune). Run `tsune token create me`, open the address of
+  Tsune in your browser, and sign in with the token that the command printed.
 - **Issues.** A label on a [GitHub issue](github-issues.md#set-it-up) can start a job, and so can a
   [Linear issue](linear.md#set-it-up) that you give to Tsune.
 - **Forgejo.** To work on repositories on a Forgejo server, such as Codeberg, see [Forgejo](forgejo.md).

@@ -182,8 +182,8 @@ with `match: email` there.
 2. If the proxy runs on another machine, list its address in `server.trusted_proxies`. Then a
    secret that leaks is not enough on its own.
 3. If the proxy runs on Tsune's own machine, leave `server.trusted_proxies` empty. If Tsune
-   trusts loopback, every local process can name any address in `X-Forwarded-For`. An agent step without the
-   sandbox can too, and the secret does not prevent that.
+   trusts loopback, every local process can name any address in `X-Forwarded-For`, and the secret does not prevent
+   that. An agent step [can possibly do it too](#trust-only-your-proxy), on macOS also in the sandbox.
 4. Restart the control plane.
 5. Make the proxy set the header to the person that it signed in, on every request. The header
    must replace any copy that the browser sent. This includes the paths that the proxy lets
@@ -328,6 +328,9 @@ code, and they share an address with a proxy in these ways:
 
 - The steps of a local runner without the [sandbox](sandbox.md#what-a-sandboxed-step-can-reach) share the network of
   its machine. On the proxy's machine, they connect from `127.0.0.1` as the proxy does.
+- On macOS, a step in the sandbox can possibly connect from `127.0.0.1` too. The sandbox closes the port of the control
+  plane that the runner knows, and the ports in use when the step starts. A proxy that starts later is open to the step.
+  [Limits](sandbox.md#limits) has each case.
 - In the [Docker image](docker.md), the steps share the container's network. They connect from
   `127.0.0.1` and from the container's own address.
 - Every process on a host reaches a port published on the host's `127.0.0.1` from the gateway of

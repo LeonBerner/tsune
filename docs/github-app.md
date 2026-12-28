@@ -147,7 +147,9 @@ The command follows these rules:
 - **No shell.** The list is the program and its arguments. Tsune expands no `~`, `$VARIABLE` or
   pipe. For these, name a script.
 - **Where it runs.** It runs in the folder of `config.yaml`, with the environment of the control
-  plane. It gets no standard input, so do not use a command that asks for a password.
+  plane. It gets no standard input, so do not use a command that asks for a password. On macOS, a step in
+  the sandbox can [read this environment](runner-security.md#the-control-plane-and-the-steps-on-one-machine) while the
+  command runs.
 - **Limits.** It must finish in 20 seconds, and print only the key.
 - **Closed to steps.** No sandboxed step can write to a path that the command names as an absolute path. If a folder
   in `sandbox.write` has such a path, `tsune start` stops. If the path is a link that now leads to another place, as

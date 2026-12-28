@@ -151,7 +151,8 @@ The runner protects its own files by itself. The runner of `tsune start` also pr
 ## Let steps reach a private address
 
 With the sandbox on, the runner's proxy refuses each address that is not public, such as `localhost`
-or a machine on your network. The proxy is also the only way out of a step. A refused step gets a
+or a machine on your network. The proxy is also the only way out of a step, apart from
+[the services of macOS](#the-ports-of-this-machine-on-macos). A refused step gets a
 message like this one, and the runner's log has it too:
 
 ```text
@@ -350,6 +351,9 @@ later agent what to do.
   `sandbox.write` covers them. A step that reached one could start a container outside the
   sandbox.
 
+On macOS, a step can still read the environment of other programs of the same user, and the metadata of any path.
+[Runner security](runner-security.md#the-local-sandbox) has these gaps.
+
 ### Protected paths
 
 A **protected path** is a file or a folder that no sandboxed step can read or write, whatever
@@ -399,7 +403,8 @@ folder in `sandbox.write`, such as `~/work/cache` in place of `~/work`. You can 
 ### What a sandboxed step can reach
 
 - **Other machines**: only through the runner's proxy, which
-  [refuses private addresses](#what-the-proxy-opens).
+  [refuses private addresses](#what-the-proxy-opens). The services of macOS can make
+  [a connection of their own](#the-ports-of-this-machine-on-macos).
 - **This machine on macOS**: the [free ports](#the-ports-of-this-machine-on-macos).
 - **This machine on Linux**: only the ports that `sandbox.reach` names. A step has
   [a network of its own](#the-network-of-a-step-on-linux).
@@ -548,7 +553,7 @@ an agent's own sandbox could not run inside it anyway, because Seatbelt profiles
 ### The startup check
 
 `tsune start`, `tsune runner start` and `tsune runner check` run a trivial command in the sandbox before they
-take any work. If the command fails, they stop and give the reason. It never runs
+take any work. If the command fails, they stop and give the reason. The runner never runs
 steps without the sandbox instead.
 
 | Host | The check fails when |

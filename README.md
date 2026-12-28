@@ -38,10 +38,20 @@ Read the [guides](docs/README.md).
 > one, and the images in the guides do not exist. The version `v0.9.0` in the commands below is not
 > a release of Tsune.
 
-Until the first release, build Tsune from source, as
-[Set up and contribute](docs/dev/setup.md#build-and-run-tsune) says.
+Until the first release, build Tsune from source. You need Git, and Go at the version in
+[`.tool-versions`](.tool-versions):
 
-Install the latest stable release for Linux or macOS (`amd64` or `arm64`):
+```sh
+git clone https://github.com/LeonBerner/tsune.git
+cd tsune
+mkdir -p ~/.local/bin
+go build -o ~/.local/bin/tsune ./cmd/tsune
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+This build has no web app. The [quick start](docs/quick-start.md#install-tsune) says how to add it.
+
+After the first release, install the latest stable release for Linux or macOS (`amd64` or `arm64`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/LeonBerner/tsune/main/install.sh | sh
@@ -141,6 +151,19 @@ headless and never stop to ask a question. When an agent has to guess, it lists 
   `notify.webhook` and `server.public_url` in `config.yaml`.
 
 [Commands](docs/commands.md) has every command, with its exit codes and its JSON.
+
+### Web app
+
+Open the address of Tsune in your browser, and sign in with a token from `tsune token create <name>`.
+
+- **Home** shows the jobs that need you, the jobs at work and what shipped today. Beside them are the runners, the last
+  seven days and the next automations.
+- **Jobs** lists every job, with views and filters. `J` and `K` move through the list, and Enter opens a job.
+- **Insights** shows 7, 30 or 90 days: finished jobs, the success rate, merges without a person and the spend. Below
+  them are the runs of each day, how often people agreed with the merge gate, and a comparison of the models.
+- **Pipelines**, **Agents**, **Automations**, **Evals**, **Runners** and **Settings** show the rest.
+
+On each page, <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> on Linux) finds a job, a page or a setting.
 
 ## How a job ships
 

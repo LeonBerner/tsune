@@ -71,11 +71,15 @@ The placeholders work for one run, as
 | Local with neither | A placeholder, but a step runs as the runner's own user, so it can read the runner's files and process. The runner warns at start | The same |
 | Kubernetes | Kept from steps | Kept, when in `credentials`. A step can read what is in `env` |
 
+On macOS, the sandbox has a gap here. A step can read the environment that each program of the same user started with, so
+a key there is not kept from it. Name a file with `file:` in `credentials` in place of an exported key.
+[Environments on macOS](docs/runner-security.md#the-local-sandbox) says more.
+
 #### What a step can still use
 
 A step can still use what it cannot read. While its run lasts, a step can spend on the model key.
 It can also do whatever its forge token allows, whatever the factory and Tsune's merge rules say.
-It cannot take the credential away and use it later or elsewhere. The proxy hides a value that a
+The proxy gives it no credential to take away and use later or elsewhere. The proxy hides a value that a
 host sends back, but only where the value appears as it is, not where the host encodes it.
 
 Limit what each credential allows:
@@ -106,7 +110,8 @@ the workspace, so this makes a deliberate push harder, not impossible. See
 #### The control plane and the steps in one process
 
 With SQLite, `tsune start` runs the control plane and the steps as one OS user. The sandbox, which is on by
-default, keeps the steps away from the files, the memory and the address of the control plane. With
+default, keeps the steps away from the files, the memory and the address of the control plane. On macOS, a step can still
+read the environment of the programs that Tsune starts, such as `gh`. With
 `sandbox.enabled: false`, a step can read and change the state of the control plane, and use your logins.
 [The control plane and the steps on one machine](docs/runner-security.md#the-control-plane-and-the-steps-on-one-machine)
 says what is protected, what is open and how to separate them.
@@ -228,8 +233,10 @@ neither the sandbox nor `step_users`, a step can do anything that the runner's O
 
 With the sandbox on, the runner's proxy refuses private addresses, also the one in
 `control_plane`. The proxy is the only way out of a step. A step can neither connect to the port of
-the control plane on this machine nor take it. But it can send what it reads to any public host.
-[What the proxy opens](docs/sandbox.md#what-the-proxy-opens) gives the rules.
+the control plane on this machine nor take it. Both rules have exceptions on macOS, in
+[the limits of the sandbox](docs/sandbox.md#limits) and
+[the ports on macOS](docs/sandbox.md#the-ports-of-this-machine-on-macos). A step can also send what it reads to any public
+host. [What the proxy opens](docs/sandbox.md#what-the-proxy-opens) gives the rules.
 
 [Runner security](docs/runner-security.md) says what each kind of runner stops, and lists its gaps,
 such as an open network and a shared kernel. It also says which runner to use for repositories that
