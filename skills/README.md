@@ -1,13 +1,13 @@
 # Tsune skills
 
-These skills make a coding agent work like a careful engineer. Tsune's agents read them at the
-start of each task. `embed.go` puts the skill folders inside the `tsune` binary. They
-are in effect in every factory that does not replace them, and Tsune checks them each time the
-factory loads.
+These skills make a coding agent work like a careful engineer. `embed.go` puts the skill folders
+inside the `tsune` binary. A skill has an effect only where a step of a pipeline names it, with
+`skills:`. The agents of that step then get the text of its `SKILL.md` in their instructions.
+Tsune checks the skills each time the factory loads.
 
 ## Contents
 
-One skill, [`core`](core/SKILL.md), is the router. An agent reads it at the start of a task, and
+One skill, [`core`](core/SKILL.md), is the router. An agent has its text from the start of a task, and
 it sends the agent to one of these:
 
 - **A playbook** for the kind of work. The playbooks are [bug fix](core/playbooks/bug-fix.md),

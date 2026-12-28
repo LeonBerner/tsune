@@ -1,7 +1,7 @@
 # Runner protocol
 
 A runner talks to the control plane through one Connect service,
-`tsune.runner.v2.RunnerProtocol`. The runner always dials out, so it needs no inbound route. This
+`tsune.runner.v3.RunnerProtocol`. The runner always dials out, so it needs no inbound route. This
 page is the specification. The Go types are in [`api/runner/v1`](../api/runner/v1), and
 `api/runner/v1/testdata/*.json` pins the JSON of every message.
 
@@ -30,9 +30,9 @@ The number in the name of the service is the revision of the protocol:
 
 | Procedure | Kind | Request | Response |
 | --- | --- | --- | --- |
-| `/api/tsune.runner.v2.RunnerProtocol/Connect` | Bidirectional stream | `RunnerMessage` stream | `ControlMessage` stream |
-| `/api/tsune.runner.v2.RunnerProtocol/Exchange` | Unary | `ExchangeRequest` | `ExchangeResponse` |
-| `/api/tsune.runner.v2.RunnerProtocol/RefreshToken` | Unary | `RefreshTokenRequest` | `RefreshedToken` |
+| `/api/tsune.runner.v3.RunnerProtocol/Connect` | Bidirectional stream | `RunnerMessage` stream | `ControlMessage` stream |
+| `/api/tsune.runner.v3.RunnerProtocol/Exchange` | Unary | `ExchangeRequest` | `ExchangeResponse` |
+| `/api/tsune.runner.v3.RunnerProtocol/RefreshToken` | Unary | `RefreshTokenRequest` | `RefreshedToken` |
 
 `Connect` is the normal path. `Exchange` is the fallback for a network that cannot hold a stream.
 `RefreshToken` gives a running step a new forge token.
@@ -318,14 +318,14 @@ field has none.
 | `warm` | | Asks the runner to start the run from a [warm workspace](#warm-workspaces) |
 | `prices` | `TSUNE_PRICES` | The factory's [price table](budgets.md#prices), as JSON: each model's `input`, `cached_input` and `output` price, in US dollars per million tokens. `tsune agent` uses it to price an agent whose harness reports no cost |
 | `budget` | `TSUNE_BUDGET` | What is left of the job's [budget](budgets.md), in `tokens`, `usd` or both. Absent when nothing caps the job. See [Budgets in a run](#budgets-in-a-run) |
-| `pipeline_steps` | | The steps, as [Steps](#steps) says |
+| `run_steps` | | The steps, as [Steps](#steps) says |
 | `read` | | The other repositories that the run can read, as [Repositories to read](#repositories-to-read) says |
 | `unreadable` | `TSUNE_UNREADABLE_REPOS` | The projects left out of `read`, because whoever the job acts for cannot read them, or the control plane got no token for them |
 | `siblings` | `TSUNE_SIBLINGS` | The work's other linked jobs, as [Siblings](#siblings) says |
 
 If a gate comes before a step, the step also gets `TSUNE_APPROVED_GATE` with the name of the first gate. `tsune push`
 then sends exactly the commits that the person approved. No field has it, so the runner finds the gate in
-`pipeline_steps`.
+`run_steps`.
 
 #### Fixing a failed check
 
@@ -349,12 +349,19 @@ in its completion.
 
 #### Steps
 
-A step in `pipeline_steps` has `run`, `gate` or `trigger`. A `trigger` names one of these:
+A step in `run_steps` has `run`, `gate` or `trigger`. A `trigger` names one of these:
 
 - a `pipeline` with its `vars`
 - a file in `from`, the `pipelines` that an entry of that file can ask for, and `max`, the most
   entries that the file can hold. The first of `pipelines` is the one that an entry gets when it
   names none.
+
+A step with `run` can have `skills`, the names of its [skills](agents-and-skills.md#how-agents-use-skills)
+in order. The runner gives them to the step as `TSUNE_SKILLS`, with a space between them. A step with no
+`skills` gets no such variable, not even one from the runner's own environment.
+
+The `files` of the run have only the skills that the pipeline names. The step that names one can belong to
+another run of the job, such as the merge gate run.
 
 The runner runs nothing for a trigger step. It reports what the step asks for in the completion's
 `triggers`.
@@ -638,5 +645,5 @@ The same first run over the fallback, with `curl`:
 ```sh
 curl -X POST -H "Authorization: Bearer $RUNNER_TOKEN" -H "Content-Type: application/json" \
 	-d '{"hello":{"harnesses":["steps"]},"messages":[{"ready":{}}],"wait_millis":25000}' \
-	http://127.0.0.1:7331/api/tsune.runner.v2.RunnerProtocol/Exchange
+	http://127.0.0.1:7331/api/tsune.runner.v3.RunnerProtocol/Exchange
 ```

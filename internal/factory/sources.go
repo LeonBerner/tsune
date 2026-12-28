@@ -155,7 +155,7 @@ func parse(sources map[string]string) (*Factory, error) {
 	if agentsProblem == nil {
 		rawPipelines := map[string]rawPipeline{}
 		pipelinesProblem := eachSource(sources, pipelinesKind, func(name, body string) error {
-			pipeline, err := parsePipeline(name, body, factory.Agents)
+			pipeline, err := parsePipeline(name, body, factory.Agents, sources)
 			if err != nil {
 				return err
 			}

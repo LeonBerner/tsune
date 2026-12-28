@@ -3,6 +3,7 @@ package factory
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -66,7 +67,10 @@ func TestLoadReadsPipelinesAndAutomations(t *testing.T) {
 	if !ok || pipeline.Name != "default" || pipeline.Description != "Clone the repository and run the tests." || pipeline.Timeout != 30*time.Minute || len(pipeline.Steps) != 2 {
 		t.Fatalf("pipeline = %+v", pipeline)
 	}
-	if pipeline.Steps[0] != (runnerv1.Step{Name: "checkout", Run: `gh repo clone "$TSUNE_REPO" .`, TimeoutMillis: (5 * time.Minute).Milliseconds()}) || pipeline.Steps[1] != (runnerv1.Step{Name: "test", Run: "go test ./...\n", IdleTimeoutMillis: (20 * time.Minute).Milliseconds()}) {
+	if !reflect.DeepEqual(pipeline.Steps, []runnerv1.Step{
+		{Name: "checkout", Run: `gh repo clone "$TSUNE_REPO" .`, TimeoutMillis: (5 * time.Minute).Milliseconds()},
+		{Name: "test", Run: "go test ./...\n", IdleTimeoutMillis: (20 * time.Minute).Milliseconds()},
+	}) {
 		t.Fatalf("steps = %+v", pipeline.Steps)
 	}
 	if _, ok := factory.Pipeline("missing"); ok {

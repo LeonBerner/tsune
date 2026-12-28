@@ -153,6 +153,7 @@ func TestAgentTurnIncludesCustomBaseBranchWhenSet(t *testing.T) {
 	t.Setenv("TSUNE_MODEL", "")
 	t.Setenv("TSUNE_EFFORT", "")
 	t.Setenv("TSUNE_ADVISOR", "")
+	t.Setenv(contract.SkillsEnv, "")
 
 	system, _, _, err := agentTurn(control, "publish", io.Discard)
 	if err != nil {

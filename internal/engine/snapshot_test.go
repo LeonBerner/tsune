@@ -93,7 +93,7 @@ func TestAQueuedRunKeepsItsFactoryAcrossARestartAndAConfigChange(t *testing.T) {
 
 func TestAQueuedRunKeepsItsSkillsAndPricesAcrossAReload(t *testing.T) {
 	loaded := func(description, input string) *factory.Factory {
-		files := sourcesWith(quickPipeline, "rules")
+		files := sourcesWith(quickPipeline+"    skills: [core]\n", "rules")
 		files["skills/core/SKILL.md"] = "---\nname: core\ndescription: " + description + "\n---\nSee [the playbook](playbooks/fix.md).\n"
 		files["skills/core/playbooks/fix.md"] = description
 		files["prices.yaml"] = "prices:\n  - model: gpt-5.2-codex\n    input: " + input + "\n    output: 10\n"

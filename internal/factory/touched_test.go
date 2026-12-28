@@ -14,7 +14,9 @@ func touchedFactory() map[string]string {
 	return map[string]string{
 		"agents/implement.md":    "---\nharness: claude\n---\nMake the change.\n",
 		"agents/review.md":       "---\nharness: codex\n---\nReview the branch.\n",
-		"pipelines/default.yaml": "description: Make the change.\nsteps:\n  - name: implement\n    agent: implement\n",
+		"pipelines/default.yaml": "description: Make the change.\nsteps:\n  - name: implement\n    agent: implement\n    skills: [tidy]\n",
+		"skills/tidy/SKILL.md":   "---\nname: tidy\ndescription: Tidy the code.\n---\nTidy it.\n",
+		"skills/tidy/notes.md":   "Start with the names.\n",
 		"pipelines/review.yaml":  "description: Review the change.\nsteps:\n  - name: review\n    run: review.sh\n",
 		"pipelines/lint.yaml":    "description: Lint the code.\nsteps:\n  - name: lint\n    run: go vet ./...\n",
 		"scripts/review.sh":      "#!/bin/sh\ntsune agent review\n",
@@ -59,9 +61,12 @@ func TestTouchedNamesThePipelinesAChangeCouldRunDifferently(t *testing.T) {
 		{"a prompt", func(files map[string]string) {
 			files["prompts/plan.md"] = "Write a short plan.\n"
 		}, []string{"default", "review"}},
-		{"a new skill", func(files map[string]string) {
-			files["skills/tidy/SKILL.md"] = "---\nname: tidy\ndescription: Tidy the code.\n---\nTidy it.\n"
-		}, []string{"default", "review"}},
+		{"a file of a skill that a step names", func(files map[string]string) {
+			files["skills/tidy/notes.md"] = "Start with the files.\n"
+		}, []string{"default"}},
+		{"a skill that no step names", func(files map[string]string) {
+			files["skills/spare/SKILL.md"] = "---\nname: spare\ndescription: Nobody names it.\n---\nWait.\n"
+		}, nil},
 		{"an automation alone", func(files map[string]string) {
 			files["automations/nightly.md"] = "---\nschedule: \"0 7 * * 1\"\ntimezone: UTC\nrepo: owner/repo\npipeline: default\n---\nCheck the repo.\n"
 		}, nil},
@@ -141,6 +146,7 @@ func TestPipelineEqualComparesEveryFieldItsFileSets(t *testing.T) {
 		"merge gate run":        func(p *Pipeline) { p.MergeGateRun = "approve" },
 		"send back step":        func(p *Pipeline) { p.SendBackTo = map[string]string{"approve": "checkout"} },
 		"runs_on":               func(p *Pipeline) { p.RunsOn = []string{"gpu"} },
+		"a step's skills":       func(p *Pipeline) { p.Steps[0].Skills = []string{"tidy"} },
 		"a step's idle timeout": func(p *Pipeline) { p.Steps[0].IdleTimeoutMillis = time.Minute.Milliseconds() },
 	} {
 		changed := base()

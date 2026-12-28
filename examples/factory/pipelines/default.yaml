@@ -23,6 +23,7 @@ steps:
 
   - name: implement
     agent: implement
+    skills: [core]
 
   # Runs the checks the repository declares in .tsune/checks.yaml. When one
   # fails, agents/fix-checks.md gets its output and one round to fix it. A check

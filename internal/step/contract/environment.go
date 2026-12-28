@@ -52,6 +52,11 @@ const (
 	AutoMergeEnv   = "TSUNE_AUTO_MERGE"
 )
 
+// SkillsEnv names the skills of the step, with a space between them. tsune
+// agent gives their text to each agent that the step starts. A step with none
+// does not have it.
+const SkillsEnv = "TSUNE_SKILLS"
+
 const (
 	// BudgetEnv tells a step what it may still spend, as a runnerv1.Budget in
 	// JSON. tsune agent stops an agent that passes it. It is unset when nothing

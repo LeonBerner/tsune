@@ -473,9 +473,9 @@ export type GetFactoryChangesResponse = Message<"tsune.v1.GetFactoryChangesRespo
    * pipelines names the candidate's pipelines the changes touch, sorted: the
    * ones whose jobs could run differently, and so the ones an eval replays. A
    * change touches a pipeline when the pipeline is new or its definition
-   * differs. It also touches it when an agent or a script that one of its steps
-   * uses differs. For a pipeline with an agent step, a change to a prompt or a
-   * skill touches it too. It is empty when the changes touch none, such as a
+   * differs. It also touches it when an agent, a script or a skill that one of
+   * its steps uses differs. For a pipeline with an agent step, a change to a
+   * prompt touches it too. It is empty when the changes touch none, such as a
    * change to automations alone, and when the files do not load.
    *
    * @generated from field: repeated string pipelines = 3;

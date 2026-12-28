@@ -75,8 +75,8 @@ The command builds three variants of the factory in a temporary directory:
 | Variant | What it is |
 | --- | --- |
 | `router` | The factory as it is. |
-| `implement` | `agents/implement.md` with the prompt from before the router ([`scripts/implement-without-router.txt`](../../scripts/implement-without-router.txt)) under the factory's own front matter. The skills stay. |
-| `baseline` | That prompt, and no `skills/` folder at all. |
+| `implement` | `agents/implement.md` with the prompt from before the router ([`scripts/implement-without-router.txt`](../../scripts/implement-without-router.txt)) under the factory's own front matter. The skills stay, and the steps still name them. |
+| `baseline` | That prompt, no `skills/` folder at all, and no step that names a skill. |
 
 It starts an eval of each with `tsune eval start --trials --folder-only`, so that no built-in skill
 returns to a variant that has none. Then it runs `tsune eval compare --wait` on the three.
@@ -96,7 +96,10 @@ after an interruption, or with more `--trials`, is safe.
 
 ## Limits of the router comparison
 
-- A pipeline with a review step that reads the core skill in review mode, as `agents/review.md`
+- The `implement` variant does not measure a run without the router now. Its step names `core`, so its agent gets
+  the text of the router. This holds until the variants are laid over the built-in files
+  ([#1063](https://github.com/LeonBerner/tsune/issues/1063)). Only `baseline` has no router.
+- A pipeline with a review step that follows the core skill in review mode, as `agents/review.md`
   does, loses it in `baseline` too. A difference there can come from the review as well as from
   `implement`.
 - The merge gate reads no skill.

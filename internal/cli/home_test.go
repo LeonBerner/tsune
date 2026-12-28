@@ -49,6 +49,7 @@ func homeControl(t *testing.T, files map[string]string) (control, home string) {
 	for _, name := range []string{"TSUNE_HARNESS", "TSUNE_MODEL", "TSUNE_EFFORT", "TSUNE_ADVISOR", contract.ReadReposEnv, contract.UnreadableReposEnv} {
 		t.Setenv(name, "")
 	}
+	t.Setenv(contract.SkillsEnv, "core")
 	t.Setenv(contract.HomeRepoEnv, "acme/home")
 	t.Setenv(contract.HomeRepoDirEnv, home)
 	t.Setenv(contract.HomeRepoCommitEnv, homeCommit)
@@ -81,8 +82,8 @@ func TestAgentNamesTheHomeAndItsDocsAtTheTop(t *testing.T) {
 		"Its docs, by their path in the clone:\n" +
 		"- README.md\n- docs/adr/0001-money.md\n- docs/glossary.md\n\n" +
 		"Run headless.\n\n" +
+		skillsOf(t, control, "core") + "\n\n" +
 		"Skills you can read. Open a SKILL.md when its description fits the task:\n" +
-		"- core: Read first. (" + filepath.Join(control, "skills", "core", "SKILL.md") + ")\n" +
 		"- money: Handle money. (" + filepath.Join(home, "skills", "money", "SKILL.md") + ")\n\n" +
 		"Change the code."
 	if system != want {
@@ -122,7 +123,7 @@ func TestAgentListsTheFoldersOfAHomeWithManyDocs(t *testing.T) {
 	}
 }
 
-func TestAgentAddsTheHomesSkillsAndTheFactorysWin(t *testing.T) {
+func TestAgentAddsTheHomesSkillsAndThoseOfTheStepWin(t *testing.T) {
 	control, home := homeControl(t, map[string]string{
 		"AGENTS.md":                        "Shared rules.\n",
 		"skills/money/SKILL.md":            "---\nname: money\ndescription: Handle money.\n---\n",
@@ -145,14 +146,13 @@ func TestAgentAddsTheHomesSkillsAndTheFactorysWin(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "Skills you can read. Open a SKILL.md when its description fits the task:\n" +
-		"- core: Read first. (" + filepath.Join(control, "skills", "core", "SKILL.md") + ")\n" +
 		"- money: Handle money. (" + filepath.Join(home, "skills", "money", "SKILL.md") + ")\n" +
 		"- naming: Name things. (" + filepath.Join(home, ".agents", "skills", "naming", "SKILL.md") + ")\n\n"
 	if !strings.Contains(system, want) {
 		t.Errorf("system =\n%s\nwant it to hold\n%s", system, want)
 	}
 	for _, warning := range []string{
-		"left out the home repository's skill in skills/core: the factory has a skill core, which wins",
+		"left out the home repository's skill in skills/core: the step names the skill core of the factory, which wins",
 		"left out the home repository's skill in .claude/skills/broken: SKILL.md: has no front matter",
 		"left out the home repository's skill in .claude/skills/misnamed: SKILL.md names the skill \"other\", not its folder's",
 		"left out the home repository's skill in .claude/skills/naming: the home has another skill naming, listed first",
@@ -163,6 +163,15 @@ func TestAgentAddsTheHomesSkillsAndTheFactorysWin(t *testing.T) {
 	}
 	if strings.Contains(warnings.String(), "money") {
 		t.Errorf("a skill linked from two folders was warned about:\n%s", warnings.String())
+	}
+
+	t.Setenv(contract.SkillsEnv, "")
+	warnings.Reset()
+	if system, _, _, err = agentTurn(control, "implement", &warnings); err != nil {
+		t.Fatal(err)
+	}
+	if want := "- core: The home's own router. (" + filepath.Join(home, "skills", "core", "SKILL.md") + ")\n"; !strings.Contains(system, want) || strings.Contains(warnings.String(), "core") {
+		t.Errorf("a step that does not name core: warnings = %q, system =\n%s\nwant it to list the home's core", warnings.String(), system)
 	}
 }
 
@@ -177,8 +186,7 @@ func TestAgentWithoutAHomeClone(t *testing.T) {
 	}
 	want := "You are working in a clone of acme/storefront on branch tsune/7.\nThe control directory is " + control + ". Files named below without a path are there.\n\n" +
 		"Run headless.\n\n" +
-		"Skills you can read. Open a SKILL.md when its description fits the task:\n" +
-		"- core: Read first. (" + filepath.Join(control, "skills", "core", "SKILL.md") + ")\n\n" +
+		skillsOf(t, control, "core") + "\n\n" +
 		"Change the code."
 	if system != want {
 		t.Fatalf("without a home, system =\n%s\nwant\n%s", system, want)

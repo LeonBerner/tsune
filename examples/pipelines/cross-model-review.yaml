@@ -19,10 +19,12 @@ steps:
     timeout: 15m
     harness: codex
     model: gpt-5-codex
+    skills: [core]
     run: review.sh
 
   - name: revise
     after: implement
+    skills: [core]
     run: revise.sh
 
   - name: final-review
@@ -30,6 +32,7 @@ steps:
     timeout: 15m
     harness: codex
     model: gpt-5-codex
+    skills: [core]
     run: review.sh
 
   - name: merge

@@ -396,6 +396,8 @@ type rawStep struct {
 	timeoutMillis     int64
 	idleTimeoutMillis int64
 	options           contract.AgentOptions
+	skills            []string
+	hasSkills         bool
 	budget            *runnerv1.Budget
 }
 

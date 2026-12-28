@@ -174,7 +174,7 @@ func TestARunnerAndAnImageOfDifferentVersionsRunNoStep(t *testing.T) {
 		t.Errorf("an image with the request of an older runner = %+v", result)
 	}
 	var old struct {
-		Steps []runnerv1.Step `json:"steps"`
+		Steps []runnerv1.Step `json:"pipeline_steps"`
 	}
 	request := stepsRequest(runnerv1.Step{Name: "never", Run: "exit 99"})
 	if body, err := json.Marshal(request); err != nil || json.Unmarshal(body, &old) != nil || len(old.Steps) != 0 {
