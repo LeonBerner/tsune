@@ -90,6 +90,24 @@ func TestCheckDocNames(t *testing.T) {
 	}
 }
 
+func TestThePagesForContributorsNameOnlyTestsThatExist(t *testing.T) {
+	for _, problem := range checkNamedTests(trackedFiles(t)) {
+		t.Error(problem)
+	}
+}
+
+func TestCheckNamedTests(t *testing.T) {
+	problems := checkNamedTests(map[string][]byte{
+		"docs/dev/a.md":        []byte("`TestOne` and `go test -run '^TestTwo$'`, but not `TestGone`"),
+		"docs/use.md":          []byte("`TestOfAPerson`"),
+		"internal/a/a_test.go": []byte("func TestOne(t *testing.T) {\n}\n\nfunc TestTwo(t *testing.T) {\n}\n"),
+		"internal/a/a.go":      []byte("func TestGone(t T) {}\n"),
+	})
+	if want := []string{"docs/dev/a.md names TestGone, which does not exist"}; !slices.Equal(problems, want) {
+		t.Errorf("problems = %q, want %q", problems, want)
+	}
+}
+
 func TestCheckPostgresTests(t *testing.T) {
 	opens := []byte("db := databasetest.Open(t)")
 	files := map[string][]byte{
