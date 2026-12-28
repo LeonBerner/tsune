@@ -149,7 +149,7 @@ three things:
   shoots the gallery of primitives, at `#/gallery`, in both.
 - **Layout.** It asserts promises about the rendered page (`e2e/layout.spec.js`). Examples are one
   heading for each page, five items in the phone navigation, and skeletons while a page loads.
-- **Sloplint.** It runs Hallmark's `sloplint --scope app --render` over `src/` and the served screens.
+- **Sloplint.** It runs Hallmark's `sloplint --scope app` over `src/` and the served screens.
   `package.json` pins it to a commit. A Floor failure fails the gate unless
   `e2e/sloplint-baseline.json` lists it.
 

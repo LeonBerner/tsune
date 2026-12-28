@@ -116,34 +116,3 @@ A deployment that serves metrics reports `tsune_run_event_batch_seconds` instead
 when the process takes a batch of events from its runner's stream to when the process stored it.
 That is the one hop whose two ends are on one clock. It leaves out the time that a batch waits on
 the network and in the stream before the process reads it.
-
-### Past fixes
-
-Before [#270](https://github.com/LeonBerner/tsune/issues/270), the nightly run missed the delivery
-objective every night that it ran, from 2026-12-09 to 2026-12-17. Delivery p95 was 3.7 s to 14.7 s,
-while claim p95 stayed between 0.2 s and 1.4 s. The figures that this page gave then, 1.3 s and
-1.4 s, came from an Apple Silicon Mac. That Mac is several times faster than the hosted runner.
-
-To match the hosted runner, a timing of each hop of an event then ran on two cores of that Mac. It
-put almost all of the delay in one hop: 7 to 8 s at p95. That hop ran from the runner sending a
-batch of events to the control plane reading it. Every hop after it took under 0.3 s, the `NOTIFY`
-to the other replicas included.
-
-The cause was a loop in the runner's stream. It read the runner's messages and also looked for a run
-to give the runner, after each change to any job. While the harness created 1,000 jobs, the loop
-looked without a break, and the events of runs already going waited behind it.
-
-A stream now hands out runs and Cancels from a loop of its own. On the same two cores, delivery p95
-went from 8.5 s and 9.3 s to 1.5 s, and the batch waits under 30 ms.
-
-A claim locks the first job of a page of queued runs that no other claim holds
-(`FOR UPDATE SKIP LOCKED`). Runners that claim at once therefore take different runs, and do not
-wait on the row of one job ([#180](https://github.com/LeonBerner/tsune/issues/180)). Before that
-change, the 1,000-run case had a claim p95 of 26 s on an Apple Silicon Mac.
-
-Before [#181](https://github.com/LeonBerner/tsune/issues/181), every runner's stream and every
-watched job's stream reset about 30 s after its last message, in the middle of the hold. The control
-plane gave each message a 30 s write deadline, and left it set after it wrote the message. On
-HTTP/2, a deadline that passes resets the stream even while the stream sends nothing. The harness
-missed the reset then, because a runner opened a new stream and a watching client stopped at the
-marker.

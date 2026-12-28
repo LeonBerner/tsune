@@ -223,8 +223,9 @@ differ. `scripts/tlc.sh` runs a model. It downloads the pinned `tla2tools.jar` o
 - `macOS checks` tests only the runner side, the commands and the screens for a pull request. The
   run of each day and the run before a release test every package there.
 - A draft skips `macOS checks`, because GitHub has few Macs. They run when you mark it as ready.
-- All checks also run each day on `main` and before a release, but not after a merge. So a fault on
-  macOS or PostgreSQL can reach `main`, but not a release. To run them all on a branch, start the `CI`
+- All checks also run each day on `main` and before a release, but not after a merge. If `main` got no commit
+  for three days, the run of the day has only the docs checks. So a fault on macOS or PostgreSQL can reach
+  `main`, but not a release. To run them all on a branch, start the `CI`
   workflow by hand.
 - In a stack, each pull request runs the checks for its own files.
 - `Writing` only warns.
