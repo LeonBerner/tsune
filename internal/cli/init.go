@@ -243,7 +243,7 @@ func printInitNextSteps(output io.Writer, directory string, opts initOptions) {
 	}
 	fmt.Fprintf(output, "  %d. Create an operator token to sign in:\n       tsune token create \"$USER\"%s\n", step, server)
 	step++
-	fmt.Fprintf(output, "  %d. Start Tsune:\n       GH_TOKEN=$(gh auth token) tsune start%s\n", step, server)
+	fmt.Fprintf(output, "  %d. Start Tsune. For Claude Code with a subscription, first run claude setup-token, export the token as CLAUDE_CODE_OAUTH_TOKEN, and name that in credentials in runner.yaml:\n       GH_TOKEN=$(gh auth token) tsune start%s\n", step, server)
 	step++
 	repository := "owner/name"
 	if len(opts.repos) > 0 {
