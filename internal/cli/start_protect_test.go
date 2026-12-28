@@ -83,6 +83,11 @@ func TestStartRefusesToLetAStepWriteAFileOfTheServer(t *testing.T) {
 			tls, _ := writeCertificateFor(t, around, "tsune.example.com")
 			return "server:\n" + tls
 		},
+		"a script that prints the key of the GitHub App": func(t *testing.T, around string) string {
+			writeConfigFile(t, around, "key.sh", "cat app.pem\n")
+			writeTestRSAKey(t, around, "app.pem")
+			return "github:\n  handle: tsune-bot\n  app:\n    id: 12345\n    private_key_command: [sh, " + filepath.Join(around, "key.sh") + "]\n"
+		},
 		"the factory in another place": func(_ *testing.T, around string) string {
 			return "server:\n  factory: " + around + "\n"
 		},

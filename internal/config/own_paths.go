@@ -1,6 +1,8 @@
 package config
 
 import (
+	"fmt"
+	"path/filepath"
 	"slices"
 
 	"github.com/LeonBerner/tsune/internal/database/dsn"
@@ -34,9 +36,11 @@ var ownPathSettings = []struct {
 			if c.GitHub.App == nil {
 				return OwnPaths{}
 			}
-			return OwnPaths{Private: named(c.GitHub.App.PrivateKeyFile)}
+			return OwnPaths{Private: named(c.GitHub.App.PrivateKeyFile), Unwritable: absolute(c.GitHub.App.PrivateKeyCommand)}
 		},
-		func(next *Config, running Config) { next.GitHub.App = running.GitHub.App },
+		func(next *Config, running Config) {
+			next.GitHub.App, next.GitHub.Handle, next.GitHub.handleFrom = running.GitHub.App, running.GitHub.Handle, running.GitHub.handleFrom
+		},
 	},
 	{
 		"server.factory",
@@ -54,6 +58,10 @@ func named(path string) []string {
 	return []string{path}
 }
 
+func absolute(words []string) []string {
+	return slices.DeleteFunc(slices.Clone(words), func(word string) bool { return !filepath.IsAbs(word) })
+}
+
 func (c Config) OwnPaths() OwnPaths {
 	all := OwnPaths{Private: []string{c.path}}
 	for _, setting := range ownPathSettings {
@@ -61,22 +69,48 @@ func (c Config) OwnPaths() OwnPaths {
 		all.Private = append(all.Private, paths.Private...)
 		all.Unwritable = append(all.Unwritable, paths.Unwritable...)
 	}
+	for _, path := range all.Unwritable {
+		all.Unwritable = append(all.Unwritable, followed(path))
+	}
 	return all
 }
 
 // KeepOwnPaths puts the running value back into each setting with a path that is not in closed, and names
-// these settings.
-func (c *Config) KeepOwnPaths(running Config, closed OwnPaths) []string {
+// what it put back. It fails if a link now leads to a path that is not in closed.
+func (c *Config) KeepOwnPaths(running Config, closed OwnPaths) ([]string, error) {
 	var kept []string
+	handle := c.GitHub.Handle
 	for _, setting := range ownPathSettings {
 		if paths := setting.paths(*c); !holdsAll(closed.Private, paths.Private) || !holdsAll(closed.Unwritable, paths.Unwritable) {
 			setting.keep(c, running)
 			kept = append(kept, setting.name)
 		}
 	}
-	return kept
+	if c.GitHub.Handle != handle {
+		kept = append(kept, "github.handle")
+	}
+	for _, setting := range ownPathSettings {
+		for _, path := range setting.paths(*c).Unwritable {
+			if target := followed(path); !slices.Contains(closed.Unwritable, target) {
+				return kept, fmt.Errorf("%s: %s now leads to %s, and a step can possibly write there; restart Tsune to use it", setting.name, path, target)
+			}
+		}
+	}
+	return kept, checkOwnReviewBots(c.GitHub)
 }
 
 func holdsAll(paths, wanted []string) bool {
 	return !slices.ContainsFunc(wanted, func(path string) bool { return !slices.Contains(paths, path) })
+}
+
+// followed also resolves the folders above a path that does not exist yet.
+func followed(path string) string {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		return target
+	}
+	folder := filepath.Dir(path)
+	if folder == path {
+		return path
+	}
+	return filepath.Join(followed(folder), filepath.Base(path))
 }

@@ -43,11 +43,15 @@ func (s *Server) Reload(ctx context.Context) (ReloadResult, error) {
 	restartNeeded := keepUntilRestart(prev.config, &nextConfig)
 	invalid := invalidReload
 	if s.outside.ownRunner.name != "" {
-		if kept := nextConfig.KeepOwnPaths(prev.config, s.closedToSteps); len(kept) > 0 {
+		kept, err := nextConfig.KeepOwnPaths(prev.config, s.closedToSteps)
+		if len(kept) > 0 {
 			restartNeeded = append(restartNeeded, kept...)
 			invalid = func(err error) error {
 				return invalidReload(fmt.Errorf("%w; only a restart changes %s, so this reload keeps the old value", err, strings.Join(kept, " and ")))
 			}
+		}
+		if err != nil {
+			return ReloadResult{}, invalid(err)
 		}
 	}
 	nextFactory, err := factory.LoadFor(nextConfig.Server.FactoryFolder(), nextConfig.Server.EffectiveDefaultPipeline(), nextConfig.Repositories())
