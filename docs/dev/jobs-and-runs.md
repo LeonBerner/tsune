@@ -171,7 +171,7 @@ have a hash too. `runAgain` in `internal/jobs` has the one rule for when a job l
 ([ADR 0041](../adr/0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md#when-tsune-reads-the-files-of-a-repository)).
 
 A prune keeps the files for as long as a job holds their hash. `factory.ForRepository` refuses files that
-have more than 1 MiB together, names included.
+have more than 4 MiB together, names included.
 
 The engine finds the step that a gate goes on to, or back to, and checks the step of a rerun. A caller
 of `Signal` names no step for a gate, so it cannot jump over one. The store refuses when the job moved

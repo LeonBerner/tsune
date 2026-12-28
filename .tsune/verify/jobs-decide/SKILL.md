@@ -64,9 +64,9 @@ resumes from the step after the gate, from that checkpoint. Once a person sends 
 resumes from the step that the gate goes back to, from the same checkpoint. It never starts from an
 empty workspace.
 
-The job keeps the step and the checkpoint when a runner starts and when a reply arrives. It keeps them through each retry after a
-lost runner or a failed run. It keeps them until a run settles the turn. No step on the way drops
-a checkpoint.
+The job keeps the step and the checkpoint when a runner starts, when a reply arrives and when Tsune
+reads the files of the repository. It keeps them through each retry after a lost runner or a failed run.
+It keeps them until a run settles the turn. No step on the way drops a checkpoint.
 
 A usage limit can stop a run that saved a checkpoint. Then the job moves to the step that hit the
 limit, from that run's checkpoint, which holds the work since the gate.
@@ -195,6 +195,7 @@ a waiting reply. Each other event keeps the hash, such as a rerun by PR Steward 
 eval job keeps it through each event.
 
 A job of any state can have a hash or none, so the hash adds nothing to the list of a well-formed job.
+Apart from the read itself, a job with a hash and a job with none take each event in the same way.
 
 Harm if broken: the agents and skills of a job change while a person reviews it. Or new work runs with
 old files. Or an eval compares two factories with different files of the repository.
@@ -209,8 +210,8 @@ The search starts from three jobs: a new job, a new automation's job and a new e
 - each look at the pull request and its checks, with stale and busy variants
 - a read of the files of the repository, with a hash and with none
 
-The search runs to a fixed point. It reaches about 124,900 states and 8,745,000 steps in about
-20 seconds.
+The search runs to a fixed point. It reaches about 59,900 states and 4,195,000 steps in about
+16 seconds.
 
 Every run in the search spends nothing, so what a job has spent stays zero, and the states stay
 few. For the same reason, `decide_test.go` covers a person who raises the budget, and the search
@@ -221,6 +222,10 @@ reads the clock only to time out a gate and to measure the wait for a usage limi
 events picks its own time. The comparison leaves out the agreement counts, because they only grow
 and `Decide` never reads them. It also leaves out how a gate was decided, by whom and why, because
 `Decide` only copies that.
+
+The comparison leaves out the hash of the files of the repository too, because it would double the states.
+So no job in the search has a hash. Instead, the property about the files gives each step to `Decide` again,
+for the same job with a hash. It checks the hash, and that all else is as in the step with no hash.
 
 The retry policies are small, and they still reach each cause of a retry without a larger state
 space. In the search, a usage limit stops only a run with a checkpoint. So the search does not check

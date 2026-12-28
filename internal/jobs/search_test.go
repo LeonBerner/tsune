@@ -658,7 +658,7 @@ func continuesResumption(s step) bool {
 		return false
 	}
 	switch e := s.event.(type) {
-	case jobs.RunStarted:
+	case jobs.RunStarted, jobs.FilesRead:
 		return true
 	case jobs.Reply:
 		return inTurn(s.from.job)
@@ -925,11 +925,12 @@ func rerunsShipping(s step) bool {
 
 // shape reduces each time to whether it is set. Decide reads the clock only to time a gate out,
 // and the gate's move picks its own time. The agreement counts are left out: they only grow, and
-// Decide never reads them.
+// Decide never reads them. The hash of the files is left out too: keepsFiles tries each step with one.
 func shape(n node) string {
 	var b strings.Builder
 	job := n.job
 	job.Agreement = jobs.Agreement{}
+	job.RepositoryFiles = ""
 	if gate := job.Gate; gate != nil {
 		job.Gate = &jobs.Gate{Run: gate.Run, Step: gate.Step, Message: gate.Message, Details: gate.Details, WaitingSince: gate.WaitingSince, TimeoutAt: gate.TimeoutAt}
 	}

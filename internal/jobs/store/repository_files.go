@@ -38,8 +38,5 @@ func replayedFiles(ctx context.Context, tx transaction, replayOf string) (string
 		return "", nil
 	}
 	replayed, err := loadJobForUpdate(ctx, tx, replayOf)
-	if errors.Is(err, record.ErrNotFound) {
-		return "", nil
-	}
 	return replayed.RepositoryFiles, err
 }

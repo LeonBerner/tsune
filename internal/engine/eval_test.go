@@ -39,12 +39,16 @@ var evalBase = strings.Repeat("d", 40)
 
 func newEvalJob(t *testing.T, e *engine.Engine, snapshot record.Snapshot) record.Job {
 	t.Helper()
+	original := newJob(t, e, record.NewJob{SourceKey: "replayed:" + t.Name()})
+	if _, err := e.Store.Cancel(t.Context(), original.ID, "alice"); err != nil {
+		t.Fatal(err)
+	}
 	job := newJob(t, e, record.NewJob{
 		Source:    record.OriginEval,
 		SourceKey: "eval:" + snapshot.Hash() + ":" + t.Name(),
 		Snapshot:  snapshot,
 		BaseSHA:   evalBase,
-		ReplayOf:  "j_replayed",
+		ReplayOf:  original.ID,
 		Trial:     1,
 	})
 	return job
@@ -111,7 +115,7 @@ func TestAnEvalJobsPullRequestIsClosedWithItsBranchAndNeverMerged(t *testing.T) 
 	if deleted := fakeForge(e).DeletedBranches("owner/repo"); !slices.Equal(deleted, []string{job.Branch()}) {
 		t.Fatalf("deleted branches %q, want %q", deleted, job.Branch())
 	}
-	note := "Eval job `" + job.ID + "` replayed `j_replayed` for eval `" + job.FactorySnapshot +
+	note := "Eval job `" + job.ID + "` replayed `" + job.ReplayOf + "` for eval `" + job.FactorySnapshot +
 		"`. Tsune closes eval pull requests; the change is on [the job page](https://tsune.example.test/#/jobs/" + job.ID + ")."
 	if comments := fakeForge(e).Comments(); !slices.Equal(comments, []forgetest.Comment{{Repo: "owner/repo", Number: 42, Body: forge.Mark(note)}}) {
 		t.Fatalf("comments = %+v, want one that says why it closed", comments)

@@ -2,6 +2,7 @@ package jobs_test
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/LeonBerner/tsune/internal/jobs"
 )
@@ -27,19 +28,34 @@ func mustRefuseFiles(job jobs.Job, e jobs.FilesRead) string {
 	return ""
 }
 
+// withFiles is the step again for a job that has files. The search itself only has jobs with none: see shape.
+func withFiles(s step) step {
+	s.from.job.RepositoryFiles = filesHash
+	s.next, s.effects, s.err = jobs.Decide(s.from.job, s.event, s.now)
+	return s
+}
+
 func keepsFiles(s step) string {
-	if s.err != nil {
-		return ""
-	}
-	before, after := s.from.job.RepositoryFiles, s.next.RepositoryFiles
-	want := before
+	held := withFiles(s)
 	if read, ok := s.event.(jobs.FilesRead); ok {
-		want = read.Hash
-	} else if startsOver(s) && !s.from.job.Eval {
+		if s.err == nil && s.next.RepositoryFiles != read.Hash {
+			return fmt.Sprintf("%q left a job with the files %q, not %q", s.event, s.next.RepositoryFiles, read.Hash)
+		}
+		return legalStep(held)
+	}
+	want := filesHash
+	if s.err == nil && startsOver(s) && !s.from.job.Eval {
 		want = ""
 	}
-	if after != want {
-		return fmt.Sprintf("%q left a job with the files %q, not %q", s.event, after, want)
+	switch {
+	case s.next.RepositoryFiles != "":
+		return fmt.Sprintf("%q gave a job the files %q", s.event, s.next.RepositoryFiles)
+	case held.next.RepositoryFiles != want:
+		return fmt.Sprintf("%q left a job with the files %q, not %q", s.event, held.next.RepositoryFiles, want)
+	}
+	held.next.RepositoryFiles = ""
+	if !reflect.DeepEqual(held.next, s.next) || !reflect.DeepEqual(held.effects, s.effects) || !reflect.DeepEqual(held.err, s.err) {
+		return fmt.Sprintf("%q does something else to a job because it has files", s.event)
 	}
 	return ""
 }
@@ -58,5 +74,5 @@ func startsOver(s step) bool {
 }
 
 func readsFilesAgain(s step) bool {
-	return s.err == nil && startsOver(s) && s.from.job.RepositoryFiles != "" && s.next.RepositoryFiles == ""
+	return s.err == nil && startsOver(s) && withFiles(s).next.RepositoryFiles == ""
 }

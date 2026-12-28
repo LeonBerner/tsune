@@ -190,6 +190,18 @@ func TestAnEvalJobHoldsTheRepositoryFilesOfTheJobThatItReplays(t *testing.T) {
 	requireRepositoryFiles(t, saved, hash, filesNamed("first"))
 }
 
+func TestAnEvalJobOfAJobThatIsGoneIsRefused(t *testing.T) {
+	store, saved := openStoreWithFactory(t)
+	original := createJob(t, store, "api:original")
+	completeRun(t, store, claimRun(t, store, original).Run.ID, jobs.Failed)
+	if err := store.DeleteJob(t.Context(), original.ID); err != nil {
+		t.Fatal(err)
+	}
+	if job, _, err := store.CreateJob(t.Context(), evalRequest("eval:gone", original.ID, saved.ForRun("candidate", []byte("candidate")))); !errors.Is(err, record.ErrNotFound) {
+		t.Fatalf("CreateJob = %+v, %v, want no job, because the one to replay is gone", job, err)
+	}
+}
+
 type keptDuring struct {
 	factory.RunSnapshot
 	during func()

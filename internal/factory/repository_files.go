@@ -11,7 +11,7 @@ import (
 )
 
 // MaxRepositoryFiles is the most bytes that the names and the contents of the files of one repository have together.
-const MaxRepositoryFiles = 1 << 20
+const MaxRepositoryFiles = 4 << 20
 
 // A string in JSON would lose the bytes that are not UTF-8.
 type repositoryFile struct {
