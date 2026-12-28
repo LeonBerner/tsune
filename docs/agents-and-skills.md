@@ -2,8 +2,8 @@
 
 An agent is a file in `factory/agents/` that tells a harness how to run a model. It names the
 harness, the model, how hard the model thinks and what to tell it. A step runs an agent with
-`agent:` or with `tsune agent <name>`. Skills in `factory/skills/` tell every agent how to work,
-in any harness.
+`agent:` or with `tsune agent <name>`. Skills in `factory/skills/` tell an agent how to work, in any
+harness. A step names the skills of its agents.
 
 ## Write an agent
 
@@ -102,7 +102,9 @@ Tsune never signs an agent in. An agent that needs a sign-in fails the step with
    Read this file first...
    ```
 
-2. Run `tsune reload`. If a skill is broken, the factory does not load, and the error names the
+2. Name the skill in each step whose agents must follow it, with `skills: [<name>]`. A skill that no
+   step names has no effect.
+3. Run `tsune reload`. If a skill is broken, the factory does not load, and the error names the
    skill:
 
    ```text
@@ -150,7 +152,7 @@ These agents are built into the `tsune` program. To change one, copy it into the
 
 | Agent | What it does |
 | --- | --- |
-| `implement` | Reads the [router](#how-agents-use-skills), follows the playbook for the kind of work, runs the checks of the repository, reads its own diff and commits. It writes `route.json`: the playbook, why it fit, the principles that changed a decision and the checks it ran. For a change of a screen, it also writes [`screenshots.json`](step-reference.md#screenshots). It never pushes, opens a pull request or merges |
+| `implement` | Follows the [router](#how-agents-use-skills) and the playbook for the kind of work, runs the checks of the repository, reads its own diff and commits. It writes `route.json`: the playbook, why it fit, the principles that changed a decision and the checks it ran. For a change of a screen, it also writes [`screenshots.json`](step-reference.md#screenshots). It never pushes, opens a pull request or merges |
 | `fix-checks` | Fixes the [repository checks](checks.md#repository-checks) that failed, from their output in `checks.json`, and commits. `scripts/check.sh` runs it at most once, and only when a check failed. The script then runs the checks again |
 | `review` | For review pipelines that you add, such as `cross-model-review.yaml`. It reviews the branch in the review mode of the router, without changes, and runs the checks. It writes `review.json`: a verdict of `accepted`, `revision_needed` or `human_decision_needed`, and findings marked unambiguous or not. A repeat review checks what [earlier reviews](pr-steward.md#repeat-reviews) found |
 | `revise` | For review pipelines that you add. It fixes the unambiguous findings and marks them addressed, or gives a reason for each one it leaves. `scripts/revise.sh` runs it only when the verdict is `revision_needed`, and then runs `review` again |
@@ -166,7 +168,8 @@ These agents are built into the `tsune` program. To change one, copy it into the
 - Where the agent works: the repository, the branch, the control directory and, when it has one,
   its [home repository](home-repository.md#what-an-agent-is-told-of-the-home).
 - `prompts/rules.md`, if there is one.
-- The [skills](#how-agents-use-skills) that the agent can read.
+- The text of the [skills](#how-agents-use-skills) that the step names, and a list of the skills of the
+  home repository.
 - The prompt of the agent file.
 
 The prompt of the job is the work. `tsune agent` runs the harness headless with every
@@ -178,8 +181,7 @@ that the harness reports. The step fails when the agent exits with a status othe
 `tsune agent` also records the context tokens of the agent. That is an estimate, at four bytes
 a token, of what Tsune gives the agent before its task:
 
-- the system prompt
-- `skills/core/SKILL.md`
+- the system prompt, with the text of the skills
 - the `CLAUDE.md` and `AGENTS.md` at the root of the repository, which the rules tell the agent
   to follow, and those of the home repository
 
@@ -254,35 +256,42 @@ recorded usage look the same either way.
 
 ### How agents use skills
 
-Tsune has built-in skills, such as `core`. They are in effect in every factory that does not replace
-them. `core` is the router: it sends the agent to a playbook for the kind of work, and to the
+Tsune has a built-in skill, `core`. The step `implement` of the built-in pipeline names it. `core` is the
+router: it sends the agent to a playbook for the kind of work, and to the
 principles that apply. A file in `factory/skills/core/` replaces the built-in file with the same path,
 and the other files of the skill stay the [built-in ones](factory.md#the-built-in-files-and-the-directory).
 
 The playbooks of the router cover work inside a step: bug fix, feature, refactoring,
 performance, investigation, frontend, formal verification and writing a skill. Work that
 pipeline steps do, such as a push or a merge, has no playbook. The shipped `implement` agent
-reads the router first, follows a playbook and writes `route.json`. `tsune pr open` shows
-`route.json` in the pull request. The `review` agent reads the router in review mode.
+follows the router and a playbook, and writes `route.json`. `tsune pr open` shows
+`route.json` in the pull request. The `review` agent follows the review mode of the router. A step that
+starts one of these two agents must name `core`.
 
-The `merge-gate` and `publish` agents never read the router. The merge gate reads untrusted
+No built-in step gives the router to the `merge-gate` and `publish` agents. The merge gate reads untrusted
 input, and its narrow prompt is part of its safety.
-
-`tsune agent` lists every skill in the system prompt of the agent, after `prompts/rules.md`.
-Each entry has the name of the skill, its description and the full path of its `SKILL.md`. The
-agent opens a `SKILL.md` when its description fits the task. The list is the same in every
-harness, because Codex, Pi and agy load no skills of their own.
 
 The skills come from two places:
 
-- **The factory.** The built-in skills and those in `factory/skills/`, in the control directory.
+- **The factory.** A step names built-in skills and those in `factory/skills/`, with `skills:`. `tsune agent`
+  puts the full `SKILL.md` of each one in the system prompt, after `prompts/rules.md`, with the path of its
+  folder. The agent opens the other files of the skill there when it needs them.
 - **The home repository.** When the project has a
-  [home repository](home-repository.md), the skills in its `skills/`, `.agents/skills/` and
-  `.claude/skills/`. A folder that two of them link to is listed once.
+  [home repository](home-repository.md), `tsune agent` lists the skills in its `skills/`, `.agents/skills/` and
+  `.claude/skills/`. Each entry has the name, the description and the full path of the `SKILL.md`. The agent
+  opens a `SKILL.md` when its description fits the task. A folder that two of them link to is listed once.
 
-A skill of the factory wins over a skill of the home with the same name. The shipped agents
-depend on `core` and on the form of its `route.json`. If two skills in the home have one
-name, the first one in the order above wins.
+Each harness gets the same text, because Codex, Pi and agy load no skills of their own.
+
+If the step names a skill of the factory, the list leaves out a skill of the home with the same name. If two
+skills in the home have one name, the first one in the order above wins.
+
+`skills:` chooses instructions, and it is not a wall:
+
+- An agent can read each file in the clone of the repository, also a skill that no step names.
+- A run carries the skills that any step of its pipeline names, so an agent can find those of another step.
+- Claude Code itself can load the skills of the login of the runner, if the sandbox is off or
+  [`login.copy`](credentials.md#login-mode) has them.
 
 A skill holds no rule of Tsune's own. Those rules go in `prompts/rules.md` and in the agent
 files. For example, where a skill says to record a choice, the rules say that this means
@@ -306,6 +315,16 @@ The `merge-gate` agent and the `tsune merge` step run in the merge gate run of t
 [Merging](merging.md#merge-gate-run) says how that run works and when the step merges.
 
 ## Limits
+
+### Skills of a step
+
+- The `SKILL.md` files of one step can have at most 64 KiB together. Some harnesses take the system prompt as one
+  argument of a command, and Linux takes at most 128 KiB for one argument.
+- The rest of that argument must fit too, and no check at the load counts it. This is `prompts/rules.md`, the
+  prompt of the agent and the text about the home repository. For `agy`, it is also the prompt of the job.
+- A name that is not in `skills/` stops the load.
+- A skill can link to a file of another skill. If no step of the pipeline names that other skill, the link
+  loads, but the file is not in the run.
 
 ### Broken skills
 

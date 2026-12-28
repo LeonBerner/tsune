@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/forgeauth"
 	"github.com/LeonBerner/tsune/internal/harness"
 	"github.com/LeonBerner/tsune/internal/runner"
@@ -28,15 +27,16 @@ func newAgentCommand(options *commandOptions) *cobra.Command {
 			"  - when the project has a home repository: where its clone is, to read its AGENTS.md first, and the paths of its docs\n" +
 			"  - in a home repository: the projects the agent may read, with the path of each that tsune checkout --read cloned\n" +
 			"  - prompts/rules.md, if there is one\n" +
-			"  - each skill in skills/ and in the home repository, with its description and the path of its SKILL.md\n" +
+			"  - the text of the SKILL.md of each skill that the step names in " + contract.SkillsEnv + ", with the path of its folder\n" +
+			"  - each skill in the home repository, with its description and the path of its SKILL.md\n" +
 			"  - the agent file's prompt\n" +
-			"The factory's skill wins over the home's skill of the same name. The command leaves out a broken skill in the home, with a warning.\n\n" +
+			"A skill that the step names wins over the home's skill of the same name. The command leaves out a broken skill in the home, with a warning.\n\n" +
 			contract.AgentOptionVariables("and") + ", when set, override the " + contract.AgentOptionNames("and") + " from the agent file. " +
 			"A Claude Code agent runs through claude-agent-acp, its Agent Client Protocol adapter, when that is on PATH and the agent file sets no command.\n\n" +
 			"Progress prints as readable lines. The command records the tokens and cost that the agent reports. " +
 			"When the harness reports no cost, TSUNE_PRICES prices the tokens. " +
 			"The command also records an estimate of the agent's context, at four bytes a token. " +
-			"The estimate counts the system prompt, skills/core/SKILL.md, and the CLAUDE.md and AGENTS.md of the workspace and the home repository.\n\n" +
+			"The estimate counts the system prompt, and the CLAUDE.md and AGENTS.md of the workspace and the home repository.\n\n" +
 			"If the step goes past TSUNE_BUDGET, the command stops the agent when its harness reports what it spent. " +
 			"An agent does not start when a budget only in dollars could not hold it, because its harness reports no cost and TSUNE_PRICES has no price for its model.\n\n" +
 			"The command exits with the agent's exit code. " +
@@ -56,7 +56,7 @@ func newAgentCommand(options *commandOptions) *cobra.Command {
 			if err := useAgentToken(); err != nil {
 				return err
 			}
-			context := append([]string{filepath.Join(control, "skills", "core", "SKILL.md"), "CLAUDE.md", "AGENTS.md"}, homeInstructions()...)
+			context := append([]string{"CLAUDE.md", "AGENTS.md"}, homeInstructions()...)
 			code, err := agent.Run(command.Context(), system, task, contextTokens(system, context), options.stdout, options.stderr, filepath.Join(control, contract.UsageFile), exec.LookPath)
 			if err != nil {
 				return fmt.Errorf("agent %s: %w", agent.Name, err)
@@ -132,11 +132,15 @@ func agentTurn(control, name string, warn io.Writer) (system, task string, agent
 	if rules, err := os.ReadFile(filepath.Join(control, "prompts", "rules.md")); err == nil && strings.TrimSpace(string(rules)) != "" {
 		parts = append(parts, strings.TrimSpace(string(rules)))
 	}
-	index, err := skillsIndex(control, warn)
+	named := strings.Fields(os.Getenv(contract.SkillsEnv))
+	skills, err := skillsPrompt(control, named)
 	if err != nil {
 		return "", "", harness.Agent{}, err
 	}
-	if index != "" {
+	if skills != "" {
+		parts = append(parts, skills)
+	}
+	if index := homeSkillsIndex(named, warn); index != "" {
 		parts = append(parts, index)
 	}
 	parts = append(parts, agent.Prompt)
@@ -162,34 +166,32 @@ func contextTokens(system string, files []string) int64 {
 	return size / 4
 }
 
-// Codex, Pi and agy load no skills of their own, so every harness gets this list.
-func skillsIndex(control string, warn io.Writer) (string, error) {
-	paths, err := filepath.Glob(filepath.Join(control, "skills", "*", "SKILL.md"))
-	if err != nil {
-		return "", err
-	}
-	var skills []listedSkill
-	var names []string
-	for _, path := range paths {
-		body, err := os.ReadFile(path)
-		if err != nil {
-			return "", err
-		}
-		skill, err := factory.ParseSkill(string(body))
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", path, err)
-		}
-		skills = append(skills, listedSkill{Skill: skill, Path: path})
-		names = append(names, filepath.Base(filepath.Dir(path)))
-	}
-	skills = append(skills, homeSkills(names, warn)...)
-	if len(skills) == 0 {
+func skillsPrompt(control string, names []string) (string, error) {
+	if len(names) == 0 {
 		return "", nil
+	}
+	parts := []string{"The skills of your step. Read each one before you start, and follow it. A path in a skill starts at the folder of the skill."}
+	for _, name := range names {
+		folder := filepath.Join(control, "skills", name)
+		body, err := os.ReadFile(filepath.Join(folder, "SKILL.md"))
+		if err != nil {
+			return "", fmt.Errorf("skill %s, which the step names, is not in the run: %w", name, err)
+		}
+		parts = append(parts, fmt.Sprintf("<skill name=%q folder=%q>\n%s\n</skill>", name, folder, strings.TrimSpace(string(body))))
+	}
+	return strings.Join(parts, "\n\n"), nil
+}
+
+// Codex, Pi and agy load no skills of their own, so every harness gets this list.
+func homeSkillsIndex(named []string, warn io.Writer) string {
+	skills := homeSkills(named, warn)
+	if len(skills) == 0 {
+		return ""
 	}
 	slices.SortStableFunc(skills, func(a, b listedSkill) int { return strings.Compare(a.Name, b.Name) })
 	lines := []string{"Skills you can read. Open a SKILL.md when its description fits the task:"}
 	for _, skill := range skills {
 		lines = append(lines, fmt.Sprintf("- %s: %s (%s)", skill.Name, skill.Description, skill.Path))
 	}
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(lines, "\n")
 }

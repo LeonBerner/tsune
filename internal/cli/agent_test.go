@@ -40,6 +40,7 @@ func TestAgentBuildsItsTurnFromTheControlDirectory(t *testing.T) {
 	t.Setenv("TSUNE_MODEL", "")
 	t.Setenv("TSUNE_EFFORT", "")
 	t.Setenv("TSUNE_ADVISOR", "")
+	t.Setenv(contract.SkillsEnv, "")
 
 	system, task, agent, err := agentTurn(control, "review", io.Discard)
 	if err != nil {
@@ -57,43 +58,114 @@ func TestAgentBuildsItsTurnFromTheControlDirectory(t *testing.T) {
 	}
 }
 
-func TestAgentListsTheSkillsAfterTheRulesInEveryHarness(t *testing.T) {
+func skillsOf(t *testing.T, control string, names ...string) string {
+	t.Helper()
+	part := "The skills of your step. Read each one before you start, and follow it. A path in a skill starts at the folder of the skill."
+	for _, name := range names {
+		folder := filepath.Join(control, "skills", name)
+		text, err := os.ReadFile(filepath.Join(folder, "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		part += "\n\n<skill name=\"" + name + "\" folder=\"" + folder + "\">\n" + strings.TrimSpace(string(text)) + "\n</skill>"
+	}
+	return part
+}
+
+func TestAgentGetsTheTextOfTheSkillsOfItsStepInEveryHarness(t *testing.T) {
 	control := t.TempDir()
-	for path, body := range map[string]string{
+	writeFiles(t, control, map[string]string{
 		"agents/review.md":             "---\nharness: codex\n---\nReview the branch.\n",
 		"prompts/rules.md":             "Run headless.\n",
 		"prompt.md":                    "Fix the toast.",
-		"skills/review/SKILL.md":       "---\nname: review\ndescription: Review a change.\n---\n",
-		"skills/core/SKILL.md":         "---\nname: core\ndescription: >-\n  Read first,\n  then the rest.\n---\nPick a playbook.\n",
+		"skills/review/SKILL.md":       "---\nname: review\ndescription: Review a change.\n---\nRead the diff.\n\nThen decide.\n",
+		"skills/core/SKILL.md":         "---\nname: core\ndescription: Read first.\n---\nPick a [playbook](playbooks/fix.md).\n",
 		"skills/core/playbooks/fix.md": "# Fix\n",
-	} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(control, path)), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(control, path), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+		"skills/other/SKILL.md":        "---\nname: other\ndescription: For another step of the run.\n---\nDo other work.\n",
+	})
 	t.Setenv("TSUNE_REPO", "owner/repo")
 	t.Setenv("TSUNE_BRANCH", "tsune/7")
 	t.Setenv("TSUNE_MODEL", "")
 	t.Setenv("TSUNE_EFFORT", "")
 	t.Setenv("TSUNE_ADVISOR", "")
 
-	want := "You are working in a clone of owner/repo on branch tsune/7.\nThe control directory is " + control + ". Files named below without a path are there.\n\n" +
-		"Run headless.\n\n" +
-		"Skills you can read. Open a SKILL.md when its description fits the task:\n" +
-		"- core: Read first, then the rest. (" + filepath.Join(control, "skills", "core", "SKILL.md") + ")\n" +
-		"- review: Review a change. (" + filepath.Join(control, "skills", "review", "SKILL.md") + ")\n\n" +
-		"Review the branch."
-	for _, name := range contract.HarnessNames() {
-		t.Setenv("TSUNE_HARNESS", name)
-		system, _, agent, err := agentTurn(control, "review", io.Discard)
-		if err != nil || agent.Harness != name {
-			t.Fatalf("%s: agent = %+v, err = %v", name, agent, err)
+	start := "You are working in a clone of owner/repo on branch tsune/7.\nThe control directory is " + control + ". Files named below without a path are there.\n\nRun headless.\n\n"
+	for _, test := range []struct{ skills, want string }{
+		{"review core", start + skillsOf(t, control, "review", "core") + "\n\nReview the branch."},
+		{"", start + "Review the branch."},
+	} {
+		t.Setenv(contract.SkillsEnv, test.skills)
+		for _, name := range contract.HarnessNames() {
+			t.Setenv("TSUNE_HARNESS", name)
+			system, _, agent, err := agentTurn(control, "review", io.Discard)
+			if err != nil || agent.Harness != name {
+				t.Fatalf("%s: agent = %+v, err = %v", name, agent, err)
+			}
+			if system != test.want {
+				t.Errorf("%s with the skills %q: system =\n%s\nwant\n%s", name, test.skills, system, test.want)
+			}
 		}
-		if system != want {
-			t.Errorf("%s: system =\n%s\nwant\n%s", name, system, want)
+	}
+
+	t.Setenv(contract.SkillsEnv, "review gone")
+	if _, _, _, err := agentTurn(control, "review", io.Discard); err == nil || !strings.Contains(err.Error(), "skill gone") {
+		t.Errorf("a skill that the run did not bring: error = %v, want one that names it", err)
+	}
+}
+
+func TestEachAgentOfARunGetsTheSkillsOfItsOwnStep(t *testing.T) {
+	bin, seen := t.TempDir(), t.TempDir()
+	testBinary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"tsune":  fmt.Sprintf("#!/bin/sh\nexec env TSUNE_TEST_CLI=1 %q -test.run=^TestTsuneAgentHelper$ -- \"$@\"\n", testBinary),
+		"claude": fmt.Sprintf("#!/bin/sh\ncat > %q/task\nprintf '%%s' \"$*\" > %q/$(cat %q/task)-$(ls %q | wc -l | tr -d ' ')\nprintf '{\"type\":\"result\",\"num_turns\":1,\"usage\":{\"input_tokens\":5}}\\n'\n", seen, seen, seen, seen),
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request := runnerv1.RunRequest{
+		RunID: "run_0123456789abcdef01234567", JobID: "j_1", Pipeline: "ours", Repository: "owner/repo", Branch: "tsune/j_1",
+		Vars:   map[string]string{"repo": "owner/repo"},
+		Prompt: "turn",
+		Files: map[string]string{
+			"agents/build.md":       "---\nharness: claude\n---\nBuild it.\n",
+			"scripts/build.sh":      "#!/bin/sh\ntsune agent build\n",
+			"skills/tests/SKILL.md": "---\nname: tests\ndescription: How to test.\n---\nWrite the test first.\n",
+			"skills/names/SKILL.md": "---\nname: names\ndescription: How to name.\n---\nName it by the domain.\n",
+		},
+		Steps: []runnerv1.Step{
+			{Name: "agent", Run: "tsune agent build", Skills: []string{"tests"}},
+			{Name: "script", Run: "build.sh", Skills: []string{"names"}},
+			{Name: "plain", Run: "tsune agent build"},
+		},
+		TimeoutMillis: time.Minute.Milliseconds(), GitName: "tsune-bot", GitEmail: "tsune-bot@users.noreply.github.com",
+	}
+	root := t.TempDir()
+	workspace, err := runner.PrepareWorkspace(runner.WorkspaceOptions{
+		Request: request, Root: root, GitHubToken: "token", Home: filepath.Join(root, "home"), Tsune: filepath.Join(bin, "tsune"),
+		Environment: []string{"PATH=" + bin + string(os.PathListSeparator) + pathWithoutACP()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result := runner.RunSteps(t.Context(), request, workspace, t.TempDir()); result.State != runner.StateSucceeded {
+		t.Fatalf("result = %+v", result)
+	}
+	for turn, want := range map[string][2]bool{"turn-1": {true, false}, "turn-2": {false, true}, "turn-3": {false, false}} {
+		system, err := os.ReadFile(filepath.Join(seen, turn))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := [2]bool{strings.Contains(string(system), "Write the test first."), strings.Contains(string(system), "Name it by the domain.")}
+		if got != want {
+			t.Errorf("%s has the text of [tests names] = %v, want %v:\n%s", turn, got, want, system)
+		}
+		if !want[0] && strings.Contains(string(system), "How to test.") || !want[1] && strings.Contains(string(system), "How to name.") {
+			t.Errorf("%s names a skill of another step:\n%s", turn, system)
 		}
 	}
 }
@@ -129,6 +201,7 @@ func TestAgentRecordsAnEstimateOfItsContext(t *testing.T) {
 	t.Setenv("TSUNE_MODEL", "")
 	t.Setenv("TSUNE_EFFORT", "")
 	t.Setenv("TSUNE_ADVISOR", "")
+	t.Setenv(contract.SkillsEnv, "core")
 
 	var stdout, stderr bytes.Buffer
 	if code := Execute(t.Context(), []string{"agent", "implement"}, strings.NewReader(""), &stdout, &stderr, "test"); code != 0 {
@@ -136,10 +209,9 @@ func TestAgentRecordsAnEstimateOfItsContext(t *testing.T) {
 	}
 	system := "You are working in a clone of owner/repo on branch tsune/7.\nThe control directory is " + control + ". Files named below without a path are there.\n\n" +
 		"Run headless.\n\n" +
-		"Skills you can read. Open a SKILL.md when its description fits the task:\n" +
-		"- core: Read first. (" + filepath.Join(control, "skills", "core", "SKILL.md") + ")\n\n" +
+		skillsOf(t, control, "core") + "\n\n" +
 		"Change the code."
-	want := int64(len(system)+len(router)+1600) / 4
+	want := int64(len(system)+1600) / 4
 	data, err := os.ReadFile(filepath.Join(control, contract.UsageFile))
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +250,7 @@ func TestAnAgentAScriptStartsGetsTheTokenThatOnlyReads(t *testing.T) {
 			t.Chdir(t.TempDir())
 			t.Setenv("PATH", bin+string(os.PathListSeparator)+pathWithoutACP())
 			t.Setenv("TSUNE_DIR", control)
-			for _, name := range []string{"TSUNE_HARNESS", "TSUNE_MODEL", "TSUNE_EFFORT", "TSUNE_ADVISOR"} {
+			for _, name := range []string{"TSUNE_HARNESS", "TSUNE_MODEL", "TSUNE_EFFORT", "TSUNE_ADVISOR", contract.SkillsEnv} {
 				t.Setenv(name, "")
 			}
 			for _, name := range forgeauth.TokenVariables {
@@ -227,6 +299,7 @@ func TestAgentRespectsHarnessAndModelEnvOverrides(t *testing.T) {
 
 	t.Setenv("TSUNE_EFFORT", "")
 	t.Setenv("TSUNE_ADVISOR", "")
+	t.Setenv(contract.SkillsEnv, "")
 	t.Setenv("TSUNE_HARNESS", "agy")
 	t.Setenv("TSUNE_MODEL", "gemini-4-neon-high")
 	_, _, agent, err := agentTurn(control, "review", io.Discard)
@@ -440,6 +513,7 @@ printf '{"type":"result","num_turns":1,"total_cost_usd":0.42,"usage":{"input_tok
 	}
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+pathWithoutACP())
 	t.Setenv("TSUNE_DIR", control)
+	t.Setenv(contract.SkillsEnv, "")
 	t.Setenv("TSUNE_HARNESS", "agy")
 	t.Setenv("TSUNE_MODEL", "gemini-4-neon-high")
 	var stdout, stderr bytes.Buffer

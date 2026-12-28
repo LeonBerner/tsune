@@ -503,9 +503,9 @@ func TestAStepCannotReplaceTsune(t *testing.T) {
 }
 
 func TestStepsPassOverridesWithoutLeaking(t *testing.T) {
-	const printOverride = `printf '%s|%s|%s|%s\n' "$TSUNE_HARNESS" "$TSUNE_MODEL" "$TSUNE_EFFORT" "$TSUNE_ADVISOR" >> env.log`
+	const printOverride = `printf '%s|%s|%s|%s|%s\n' "$TSUNE_HARNESS" "$TSUNE_MODEL" "$TSUNE_EFFORT" "$TSUNE_ADVISOR" "$TSUNE_SKILLS" >> env.log`
 	request := stepsRequest(
-		runnerv1.Step{Name: "one", Run: printOverride, AgentOptions: runnerv1.AgentOptions{Harness: "agy", Model: "gemini-4-neon-high"}},
+		runnerv1.Step{Name: "one", Run: printOverride, AgentOptions: runnerv1.AgentOptions{Harness: "agy", Model: "gemini-4-neon-high"}, Skills: []string{"money", "core"}},
 		runnerv1.Step{Name: "two", Run: printOverride, AgentOptions: runnerv1.AgentOptions{Harness: "claude", Effort: "high", Advisor: "opus"}},
 		runnerv1.Step{Name: "three", Run: printOverride},
 	)
@@ -514,7 +514,7 @@ func TestStepsPassOverridesWithoutLeaking(t *testing.T) {
 		Request:     request,
 		Root:        root,
 		GitHubToken: "token",
-		Environment: []string{"PATH=" + os.Getenv("PATH"), "TSUNE_HARNESS=stale", "TSUNE_MODEL=stale-model", "TSUNE_EFFORT=max", "TSUNE_ADVISOR=stale-model"},
+		Environment: []string{"PATH=" + os.Getenv("PATH"), "TSUNE_HARNESS=stale", "TSUNE_MODEL=stale-model", "TSUNE_EFFORT=max", "TSUNE_ADVISOR=stale-model", "TSUNE_SKILLS=stale"},
 		Home:        filepath.Join(root, "home"),
 	})
 	if err != nil {
@@ -528,7 +528,7 @@ func TestStepsPassOverridesWithoutLeaking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "agy|gemini-4-neon-high||\nclaude||high|opus\n|||\n"
+	want := "agy|gemini-4-neon-high|||money core\nclaude||high|opus|\n||||\n"
 	if string(got) != want {
 		t.Fatalf("env.log =\n%q\nwant\n%q", string(got), want)
 	}

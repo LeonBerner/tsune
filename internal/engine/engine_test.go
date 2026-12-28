@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -195,7 +196,7 @@ func TestAssignBuildsTheRunRequest(t *testing.T) {
 	if request.TimeoutMillis != time.Hour.Milliseconds() || request.GitName != "tsune-bot" || request.GitEmail != "tsune-bot@users.noreply.github.com" {
 		t.Fatalf("request = %+v", request)
 	}
-	if len(request.Steps) != 2 || request.Steps[0] != testPipeline().Steps[0] || request.HeadSHA != "" {
+	if len(request.Steps) != 2 || !reflect.DeepEqual(request.Steps[0], testPipeline().Steps[0]) || request.HeadSHA != "" {
 		t.Fatalf("steps = %+v, head %q", request.Steps, request.HeadSHA)
 	}
 	if request.ForgeToken != "" {

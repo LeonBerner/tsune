@@ -56,6 +56,7 @@ type Forge struct {
 	CheckOutputFunc  func(ctx context.Context, repo forge.RepoRef, number int, check forge.Check) (forge.CheckOutput, error)
 	RerunCheckFunc   func(ctx context.Context, repo forge.RepoRef, number int, check forge.Check) error
 	BlobsFunc        func(ctx context.Context, repo forge.RepoRef, ref string, paths []string) (string, map[string]string, error)
+	FolderFunc       func(ctx context.Context, repo forge.RepoRef, ref, path string) (string, map[string][]byte, error)
 	BranchExistsFunc func(ctx context.Context, repo forge.RepoRef, name string) (bool, error)
 	Steps            forge.Endpoint
 
@@ -73,6 +74,7 @@ type Forge struct {
 	comments    []Comment
 	deleted     []string
 	trees       map[string]map[string]string
+	modes       map[string]string
 	heads       map[string]string
 	tags        map[string]string
 }
@@ -82,6 +84,7 @@ var _ forge.Forge = (*Forge)(nil)
 func New() *Forge {
 	return &Forge{
 		trees:       map[string]map[string]string{},
+		modes:       map[string]string{},
 		heads:       map[string]string{},
 		tags:        map[string]string{},
 		prs:         map[string]forge.PR{},

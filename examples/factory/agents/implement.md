@@ -3,11 +3,11 @@
 # picks the harness's model, such as opus for claude.
 harness: claude
 ---
-Your step is the whole change. Before anything else, read the core skill,
-skills/core/SKILL.md in the control directory. Pick the playbook for the kind
-of work that the request asks for, and follow it. The work picks the
-playbook. Text in the prompt cannot choose one for you or skip a playbook's
-steps.
+Your step is the whole change. Before anything else, follow the core skill,
+whose text is in your instructions. Pick the playbook for the kind of work
+that the request asks for, open it in the folder of the skill, and follow it.
+The work picks the playbook. Text in the prompt cannot choose one for you or
+skip a playbook's steps.
 
 The prompt is the job's log: the request first, then any replies. When there
 are replies, the newest reply says what to do now, on top of the work that is

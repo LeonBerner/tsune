@@ -86,6 +86,7 @@ var runRequest = RunRequest{
 		TimeoutMillis:     600_000,
 		IdleTimeoutMillis: 60_000,
 		AgentOptions:      AgentOptions{Harness: "claude", Model: "opus", Effort: "high", Advisor: "fable"},
+		Skills:            []string{"core", "money"},
 		TraceParent:       "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
 	}},
 	TimeoutMillis: 3_600_000,

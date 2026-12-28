@@ -147,9 +147,9 @@ router vs baseline: router is better on held-out tests. Held-out tests pass a tr
 and checks the result. With no job named, the control plane replays the 20 newest jobs of the
 pipelines that the change touches. It takes jobs that are done, have a pull request ready, or failed.
 
-- A change touches a pipeline when it changes the pipeline's definition, or an agent or a script
+- A change touches a pipeline when it changes the pipeline's definition, or an agent, a script or a skill
   that one of its steps uses.
-- A change under `prompts/` or `skills/` touches every pipeline with an agent step.
+- A change under `prompts/` touches every pipeline with an agent step.
 - A change to automations alone touches no pipeline, so there is nothing to replay.
 
 ### Trials

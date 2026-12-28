@@ -58,7 +58,10 @@ type Error struct {
 	Kind      ErrorKind
 	Operation string
 	Detail    string
-	Err       error
+	// Type is what GitHub's GraphQL API calls a refusal of the whole query, such
+	// as NOT_FOUND. That API gives no HTTP status for it.
+	Type string
+	Err  error
 }
 
 func (e *Error) Error() string {

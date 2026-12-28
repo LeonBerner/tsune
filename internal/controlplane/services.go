@@ -249,6 +249,16 @@ func (m measuredForge) File(ctx context.Context, repo forge.RepoRef, commit, pat
 	return timed(ctx, m.calls, m.service, "file", func() ([]byte, error) { return m.next.File(ctx, repo, commit, path) })
 }
 
+func (m measuredForge) Folder(ctx context.Context, repo forge.RepoRef, ref, path string) (string, map[string][]byte, error) {
+	var files map[string][]byte
+	commit, err := timed(ctx, m.calls, m.service, "folder", func() (string, error) {
+		commit, read, err := m.next.Folder(ctx, repo, ref, path)
+		files = read
+		return commit, err
+	})
+	return commit, files, err
+}
+
 func (m measuredForge) StepToken(ctx context.Context, repo forge.RepoRef, scope forge.TokenScope) (string, error) {
 	return timed(ctx, m.calls, m.service, "step_token", func() (string, error) { return m.next.StepToken(ctx, repo, scope) })
 }

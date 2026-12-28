@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -23,7 +24,7 @@ func withSkills() map[string]string {
 	return files
 }
 
-func TestLoadCarriesEachSkillIntoEveryRun(t *testing.T) {
+func TestLoadReadsEveryFileOfASkill(t *testing.T) {
 	files := withSkills()
 	loaded, err := loadAlone(writeFiles(t, files))
 	if err != nil {
@@ -37,6 +38,50 @@ func TestLoadCarriesEachSkillIntoEveryRun(t *testing.T) {
 	rebuilt, err := FromSources(loaded.Sources)
 	if err != nil || rebuilt.Files["skills/core/playbooks/bug-fix.md"] != files["skills/core/playbooks/bug-fix.md"] {
 		t.Fatalf("rebuilt files = %v, err = %v", rebuilt, err)
+	}
+}
+
+func TestAStepNamesItsSkills(t *testing.T) {
+	const names = "agent: work\n    skills: [tests, names]"
+	for _, test := range []struct {
+		name, base, child string
+		want              []string
+	}{
+		{"in the order of the list", names, "", []string{"tests", "names"}},
+		{"a name twice counts at its first place", "agent: work\n    skills: [tests, names, tests]", "", []string{"tests", "names"}},
+		{"64 KiB, which count once", "agent: work\n    skills: [large, large]", "", []string{"large"}},
+		{"a step that runs a script", "run: work.sh\n    skills: [tests]", "", []string{"tests"}},
+		{"an empty list", "agent: work\n    skills: []", "", nil},
+		{"no key", "agent: work", "", nil},
+		{"an entry without the key keeps them", names, "timeout: 5m", []string{"tests", "names"}},
+		{"an entry with another command keeps them", names, "run: work.sh", []string{"tests", "names"}},
+		{"an entry with another harness keeps them", names, "harness: codex", []string{"tests", "names"}},
+		{"an entry with a list replaces them all", names, "skills: [names]", []string{"names"}},
+		{"an entry with a command and a list", names, "run: work.sh\n    skills: [names]", []string{"names"}},
+		{"an entry with an empty list removes them", names, "skills: []", nil},
+		{"a gate in the place of the step has none", names, "gate: Go on?", nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			child := "extends: base\n"
+			if test.child != "" {
+				child += "steps:\n  - name: build\n    " + test.child + "\n"
+			}
+			loaded := mustFromSources(t, withSkillFiles(map[string]string{
+				"scripts/work.sh":      "#!/bin/sh\ntsune agent work\n",
+				"pipelines/base.yaml":  "description: Base.\nsteps:\n  - name: start\n    run: \"true\"\n  - name: build\n    " + test.base + "\n  - name: end\n    run: \"true\"\n",
+				"pipelines/child.yaml": child,
+			}))
+			pipeline, _ := loaded.Pipeline("child")
+			for _, step := range pipeline.Steps {
+				want := test.want
+				if step.Name != "build" {
+					want = nil
+				}
+				if got := pipeline.EffectiveStep(step).Skills; !slices.Equal(got, want) {
+					t.Errorf("step %s has the skills %q, want %q", step.Name, got, want)
+				}
+			}
+		})
 	}
 }
 

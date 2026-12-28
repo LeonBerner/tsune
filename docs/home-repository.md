@@ -137,8 +137,8 @@ projects that are missing and goes on, and fails only when it could clone none.
 | What is true of one repository: how to build and test it, its layout, its own decisions | That repository's `AGENTS.md` and docs | Its agents and its people read them there, with or without Tsune |
 | Tsune's own pipelines, agents and prompts | The [factory](factory.md) | They decide how Tsune runs, not what the code should be |
 
-A skill in the factory wins over a skill of the same name in the home. The shipped agents depend on
-the factory's skills ([Skills](agents-and-skills.md#add-a-skill)). Do not copy the home's skills or docs
+If a step names a [skill of the factory](agents-and-skills.md#how-agents-use-skills), that skill wins over a
+skill of the same name in the home. Do not copy the home's skills or docs
 into the projects. The copies would drift, and the agents read the home already.
 
 ## How it works
@@ -175,7 +175,7 @@ prompt:
   the instructions at the root, hidden folders and `node_modules`. Past 50 docs, it lists the top
   folders instead, each with how many docs it holds. The agent gets paths and never the text, so a
   large wiki costs little.
-- **Its skills**, in the [skills index](agents-and-skills.md#add-a-skill).
+- **Its skills**, as a list, which comes after the [skills of the step](agents-and-skills.md#how-agents-use-skills).
 
 A project with no home gets none of this. Tsune reads the home at the tip of its default branch, so
 its text went through review there. Nothing in a job's prompt or an issue chooses which home Tsune

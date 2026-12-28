@@ -52,6 +52,21 @@ func withPushGuard(block string) map[string]string {
 	return files
 }
 
+func withSkillFiles(pipelines map[string]string) map[string]string {
+	skill := func(name string, size int) string {
+		text := "---\nname: " + name + "\ndescription: How to do " + name + ".\n---\n"
+		return text + strings.Repeat("x", size-len(text))
+	}
+	files := map[string]string{
+		"agents/work.md":        workAgent,
+		"skills/tests/SKILL.md": skill("tests", 100),
+		"skills/names/SKILL.md": skill("names", 100),
+		"skills/large/SKILL.md": skill("large", 64<<10),
+	}
+	maps.Copy(files, pipelines)
+	return files
+}
+
 func TestABrokenFactoryFailsTheLoad(t *testing.T) {
 	for _, test := range []badFactory{
 		{
@@ -484,6 +499,88 @@ func TestABrokenFactoryFailsTheLoad(t *testing.T) {
 				"automations/bad.md":     "---\nrepo: owner/repo\npipeline: default\nruns_on: [-bad]\n---\nRun it.\n",
 			},
 			want: []string{"invalid label"},
+		},
+		{
+			name:  "skills: a name that is not in skills/",
+			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: build\n    agent: work\n    skills: [tests, nope]\n"}),
+			want:  []string{"pipelines/default.yaml: ", "step build: ", `skill "nope" is not in skills/`},
+		},
+		{
+			name: "skills: an unknown name in a pipeline that extends",
+			files: withSkillFiles(map[string]string{
+				"pipelines/base.yaml":  "description: Base.\nsteps:\n  - name: build\n    agent: work\n",
+				"pipelines/child.yaml": "extends: base\nsteps:\n  - name: build\n    skills: [nope]\n",
+			}),
+			want: []string{"pipelines/child.yaml: ", "step build: ", `skill "nope" is not in skills/`},
+		},
+		{
+			name:  "skills: an unknown key of the step",
+			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: first\n    run: true\n  - name: build\n    agent: work\n    skill: [tests]\n"}),
+			want:  []string{"pipelines/default.yaml: ", "unknown key skill on line 7"},
+		},
+		{
+			name:  "skills: more text than a harness takes",
+			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: build\n    agent: work\n    skills: [large, tests]\n"}),
+			want:  []string{"pipelines/default.yaml: ", "step build: ", "at most 64 KiB"},
+		},
+		{
+			name:  "skills: on a gate, also an empty list",
+			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: a\n    run: true\n  - name: b\n    gate: Go?\n    skills: []\n  - name: c\n    run: true\n"}),
+			want:  []string{"step b: gate steps cannot set skills"},
+		},
+		{
+			name:  "skills: no value",
+			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: build\n    agent: work\n    skills:\n"}),
+			want:  []string{"pipelines/default.yaml: ", "step build: skills has no value: write skills: [] for none"},
+		},
+		{
+			name: "skills: no value in a pipeline that extends",
+			files: withSkillFiles(map[string]string{
+				"pipelines/base.yaml":  "description: Base.\nsteps:\n  - name: build\n    agent: work\n    skills: [tests]\n",
+				"pipelines/child.yaml": "extends: base\nsteps:\n  - name: build\n    skills:\n      # - tests\n",
+			}),
+			want: []string{"pipelines/child.yaml: ", "step build: skills has no value: write skills: [] for none"},
+		},
+		{
+			name:  "skills: an item with no value",
+			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: build\n    agent: work\n    skills:\n      - tests\n      -\n"}),
+			want:  []string{"pipelines/default.yaml: ", "step build: ", "skills has an item with no value"},
+		},
+		{
+			name:  "skills: a name in place of a list",
+			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: build\n    agent: work\n    skills: tests\n"}),
+			want:  []string{"pipelines/default.yaml: ", "step build: ", "line 5: skills must be a list of names, such as [core]"},
+		},
+		{
+			name:  "skills: no value on a gate",
+			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: a\n    run: true\n  - name: b\n    gate: Go?\n    skills:\n  - name: c\n    run: true\n"}),
+			want:  []string{"step b: gate steps cannot set skills"},
+		},
+		{
+			name:  "skills: no value on a trigger",
+			files: withTargetFiles(withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: a\n    trigger: target\n    skills: ~\n"})),
+			want:  []string{"step a: trigger steps cannot set skills"},
+		},
+		{
+			name:  "skills: on a trigger",
+			files: withTargetFiles(withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: a\n    trigger: target\n    skills: [tests]\n"})),
+			want:  []string{"step a: trigger steps cannot set skills"},
+		},
+		{
+			name: "skills: on a gate in a pipeline that extends it",
+			files: withSkillFiles(map[string]string{
+				"pipelines/base.yaml":  "description: Base.\nsteps:\n  - name: a\n    run: true\n  - name: b\n    gate: Go?\n  - name: c\n    run: true\n",
+				"pipelines/child.yaml": "extends: base\nsteps:\n  - name: b\n    skills: [tests]\n",
+			}),
+			want: []string{"child: step b: gate steps cannot set skills"},
+		},
+		{
+			name: "skills: on a trigger in a pipeline that extends it",
+			files: withTargetFiles(withSkillFiles(map[string]string{
+				"pipelines/base.yaml":  "description: Base.\nsteps:\n  - name: a\n    trigger:\n      pipeline: target\n      vars: {environment: prod}\n",
+				"pipelines/child.yaml": "extends: base\nsteps:\n  - name: a\n    skills: [tests]\n",
+			})),
+			want: []string{"child: step a: trigger steps cannot set skills"},
 		},
 		{
 			name: "isolation: unknown level",

@@ -183,6 +183,7 @@ with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdou
 | `TSUNE_MODEL` | The model for the step, when the pipeline or the step sets one. `tsune agent` reads it |
 | `TSUNE_EFFORT` | The effort for the step, set and read the same way |
 | `TSUNE_ADVISOR` | The advisor for the step, set and read the same way |
+| `TSUNE_SKILLS` | The [skills](agents-and-skills.md#how-agents-use-skills) of the step, with a space between them. `tsune agent` gives their text to the agent. Unset when the step names none |
 | `TSUNE_PUSH_GUARD` | The [push guard](push-guard.md) of the pipeline as JSON, for `tsune push` |
 | `TSUNE_PRICES` | The [prices](budgets.md#prices) of the factory as JSON, or empty when it has none, for `tsune agent` |
 | `TSUNE_BUDGET` | What the step can still spend as JSON, such as `{"tokens":400000}`, for `tsune agent`. Unset when no [budget](budgets.md) caps it |
@@ -303,8 +304,9 @@ and the passing checks lose theirs first.
 
 ### Factory files on the runner
 
-Each run carries the `agents/`, `prompts/`, `scripts/` and `skills/` of the factory to the runner,
-so they work on any runner, local or Kubernetes. The runner writes them under `$TSUNE_DIR`.
+Each run carries the `agents/`, `prompts/` and `scripts/` of the factory to the runner, so they work on any
+runner, local or Kubernetes. From `skills/`, it carries only the skills that a step of its pipeline names. The
+runner writes them under `$TSUNE_DIR`.
 `$TSUNE_DIR/scripts` is first on `PATH` after `tsune` itself, so a step runs a script by its
 file name. Nothing that a step writes can stand in for `tsune`. Under the
 [local sandbox](sandbox.md), steps can read these files but not change them.

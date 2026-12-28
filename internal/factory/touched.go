@@ -9,10 +9,10 @@ import (
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 )
 
-// Any agent may read prompts/ and skills/, so Touched counts a change there
-// against every pipeline with an agent step.
+// Any agent may read prompts/, so Touched counts a change there against every
+// pipeline with an agent step.
 func Touched(live, candidate *Factory) []string {
-	shared := sharedFilesDiffer(live, candidate)
+	shared := filesDiffer(live, candidate, promptsKind.directory+"/")
 	var touched []string
 	for name, pipeline := range candidate.Pipelines {
 		before, ok := live.Pipelines[name]
@@ -24,11 +24,10 @@ func Touched(live, candidate *Factory) []string {
 	return touched
 }
 
-func sharedFilesDiffer(live, candidate *Factory) bool {
+func filesDiffer(live, candidate *Factory, prefix string) bool {
 	for _, sources := range []map[string]string{live.Sources, candidate.Sources} {
 		for path := range sources {
-			directory, _, _ := strings.Cut(path, "/")
-			if (directory == "prompts" || directory == "skills") && fileDiffers(live, candidate, path) {
+			if strings.HasPrefix(path, prefix) && fileDiffers(live, candidate, path) {
 				return true
 			}
 		}
@@ -40,6 +39,11 @@ func stepsTouched(live, candidate *Factory, pipeline Pipeline, shared bool) bool
 	for _, step := range pipeline.Steps {
 		if shared && len(candidate.stepResolvedAgents(step)) > 0 {
 			return true
+		}
+		for _, skill := range step.Skills {
+			if filesDiffer(live, candidate, skillsKind.directory+"/"+skill+"/") {
+				return true
+			}
 		}
 		for _, side := range []*Factory{live, candidate} {
 			for _, agent := range side.stepResolvedAgents(step) {
@@ -113,7 +117,8 @@ func stepsEqual(a, b runnerv1.Step) bool {
 		a.TimeoutMillis == b.TimeoutMillis &&
 		a.IdleTimeoutMillis == b.IdleTimeoutMillis &&
 		BudgetsEqual(a.Budget, b.Budget) &&
-		a.AgentOptions == b.AgentOptions
+		a.AgentOptions == b.AgentOptions &&
+		slices.Equal(a.Skills, b.Skills)
 }
 
 func triggersEqual(a, b *runnerv1.Trigger) bool {
