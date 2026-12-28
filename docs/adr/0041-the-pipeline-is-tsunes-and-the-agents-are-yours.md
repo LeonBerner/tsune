@@ -16,7 +16,7 @@ binary, and the built-in `implement` agent must follow it. A person can add a sk
 the factory folder cannot remove a built-in file. If an agent names a playbook that is not ours in its route, the
 route is not valid.
 
-A repository has no safe place for agents of its own. An agent can write to the repository that it works on, and
+A repository has no safe place for agents of its own. An agent can write to the repository that it works on. And
 [ADR 0038](0038-first-a-tool-for-one-person.md) found that a file from a repository must not say what runs. So Tsune
 reads no pipeline, agent or script from there.
 
@@ -27,7 +27,7 @@ one part of the pipeline, the **work part**. A pipeline with no work part takes 
 
 | Who | What they decide |
 | --- | --- |
-| The program | The built-in pipeline, the scripts and the rules for a run without a person. It holds no skill, and no code names one |
+| The program | The built-in pipeline with its scripts and its agents, and the rules for a run without a person. It holds no skill, and no code names one |
 | The person, in `~/.tsune` | Everything that a file can decide: which pipelines exist, their steps, gates and limits, and the agents and skills for all repositories |
 | The repository, in `.tsune/` | Its own agents and skills, and the steps of the work part, only for the jobs of that repository |
 
@@ -37,8 +37,9 @@ If nobody defines an agent or a skill, a plain agent does the job. It gets the r
 a person and the instructions of the repository, such as `AGENTS.md`. So Tsune works from the request to the pull
 request with no setup.
 
-The agents that write the pull request and rate the risk stay in the program, because the pipeline cannot end without
-them. Their instructions become short and neutral, and a person can replace them.
+Three more agents stay in the program, because the guardrails start them. `fix-checks` repairs a failed check in the step
+`check`, `publish` writes the pull request, and `merge-gate` rates the risk. The instructions of the built-in agents
+become short and neutral, and a person can replace them.
 
 Our own way of working becomes a template: a folder in this repository that is not in the program. A person copies it
 into `~/.tsune` with one command, and then owns the copy. A test checks that the template loads.
@@ -49,9 +50,7 @@ the same file today, get a file of their own.
 ### Two levels with one layout
 
 `~/.tsune` and the `.tsune/` of a repository have the same three folders: `agents/`, `skills/` and `pipelines/`. This
-is the layout that Claude Code has with `~/.claude` and `.claude/`, so many people know it. The
-other files that Tsune reads in the `.tsune/` of a repository, such as `checks.yaml` and `merge-policy.md`, stay as
-they are.
+is the layout that Claude Code has with `~/.claude` and `.claude/`, so many people know it.
 
 - The level `factory/` in `~/.tsune` goes away. If `~/.tsune/factory` still has files and `server.factory` is not
   set, Tsune does not start, and names the folder. A warning is not enough. A strict merge policy in that folder would
@@ -68,9 +67,9 @@ A pipeline names its work part with `work:`, a list of steps that follow each ot
 the pipeline `<name>` of the person. A repository with only `agents/` or `skills/` keeps the steps of the person, and
 these steps use its files.
 
-A repository cannot define a pipeline. If it could, the repository of somebody else would say which steps run on the machine
-and whether anything checks the result. This way, a person always knows which pipelines exist, because their own files
-have them all.
+A repository cannot define a pipeline. If it could, the repository of somebody else would say which steps run on the
+machine and whether anything checks the result. This way, a person always knows which pipelines exist, because their
+own files have them all.
 
 These rules keep the guardrails out of reach:
 
@@ -82,15 +81,24 @@ These rules keep the guardrails out of reach:
 - **A send back stays in the work part.** If a gate sends a job back to a step that the repository replaced, the job
   goes back to the first step of the repository.
 
-A list of what is allowed says what a repository can write. Each other key is an error, so a new key of a pipeline is
-closed to repositories until somebody opens it.
+A list of what is allowed says what a repository can write in these three folders. Each other key is an error, so a new
+key of a pipeline is closed to repositories until somebody opens it.
 
 | In the repository | Allowed | Not allowed, and why |
 | --- | --- | --- |
-| `pipelines/<name>.yaml` | `steps`, at most 10 | A new pipeline, or a choice of the pipeline that a job uses. The person decides both |
-| A step | `name`, `agent`, `skills`, `harness`, `model`, `effort` and `advisor` | `run:`, a gate or a trigger, because a repository could then run a command of its own, or change where a job stops and what it starts. `budget` and timeouts, because a repository cannot raise a limit |
-| The name of a step | Any that is not the name of a step outside the work part | The name of a step outside it, because a repository cannot change that step |
-| An agent file | The options of an agent and its prompt | `command:` and `harness: acp`, because `command:` names a program to run, and `harness: acp` needs it |
+| `pipelines/<name>.yaml` | `steps`, at most 10 | A new pipeline, or a choice of the pipeline that a job uses. A repository could choose one with fewer checks, or with no merge gate |
+| A step | `name`, `agent`, `skills`, `harness`, `model`, `effort` and `advisor` | `run:`, because a repository could run each command that it likes, and a script can hold the forge token that writes. A gate, because each job would then wait for the person. A trigger, because it starts more jobs that the person pays for. `budget` and timeouts, because a repository could spend more than the person allowed |
+| The name of a step | Any that is not the name of a step outside the work part | The name of a step outside it. A repository could put a step of its own in the place of `check` |
+| An agent file | The options of an agent and its prompt | `command:`, because a repository could start any program in place of the harness. `harness: acp`, because it needs `command:` |
+
+These limits are only for `agents/`, `skills/` and `pipelines/`. The other files in `.tsune/` stay as they are, and three
+of them run commands of the repository:
+
+| File | What runs its commands | The branch that it comes from |
+| --- | --- | --- |
+| [`checks.yaml`](../checks.md#repository-checks) | `tsune check`, in the step `check` | The base branch of the job |
+| [`verify/`](../checks.md#formal-checks) | `tsune verify`, only in a pipeline with that step, such as the recipe `formal-verify` | The base branch of the job |
+| [`setup.yaml`](../warm-workspaces.md) | The runner, when it prepares a warm workspace | The default branch |
 
 ### Which definition wins
 
@@ -111,8 +119,11 @@ For a step with an agent of the repository, the first of these places that sets 
 3. the agent file of the repository
 4. the top of the pipeline of the person
 
+As today, a place that sets another harness drops the model, the effort and the advisor of the places below it. A value
+for one harness means nothing to another.
+
 For other agents, the top of the pipeline wins over the agent file, as today. With an agent of the repository it does
-not, because a default for all agents of the person would replace the choice that the repository made for its own.
+not. A default for all agents of the person would else replace the choice that the repository made for its own.
 
 ### A step names its skills
 
@@ -137,9 +148,9 @@ This is a choice of instructions and not a wall. Three limits stay:
 
 ### Only the default branch counts
 
-Tsune reads the `.tsune/` of a repository at the tip of its default branch. It never reads the version in the change of
-a job, because an agent could then write its own instructions. This holds also for a job with another base branch. The
-merge policy and the warm workspace follow the same rule today.
+Tsune reads `agents/`, `skills/` and `pipelines/` of a repository at the tip of its default branch. It never reads the
+version in the change of a job, because an agent could then write its own instructions. This holds also for a job with
+another base branch. The merge policy and the warm workspace follow the same rule today.
 
 A pull request that changes a file in `.tsune/` never merges without a person. That person is the control over what a
 repository tells the agents.
@@ -147,8 +158,13 @@ repository tells the agents.
 ### When Tsune reads the files of a repository
 
 A job keeps the files that it read, apart from the files of the person, for as long as the job exists. So the steps of
-a job do not change while a person reviews it. Tsune reads the files again only when the job starts again from its
-first step, because the work is then new. In the code, this is each time that `runAgain` in `internal/jobs` gets no step.
+a job do not change while a person reviews it.
+
+One rule says when Tsune reads the files. The job holds the hash of its files, and a job with no hash reads them at its
+next run. A new job has no hash. When a person starts a job again and names no step, `runAgain` in `internal/jobs`
+clears the hash, because the work is then new. Nothing else clears it.
+
+So the first step alone does not decide. A fix run that PR Steward starts also begins there, and it keeps the files.
 
 | Case | Files of the repository |
 | --- | --- |
@@ -168,9 +184,9 @@ its candidate.
 ### The limits hold for the work part as a whole
 
 In each run, all work steps of a repository together get at most what the work steps of the person have together. This
-holds for the budget and for `timeout`. If each step got the full limit again, ten steps could spend ten times as much.
+holds for three kinds of limit: tokens, US dollars and `timeout`. If each step got the full limit again, ten steps could spend ten times as much.
 
-- If one work step of the person has no limit of a kind, the work part has no limit of that kind. The limits of the
+- If one work step of the person has no limit of a kind, such as tokens, the work part has no limit of that kind. The limits of the
   pipeline, the job and the day still hold.
 - Each work step of a repository gets the longest `idle_timeout` of the person's work steps, or the default of 15
   minutes. This limit finds an agent that hangs, so the steps do not share it.
@@ -179,12 +195,18 @@ holds for the budget and for `timeout`. If each step got the full limit again, t
 
 | Case | What Tsune does |
 | --- | --- |
-| A file of the repository is broken, or the forge refuses to give it | The job fails, with the name of the file and the reason. A job that went on without the file would do other work than the repository asks for |
+| A file that the job uses is broken | The job fails, with the name of the file and the reason. This is so also if the person has a file of the same name |
+| A work step names an agent or a skill that exists at neither level | The job fails, with the name and the reason |
+| A file that the job does not use is broken | The job goes on, and its output names the file |
+| A file is for a pipeline that the person does not have, or for one with no work part | The job goes on without the file, and its output says so |
+| The forge refuses to give the files | The job fails at once, with the reason |
 | The forge does not answer | The job tries again for 10 minutes, and says why it waits. Then it fails |
-| A file is for a pipeline that the person does not have, or for one with no work part | The file does not count, and the output of the job says so |
 
-The last case is not an error, because a team can have files in its repository for several people. If the job failed,
-each of them would have to add pipelines that they do not use.
+A job uses the file of its own pipeline, and the agents and skills that its work steps name. If it went on without one
+of these, it would do other work than the repository asks for.
+
+No other file can fail a job, because the repository of a team can have files for several people. If the job failed, each
+of them would have to add pipelines that they do not use, or repair files that they do not use.
 
 ### What does not exist yet
 

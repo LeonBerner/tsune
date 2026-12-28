@@ -52,9 +52,9 @@ owner and not in this repository, so the findings here are a summary:
   credential, on loopback too. A person can change a default.
 - **Layers.** The defaults live in the program, with one built-in pipeline. The folder of the
   person holds only their changes, and only that folder can replace a built-in file.
-  [ADR 0041](0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md) keeps this for the pipeline and its guardrails.
-  It takes our skills out of the program, and lets a repository bring agents, skills and steps for one part of a
-  pipeline. These files of a repository cannot name a program or a command to run.
+  [ADR 0041](0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md) keeps this for the guardrails, but nobody built
+  its two changes yet. Our skills will leave the program. A repository will bring agents, skills and steps for one
+  part of a pipeline, but no program or command to run.
 - **No hosted service.** Tsune has no server of ours, no account, no relay and no telemetry.
 - **More machines later.** Runners on other machines work today. Later each machine runs the same
   server, and one server has the main role for work that needs one owner. Five rules keep this possible:
