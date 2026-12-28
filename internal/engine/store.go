@@ -34,6 +34,9 @@ type Store interface {
 	// Runs
 	AwaitsRun(ctx context.Context, jobID string) (bool, error)
 	QueueRun(ctx context.Context, jobID, harness string, snapshot record.Snapshot, queueTimeout time.Duration, steps []jobs.Step) (record.Run, error)
+	// KeepRepositoryFiles gives the job the files at commit. A job that has files already keeps those,
+	// so the caller uses the hash of the job that it returns.
+	KeepRepositoryFiles(ctx context.Context, jobID string, files record.Snapshot, commit string) (record.Job, error)
 	QueuedRunOf(ctx context.Context, jobID string) (record.Run, bool, error)
 	Queue(ctx context.Context, harnesses []string) ([]record.QueuedRun, error)
 	WaitsForPlace(ctx context.Context, job record.Job, caps record.ProjectCaps) (*record.PlaceWait, error)

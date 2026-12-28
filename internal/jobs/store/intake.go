@@ -128,6 +128,10 @@ func (s *Store) CreateJob(ctx context.Context, request record.NewJob) (record.Jo
 		if err != nil {
 			return err
 		}
+		repositoryFiles, err := replayedFiles(ctx, tx, request.ReplayOf)
+		if err != nil {
+			return err
+		}
 		snapshot, err := keep(ctx, tx, request.Snapshot)
 		if err != nil {
 			return err
@@ -150,6 +154,7 @@ func (s *Store) CreateJob(ctx context.Context, request record.NewJob) (record.Jo
 			MergeSha:        request.MergeSHA,
 			TraceID:         traceID,
 			FactorySnapshot: snapshot,
+			RepositoryFiles: repositoryFiles,
 			BaseSha:         request.BaseSHA,
 			ReplayOf:        request.ReplayOf,
 			Trial:           int64(request.Trial),
@@ -176,7 +181,7 @@ func (s *Store) CreateJob(ctx context.Context, request record.NewJob) (record.Jo
 			Move:   eventsv1.Move{To: string(jobs.Working)},
 			Source: request.Source, Origin: origin, Repo: request.Repo, BaseBranch: request.BaseBranch,
 			IssueNumber: request.IssueNumber, ParentJobID: request.ParentJobID, ActsFor: string(request.ActsFor),
-			FactorySnapshot: snapshot, BaseSHA: request.BaseSHA, ReplayOf: request.ReplayOf, Trial: request.Trial, ForkOf: request.ForkOf,
+			FactorySnapshot: snapshot, BaseSHA: request.BaseSHA, RepositoryFiles: repositoryFiles, ReplayOf: request.ReplayOf, Trial: request.Trial, ForkOf: request.ForkOf,
 			Budget: createdBudget(request.Budget),
 		}, now); err != nil {
 			return err

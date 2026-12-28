@@ -265,6 +265,22 @@ func everyEvent(t *testing.T, store *Store) (ids []string) {
 		t.Fatalf("allowed push = %+v", got.Job)
 	}
 
+	read := start("walk:repository-files")
+	apply(read, jobs.FilesRead{Hash: "hash-1", Commit: strings.Repeat("a", 40)})
+	if got := reload(t, store, read.ID); got.RepositoryFiles != "hash-1" {
+		t.Fatalf("repository files = %q, want hash-1", got.RepositoryFiles)
+	}
+	if _, err := store.Cancel(ctx, read.ID, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	track(read)
+	if _, err := store.Rerun(ctx, read.ID, "alice", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := track(reload(t, store, read.ID)); got.RepositoryFiles != "" {
+		t.Fatalf("a job that runs again holds the files %q, want none", got.RepositoryFiles)
+	}
+
 	ended := start("walk:ended")
 	run := claimRun(t, store, ended).Run
 	if _, _, err := store.CompleteRun(ctx, record.Completion{RunID: run.ID, Status: runs.Succeeded}, jobstest.EndedAs(jobs.Done).Ending, nil, nil); err != nil {
@@ -275,7 +291,7 @@ func everyEvent(t *testing.T, store *Store) (ids []string) {
 	for _, kind := range []eventsv1.Type{
 		eventsv1.JobCreated, eventsv1.RunStarted, eventsv1.RunEnded, eventsv1.JobCannotRun, eventsv1.QueueTimedOut, eventsv1.InputAdded,
 		eventsv1.GateApproved, eventsv1.GateDenied, eventsv1.GateSentBack, eventsv1.GateTimedOut, eventsv1.JobCancelled, eventsv1.JobRunAgain,
-		eventsv1.PRSeen, eventsv1.ChecksSeen, eventsv1.StewardRequeued, eventsv1.PRCommented,
+		eventsv1.PRSeen, eventsv1.ChecksSeen, eventsv1.StewardRequeued, eventsv1.PRCommented, eventsv1.RepoFilesRead,
 	} {
 		if !seen[kind] {
 			t.Errorf("no job in the walk logged a %s event", kind)

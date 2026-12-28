@@ -186,6 +186,9 @@ type Job struct {
 	// A job that HoldsPlace keeps its place until it stops working or waiting
 	// at a gate. Its later runs never wait for a place.
 	HoldsPlace bool `json:"-"`
+	// RepositoryFiles is the hash of the files of its repository that the job
+	// uses. A job with none reads them at its next run.
+	RepositoryFiles string `json:"-"`
 
 	UpdatedAt time.Time `json:"updated_at"`
 }

@@ -106,6 +106,8 @@ func logged(job, next Job, event Event, effects []Effect) Append {
 		body = commented
 	case StewardRequeue:
 		body = eventsv1.Requeued{Move: move, Retry: next.Retried[ChecksFailed], RetryAt: next.RetryAt}
+	case FilesRead:
+		body = eventsv1.FilesRead{Move: move, Hash: e.Hash, Commit: e.Commit}
 	}
 	if actor == "" {
 		actor = Actor
