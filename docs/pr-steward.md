@@ -100,8 +100,8 @@ For each failure, while the job has retries left, the control plane does these t
 
 The database keeps the count across restarts of the control plane. When the retries are used up,
 Tsune marks the job `failed` after a failed check, or leaves the pull request open after a
-conflict. Then it notifies a person. The Dashboard metrics do not count these automatic runs as
-`reruns` by a person.
+conflict. Then it notifies a person. `GetStats` of the API does not count these automatic
+runs as `reruns` by a person.
 
 The fix run's prompt tells the agent to fetch `origin` and merge the job's target base ref. That is
 `refs/remotes/origin/<base_branch>` when `base_branch` is set, or `refs/remotes/origin/HEAD` otherwise.
@@ -213,14 +213,13 @@ Both are claims for the review to check, not facts, because an agent wrote them.
 reads only the `review.json` that its own merge gate run wrote
 ([ADR 0025](adr/0025-a-review-is-told-what-earlier-reviews-found.md)).
 
-A factory that you changed needs the new `agents/review.md` and `agents/revise.md` to use this. A
-review step of your own needs only to write `review.json`.
+A review step of your own needs only to write `review.json`.
 
 ## Limits
 
 - PR Steward never runs if a person pushed commits to the branch after the last run's head commit.
 - It never runs on a pull request that was already merged or closed.
 - Tsune reads comments between runs. A command written while the job works takes effect when its
-  run ends. To stop an active run, use the web app.
+  run ends. To stop an active run, use `tsune job cancel <job>` or the web app.
 - Tsune reads a comment as it stands at that moment. The comment counts as its author's even when
   someone else edited it. Forges let people with write access edit the comments of others.

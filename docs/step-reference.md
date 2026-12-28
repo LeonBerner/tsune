@@ -2,7 +2,7 @@
 
 A step talks to Tsune through three things: `tsune` commands, `TSUNE_*` variables, and files in the
 control directory, `$TSUNE_DIR`. You need them when you write a script or an agent prompt of your
-own. The steps of the [shipped pipelines](pipelines.md#shipped-pipelines) use them already.
+own. The steps of the [built-in pipeline](pipelines.md#shipped-pipelines) use them already.
 
 ## Wait out a usage limit from a step
 
@@ -13,6 +13,8 @@ same wait.
 2. Exit with status `75`.
    The job waits until that time, then resumes at this step. Status `75` with no time, or with
    a time in the past, is a plain failure.
+
+Do not write a new `result.md` in that step. The job then fails and does not wait.
 
 [Usage limits](pipelines.md#usage-limits) describes the wait.
 
@@ -46,6 +48,10 @@ supports. Steps reach the forge of the job through `tsune`, with the token of th
 | `tsune push` | Get the base branch from the forge. If the branch has no commits beyond it, push nothing and end with [exit code 3](#exit-code-3-of-tsune-push-and-tsune-base). Else name the [starter of the job](people.md#who-started-the-job) as co-author on the new commits, check the change against the [push guard](push-guard.md), and push the commit that it checked to `$TSUNE_BRANCH` on `origin`. If that branch is not checked out, [push nothing](push-guard.md#pushes-that-nobody-can-allow). If the branch moved during the run, [rebase the new commits and push once more](push-guard.md#pushes-and-failed-steps). Behind a [gate](gates.md#new-commits-on-the-branch), name no co-author and do not rebase. Save `change.patch` when the guard holds the push, the forge rejects it, or the command pushes nothing for another reason |
 | `tsune pr open --title T --body-file F` | Open a ready pull request from the current branch into `$TSUNE_BASE_BRANCH`, or into the default branch when that is empty, and print its URL. [Pull request body](#pull-request-body) says what it adds. If the branch already has an open pull request into that base, update its title and body. A pull request from the same branch into another base is left as it is, unless it is the one in `$TSUNE_PR`. `--body-file -` reads the body from stdin. A refusal fails the step with the answer of the forge |
 | `tsune merge` | Comment the judgment of the merge gate and label the pull request, then give it to the control plane |
+| `tsune agent <name>` | Run [an agent](agents-and-skills.md) of the factory on the prompt of the job. An `agent:` step does the same |
+| `tsune agent-log -- <command>` | [Show live output from a command](#show-live-output-from-a-command) |
+| `tsune verdict` | Print the verdict in `review.json` |
+| `tsune holdout -- <command>` | In an eval job, run the [held-out tests](evals.md#held-out-tests) |
 
 ### Exit code 3 of tsune push and tsune base
 
@@ -95,7 +101,7 @@ with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdou
 - **The log.** `tsune checkout` and `tsune push` name the `http.*`, `url.*` and `filter.*` settings of the
   repository that they do not use, without the values. The runner does the same after the `checkout` step. The
   log does not name `remote.origin.*`, such as another address of `origin`.
-- **Your own git.** Git of a `run:` line reads all settings of the repository. As before, no step reads the
+- **Your own git.** Git of a `run:` line reads all settings of the repository. No step reads the
   `~/.gitconfig` of the runner's user or `/etc/gitconfig`. Tsune looks in `/etc/gitconfig` only to learn if
   `git lfs install --system` ran.
 
@@ -156,6 +162,7 @@ with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdou
 | `TSUNE_START_SHA` | The commit that the branch of a [forked job](run-api.md#fork-a-job) starts from. Set only on forked jobs. A checkout script makes the new branch there, as the shipped `checkout.sh` does. `TSUNE_BASE_REF` stays the base branch, so the diff of the job shows only its own change |
 | `TSUNE_HEAD_SHA` | The head of the pull request that a [merge gate run](merging.md#merge-gate) judges. Set only in that run. A checkout script switches the branch of the job to it, as the shipped `checkout.sh` does. The shipped `merge-gate` agent reads the diff up to it |
 | `TSUNE_PR` | The number of the pull request that the job recorded. Not set while the job has none. `tsune pr open` and `tsune merge` keep to that pull request after a person changes its base |
+| `TSUNE_FAILED_CHECK` | The check that failed, in a run that [PR Steward](pr-steward.md) starts to fix it |
 | `TSUNE_REPLAY_PR` | The number of the merged pull request of the job that an eval job replays. Set only in the merge gate run of the eval job. `tsune holdout` fetches its [held-out tests](evals.md#held-out-tests) from it |
 | `TSUNE_JOB_ID` | The ID of the job |
 | `TSUNE_JOB_URL` | The page of the job, when `server.public_url` is set. Not set for an [eval job](evals.md). `tsune pr open` reads it |
@@ -213,17 +220,22 @@ public and the repository of the planning job is not.
 ## Control files
 
 Steps talk to Tsune through files in `$TSUNE_DIR`. The directory is outside the workspace, so a
-commit never picks them up. Each file must be a regular file of at most 64 KiB.
+commit never picks them up. Each file must be a regular file of at most 64 KiB, if its row gives no other limit.
 
 | File | Effect |
 | --- | --- |
-| `result.md` | When every step passes, its text is the result of the job. Without it, the result is "Every step passed." |
+| `prompt.md` | The request of the job and the replies, which Tsune writes |
+| `result.md` | When every step passes, its text is the result of the job. Without it, the result is "Every step passed." When a step fails after it wrote this file, the text says why the job failed |
 | `assumptions.md` | The choices that the agent made with nobody to ask. The publish step adds the list to the pull request under **Assumptions** |
 | `route.json` | How an agent did its step. See [Route](#route). `tsune pr open` adds it to the body of the pull request as a **Route** section. The runner reports it when the run ends, and the job page shows it on the **Route** tab of the agent steps of the run, without the screens. A file that breaks the rules, has another field, or names a playbook or principle that Tsune does not ship shows in the body as not valid. The pull request still opens |
 | `review.json` | What a review step found: its `verdict`, a `summary` and its `findings`. The runner reads it after each step and reports each review when the run ends, for the [reviews of later runs](pr-steward.md#repeat-reviews) |
+| `prompts/review-history.json` | The [reviews of earlier runs](pr-steward.md#repeat-reviews), which Tsune writes |
+| `merge-gate.json` | The [judgment of the merge gate](merging.md#merge-gate): its `decision`, its `risk` and a `reason` |
+| `check-cause.json` | Why a [failed check](pr-steward.md#what-the-agent-learns-about-a-failed-check) failed, from the agent that had to fix it |
 | `first-review.json` | The review that `scripts/revise.sh` set aside, with what the reviser did about each finding |
 | `screenshots/` | The PNG screenshots that `route.json` lists, named like `jobs-board-light.png`. At most 10 screens, and 5 MiB a file. See [Screenshots](#screenshots) |
 | `push-held.json` | What the [push guard](push-guard.md) found, from `tsune push`, when it held the push. When the step fails, the job shows as **Push held** |
+| `change.patch` | The change that `tsune push` could not push, at most 4 MiB. The run keeps it as its [saved patch](run-api.md#apply-a-saved-patch) |
 | `retry-at` | When to try again, an RFC 3339 time, from a step that exits with status `75` because a [usage limit](pipelines.md#usage-limits) stopped it. The job waits until then and resumes at that step |
 | `checks.json` | What `tsune check` found. See [Checks file](#checks-file). The `fix-checks` agent reads it |
 | `verify.json` | What `tsune verify` found: `head`, the commit that it ran on, and `checks`. Each check is a [formal check](checks.md#formal-checks) that the change touches, with its `name`, its `result` (`pass`, `fail` or `drift`) and a `detail` that says why it failed or drifted. `tsune merge` leaves the pull request open unless every check passed at its head |
@@ -305,8 +317,8 @@ Finished after 12 turns in 3m10s, $0.42
   log ends with what the adapter wrote to stderr.
 - An agent with no `model:` shows the model that its harness said it started with.
 
-`tsune agent` also records the tokens and cost that the agent reports, so the job page and the
-Dashboard can count them. Codex and agy report tokens but no cost. An
+`tsune agent` also records the tokens and cost that the agent reports, so the job page and
+Insights can count them. Codex and agy report tokens but no cost. An
 [`acp` agent](agents-and-skills.md#run-any-agent-that-speaks-acp) can report neither. `tsune agent` prices the
 tokens of such an agent from [`prices.yaml`](budgets.md#prices), if it has a price for the model.
 If not, its step shows the cost as not reported, and a total that leaves it out ends in `+`.

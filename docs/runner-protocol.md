@@ -62,6 +62,7 @@ these procedures.
 | --- | --- |
 | No token, or a token the control plane does not know | `unauthenticated` |
 | A token that is not a runner token | `permission_denied` |
+| A [hello](#hello) with a label or a stronger isolation that the first hello of this runner did not have | `permission_denied` |
 
 A runner that gets `unauthenticated` logs the refusal once, and tries again as
 [Reconnecting](#reconnecting) says.
@@ -190,7 +191,7 @@ both. It also refuses a route larger than 64 KiB.
 (`fails_on_base`, `flaky` or `unknown`), a one-sentence `evidence`, and the `paths` that the
 failure is in. The runner masks secrets, and drops a path that names one.
 
-The control plane refuses a completion with a cause that is not one of the four. It also refuses
+The control plane refuses a completion with a cause that is not one of these three or `regression`. It also refuses
 one with no evidence, more than 500 characters of evidence, or more than 20 paths. A path that is
 not a clean path inside the repository is refused too. The control plane acts on the cause only
 for a run that it sent to fix a check.

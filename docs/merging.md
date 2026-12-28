@@ -64,11 +64,30 @@ on each pull request, and a person merges.
 
 ## Run a pipeline without the merge gate
 
-A custom pipeline can leave out the `merge-gate` step.
+A pipeline can merge with no judgment of the merge gate. Tsune still merges only when the project's `auto_merge` is on. An
+inherited step cannot be removed, so this pipeline has all its steps, and no `extends`:
 
-1. Remove the `merge-gate` step from the pipeline.
-2. In its `merge` step, run `tsune merge --without-review` without `--require-gate`. If the
-   pipeline has a `review` step, run `tsune merge` without `--require-gate`.
+```yaml
+# pipelines/no-merge-gate.yaml
+description: Run the default steps, and merge with no judgment of the merge gate.
+merge_gate_run: merge
+
+steps:
+  - name: checkout
+    run: checkout.sh
+  - name: implement
+    agent: implement
+  - name: check
+    run: check.sh
+  - name: publish
+    run: publish.sh
+  - name: merge
+    run: tsune merge --without-review
+```
+
+- `merge_gate_run` must name the `merge` step or a step before it. Without it, the factory does not load.
+- Leave out `--require-gate`.
+- If the pipeline has a `review` step in its merge gate run, leave out `--without-review` too.
 
 ## Starter policies
 

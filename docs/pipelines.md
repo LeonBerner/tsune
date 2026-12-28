@@ -6,15 +6,88 @@ only when a job needs other steps than the [shipped ones](#shipped-pipelines). E
 review by a second model, a separate test, an approval gate or a deploy.
 [Pipeline recipes](recipes.md) has pipelines to copy.
 
-## Write a pipeline
+## Write your first pipeline
+
+This pipeline has all steps of the built-in `default`, and adds two before `publish`. The first one fails if the change
+has spaces at the end of a line. The second one is a [gate](gates.md), so `publish` opens no pull request before
+you say yes. You need a Tsune that runs a job, as in the [quick start](quick-start.md).
+
+1. Make the folder for your pipelines:
+
+   ```sh
+   mkdir -p ~/.tsune/factory/pipelines
+   ```
+
+2. Save this as `~/.tsune/factory/pipelines/ask-first.yaml`:
+
+   ```yaml
+   # pipelines/ask-first.yaml
+   description: Run the default steps, and ask a person before the push.
+   extends: default
+
+   steps:
+     - name: whitespace
+       before: publish
+       run: git diff --check "$TSUNE_BASE_REF...HEAD"
+
+     - name: ask
+       before: publish
+       gate: Open a pull request with this change?
+   ```
+
+3. Check the file, and then load it into the control plane that runs:
+
+   ```sh
+   tsune setup check
+   tsune reload
+   ```
+
+4. Start a job on it. Replace `owner/name` with your repository:
+
+   ```sh
+   tsune job start --repo owner/name --pipeline ask-first "Fix the toast position"
+   ```
+
+5. Wait for the job. The answer of the last command has its ID. The command ends when the job stops at the
+   gate, and prints your question:
+
+   ```sh
+   tsune job wait <job>
+   ```
+
+6. Read what each step printed:
+
+   ```sh
+   tsune job log <job>
+   ```
+
+7. Answer the gate. The command shows the change, and then it asks:
+
+   ```sh
+   tsune job approve <job>
+   ```
+
+The job then opens the pull request. `tsune` with no command shows the same job and its gate in the
+[terminal interface](terminal.md).
+
+| If this happens | Do this |
+| --- | --- |
+| `tsune setup check` prints a problem | Correct the file. The problem names it |
+| `tsune job wait` says that the job is queued | Read the reason in the same line, such as that no runner is online |
+| `whitespace` fails, because the agent left a space | Tell the agent: `tsune job reply <job> "Leave no spaces at the ends of lines"`. The agent then does the work again from the start |
+| A step fails, because its command is wrong | Correct the file, then use `tsune setup check` and `tsune reload`. Go on from that step with `tsune job rerun <job> --from <step>`, which keeps the change |
+
+If a command gets long, save it as `~/.tsune/factory/scripts/<name>`, and write only the name after `run:`. The
+[step reference](step-reference.md) has the commands, variables and files that a step can use.
+
+## Write a pipeline from the start
 
 1. Create the file `factory/pipelines/<name>.yaml`.
 2. Set `description` to one sentence about what a job on this pipeline does.
-   The New job form shows it, with the steps, under the pipeline picker.
+   `tsune setup check` refuses a pipeline without it.
 3. Under `steps:`, add one entry for each step, in the order in which they must run.
    Give each step a `name` and one of `run`, `agent`, `gate` or `trigger`.
-4. Add the [pipeline settings](#pipeline-settings) that the jobs need, such as `timeout` or
-   `runs_on`.
+4. Add the [pipeline settings](#pipeline-settings) that the jobs need, such as `timeout`.
 5. Run `tsune setup check`, then `tsune reload`.
    [Factory files](factory.md#check-the-factory) says what to do when the check fails.
 
@@ -22,9 +95,6 @@ review by a second model, a separate test, an approval gate or a deploy.
 # pipelines/ours.yaml
 description: Clone the repository, make the change, test it and open one pull request.
 timeout: 60m          # all steps together; optional
-queue_timeout: 4h     # how long a run may wait for a runner; optional
-runs_on: [macos]      # optional; require runner labels (omit to match any runner)
-isolation: process    # optional; the least isolation a runner must give (omit to match any runner)
 
 steps:
   - name: checkout
@@ -164,7 +234,7 @@ retry:
 | --- | --- | --- |
 | `description` | One sentence on what a job on this pipeline does. Required | none |
 | `extends` | The name of a pipeline to inherit from. See [Extends](#extends) | none |
-| `timeout` | The longest time that all steps of a run take together, such as `60m` | none |
+| `timeout` | The longest time that all steps of a run take together, such as `60m`. With a GitHub App, it has [a limit](github-app.md#limits) | `server.run_timeout`, else `60m` |
 | `queue_timeout` | How long a run can wait for a runner, a duration such as `4h`. It overrides `server.queue_timeout` in `config.yaml` | `server.queue_timeout`, else no limit |
 | `runs_on` | The [labels](runners.md#target-hosts-with-labels) that a runner must have to take the jobs | any runner |
 | `isolation` | The least isolation that a runner must give to take the jobs: `none`, `process`, `container`, `gvisor` or `microvm`, weakest first. Any other value fails the load. [Isolation](sandbox.md#isolation-levels) says which runner gives which level | any runner |
@@ -181,7 +251,7 @@ retry:
 
 | Setting | Value |
 | --- | --- |
-| `name` | Letters, digits, hyphens and underscores. Unique in the pipeline |
+| `name` | Letters, digits, hyphens and underscores, with a letter or a digit first. Unique in the pipeline |
 | `run` | Shell commands. Use `run: \|` for more than one line |
 | `agent` | The name of a file in `agents/`. The step runs `tsune agent <name>` |
 | `gate` | A question that pauses the job for a person. See [Gates](gates.md) |
@@ -193,7 +263,7 @@ retry:
 | `budget` | What this step can spend. See [Budgets](budgets.md) |
 
 A step has exactly one of `run`, `agent`, `gate` or `trigger`. A `gate` or `trigger` step cannot
-set `timeout`, `idle_timeout`, `harness`, `model`, `effort` or `advisor`. Put a gate's timeout
+set `timeout`, `idle_timeout`, `harness`, `model`, `effort`, `advisor` or `budget`. Put a gate's timeout
 inside `gate:`.
 
 ## Extends
@@ -238,14 +308,14 @@ Rules for a step that has the name of an inherited step:
 
 ## Overrides
 
-`harness`, `model`, `effort` and `advisor` can come from four places. The step wins over the
-pipeline, and the pipeline wins over the front matter of `agents/<name>.md`.
+`harness`, `model`, `effort` and `advisor` can come from four places. In this table, each place wins over the ones
+below it.
 
 | Place | Applies to |
 | --- | --- |
+| Job or automation | Every step, except the steps of the merge gate run |
 | Step | That step only |
 | Pipeline | Every agent in the pipeline, from an `agent: <name>` step or from a script such as `review.sh`, `revise.sh` or `publish.sh` |
-| Job or automation | Every step, except the steps of the merge gate run |
 | `agents/<name>.md` | That agent, when nothing above sets a value |
 
 - The runner gives each step its values as `TSUNE_HARNESS`, `TSUNE_MODEL`, `TSUNE_EFFORT` and
@@ -254,7 +324,7 @@ pipeline, and the pipeline wins over the front matter of `agents/<name>.md`.
   file, unless the same place names them too. A value for one harness never goes to another.
 - An effort or advisor that the harness of an agent does not take stops the factory from loading.
   A job or automation that asks for one is refused.
-- The web app, the choice of a runner and the model metrics of the Dashboard use the `harness`
+- The web app, the choice of a runner and the model metrics of Insights use the `harness`
   and `model` that apply to each step. The web app also shows its `effort` and `advisor`.
 
 ## Pipeline inputs
@@ -276,6 +346,7 @@ Every input of the pipelines in `server.default_pipeline`, `linear.pipeline` and
 | Job source | Where its inputs come from |
 | --- | --- |
 | Web app | The **New job** form shows one field for each input of the selected pipeline, with its default, and marks the required ones. The job page shows each input that is not empty |
+| `tsune job start` | `--input name=value`, once for each input |
 | Run API | `inputs` on `JobService/CreateJob`. The repository is a field of its own |
 | File automation | An optional `vars:` map in the front matter of `factory/automations/*.md`. The control plane checks it at load and reload |
 | Automation in the web app or the database | The `vars` that the automation stores. A run that starts from the web app or from `tsune.v1.AutomationService/RunAutomation` can override them |
@@ -387,12 +458,11 @@ Other calls in between do not count, so a loop of several calls shows too. Tsune
 These runs never retry:
 
 - A run whose push was [held](push-guard.md). A person decides at once.
-- A run that went over its [budget](budgets.md). The job goes to the inbox on Home, and a person runs
-  it again with a higher budget.
+- A run that went over its [budget](budgets.md). A person runs it again with
+  [a higher budget](budgets.md#run-an-over-budget-job-again).
 - A run that the control plane refused: its pipeline is gone, its checkpoint cannot be read, or it has
   no token.
 - A run after a gate that nobody [approved for its change](gates.md#when-the-pipeline-changes).
-- A run whose agent reported `failed`.
 - An automated job that reached a gate with no timeout.
 
 ### Usage limits

@@ -118,7 +118,7 @@ its state.
 | `version` | The version of the event's format |
 | `actor` | Who or what caused the event |
 | `at` | The event's time, as the store stamped it |
-| `body` | What the event records |
+| `body` | What the event records. [Job events](job-events.md) has the types and the fields |
 
 ## Metrics
 

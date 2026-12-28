@@ -74,6 +74,7 @@ then how it works. Choose your path:
 | [Evals](evals.md) | Run past jobs again with a changed factory, and compare the results |
 | [Commands in a script](commands.md#use-a-command-in-a-script) | Start and decide jobs from a script, with JSON and exit codes |
 | [Run API](run-api.md) | Start, follow and decide jobs from any system |
+| [Job events](job-events.md) | Look up the types of the events of a job, and their fields |
 | [Runner protocol](runner-protocol.md) | Write a runner, or check one with the conformance suite |
 | [Examples](../examples/README.md) | See the files that `tsune init` writes, the built-in factory files and the recipes |
 

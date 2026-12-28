@@ -57,24 +57,21 @@ Claude Code and Pi report what an agent cost. Codex and agy report only its toke
 
 ## Run an over-budget job again
 
-1. Open the job page, or find the job in Home.
-2. Choose Run again. Tsune offers a higher budget, filled in at twice the cap that the job hit.
-3. Accept or change the budget. The job carries on from the step that went over, and keeps the new
-   budget for its later runs.
-
-A step's own budget comes from the pipeline, so only a change there raises it. Run again on a job
-that a daily budget stopped offers no higher budget. The job's own budget was not the one spent.
-Raise the daily budget, or wait for the next UTC day, and the job can run again.
-
-With the command line, you can set a budget each time that you run an ended job again. The job does not need to be
-over its budget:
+Run the job again with a higher budget, from the step that went over:
 
 ```sh
 tsune job rerun j_5be2d863b6ca1daf --from implement --budget-tokens 4000000 --budget-usd 20
 ```
 
-The new budget replaces the one that the job has. If you give only one of the two flags, the limit of the pipeline
-holds for the other unit, if it has one. The budget of a step and a daily budget still stop the job.
+The new budget replaces the one that the job has, also for its later runs. If you give only one of the two flags, the
+limit of the pipeline holds for the other unit, if it has one. You can also use the command for an ended job that is not
+over its budget.
+
+In the web app, choose **Run again** on the job page or on Home. Tsune offers twice the cap that the job hit.
+
+A step's own budget comes from the pipeline, so only a change there raises it. Run again on a job
+that a daily budget stopped offers no higher budget. The job's own budget was not the one spent.
+Raise the daily budget, or wait for the next UTC day, and the job can run again.
 
 ## Budget settings
 

@@ -45,7 +45,7 @@ A change across repositories starts as one job in the home that plans it. The
 3. Start a job from the issue with `plan-across-repos` as its pipeline. With
    [GitHub Issues](github-issues.md), put the trigger label and a `pipeline:plan-across-repos` label
    on the issue ([Choose a pipeline per issue](trackers.md#choose-a-pipeline-per-issue)). You can
-   also choose the pipeline on **New job**.
+   also use `tsune job start --issue <number> --pipeline plan-across-repos`, or **New job**.
 4. When the job waits at its gate, open the job page. It shows `plan.md`, and each job that the plan
    would start: its repository, title, pipeline and whole prompt.
 5. Read the prompts. Each is the text that an agent gets. An issue's text could steer the plan

@@ -19,7 +19,7 @@ copy it with [`tsune setup eject`](../docs/factory.md#change-a-built-in-file).
 
 | Path | What it holds |
 | --- | --- |
-| `factory/agents/` | The agents: `implement`, `fix-checks`, `review`, `revise`, `publish`, and `merge-gate`. Each file names its harness (`agy`, `claude`, `codex`, or `pi`), an optional model, and the agent's prompt. |
+| `factory/agents/` | The agents: `implement`, `fix-checks`, `review`, `revise`, `publish`, and `merge-gate`. Each file names its harness (`acp`, `agy`, `claude`, `codex`, or `pi`), an optional model, and the agent's prompt. |
 | `factory/prompts/` | Shared prompts: `rules.md` for every agent, and `merge-policy.md` for `merge-gate`. |
 | `factory/scripts/` | Shell scripts that steps find on `PATH`. |
 | `factory/pipelines/default.yaml` | The default pipeline: `checkout`, `implement`, `check`, `publish`, `merge-gate`, and `merge`. |
@@ -36,21 +36,3 @@ them, such as `pipelines/cross-model-review.yaml`.
 
 `tsune init` does not install the recipes in `pipelines/`. [Install a
 recipe](../docs/recipes.md#install-a-recipe) has the commands.
-
-## Run the default steps on another harness
-
-To run the same steps on another harness or model, add a pipeline with `extends: default`. Give it
-`harness:` and `model:` overrides for the pipeline or for each step. You copy no agent or script:
-
-```yaml
-description: Default steps on Antigravity (Gemini 4 Neon).
-extends: default
-harness: agy
-model: gemini-4-neon-high
-```
-
-## How the shipped pipeline works
-
-- **`default`**: The `check` step runs the [repository checks](../docs/checks.md#repository-checks)
-  in `.tsune/checks.yaml` before the pipeline pushes anything. When the project's `auto_merge` is
-  on, approved pull requests of low risk merge once their checks pass.

@@ -91,8 +91,8 @@ If a Tsune runs on this machine already, it has the port 7331. Then give this on
 
 - In step 2, add `--listen 127.0.0.1:7441` to `tsune init`. A later `tsune init` keeps the `config.yaml` that
   exists, so it does not change the port.
-- After step 2, set `control_plane` in `../tsune-dev/runner.yaml` to `http://127.0.0.1:7441`. `--listen` does not
-  change this file, and the runner must have the same port.
+- If you run `just runner`, set `control_plane` in `../tsune-dev/runner.yaml` to `http://127.0.0.1:7441` after step 2.
+  `--listen` does not change this file. `just local` does not need this.
 
 1. Run `just build`. It builds the web app, embeds it and writes `bin/tsune`.
 2. Make a config directory beside the checkout:
