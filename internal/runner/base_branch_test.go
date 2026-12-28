@@ -148,3 +148,12 @@ func TestACheckpointNamesNoCommitItBuildsOnWhenItListsEachOne(t *testing.T) {
 		t.Fatalf("the checkpoint of %q builds on %q, want no commit", saved.HeadSHA, saved.BaseSHA)
 	}
 }
+
+func TestACheckoutOfOnlyTheJobsBranchCanAddTheDefaultBranchOfTheForge(t *testing.T) {
+	bare := seedRemote(t, "", "")
+	runTestShell(t, bare, "git branch develop main && git branch tsune/j_1 main && git symbolic-ref HEAD refs/heads/develop")
+	checkout := `git clone --quiet --single-branch --branch tsune/j_1 "$REMOTE" . && git fetch --quiet origin "+refs/heads/develop:refs/remotes/origin/develop" && git remote set-head origin --auto`
+	if saved := (gateRepository{checkout: strings.ReplaceAll(checkout, "$REMOTE", "file://"+bare)}).saved(t, bare, ""); saved.BaseRef != originHead {
+		t.Fatalf("the base is %q, want the default branch of the forge", saved.BaseRef)
+	}
+}

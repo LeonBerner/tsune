@@ -13,7 +13,7 @@ import (
 
 const (
 	notShown = "The branch has commits that this gate did not show."
-	noBase   = "This gate cannot show all commits of the work, because the checkout step got no base branch to compare with. Change checkout so that it also fetches the base branch of the job. If the forge has no default branch, or if that is the branch of this job, push a first commit to main and make main the default branch."
+	noBase   = "This gate cannot show all commits of the work, because the checkout step got no base branch to compare with. Change checkout so that it also fetches the base branch of the job. If the job names none, fetch the default branch of the forge, and run git remote set-head origin --auto. If the forge has no default branch, or if that is the branch of this job, push a first commit to main and make main the default branch."
 )
 
 // baseUnknown says that the checkout left no base branch, so the saved work lists only the commits after the checkout.
