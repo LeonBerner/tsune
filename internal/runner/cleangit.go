@@ -241,9 +241,13 @@ func (c cleanGit) onBase(ctx context.Context, sha string, bases []string) error 
 		return nil
 	}
 	for _, base := range bases {
-		listed, err := c.output(ctx, "rev-list", "--ancestry-path", base, "^"+sha)
-		if err != nil {
+		code, listed, err := c.exitCode(ctx, "rev-list", "--ancestry-path", base, "^"+sha)
+		if code == gitFatal {
+			// The clone does not have one of the two commits.
 			continue
+		}
+		if err != nil {
+			return err
 		}
 		path, err := c.commits(ctx, strings.Fields(listed), maxHistoryBytes)
 		if err != nil {

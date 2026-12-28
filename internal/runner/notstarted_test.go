@@ -62,25 +62,36 @@ func TestAGitThatDoesNotStartGivesNoAnswer(t *testing.T) {
 }
 
 func TestACheckpointIsAnErrorWhenOneOfItsGitCommandsDoesNotStart(t *testing.T) {
-	directory, _ := gittest.Repository(t)
-	shell(t, directory, "echo work > work.txt && git add work.txt && git commit -qm Work && echo more >> work.txt")
-	workspace := gitWorkspace(t, directory)
-	for name, call := range map[string]func(sandbox Sandbox) error{
-		"save": func(sandbox Sandbox) error {
-			workspace := workspace
-			workspace.Sandbox = sandbox
-			_, err := captureCheckpoint(workspace, "", "main", "")
-			return err
-		},
-		"empty the submodules": func(sandbox Sandbox) error {
-			git := openGit(t, workspace)
-			git.sandbox = sandbox
-			return emptySubmodules(t.Context(), git, "HEAD^{tree}")
+	saves := func(baseBranch, script string) func(t *testing.T) func(sandbox Sandbox) error {
+		return func(t *testing.T) func(sandbox Sandbox) error {
+			directory, _ := gittest.Repository(t)
+			shell(t, directory, script)
+			workspace := gitWorkspace(t, directory)
+			return func(sandbox Sandbox) error {
+				workspace := workspace
+				workspace.Sandbox = sandbox
+				_, err := captureCheckpoint(workspace, "", baseBranch, "")
+				return err
+			}
+		}
+	}
+	for name, prepare := range map[string]func(t *testing.T) func(sandbox Sandbox) error{
+		"save":                       saves("main", ""),
+		"save without a base branch": saves("", ""),
+		"save a merge of an older commit of the base": saves("main", `git reset -q --hard "$(git commit-tree -p HEAD -p origin/main~1 -m Merge "HEAD^{tree}")"`),
+		"empty the submodules": func(t *testing.T) func(sandbox Sandbox) error {
+			directory, _ := gittest.Repository(t)
+			workspace := gitWorkspace(t, directory)
+			return func(sandbox Sandbox) error {
+				git := openGit(t, workspace)
+				git.sandbox = sandbox
+				return emptySubmodules(t.Context(), git, "HEAD^{tree}")
+			}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			whole := &brokenSandbox{}
+			call, whole := prepare(t), &brokenSandbox{}
 			if err := call(whole); err != nil {
 				t.Fatal(err)
 			}
@@ -90,12 +101,10 @@ func TestACheckpointIsAnErrorWhenOneOfItsGitCommandsDoesNotStart(t *testing.T) {
 					t.Errorf("no error without %q", strings.Join(sandbox.command[1:], " "))
 				}
 			}
+			// Both the base and the checkpoint ask this, so two failed starts must not look like a folder without a repository.
+			if err := call(&brokenSandbox{never: "--is-inside-work-tree", says: bubblewrapFails}); err == nil && strings.HasPrefix(name, "save") {
+				t.Error("no error without an answer to the question if there is a repository")
+			}
 		})
-	}
-	// Both the base and the checkpoint ask this, so two failed starts must not look like a folder without a repository.
-	broken := workspace
-	broken.Sandbox = &brokenSandbox{never: "--is-inside-work-tree", says: bubblewrapFails}
-	if checkpoint, err := captureCheckpoint(broken, "", "main", ""); err == nil {
-		t.Errorf("no error, and the checkpoint has %d bytes", checkpoint.SizeBytes())
 	}
 }

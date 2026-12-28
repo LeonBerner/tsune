@@ -84,8 +84,7 @@ func openWorkspaceGit(ctx context.Context, workspace Workspace) (git workspaceGi
 	}
 	git.config = slices.Concat(settings.kept(), staticGitOverrides, git.own, git.remote.address())
 	git.place = []string{"GIT_DIR=" + folder, "GIT_COMMON_DIR=" + own, "GIT_WORK_TREE=" + workspace.Directory}
-	const fatal = 128
-	if code, inside, err := git.exitCode(ctx, "rev-parse", "--is-inside-work-tree"); code == fatal || err == nil && inside != "true" {
+	if code, inside, err := git.exitCode(ctx, "rev-parse", "--is-inside-work-tree"); code == gitFatal || err == nil && inside != "true" {
 		return workspaceGit{}, nil, errNoRepository
 	} else if err != nil {
 		return workspaceGit{}, nil, fmt.Errorf("open the repository of the workspace: %w", err)

@@ -74,6 +74,9 @@ var staticGitOverrides = [][2]string{
 
 const gitWaitDelay = 2 * time.Second
 
+// gitFatal is the exit code of a git that started and cannot do what it is asked.
+const gitFatal = 128
+
 // allowedTransports are those that start no program from a setting or a URL.
 const allowedTransports = "GIT_ALLOW_PROTOCOL=file:http:https"
 

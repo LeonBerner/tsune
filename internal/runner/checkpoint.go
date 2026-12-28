@@ -119,7 +119,9 @@ func noteBase(workspace Workspace, baseBranch, repository string) (*gateBase, er
 		return nil, err
 	}
 	if base.ref != "" {
-		base.branch = branchName(ctx, git, base.ref)
+		if base.branch, err = branchName(ctx, git, base.ref); err != nil {
+			return nil, fmt.Errorf("read the name of the base branch: %w", err)
+		}
 	}
 	start := cmp.Or(base.ref, "HEAD")
 	// A repository without a commit has no base, so a gate shows all of it.
@@ -151,12 +153,14 @@ func refuseRepositoryInFolder(ctx context.Context, directory string) error {
 	})
 }
 
-func branchName(ctx context.Context, git workspaceGit, ref string) string {
+func branchName(ctx context.Context, git workspaceGit, ref string) (name string, err error) {
 	if ref == originHead {
-		ref, _ = git.output(ctx, "symbolic-ref", "--quiet", originHead)
+		if _, ref, err = git.answer(ctx, "symbolic-ref", "--quiet", originHead); err != nil {
+			return "", err
+		}
 	}
-	name, _ := strings.CutPrefix(ref, originBranches)
-	return name
+	name, _ = strings.CutPrefix(ref, originBranches)
+	return name, nil
 }
 
 func saveCheckpoint(workspace Workspace, base *gateBase, failedStep string, extraControlFiles ...string) (*runnerv1.Checkpoint, error) {
