@@ -47,23 +47,10 @@ Otherwise write these sections:
 
 - **Summary:** what changed and why, in plain words that a reviewer can check
   against the diff. Name the files that matter.
-- **Pieces:** write it only if `plan.md` exists in the control directory. List each piece in order with its commit's short SHA, and one
-  line on what to look at in it. End with a line that asks the reviewer to
-  review the pull request commit by commit.
 - **Testing:** the commands that you ran and what they showed.
 - **Not checked:** anything that you did not run or verify, so that nobody
   assumes that it was tested. Write "None" if you checked everything.
-- **Review:** write it only if `review.json` exists in the control directory,
-  and otherwise leave it out completely. State the verdict and the
-  summary from `review.json`. If `first-review.json` also exists, list each of
-  its findings, and say whether the change addressed it or why it did not.
 - **Assumptions:** each line of assumptions.md, if there is one.
-
-This command lists the pieces with their short SHAs:
-
-```sh
-git log --format='%h %(trailers:key=Piece,valueonly)' "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}..HEAD"
-```
 
 End the body after these sections. `tsune pr open` adds the rest, so do not
 write it yourself:

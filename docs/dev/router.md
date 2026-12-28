@@ -9,14 +9,13 @@ variants of a factory, starts an eval of each over the same jobs, and compares t
 2. Run the command where `tsune eval start` reaches your control plane:
 
    ```sh
-   python3 scripts/measure_router.py --factory /srv/tsune/factory --trials 3 \
+   python3 scripts/measure_router.py --factory templates/playbooks --skills skills --trials 3 \
      j_3f9a2c1d7b6e4a00 j_8c1d0e2f4a5b6c7d j_51d2a8e09c3b7f41
    ```
 
    It reaches the control plane with `$TSUNE_URL` and `$TSUNE_TOKEN`. For a control plane
-   with SQLite that runs from `~/.tsune`, it needs neither. The factory directory must be on disk, and
-   must hold every file of the factory. If yours holds only your changes, use `examples/factory` with
-   `--skills skills`.
+   with SQLite that runs from `~/.tsune`, it needs neither. The command lays the folder of `--factory` over the
+   built-in files in `examples/factory`, as Tsune does. To measure your own factory, name its folder.
 3. Read the comparison of the variants.
    If the command stops part of the way, run it again. It starts only the trials that are
    missing, then waits and compares again.
@@ -26,12 +25,12 @@ variants of a factory, starts an eval of each over the same jobs, and compares t
 1. Add `--dry-run`:
 
    ```text
-   $ python3 scripts/measure_router.py --factory examples/factory --skills skills --dry-run j_3f9a2c1d7b6e4a00
-   router      the factory as it is, with the skills in skills
-   implement   agents/implement.md without the router
-   baseline    agents/implement.md without the router, and no skills/
+   $ python3 scripts/measure_router.py --factory templates/playbooks --skills skills --dry-run j_3f9a2c1d7b6e4a00
+   router     the factory over the built-in files, with the skills in skills
+   implement  agents/implement.md without the router
+   baseline   agents/implement.md without the router, and no skills/
 
-   $ tsune eval start --dry-run --factory $VARIANTS/router
+   $ tsune eval start --dry-run --factory $VARIANTS/router --folder-only
    The candidate factory in $VARIANTS/router loads: 1 pipeline, 6 agents and 18 files in skills/. Started nothing.
    ...
    Dry run: 3 variants load. Without --dry-run, each replays 1 job in 1 trial.
@@ -47,7 +46,7 @@ variants of a factory, starts an eval of each over the same jobs, and compares t
 
    ```sh
    gh pr checkout <number>
-   python3 scripts/measure_router.py --factory /srv/tsune/factory --skills skills --trials 3 \
+   python3 scripts/measure_router.py --factory templates/playbooks --skills skills --trials 3 \
      j_3f9a2c1d7b6e4a00 j_8c1d0e2f4a5b6c7d j_51d2a8e09c3b7f41
    ```
 
@@ -60,7 +59,7 @@ variants of a factory, starts an eval of each over the same jobs, and compares t
 
 | Flag | Default | What it does |
 | --- | --- | --- |
-| `--factory` | required | The factory directory to vary |
+| `--factory` | required | The factory directory to vary, such as `templates/playbooks`. It needs only the files that differ from the built-in ones |
 | `--trials` | `1` | How many times each eval replays each job, from 1 to 5 |
 | `--skills` | the factory's own | A folder of skills to use in place of the factory's own |
 | `--prune` | off | Add one variant for each principle, without it |
@@ -74,8 +73,8 @@ The command builds three variants of the factory in a temporary directory:
 
 | Variant | What it is |
 | --- | --- |
-| `router` | The factory as it is. |
-| `implement` | `agents/implement.md` with the prompt from before the router ([`scripts/implement-without-router.txt`](../../scripts/implement-without-router.txt)) under the factory's own front matter. The skills stay, and the steps still name them. |
+| `router` | The built-in files with the factory over them. A step that starts `implement` must name `core`, or the command stops, because there is no router to measure. |
+| `implement` | `agents/implement.md` with the prompt from before the router ([`scripts/implement-without-router.txt`](../../scripts/implement-without-router.txt)) under the factory's own front matter. The steps that start `implement` name no skill. The skills stay, and a step that reviews still names them. |
 | `baseline` | That prompt, no `skills/` folder at all, and no step that names a skill. |
 
 It starts an eval of each with `tsune eval start --trials --folder-only`, so that no built-in skill
@@ -96,9 +95,10 @@ after an interruption, or with more `--trials`, is safe.
 
 ## Limits of the router comparison
 
-- The `implement` variant does not measure a run without the router now. Its step names `core`, so its agent gets
-  the text of the router. This holds until the variants are laid over the built-in files
-  ([#1063](https://github.com/LeonBerner/tsune/issues/1063)). Only `baseline` has no router.
+- The `implement` variant is not the built-in `implement` agent. It has the prompt from before the router, which
+  also says how to plan and test.
+- The command finds a step that starts `implement` by `agent: implement`. It does not find one that starts the
+  agent in a script.
 - A pipeline with a review step that follows the core skill in review mode, as `agents/review.md`
   does, loses it in `baseline` too. A difference there can come from the review as well as from
   `implement`.

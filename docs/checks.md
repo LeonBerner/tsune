@@ -31,8 +31,9 @@ reaches the forge.
 ## Add a formal check
 
 A formal check covers every case in a stated scope, such as every order of steps in a model. A
-test covers only the cases that someone wrote down. Agents write and maintain the checks, with the
-router's formal verification playbook.
+test covers only the cases that someone wrote down. Agents can write and maintain the checks. The `core`
+skill has a [playbook](../skills/core/playbooks/formal-verification.md) for that, and an agent follows it if
+[its step names the skill](agents-and-skills.md#use-our-way-of-working).
 
 1. Make the folder `.tsune/verify/<name>/` in the repository.
 2. Put what the check depends on in the folder: the model, its constants, and a script for

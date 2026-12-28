@@ -1,10 +1,11 @@
 """Measures whether the core router skill earns its place, from one command.
 
-It builds variants of a factory in a temporary directory, starts one eval of each over the same
-past jobs, and compares them with `tsune eval compare --wait`:
+It lays a factory over the built-in files, builds variants of the result in a temporary directory,
+starts one eval of each over the same past jobs, and compares them with `tsune eval compare --wait`:
 
-  router      the factory as it is
-  implement   agents/implement.md with the prompt from before the router, kept beside this script
+  router      the built-in files with the factory over them, as tsune lays them
+  implement   agents/implement.md with the prompt from before the router, kept beside this script,
+              and no skill in the steps that start it
   baseline    that prompt, no skills/ folder at all, and no step that names a skill
 
 With --prune it adds one variant for each principle file in skills/core/references/principles:
@@ -38,6 +39,7 @@ import sys
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
+BUILT_IN = HERE.parent / "examples/factory"
 NO_ROUTER_PROMPT = HERE / "implement-without-router.txt"
 IMPLEMENT = pathlib.Path("agents/implement.md")
 CORE = pathlib.Path("skills/core")
@@ -58,6 +60,7 @@ STEP_ITEM = re.compile(r"^([ \t]*)- ", re.MULTILINE)
 SKILLS_KEY = re.compile(
     r"^([ \t]+)skills:[ \t]*(?:\[[^\]]*\][ \t]*(?:#.*)?(?:\n|\Z)|(?:#.*)?\n(?:\1[ \t]*- .*(?:\n|\Z))+)", re.MULTILINE
 )
+STARTS_IMPLEMENT = re.compile(r"""^[ \t-]*agent:[ \t]*["']?implement["']?[ \t]*(?:#.*)?$""", re.MULTILINE)
 HOLDOUT_STEP = "holdout"
 
 
@@ -83,11 +86,36 @@ def without_router(factory):
     path.write_text(head + NO_ROUTER_PROMPT.read_text(encoding="utf-8"), encoding="utf-8")
 
 
-def without_skills(factory):
-    """Takes the skills: list out of each step of each pipeline, because a pipeline that names a
-    skill that is not in skills/ does not load."""
+def split_steps(text):
+    """Splits the text of a pipeline into what is before its steps, each step, and what is after them."""
+    steps = STEPS.search(text)
+    if steps is None:
+        return text, [], ""
+    end = TOP_LEVEL.search(text, steps.end())
+    stop = end.start() if end else len(text)
+    items = list(STEP_ITEM.finditer(text, steps.end(), stop))
+    starts = [item.start() for item in items if item.group(1) == items[0].group(1)]
+    if not starts:
+        return text, [], ""
+    return text[: starts[0]], [text[a:b] for a, b in zip(starts, [*starts[1:], stop])], text[stop:]
+
+
+def without_skills(factory, only=re.compile("")):
+    """Takes the skills: list out of each step that matches only, in each pipeline."""
     for path in sorted((factory / "pipelines").glob("*.yaml")):
-        path.write_text(SKILLS_KEY.sub("", path.read_text(encoding="utf-8")), encoding="utf-8")
+        before, steps, after = split_steps(path.read_text(encoding="utf-8"))
+        steps = [SKILLS_KEY.sub("", step) if only.search(step) else step for step in steps]
+        path.write_text(before + "".join(steps) + after, encoding="utf-8")
+
+
+def follows_router(factory):
+    """Says whether a step that starts the agent implement names the core skill."""
+    for path in sorted((factory / "pipelines").glob("*.yaml")):
+        for step in split_steps(path.read_text(encoding="utf-8"))[1]:
+            names = SKILLS_KEY.search(step)
+            if names and STARTS_IMPLEMENT.search(step) and "core" in re.findall(r"[\w-]+", re.sub("#.*", "", names.group(0))):
+                return True
+    return False
 
 
 def links_to(line, source, target):
@@ -176,11 +204,12 @@ def with_holdout(factory, command):
 def build(factory, skills, out, with_prune, holdout=None):
     """Builds each variant of factory in a folder of out named after it, and returns them. With
     holdout, every variant runs the held-out tests with that command."""
-    if not (factory / IMPLEMENT).is_file():
-        raise SystemExit(f"{factory} has no {IMPLEMENT}")
+    if not factory.is_dir():
+        raise SystemExit(f"{factory} is not a folder")
     router = out / "router"
-    shutil.copytree(factory, router, ignore=shutil.ignore_patterns(".git"))
-    about = "the factory as it is"
+    shutil.copytree(BUILT_IN, router)
+    shutil.copytree(factory, router, ignore=shutil.ignore_patterns(".git"), dirs_exist_ok=True)
+    about = "the factory over the built-in files"
     if skills:
         for skill in sorted(path.parent for path in skills.glob("*/SKILL.md")):
             shutil.rmtree(router / "skills" / skill.name, ignore_errors=True)
@@ -188,6 +217,8 @@ def build(factory, skills, out, with_prune, holdout=None):
         about += f", with the skills in {os.path.relpath(skills)}"
     if not (router / CORE / "SKILL.md").is_file():
         raise SystemExit(f"{factory} has no {CORE}/SKILL.md to measure: pass --skills with the repository's skills folder")
+    if not follows_router(router):
+        raise SystemExit(f"{factory} has no router to measure: no step that starts the agent implement names core in its skills")
     if holdout:
         pipelines = ", ".join(str(name) for name in with_holdout(router, holdout))
         about += f", with held-out tests run by {holdout} in {pipelines}"
@@ -196,6 +227,7 @@ def build(factory, skills, out, with_prune, holdout=None):
     implement = out / "implement"
     shutil.copytree(router, implement)
     without_router(implement)
+    without_skills(implement, STARTS_IMPLEMENT)
     variants.append(Variant("implement", f"{IMPLEMENT} without the router"))
 
     baseline = out / "baseline"
@@ -230,7 +262,7 @@ def run(command, temporary):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--factory", required=True, type=pathlib.Path, help="the factory directory to vary")
+    parser.add_argument("--factory", required=True, type=pathlib.Path, help="the factory directory to vary, such as templates/playbooks")
     parser.add_argument("--skills", type=pathlib.Path, help="a folder of skills to use in place of the factory's own, such as this repository's skills/")
     parser.add_argument("--trials", type=int, default=1, help="how many times each eval replays each job, from 1 to 5")
     parser.add_argument("--prune", action="store_true", help="add one variant for each principle, without it")

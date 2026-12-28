@@ -77,7 +77,6 @@ steps:
     run: checkout.sh
   - name: implement
     agent: implement
-    skills: [core]
   - name: check
     run: check.sh
   - name: publish

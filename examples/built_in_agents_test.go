@@ -193,7 +193,7 @@ func TestTheImplementAgentListsScreenshotsOnlyForAChangeThatAPersonSees(t *testi
 
 func TestTheTemplatePlaybooksGivesAJobOurWayOfWorking(t *testing.T) {
 	loaded, builtIn := loadPlaybooks(t), loadBuiltIn(t)
-	if want := []string{"agents/implement.md", "pipelines/default.yaml"}; !slices.Equal(loaded.Folder.Replaces, want) || len(loaded.Folder.Adds) != 0 {
+	if want := []string{"agents/implement.md", "agents/publish.md", "pipelines/default.yaml"}; !slices.Equal(loaded.Folder.Replaces, want) || len(loaded.Folder.Adds) != 0 {
 		t.Errorf("the template replaces %v and adds %v, want it to replace only %v", loaded.Folder.Replaces, loaded.Folder.Adds, want)
 	}
 	requireCoreForTheAgentsThatFollowIt(t, loaded)

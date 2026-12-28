@@ -45,6 +45,15 @@ The review that lets the pull request merge judges the head of the pull request,
 workspace. It gets what the [earlier reviews](pr-steward.md#repeat-reviews) found, and checks
 it.
 
+The built-in `publish` agent writes nothing about a review. If the pull request must show the verdict,
+copy the `publish` agent of [our template](agents-and-skills.md#use-our-way-of-working) too. `-n` keeps an
+`agents/publish.md` that you already have:
+
+```sh
+mkdir -p factory/agents
+cp -n <source>/templates/playbooks/agents/publish.md factory/agents/
+```
+
 The recipe needs the `codex` CLI on your runners. To review with Google Antigravity in place of
 Codex, set `harness: agy` and `model: gemini-4-neon-high` on the steps `review` and `final-review`.
 [Extends](pipelines.md#extends) says how an override works.
