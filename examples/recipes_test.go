@@ -49,6 +49,7 @@ func TestEachRecipeLoadsInAnEmptyFolderAsTheGuideInstallsIt(t *testing.T) {
 				t.Fatalf("no pipeline %s", recipe.pipeline)
 			}
 			recipe.check(t, loaded, pipeline)
+			requireCoreForTheAgentsThatFollowIt(t, loaded)
 		})
 	}
 }
@@ -90,9 +91,11 @@ func TestEachPipelineThatAGuideGivesAFileNameLoads(t *testing.T) {
 				directory := t.TempDir()
 				writeFactoryFile(t, directory, "agents/plan.md", "---\nharness: claude\n---\nPlan the change.\n")
 				writeFactoryFile(t, directory, match[1], match[2]+"\n")
-				if loaded := loadAsSetupCheck(t, directory, "default"); len(loaded.Folder.Replaces) != 0 {
+				loaded := loadAsSetupCheck(t, directory, "default")
+				if len(loaded.Folder.Replaces) != 0 {
 					t.Errorf("the example replaces the built-in %v", loaded.Folder.Replaces)
 				}
+				requireCoreForTheAgentsThatFollowIt(t, loaded)
 			})
 		}
 	}
@@ -161,6 +164,20 @@ func requirePlanAcrossRepos(t *testing.T, loaded *factory.Factory, pipeline fact
 		return merges || strings.Contains(step.Run, "publish") || strings.Contains(step.Run, "pr open")
 	}) {
 		t.Error("the pipeline opens or merges a pull request of its own")
+	}
+}
+
+func requireCoreForTheAgentsThatFollowIt(t *testing.T, loaded *factory.Factory) {
+	t.Helper()
+	for name, pipeline := range loaded.Pipelines {
+		for _, step := range pipeline.Steps {
+			follows := slices.ContainsFunc(loaded.StepAgents(step), func(agent runnerv1.Agent) bool {
+				return agent.Name == "implement" || agent.Name == "review"
+			})
+			if names := slices.Contains(step.Skills, "core"); names != follows {
+				t.Errorf("pipeline %s: step %s names core: %t, want %t, because only the agents implement and review follow it", name, step.Name, names, follows)
+			}
+		}
 	}
 }
 

@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -59,5 +60,60 @@ func TestARefusedRunLeavesTheOthersClaimedWithIt(t *testing.T) {
 	}
 	if message := lastMessage(t, e, unserved.ID); state(t, e, unserved.ID) != jobs.Failed || !strings.Contains(message, "cannot reach the repository") {
 		t.Fatalf("the refused job is %s, %q", state(t, e, unserved.ID), message)
+	}
+}
+
+func TestARunCarriesTheSkillsThatItsPipelineNamesAndAllAgents(t *testing.T) {
+	shared := map[string]string{
+		"agents/build.md":  "---\nharness: claude\n---\nBuild it.\n",
+		"agents/spare.md":  "---\nharness: codex\n---\nNo step starts it.\n",
+		"prompts/rules.md": "The rules.\n",
+		"scripts/build.sh": "#!/bin/sh\ntsune agent build\n",
+	}
+	skills := map[string]map[string]string{}
+	for _, name := range []string{"tests", "names", "spare"} {
+		skills[name] = map[string]string{
+			"skills/" + name + "/SKILL.md":             "---\nname: " + name + "\ndescription: How to do it.\n---\nSee [more](references/a/more.md).\n",
+			"skills/" + name + "/references/a/more.md": "More on " + name + ".\n",
+		}
+	}
+	sources := maps.Clone(shared)
+	for _, files := range skills {
+		maps.Copy(sources, files)
+	}
+	sources["pipelines/default.yaml"] = "description: Both.\nsteps:\n  - name: one\n    agent: build\n    skills: [tests]\n  - name: two\n    run: build.sh\n    skills: [names, tests]\n"
+	sources["pipelines/other.yaml"] = "description: Another.\nsteps:\n  - name: one\n    agent: build\n    skills: [spare]\n"
+	sources["pipelines/plain.yaml"] = "description: None.\nsteps:\n  - name: one\n    agent: build\n"
+	e := newSnapshotEngine(t, loadSources(t, sources))
+
+	for _, test := range []struct {
+		pipeline string
+		steps    [][]string
+		carried  []string
+	}{
+		{"default", [][]string{{"tests"}, {"names", "tests"}}, []string{"tests", "names"}},
+		{"other", [][]string{{"spare"}}, []string{"spare"}},
+		{"plain", [][]string{nil}, nil},
+	} {
+		newJob(t, e, record.NewJob{Agent: test.pipeline, SourceKey: "key:" + test.pipeline})
+		queueRuns(t, e)
+		request, err := e.Assign(t.Context(), "runner-1", runnerv1.Hello{Harnesses: []string{"steps"}})
+		if err != nil || request == nil || request.Pipeline != test.pipeline {
+			t.Fatalf("%s: request = %+v, err = %v", test.pipeline, request, err)
+		}
+		var steps [][]string
+		for _, step := range request.Steps {
+			steps = append(steps, step.Skills)
+		}
+		if !slices.EqualFunc(steps, test.steps, slices.Equal[[]string]) {
+			t.Errorf("%s: the steps name the skills %q, want %q", test.pipeline, steps, test.steps)
+		}
+		want := maps.Clone(shared)
+		for _, name := range test.carried {
+			maps.Copy(want, skills[name])
+		}
+		if !maps.Equal(request.Files, want) {
+			t.Errorf("%s: the run carries %q, want %q", test.pipeline, slices.Sorted(maps.Keys(request.Files)), slices.Sorted(maps.Keys(want)))
+		}
 	}
 }

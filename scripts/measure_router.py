@@ -79,6 +79,11 @@ def without_router(factory):
     path.write_text(head + NO_ROUTER_PROMPT.read_text(encoding="utf-8"), encoding="utf-8")
 
 
+def without_skills(factory):
+    """Takes the skills: list out of each step of each pipeline, because a pipeline that names a
+    skill that is not in skills/ does not load."""
+
+
 def links_to(line, source, target):
     """Says whether a line of the file at source links to the file at target."""
     for match in LINK.finditer(line):

@@ -22,6 +22,11 @@ def tree(root):
     return {str(path.relative_to(root)): path.read_text(encoding="utf-8") for path in sorted(root.rglob("*")) if path.is_file()}
 
 
+def no_skills(pipeline):
+    """The text of a built-in pipeline, where each list of skills is on one line."""
+    return "".join(line for line in pipeline.splitlines(keepends=True) if not line.startswith("    skills: ["))
+
+
 class BuildTest(unittest.TestCase):
     def setUp(self):
         self.out = pathlib.Path(tempfile.mkdtemp())
@@ -44,8 +49,28 @@ class BuildTest(unittest.TestCase):
         self.assertNotIn("skills/core", self.implement["agents/implement.md"])
         self.assertNotIn("route.json", self.implement["agents/implement.md"])
 
-    def test_the_baseline_is_implement_without_skills(self):
-        self.assertEqual(self.baseline, {path: text for path, text in self.implement.items() if not path.startswith("skills/")})
+    def test_the_baseline_is_implement_without_skills_and_no_step_names_one(self):
+        self.assertIn("skills: [core]", self.router["pipelines/default.yaml"])
+        self.assertEqual(self.baseline, {path: no_skills(text) if path.startswith("pipelines/") else text for path, text in self.implement.items() if not path.startswith("skills/")})
+
+    def test_a_list_of_skills_goes_in_each_form_and_the_rest_stays(self):
+        pipelines = self.out / "forms" / "pipelines"
+        pipelines.mkdir(parents=True)
+        (pipelines / "ours.yaml").write_text(
+            "description: Work without skills.\nsteps:\n"
+            "  - name: one\n    skills: [core, names]  # both\n    agent: implement\n"
+            "  - name: two\n    skills:\n      - core\n      - names\n    run: |\n      echo two\n"
+            "  - name: three\n    skills:\n    - core\n    timeout: 5m\n    run: ls skills\n",
+            encoding="utf-8",
+        )
+        measure_router.without_skills(self.out / "forms")
+        self.assertEqual(
+            (pipelines / "ours.yaml").read_text(encoding="utf-8"),
+            "description: Work without skills.\nsteps:\n"
+            "  - name: one\n    agent: implement\n"
+            "  - name: two\n    run: |\n      echo two\n"
+            "  - name: three\n    timeout: 5m\n    run: ls skills\n",
+        )
 
     def test_each_prune_takes_out_one_principle_and_every_link_to_it(self):
         principles = sorted(path.stem for path in (SKILLS / "core/references/principles").glob("*.md"))
@@ -97,7 +122,7 @@ class HoldoutTest(unittest.TestCase):
         default = (FACTORY / "pipelines/default.yaml").read_text(encoding="utf-8")
         for variant in ("router", "implement", "baseline"):
             pipelines = tree(self.out / variant / "pipelines")
-            self.assertEqual(pipelines["default.yaml"], default + step, variant)
+            self.assertEqual(pipelines["default.yaml"], (no_skills(default) if variant == "baseline" else default) + step, variant)
             for name, text in tree(FACTORY / "pipelines").items():
                 if name != "default.yaml":
                     self.assertEqual(pipelines[name], text, f"{variant}: {name} has no merge gate run of its own")

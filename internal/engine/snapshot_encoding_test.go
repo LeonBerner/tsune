@@ -71,10 +71,13 @@ func TestDecodingASnapshotChecksWhatItReads(t *testing.T) {
 	if _, err := decodeSnapshot("0000", cfg.body); err == nil || !strings.Contains(err.Error(), "hash") {
 		t.Fatalf("a body under the wrong hash decoded: %v", err)
 	}
-	newer := []byte(strings.Replace(string(cfg.body), fmt.Sprintf(`"version":%d`, snapshotVersion), `"version":99`, 1))
-	sum := sha256.Sum256(newer)
-	if _, err := decodeSnapshot(hex.EncodeToString(sum[:]), newer); err == nil || !strings.Contains(err.Error(), "version 99") {
-		t.Fatalf("a newer snapshot decoded: %v", err)
+	const beforeStepsNamedSkills, newer = 2, 99
+	for _, version := range []int{beforeStepsNamedSkills, newer} {
+		other := []byte(strings.Replace(string(cfg.body), fmt.Sprintf(`"version":%d`, snapshotVersion), fmt.Sprintf(`"version":%d`, version), 1))
+		sum := sha256.Sum256(other)
+		if _, err := decodeSnapshot(hex.EncodeToString(sum[:]), other); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("is version %d", version)) {
+			t.Errorf("a snapshot of version %d decoded: %v", version, err)
+		}
 	}
 }
 

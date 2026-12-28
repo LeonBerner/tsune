@@ -45,6 +45,10 @@ type Step struct {
 	IdleTimeoutMillis int64    `json:"idle_timeout_millis,omitempty"`
 	// The options replace those of the agents that the step runs.
 	AgentOptions
+	// Skills are the folders in skills/ whose SKILL.md each agent of the step
+	// gets in its instructions, in this order and each once. A step gets them as
+	// TSUNE_SKILLS. A gate and a trigger have none.
+	Skills []string `json:"skills,omitempty"`
 	// Budget caps what the step may spend in one run. Nil sets no cap of its
 	// own, and the run's budget still holds.
 	Budget *Budget `json:"budget,omitempty"`

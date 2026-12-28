@@ -59,6 +59,10 @@
         "model": "opus",
         "effort": "high",
         "advisor": "fable",
+        "skills": [
+          "core",
+          "money"
+        ],
         "budget": {
           "tokens": 500000,
           "usd": 2.5

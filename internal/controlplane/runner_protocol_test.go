@@ -237,14 +237,14 @@ func TestAnOlderRunnerIsToldToUpdate(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{})
 	runner := p.WithToken(p.NewRunner(t, "runner-1").Token)
 	for _, call := range []string{"Exchange", "RefreshToken"} {
-		answer := runner.Post(t, "/api/tsune.runner.v1.RunnerProtocol/"+call, struct{}{})
+		answer := runner.Post(t, "/api/tsune.runner.v2.RunnerProtocol/"+call, struct{}{})
 		var refusal struct{ Code, Message string }
 		if err := json.Unmarshal([]byte(answer.Body), &refusal); err != nil || answer.Status < http.StatusBadRequest || refusal.Code != connect.CodeFailedPrecondition.String() || !strings.Contains(refusal.Message, "Update Tsune on the host of the runner") {
 			t.Errorf("%s = %d %s, want a failed precondition that says what to update", call, answer.Status, answer.Body)
 		}
 	}
 	for _, call := range []string{"Connect", "Exchange"} {
-		if answer := p.Anyone().Post(t, "/api/tsune.runner.v1.RunnerProtocol/"+call, struct{}{}); answer.Status != http.StatusUnauthorized {
+		if answer := p.Anyone().Post(t, "/api/tsune.runner.v2.RunnerProtocol/"+call, struct{}{}); answer.Status != http.StatusUnauthorized {
 			t.Errorf("%s without a token = %d %s", call, answer.Status, answer.Body)
 		}
 	}
@@ -256,7 +256,7 @@ func TestARunnerThatIsOnlineDuringAnUpdateIsToldToUpdate(t *testing.T) {
 	var updated atomic.Bool
 	server := startHTTP2(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if updated.Load() {
-			r.URL.Path = strings.Replace(r.URL.Path, runnerv1.ServicePath, "/tsune.runner.v1.RunnerProtocol/", 1)
+			r.URL.Path = strings.Replace(r.URL.Path, runnerv1.ServicePath, runnerv1.ReplacedServicePath, 1)
 		}
 		handler.ServeHTTP(w, r)
 	}))
