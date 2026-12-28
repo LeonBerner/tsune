@@ -87,6 +87,13 @@ You can test a change without this part. To run a job, you also need what the
 **Caution:** Never point experiments at live state. Use a repository that you control, and a token for
 a bot account.
 
+If a Tsune runs on this machine already, it has the port 7331. Then give this one another port:
+
+- In step 2, add `--listen 127.0.0.1:7441` to `tsune init`. A later `tsune init` keeps the `config.yaml` that
+  exists, so it does not change the port.
+- After step 2, set `control_plane` in `../tsune-dev/runner.yaml` to `http://127.0.0.1:7441`. `--listen` does not
+  change this file, and the runner must have the same port.
+
 1. Run `just build`. It builds the web app, embeds it and writes `bin/tsune`.
 2. Make a config directory beside the checkout:
 
@@ -100,10 +107,6 @@ a bot account.
 
 `just local` takes the token for GitHub from `GH_TOKEN`. It takes the token of an agent from the variable that
 `runner.yaml` names under `credentials`.
-
-If a Tsune runs on this machine already, it has the port 7331. Then give this one another address: add
-`--listen 127.0.0.1:7441` to `tsune init`, and set `control_plane` in `../tsune-dev/runner.yaml` to
-`http://127.0.0.1:7441`.
 
 If you do not need the web app, run `go build ./cmd/tsune`. This needs no Node.js. The binary serves a
 page that says how to build the web app, and everything else works.
