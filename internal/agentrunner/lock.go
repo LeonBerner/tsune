@@ -11,10 +11,10 @@ import (
 
 const runnerLockFile = "runner.lock"
 
-var errDataDirectoryInUse = errors.New("another local runner, such as the one of tsune start, or tsune runner check, is using it")
+var ErrDataDirectoryInUse = errors.New("another local runner, such as the one of tsune start, or tsune runner check, is using it")
 
-// Lock holds the data directory. A runner takes every run that it finds there at its start for a lost
-// one, so two runners that share the directory would stop each other's runs.
+// Lock holds the data directory. A runner takes each run in it for a lost one when it starts, so two
+// runners that share it would stop each other's runs.
 func (s Settings) Lock() (io.Closer, error) {
 	if err := os.MkdirAll(s.DataDirectory, 0o700); err != nil {
 		return nil, fmt.Errorf("data_directory: %w", err)
@@ -26,7 +26,7 @@ func (s Settings) Lock() (io.Closer, error) {
 	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = file.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			err = errDataDirectoryInUse
+			err = ErrDataDirectoryInUse
 		}
 		return nil, fmt.Errorf("data_directory: lock %s: %w", s.DataDirectory, err)
 	}

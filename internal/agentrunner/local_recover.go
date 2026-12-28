@@ -21,9 +21,7 @@ const (
 	maxLostReports = 8
 )
 
-func (l *Local) Lock() (io.Closer, error) { return l.config.Lock() }
-
-// RecoverLost must run under Lock, before the runner takes a run.
+// RecoverLost must run under the lock of the data directory, before the runner takes a run.
 func (l *Local) RecoverLost(ctx context.Context, report func(context.Context, runnerv1.Completion) error, log io.Writer) {
 	lines := &lineLog{out: log}
 	lost, err := runIDsIn(filepath.Join(l.config.DataDirectory, "runs"))

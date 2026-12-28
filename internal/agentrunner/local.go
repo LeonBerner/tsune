@@ -166,7 +166,7 @@ func (l *Local) proxyOptions(log io.Writer) egress.Options {
 	if !l.config.Sandbox.Enabled {
 		return egress.Options{Log: log}
 	}
-	return egress.Options{Log: log, PublicOnly: true, Reach: l.config.Sandbox.Reach, ReachSetting: reachSetting, ControlPlane: AddressOf(l.config.ControlPlane), AlsoControlPlane: l.config.server.Addresses}
+	return egress.Options{Log: log, PublicOnly: true, Reach: l.config.Sandbox.Reach, ReachSetting: reachSetting, ControlPlane: l.config.controlPlaneAddresses()}
 }
 
 // No run may be open when Close is called.

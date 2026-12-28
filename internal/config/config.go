@@ -324,21 +324,6 @@ type Config struct {
 
 func (c Config) Path() string { return c.path }
 
-// PrivateFiles are the files of the server with a secret, or with state that only the server may change.
-func (c Config) PrivateFiles() []string {
-	files := []string{c.path}
-	if database := c.Server.Database; !dsn.IsPostgres(database) {
-		files = append(files, database, database+"-wal", database+"-shm", database+"-journal")
-	}
-	if c.Server.TLSKey != "" {
-		files = append(files, c.Server.TLSKey)
-	}
-	if c.GitHub.App != nil && c.GitHub.App.PrivateKeyFile != "" {
-		files = append(files, c.GitHub.App.PrivateKeyFile)
-	}
-	return files
-}
-
 func LoadConfig(path string) (Config, error) { return load(path, false) }
 
 // LoadOptional gives the defaults when the file does not exist.

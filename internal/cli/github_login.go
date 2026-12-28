@@ -86,11 +86,15 @@ func (l loginOfGitHubCLI) withGitHubLogin(ctx context.Context, tsuneConfig confi
 }
 
 // loginAdvice is empty on a machine without gh.
-func loginAdvice(options *commandOptions) string {
+func loginAdvice(options *commandOptions, runsSteps bool) string {
 	if !hasGitHubCLI() {
 		return ""
 	}
-	return fmt.Sprintf("to use the login of the GitHub CLI, run tsune start --gh-login=yes%s", configFlag(options.configPath))
+	command := "tsune start --gh-login=yes" + configFlag(options.configPath)
+	if runsSteps {
+		return fmt.Sprintf("to let Tsune and the steps of your jobs use the login of the GitHub CLI, run %s. An earlier yes with --no-runner does not cover the steps", command)
+	}
+	return "to let the control plane use the login of the GitHub CLI, run " + command
 }
 
 func hasGitHubCLI() bool {

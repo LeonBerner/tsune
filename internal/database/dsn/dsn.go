@@ -3,8 +3,12 @@ package dsn
 
 import (
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 )
+
+const maxLinks = 255
 
 func IsPostgres(address string) bool {
 	lower := strings.ToLower(strings.TrimSpace(address))
@@ -50,4 +54,29 @@ func Redact(address string) string {
 		return prefix + "REDACTED@" + rest[atIdx+1:]
 	}
 	return prefix + "<redacted>"
+}
+
+// Files gives each file of a SQLite database, and each link that leads to it. SQLite keeps its other files
+// beside the target of a link.
+func Files(address string) []string {
+	if IsPostgres(address) {
+		return nil
+	}
+	files, path := []string{address}, address
+	for range maxLinks {
+		target, err := os.Readlink(path)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(target) {
+			folder := filepath.Dir(path)
+			if resolved, err := filepath.EvalSymlinks(folder); err == nil {
+				folder = resolved
+			}
+			target = filepath.Join(folder, target)
+		}
+		path = target
+		files = append(files, path)
+	}
+	return append(files, path+"-wal", path+"-shm", path+"-journal")
 }

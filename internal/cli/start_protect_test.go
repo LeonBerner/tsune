@@ -85,6 +85,9 @@ func TestStartRefusesToLetAStepWriteAFileOfTheServer(t *testing.T) {
 			tls, _ := writeCertificateFor(t, around, "tsune.example.com")
 			return "server:\n" + tls
 		},
+		"the factory in another place": func(_ *testing.T, around string) string {
+			return "server:\n  factory: " + around + "\n"
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			folder := newMachineWithASandbox(t)
@@ -97,4 +100,19 @@ func TestStartRefusesToLetAStepWriteAFileOfTheServer(t *testing.T) {
 			requireNoServer(t, "sandbox.write", around, "Name another folder")
 		})
 	}
+}
+
+func TestStartRefusesToLetAStepWriteItsSettingsFileWithAnotherName(t *testing.T) {
+	newMachineWithASandbox(t)
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := writeConfigFile(t, folder, "server.yaml", "")
+	writeConfigFile(t, folder, "runner.yaml", "sandbox:\n  enabled: true\n  write: ["+path+"]\n")
+	code, output := run(t, "start", "--config", path)
+	if code == 0 || strings.Contains(output, "listening on") {
+		t.Errorf("code = %d, want no server:\n%s", code, output)
+	}
+	wantAll(t, output, "sandbox.write", path, "Name another folder")
 }

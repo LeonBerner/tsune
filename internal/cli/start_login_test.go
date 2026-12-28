@@ -318,6 +318,9 @@ func TestAYesForTheServerAloneGivesTheLoginToNoStep(t *testing.T) {
 	wantLoginUnused(t, github)
 	s.stop()
 	s.end(t)
+	_, output := run(t, "start")
+	wantAll(t, output, sayYes, "steps of your jobs", "does not cover the steps")
+	wantLoginUnused(t, github)
 }
 
 func TestAServerWithTheLoginSaysThatARunnerNeedsATokenOfItsOwn(t *testing.T) {

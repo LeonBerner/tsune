@@ -33,7 +33,6 @@ type orphanSweeper interface {
 }
 
 type lostRunRecoverer interface {
-	Lock() (io.Closer, error)
 	RecoverLost(ctx context.Context, report func(context.Context, runnerv1.Completion) error, log io.Writer)
 }
 

@@ -298,7 +298,7 @@ func TestReachNeverOpensTheControlPlane(t *testing.T) {
 		for _, address := range addresses {
 			t.Run(controlPlane+" as "+address, func(t *testing.T) {
 				n := newNetwork(t, Options{
-					PublicOnly: true, ReachSetting: reachSetting, ControlPlane: controlPlane,
+					PublicOnly: true, ReachSetting: reachSetting, ControlPlane: []string{controlPlane},
 					Reach: []string{"nas.home:" + port, "nas.home:5001", "both.home:" + port, "moves.home:" + port},
 				}, map[string][][]string{
 					"localhost":  always("127.0.0.1"),
@@ -327,7 +327,7 @@ func TestNoAddressOfThisMachineOpensItsControlPlane(t *testing.T) {
 	const publicAddress, otherAddress = "2606:4700::20", "2606:4700::21"
 	for _, controlPlane := range []string{ownAddress + ":4711", "tsune.home:4711"} {
 		t.Run(controlPlane, func(t *testing.T) {
-			n := newNetwork(t, Options{PublicOnly: true, ReachSetting: reachSetting, ControlPlane: controlPlane}, map[string][][]string{
+			n := newNetwork(t, Options{PublicOnly: true, ReachSetting: reachSetting, ControlPlane: []string{controlPlane}}, map[string][][]string{
 				"tsune.home":         always(ownAddress),
 				"this.example.test":  always(publicAddress),
 				"other.example.test": always(otherAddress),
@@ -353,7 +353,7 @@ func TestNoAddressOfThisMachineOpensItsControlPlane(t *testing.T) {
 func TestAControlPlaneOnAnotherMachineClosesNoPublicAddress(t *testing.T) {
 	const publicAddress = "2606:4700::20"
 	answers := map[string][][]string{"tsune.home": always(planeAddress), "this.example.test": always(publicAddress), "web.example.test": always(webAddress)}
-	n := newNetwork(t, Options{PublicOnly: true, ReachSetting: reachSetting, ControlPlane: "tsune.home:443"}, answers)
+	n := newNetwork(t, Options{PublicOnly: true, ReachSetting: reachSetting, ControlPlane: []string{"tsune.home:443"}}, answers)
 	n.proxy.own = func() ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr(publicAddress)}, nil }
 	n.mustOpen(t, "this.example.test:443", "["+publicAddress+"]:443")
 	n.mustOpen(t, "web.example.test:443", webAddress+":443")

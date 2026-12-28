@@ -52,7 +52,7 @@ func parseReach(entry string) (endpoint, error) {
 
 // CheckReach looks up no name, so it finds only a control plane that the text shows.
 func CheckReach(entries []string, controlPlane ...string) ([]string, error) {
-	made, err := newReach(Options{Reach: entries, AlsoControlPlane: controlPlane})
+	made, err := newReach(Options{Reach: entries, ControlPlane: controlPlane})
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ type reach struct {
 
 func newReach(options Options) (*reach, error) {
 	made := &reach{setting: options.ReachSetting}
-	for _, address := range append([]string{options.ControlPlane}, options.AlsoControlPlane...) {
+	for _, address := range options.ControlPlane {
 		if address == "" {
 			continue
 		}

@@ -1,9 +1,14 @@
 package controlplane_test
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -80,5 +85,36 @@ func TestReloadTreatsNotifyWebhookAndTheOTLPEndpointAsRestartOnly(t *testing.T) 
 		}
 	case <-time.After(soon):
 		t.Fatal("no webhook was called")
+	}
+}
+
+func TestAReloadAddsNoPathThatTheBuiltInRunnerDidNotCloseAtItsStart(t *testing.T) {
+	github := planetest.NewGitHubAPI(t)
+	github.App(t, "owner/alpha")
+	r := startReloadable(t, planetest.Options{GitHubAPI: github, BuiltIn: planetest.BuiltIn{Name: builtInName, Token: builtInToken}})
+	made, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(string(r.files), "app.pem"), string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(made)})))
+	put(t, filepath.Join(string(r.files), "other", "pipelines", "elsewhere.yaml"), "description: Elsewhere.\nsteps:\n  - name: work\n    run: echo elsewhere\n")
+	withApp := func(key string) string {
+		return "github:\n  handle: tsune-bot\n  repositories: [owner/alpha]\n  app:\n    id: 7\n    " + key + "\n"
+	}
+	const server = "server:\n  listen: 127.0.0.1:0\n  run_timeout: 30m\n"
+
+	r.configure(t, server+"  factory: other\n", withApp("private_key_file: app.pem"))
+	r.needsARestart(t, "github.app", "server.factory")
+	if app := githubSettings(t, r.Plane, true).App; app != nil {
+		t.Errorf("app = %v, want none before a restart", app)
+	}
+	r.start(t, "job", "legacy")
+
+	r.configure(t, server+"  factory: other\n  default_pipeline: elsewhere\n")
+	r.refuses(t, "only a restart changes server.factory")
+
+	r.configure(t, withApp("private_key_command: [cat, app.pem]"))
+	if reloaded := r.changes(t, "github.app: enabled"); len(reloaded.RestartNeeded) != 0 {
+		t.Errorf("restart_needed = %v, want none for a key that no file of the settings holds", reloaded.RestartNeeded)
 	}
 }

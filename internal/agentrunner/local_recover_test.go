@@ -247,7 +247,7 @@ func TestRecoveryRemovesAWorkspaceWithoutARun(t *testing.T) {
 
 func TestASecondRunnerOnADataDirectoryRefusesToStart(t *testing.T) {
 	local, data := newLocal(t, Settings{})
-	lock, err := local.Lock()
+	lock, err := local.config.Lock()
 	if err != nil {
 		t.Fatal(err)
 	}

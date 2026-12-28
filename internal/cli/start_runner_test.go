@@ -7,8 +7,10 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -20,6 +22,8 @@ import (
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
+	"github.com/LeonBerner/tsune/internal/config"
+	"github.com/LeonBerner/tsune/internal/controlplane"
 	"github.com/LeonBerner/tsune/internal/fakegh"
 	"github.com/LeonBerner/tsune/internal/identity"
 )
@@ -162,12 +166,18 @@ func TestOneFolderHasOneRunner(t *testing.T) {
 			first := startWith(t)
 			waitForRunner(t, first, folder, anyRunner)
 
-			code, output := run(t, "start")
+			code, output := run(t, "start", "--gh-login=no")
 
 			if code == 0 || strings.Contains(output, "listening on") {
 				t.Errorf("code = %d, want no second runner with the data of the first:\n%s", code, output)
 			}
-			wantAll(t, output, filepath.Join(folder, "state", "runner"), "--no-runner")
+			wantAll(t, output, "already runs in this folder", filepath.Join(folder, "state", "runner"))
+			if strings.Contains(output, "--no-runner") {
+				t.Errorf("start sends the person to a second server on the same database:\n%s", output)
+			}
+			if _, err := os.Stat(filepath.Join(folder, "state", "gh-login")); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("err = %v, want no answer from a start that was refused", err)
+			}
 			mustRun(t, "reload")
 			first.wait(t)
 			startWith(t).wait(t)
@@ -273,5 +283,26 @@ func TestStartNamesEachExportedKeyThatItsStepsUse(t *testing.T) {
 				t.Error("the log shows the value of a key")
 			}
 		})
+	}
+}
+
+func TestOnlyAWholeServerOnSQLiteRunsSteps(t *testing.T) {
+	const postgres = "postgres://db.example.com/tsune"
+	for name, test := range map[string]struct {
+		role     controlplane.Role
+		database string
+		noRunner bool
+		want     bool
+	}{
+		"SQLite":                 {controlplane.RoleAll, "/data/jobs.db", false, true},
+		"SQLite, --no-runner":    {controlplane.RoleAll, "/data/jobs.db", true, false},
+		"PostgreSQL":             {controlplane.RoleAll, postgres, false, false},
+		"PostgreSQL, one role":   {controlplane.RoleAPI, postgres, false, false},
+		"one role, on any other": {controlplane.RoleAPI, "/data/jobs.db", false, false},
+	} {
+		settings := config.Config{Server: config.Server{Database: test.database}}
+		if got := runsSteps(test.role, settings, startFlags{noRunner: test.noRunner}); got != test.want {
+			t.Errorf("%s: %v, want %v", name, got, test.want)
+		}
 	}
 }

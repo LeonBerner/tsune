@@ -40,7 +40,7 @@ func newStartCommand(options *commandOptions) *cobra.Command {
 		},
 	}
 	command.Flags().StringVar(&flags.role, "role", controlplane.RoleAll.String(), "the part of the control plane to run: "+controlplane.Roles()+". A role other than all needs PostgreSQL")
-	command.Flags().StringVar(&flags.ghLogin, "gh-login", "", "yes or no: whether Tsune may use the stored login of the GitHub CLI when GH_TOKEN is not set. Tsune keeps the answer for the next start")
+	command.Flags().StringVar(&flags.ghLogin, "gh-login", "", "yes or no: whether Tsune may use the stored login of the GitHub CLI when GH_TOKEN is not set. The steps of your jobs then use it too, and can push with it. With --no-runner, only the control plane uses it, and this yes does not cover a later start that runs steps. Tsune keeps the answer for the next start")
 	command.Flags().StringVar(&flags.tokenFile, tokenFileFlag, "", "with PostgreSQL, the file for the token of the commands on this machine")
 	command.Flags().BoolVar(&flags.noRunner, "no-runner", false, "run the control plane alone, and no steps")
 	return command
@@ -70,34 +70,37 @@ func start(ctx context.Context, options *commandOptions, flags startFlags) error
 		return fmt.Errorf("load factory:\n%s\nRun tsune setup check%s to check a fix without starting", factory.WithoutDirectory(err, folder.Path), configFlag(options.configPath))
 	}
 	log := newTimestampWriter(options.stderr, time.Now)
+	steps := runsSteps(role, tsuneConfig, flags)
+	var runner *ownRunner
+	defer func() {
+		if runner != nil {
+			runner.close()
+		}
+	}()
 	prepareFolder := sync.OnceValue(func() error {
 		if options.configPath == "" {
 			if err := prepareDefaultFolder(log); err != nil {
 				return err
 			}
 		}
-		return refuseForeignState(tsuneConfig.Path())
+		err := refuseForeignState(tsuneConfig.Path())
+		if err == nil && steps {
+			runner, err = holdOwnRunner(options, tsuneConfig, log)
+		}
+		return err
 	})
-	steps := runsSteps(role, tsuneConfig, flags)
 	login := loginOfGitHubCLI{options: options, configPath: tsuneConfig.Path(), runsSteps: steps, log: log, prepareFolder: prepareFolder}
 	if tsuneConfig, err = login.withGitHubLogin(ctx, tsuneConfig, flags.ghLogin); err != nil {
 		return err
 	}
 	if tsuneConfig, err = controlplane.NameAccount(ctx, tsuneConfig); err != nil {
-		if advice := loginAdvice(options); errors.Is(err, controlplane.ErrNoGitHubToken) && advice != "" {
+		if advice := loginAdvice(options, steps); errors.Is(err, controlplane.ErrNoGitHubToken) && advice != "" {
 			return fmt.Errorf("%w. Or, %s", err, advice)
 		}
 		return err
 	}
 	if err := prepareFolder(); err != nil {
 		return err
-	}
-	var runner *ownRunner
-	if steps {
-		if runner, err = holdOwnRunner(options, tsuneConfig, log); err != nil {
-			return err
-		}
-		defer runner.close()
 	}
 	db, err := openDatabaseOf(tsuneConfig, log)
 	if err != nil {
@@ -237,7 +240,7 @@ func (s *startedServer) hints(ctx context.Context) (hints []string) {
 		hints = append(hints, "hint: a runner does not get your login of the GitHub CLI. To let a runner and its steps use it too, start the runner with GH_TOKEN=$(gh auth token) tsune runner start"+runner)
 	case token == "":
 		warning := "warning: neither github.app nor GH_TOKEN is configured, so nothing works on GitHub; configure github.app in config.yaml, or export GH_TOKEN and start again"
-		if advice := loginAdvice(s.options); advice != "" {
+		if advice := loginAdvice(s.options, s.runner != nil); advice != "" {
 			warning += ". Or, " + advice
 		}
 		hints = append(hints, warning)

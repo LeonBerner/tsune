@@ -321,7 +321,8 @@ func TestTheCheckAsksTheControlPlaneNothing(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 	runnerConfig := Settings{ControlPlane: server.URL, TokenFile: tokenFile(t)}
-	local, _ := newLocal(t, runnerConfig)
+	local, data := newLocal(t, runnerConfig)
+	runnerConfig.DataDirectory = data
 	bin := t.TempDir()
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 		t.Fatal(err)

@@ -54,18 +54,20 @@ const (
 
 // Server never starts an agent.
 type Server struct {
-	reloadMu     sync.Mutex
-	outside      outside
-	current      *current
-	states       stateMaker
-	store        *jobstore.Store
-	insights     *insights.Insights
-	leases       *database.Leases
-	identity     *identity.Store
-	fleet        *fleet.Store
-	factoryStore *factory.Store
-	engine       *engine.Engine
-	orchestrator orchestrator.Orchestrator
+	reloadMu sync.Mutex
+	outside  outside
+	// closedToSteps are the paths that the runner in this process closed at its start.
+	closedToSteps config.OwnPaths
+	current       *current
+	states        stateMaker
+	store         *jobstore.Store
+	insights      *insights.Insights
+	leases        *database.Leases
+	identity      *identity.Store
+	fleet         *fleet.Store
+	factoryStore  *factory.Store
+	engine        *engine.Engine
+	orchestrator  orchestrator.Orchestrator
 	// durable is the orchestrator: it runs each job as a DBOS workflow on the
 	// leader (ADR 0013).
 	durable              *engine.Durable
@@ -261,6 +263,7 @@ func New(tsuneConfig config.Config, stores Stores, loaded *factory.Factory, vers
 	signedIn := authenticator{current: now, identity: stores.Identity, origins: from, auditLog: audit}
 	server := &Server{
 		outside:              outside,
+		closedToSteps:        tsuneConfig.OwnPaths(),
 		access:               checker,
 		callers:              apicall.Callers{People: stores.Identity, Access: checker, Jobs: store, Runs: store},
 		linearChanged:        make(chan struct{}, 1),
