@@ -35,6 +35,17 @@ verify step stays out of `default`.
 [ADR 0014](0014-pipelines-stay-a-straight-list.md) keeps pipelines a straight list of steps. The
 router is a skill that an agent reads inside a step, so it adds no control flow to a pipeline.
 
+[ADR 0041](0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md) decides that the router leaves the program, but
+nobody built that yet. This record describes the program of today. After the change, this is so:
+
+| Part of this record | After ADR 0041 is built |
+| --- | --- |
+| The `core` skill with its playbooks and principles, and its two modes | They hold, in a template that a person can copy. The `tsune` program has no skill |
+| `route.json`, and the closed sets of names in `internal/step/contract/route.go` | They go away. The screenshots get a file of their own |
+| The merge gate and publish stay outside the router | This holds |
+| The verify step is opt-in, and how Tsune checks `jobs.Decide` and its concurrent parts | This holds |
+| The measurement of #207 | It measures the template |
+
 ## Decision
 
 ### 1. Nine principles, each a file that the router indexes in one line
