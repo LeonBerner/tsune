@@ -100,19 +100,20 @@ the app is installed on.
 
 1. Open **Settings** in the web app. **Integrations → GitHub** shows the app's bot account, and warns
    about default branches with no protection.
-2. Open **Projects** in Settings. It flags each project that the app is not installed on.
-3. Start a job on one of the repositories, from the web app's **New job** form or the
-   [run API](run-api.md). If the checkout step succeeds, the app works.
+2. Run `tsune project list`. `PROBLEM` names each repository that the app is not installed on. **Projects** in Settings
+   shows the same.
+3. Start a job on one of the repositories, with `tsune job start --repo owner/name "<what the agent must do>"` or
+   **New job**. If the checkout step succeeds, the app works.
 
-If the job fails before any step runs, its page says why:
+If the job fails before any step runs, `tsune job show <job>` and the job page say why:
 
 | Message | Fix |
 | --- | --- |
 | `the GitHub App is not installed on owner/name` | Install the app on that repository, as in step 3 |
 | `GitHub replied 422: The permissions requested are not granted to this installation` | The app or its installation is missing a permission. [Change the app's permissions](#change-the-apps-permissions) |
 
-You can add more projects on Settings → Projects, with no restart. Install the app on each one
-first.
+You can add more projects with `tsune project add owner/name` or on Settings → Projects, with no restart.
+Install the app on each one first.
 
 ## Read the key from a password manager
 
@@ -146,7 +147,9 @@ The command follows these rules:
 - **No shell.** The list is the program and its arguments. Tsune expands no `~`, `$VARIABLE` or
   pipe. For these, name a script.
 - **Where it runs.** It runs in the folder of `config.yaml`, with the environment of the control
-  plane. It gets no standard input, so do not use a command that asks for a password.
+  plane. It gets no standard input, so do not use a command that asks for a password. On macOS, a step in
+  the sandbox can [read this environment](runner-security.md#the-control-plane-and-the-steps-on-one-machine) while the
+  command runs.
 - **Limits.** It must finish in 20 seconds, and print only the key.
 - **Closed to steps.** No sandboxed step can write to a path that the command names as an absolute path. If a folder
   in `sandbox.write` has such a path, `tsune start` stops. If the path is a link that now leads to another place, as

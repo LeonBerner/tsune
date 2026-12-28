@@ -58,7 +58,7 @@ On the job page, **Approve** is off until the change is on the page. If the chan
 **Retry**. You can deny the gate at any time. Home does not show the change, so open the job before you
 approve there.
 
-You can also answer in the terminal, with [`tsune`](commands.md#answer-a-gate) or with
+You can also answer in the terminal, with [`tsune`](terminal.md#answer-a-gate) or with
 [a command](commands.md#decide-about-a-job). In `tsune`, you can approve or deny, but not send the job back. There the
 answer counts only if the question stayed the same since you started to read it.
 

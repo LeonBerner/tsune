@@ -19,7 +19,9 @@ directory that you are in, so a cloned repository cannot say what Tsune runs. Bo
    `config.yaml` that exists alone.
 3. If you want a history of the files, put the directory in git, together with the factory.
 4. If you named a directory, read [Use another directory](#use-another-directory).
-5. To keep state off the checkout, set `database` or `data_directory` to another place, such as
+5. In `runner.yaml`, name each key that your agents use, as [What `tsune init` writes](#what-tsune-init-writes)
+   says.
+6. To keep state off the checkout, set `database` or `data_directory` to another place, such as
    `/var/lib/tsune`.
 
 Do not put a secret in `config.yaml` or `runner.yaml`. Tokens come from the environment or from a
@@ -38,11 +40,11 @@ To keep the directory where it is, name its files in each command:
 
 To use the directory as `~/.tsune` instead:
 
-1. Stop the control plane and the runner.
+1. Stop Tsune, and each runner that you started on its own from this directory.
 2. If `~/.tsune` exists, give it another name.
 3. Run `mv <directory> ~/.tsune`.
 4. In `config.yaml` and `runner.yaml`, correct each absolute path that names the old directory.
-5. Start the control plane and the runner without `--config`.
+5. Start Tsune, and each of those runners, without `--config`.
 
 ## Apply a change without a restart
 
@@ -79,6 +81,38 @@ operator token.
 
 If the changed files do not load, or `config.yaml` refuses them, the web app says why in place of
 the buttons. It shows the error that `tsune reload` would show.
+
+## What `tsune init` writes
+
+`tsune start` needs none of these files. `tsune init` writes them to `~/.tsune`, or to the directory that you name:
+
+```text
+.gitignore           the rule that hides state/
+config.yaml          the control plane
+runner.yaml          the runner that starts the steps
+```
+
+The default pipeline, its agents, its prompts and its scripts are built into the `tsune` program, so
+an update of Tsune updates them too. `tsune setup show` lists them. To change one, or to add a
+pipeline of your own, make a `factory/` directory, as [Factory](factory.md#change-a-built-in-file)
+says.
+
+`tsune init` also creates `state/`, with a token for a runner that you start on its own with `tsune runner start`.
+If you named a directory, pass its `config.yaml` to each command with `--config`.
+
+| Flag | What it does |
+| --- | --- |
+| `--repo <owner/name>` | Adds a repository to `github.repositories`. You can give it more than once |
+| `--handle <login>` | Sets `github.handle`, the [account](#the-account) that Tsune works as |
+| `--login` | Sets `credentials: []` and `login: true` in `runner.yaml`, so that each run gets a copy of your Codex and Pi logins. See [Login mode](credentials.md#login-mode) |
+| `--listen <host:port>`, `--public-url <url>` | Set `server.listen` and `server.public_url` |
+
+The new `runner.yaml` differs from the defaults in two settings:
+
+- **`credentials`** names `ANTHROPIC_API_KEY`. `tsune start` stops if that key is not set. For the token of
+  `claude setup-token`, write `CLAUDE_CODE_OAUTH_TOKEN` there instead. With `credentials` or `login: true` in the
+  file, Tsune does not use [the keys that you exported](credentials.md#keys-that-you-exported) by itself.
+- **`slots`** is 2, so two runs can go at once. The default is 1.
 
 ## Files and paths
 
@@ -117,15 +151,11 @@ looks like one of yours, the command stops and changes nothing there. Tsune take
 in these cases:
 
 - Its `.gitignore` has no line `*`, has a line that starts with `!`, or is a link.
-- It has no `.gitignore` or an empty one, and it holds files but no `runner.token`, `commands.token` or
-  `control-plane.json`.
+- It has no `.gitignore` or an empty one, and it holds files but no `runner.token`, `commands.token`,
+  `control-plane.json` or `gh-login`.
 
 Then choose another folder for the configuration. If the folder holds only the state of Tsune, make
 `state/.gitignore` a file with only the line `*`.
-
-A pipeline can inherit from another pipeline with `extends: <pipeline>`. It can set its own
-`harness` and `model`, for the whole pipeline or for one step, and copy no agent or script.
-[Pipelines](pipelines.md#extends) describes `extends`.
 
 ## Control plane: config.yaml
 
@@ -240,7 +270,7 @@ Each entry of `forges` is one code host. [Forgejo](forgejo.md) describes the set
 | `api_url` | URL | `https://<host>/api/v1` | The forge's API root |
 | `token_env` | variable name | none, required | The environment variable that holds the bot's access token |
 | `review_bots` | list of logins | none | As `github.review_bots`, for this forge |
-| `issues` | block | off | Start jobs from labelled issues. Its keys are like those of `github_issues`, and `repositories` must be a subset of the forge's own |
+| `issues` | block | off | Start jobs from labelled issues. Its keys are those of `github_issues` without `allowed_apps`, and `repositories` must be a subset of the forge's own |
 
 ### Intake settings
 
@@ -432,8 +462,9 @@ is in `server.trusted_proxies`, they read `X-Forwarded-For` from the right. They
 entry that is in the list, and count the request as the first entry that is not.
 
 Anything that connects from a trusted address can name any address. Do not list an address that
-code you do not trust connects from. Agent steps in the same container or on the same machine are
-such code ([Trust only your proxy](remote-access.md#trust-only-your-proxy)).
+code you do not trust connects from. Agent steps in the same container are such code, and so are steps without the
+sandbox on the same machine. On macOS, a step in the sandbox can possibly connect from loopback too
+([Trust only your proxy](remote-access.md#trust-only-your-proxy)).
 
 - The control plane warns at start about an entry that holds an address of its own machine,
   loopback included.
@@ -607,7 +638,7 @@ queued runs do not start. Their jobs say what to do.
 
 ### How a command finds the control plane
 
-The [terminal interface](commands.md#the-terminal-interface) and each command with `--url` read no setting
+The [terminal interface](terminal.md) and each command with `--url` read no setting
 and no database to reach the control plane. Each one takes the first value that it finds:
 
 | Value | Order |

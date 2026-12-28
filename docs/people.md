@@ -212,7 +212,8 @@ it in the web app, or the owner of the token that they used to do it. A token ma
 
 With SQLite, `tsune start` makes one full operator token with the name `local-commands`. It writes the
 token to `state/commands.token` beside `config.yaml`, and only your OS user can read the file.
-`tsune reload`, `tsune blame` and `tsune eval` use it when you give no token. It belongs to no one, and
+The [terminal interface](terminal.md) and each command that calls the control plane, such as `tsune job` and
+`tsune reload`, use it when you give no token. It belongs to no one, and
 it works until you revoke it.
 
 Each start checks the file:

@@ -14,9 +14,12 @@ Credentials live on runners. The control plane never gets them from a runner tha
 
 Every step of every pipeline on a runner gets that runner's credentials. Run pipelines that need
 different credentials on different runners. On a Kubernetes runner, `credentials` and `env` both
-name keys of one Secret, as [What steps can use](runners.md#add-a-kubernetes-runner) describes.
+name keys of one Secret, as [Add a Kubernetes runner](runners.md#add-a-kubernetes-runner) describes.
 
 ## Keep keys out of steps
+
+**Warning:** On macOS, name a file with `file` in place of an exported variable. A step in the sandbox can read the
+[environment of most other programs](runner-security.md#the-local-sandbox) of the same user.
 
 1. In `runner.yaml`, add an entry under `credentials` for each key, with the hosts that can
    receive it:
@@ -49,7 +52,8 @@ name keys of one Secret, as [What steps can use](runners.md#add-a-kubernetes-run
 | `ANTHROPIC_API_KEY` | `api.anthropic.com` |
 | `OPENAI_API_KEY` | `api.openai.com`, `chatgpt.com` |
 
-It works as an entry in `credentials`, so steps hold a placeholder. Each start prints one line for each key.
+It works as an entry in `credentials`, so steps hold a placeholder. The warning about macOS in
+[Keep keys out of steps](#keep-keys-out-of-steps) holds here too. Each start prints one line for each key.
 Tsune does not use an exported key in these cases:
 
 - `runner.yaml` has `credentials`. An empty list, `credentials: []`, turns the exported keys off.
@@ -193,7 +197,7 @@ Without an app, steps use the runner's `GH_TOKEN`, or the login of the GitHub CL
 and `git` can clone, push and open pull requests. On a local, Docker or Kubernetes runner, steps hold a
 placeholder for it. Use a token limited to the repositories that the bot works on.
 
-`tsune runner check` and `tsune runner start` check a classic token's scopes and print a warning
+`tsune start`, `tsune runner start` and `tsune runner check` check a classic token's scopes and print a warning
 in these cases:
 
 | The classic token | The warning |
@@ -241,6 +245,7 @@ home repository with. `git` gets each token only for its own repository.
 | [Forgejo](forgejo.md) | The bot's own token | Where the bot can. If no job works in the home repository, give the bot read access only |
 
 Local, Docker and Kubernetes runners keep both tokens from steps, with a placeholder for each.
+[What the proxy does not stop](#what-the-proxy-does-not-stop) has the exceptions.
 
 A run of a job in a home repository can read
 [the projects that name it](home-repository.md#the-projects-of-a-home-repository), and the same
@@ -264,7 +269,8 @@ tunnels every other connection without reading it. The forge token works the sam
 bound to the forge's hosts, so it needs no entry.
 
 - With the sandbox on, the proxy [refuses a private address](sandbox.md#what-the-proxy-opens) that
-  neither a credential nor `sandbox.reach` names. A step has no other way out.
+  neither a credential nor `sandbox.reach` names. A step has no other way out, apart from
+  [the services of macOS](sandbox.md#the-ports-of-this-machine-on-macos).
 - A request that carries a placeholder to a bound host of another credential gets a 403. The
   runner's log names the host.
 - The value goes into headers, a Basic password, and query parameters whose name ends in `key` or
@@ -330,7 +336,7 @@ The `agy` row comes from its documentation, because no login run here used `agy`
   spend limits, and limit what the token allows.
 - **A step that can read the runner can read the credentials.** That is a local runner with neither
   the [sandbox](sandbox.md) nor [`step_users`](sandbox.md#run-steps-as-another-user). On macOS,
-  prefer `file` to an exported variable, because a step can read the environment of the program
+  prefer `file` to an exported variable, because a step can often read the environment of the program
   that started the runner. See [The local sandbox](runner-security.md#the-local-sandbox).
 - **A login is not a credential.** [Login mode](#login-mode) gives steps the login itself.
 

@@ -97,8 +97,8 @@ and secret keeps taking the token from the first. Give each control plane its ow
 
 ### Add the `linear` section
 
-1. Make sure that each repository you will name is connected: in `github.repositories`, or added on
-   **Settings → Projects**.
+1. Connect each repository that you will name, with `tsune project add` or in `github.repositories`.
+   `tsune project list` shows the connected ones.
 2. Add a `linear` section to `config.yaml`. Set `projects`, `teams` or both:
 
    ```yaml
@@ -122,7 +122,7 @@ and secret keeps taking the token from the first. Give each control plane its ow
    to the README saying hello".
 4. Delegate or assign the issue to Tsune. Within a minute, the issue moves to **In Progress**, and
    Tsune comments that it works on it.
-5. Open the web app's Jobs page. The job shows there.
+5. Run `tsune job list --source linear`, or open the web app's Jobs page. The job shows there.
 
 If nothing happens, read the control plane's log:
 
@@ -151,8 +151,8 @@ are loaded, `tsune reload` applies changes to every key with no restart.
 | `app_user_id` | The Tsune app's Linear user. An issue delegated or assigned to it starts a job |
 | `allowed_users` | The Linear user IDs who may start jobs. Tsune ignores a delegation or an assignment by anyone else |
 | `pipeline` | The default pipeline for Linear jobs. Defaults to `server.default_pipeline`. It cannot declare required [pipeline inputs](pipelines.md#pipeline-inputs), which are inputs with no `default:`. A `pipeline:<name>` label [overrides it](trackers.md#choose-a-pipeline-per-issue) for one issue |
-| `projects` | A Linear project, by name or ID, to a repository. Names match in any case. Each repository must be in `github.repositories` or on **Settings → Projects** |
-| `teams` | A Linear team key to a repository, for issues whose project is not in `projects`. Each repository must be in `github.repositories` or on **Settings → Projects** |
+| `projects` | A Linear project, by name or ID, to a repository. Names match in any case. Each repository must be connected, as `tsune project list` shows |
+| `teams` | A Linear team key to a repository, for issues whose project is not in `projects`. Each repository must be connected, as `tsune project list` shows |
 | `poll_interval` | The time between polls. Defaults to `60s`, and must be at least `10s` |
 | `max_jobs_per_hour` | The most jobs that Linear can start in any hour. Defaults to 20 |
 

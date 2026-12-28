@@ -99,8 +99,13 @@ away from the steps.
 On Linux, start the runner with `deploy/systemd/tsune-runner.service`, so that the steps of a
 runner that crashed stop with it.
 
-Run a local runner under a dedicated OS account. You can also run the control plane and a runner
-in [one container](docker.md).
+Run a runner that you start on its own under a dedicated OS account. On your own machine,
+you can choose to run `tsune start` as yourself. The sandbox then closes your files to a step, but on macOS it has more
+gaps. It does not hide the items in your keychain, and your login of `gh` can be there. A step can also read the
+environment of most of your other programs, and can reach some services of the machine.
+[The local sandbox](runner-security.md#the-local-sandbox) lists each gap.
+
+You can also run the control plane and a runner in [one container](docker.md).
 
 ## Add a Docker runner
 
@@ -266,7 +271,7 @@ them to `allowed_hosts` and run `tsune kubernetes install` again.
 control plane image.
 
 1. If the control plane has a `server.public_url`, change `control_plane` in `resources.yaml`, as in
-   [Give the runner an address that works](local-factory/continuous-deployment.md#give-the-runner-an-address-that-works).
+   [Give the runner an address that works](gke-releases.md#give-the-runner-an-address-that-works).
 2. Apply the overlay.
 3. Create the Secret `tsune-github` in the namespace `tsune-system`. Its key `GH_TOKEN` has the token of the
    control plane, which does not start without this Secret.
@@ -565,8 +570,9 @@ A step gets only these variables from the runner:
 - a placeholder for its forge token and for each entry in
   [`credentials`](credentials.md#keep-keys-out-of-steps)
 
-Nothing else from the runner's environment reaches a step. The runner refuses to start when a
-variable in `env` or `credentials` is unset.
+Tsune passes nothing else from the runner's environment to a step. On macOS, a step can still read
+[the environment of most other programs](runner-security.md#the-local-sandbox) of the same user. The runner refuses to
+start when a variable in `env` or `credentials` is unset.
 
 The runner serves a proxy on `127.0.0.1` that puts the real values in. It sets `HTTPS_PROXY`, an
 empty `NO_PROXY`, and the variables that tools read certificates from: `SSL_CERT_FILE`,
@@ -574,7 +580,8 @@ empty `NO_PROXY`, and the variables that tools read certificates from: `SSL_CERT
 proxy or extra certificates, set those variables for the runner. Its own proxy then uses them.
 
 With the [sandbox](sandbox.md) on, more tools go through the proxy, and it
-[refuses private addresses](sandbox.md#what-the-proxy-opens). It is also the only way out of a step. The runner
+[refuses private addresses](sandbox.md#what-the-proxy-opens). It is also the only way out of a
+step, apart from [the services of macOS](sandbox.md#the-ports-of-this-machine-on-macos). The runner
 then also sets these variables:
 
 - `HTTP_PROXY`, for plain HTTP
@@ -675,8 +682,9 @@ Before each run, the runner checks that the Secret exists, and asks only for its
 ### When a runner is lost
 
 A run has a lease of 10 minutes, which the runner renews every 30 seconds. If a runner dies and
-does not come back, the lease expires. The control plane marks the run interrupted, and the job
-starts again from the first step on any runner. The old steps can then overlap with the new run.
+does not come back, the lease expires. The control plane marks the run interrupted. The job
+then starts again from the first step on any runner, as the `runner_lost` [retry policy](pipelines.md#retries)
+says. The old steps can then overlap with the new run.
 Git rejects the push from whichever falls behind, and the work that was not pushed is lost.
 
 A local runner that starts again does not wait for the lease. Before it takes a run, it looks in

@@ -113,7 +113,7 @@ data:
   # credentials. Steps never get those: the egress proxy fills them in. Run
   # tsune kubernetes install with the same credentials. The name of the Service in
   # control_plane works only without server.public_url. With it, use the cluster IP of
-  # the Service or the public URL: docs/local-factory/continuous-deployment.md.
+  # the Service or the public URL: docs/gke-releases.md.
   runner.yaml: |
     control_plane: http://tsune-control-plane.tsune-system.svc:7341
     token_file: /etc/tsune/token/token

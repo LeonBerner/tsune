@@ -151,7 +151,8 @@ The runner protects its own files by itself. The runner of `tsune start` also pr
 ## Let steps reach a private address
 
 With the sandbox on, the runner's proxy refuses each address that is not public, such as `localhost`
-or a machine on your network. The proxy is also the only way out of a step. A refused step gets a
+or a machine on your network. The proxy is also the only way out of a step, apart from
+[the services of macOS](#the-ports-of-this-machine-on-macos). A refused step gets a
 message like this one, and the runner's log has it too:
 
 ```text
@@ -314,14 +315,16 @@ The runner reads each path in `sandbox.read`, `sandbox.write` and `sandbox.deny`
 - A relative path is read from the directory of `runner.yaml`.
 - A path does not have to exist when the runner starts. On Linux, a step sees it only if it exists
   when the step starts.
-- The runner resolves symlinks when it loads the file, so on macOS `/tmp` becomes `/private/tmp`.
+- The runner resolves the symlinks in `read` and `write` when it loads the file, so on macOS `/tmp` becomes
+  `/private/tmp`. A path in `deny` keeps its links, because a step could change one.
 
 ### What a sandboxed step can read
 
 - the system. On macOS, that is `/bin`, `/sbin`, `/usr`, `/System`, `/Library`, `/opt`,
   `/private/etc`, `/private/var/db` and `/dev`. On Linux, it is `/usr`, `/bin`, `/sbin`, the `/lib`
   directories, `/etc` and `/opt`.
-- the file that `/etc/resolv.conf` links to, so that DNS works
+- the file that `/etc/resolv.conf` links to. A step still has no DNS, because
+  [the proxy looks up names](#what-a-sandboxed-step-can-reach)
 - every directory on its `PATH`, and the install directory of each program linked from one. The
   exception is a directory that contains your home directory, the run or a
   [protected path](#protected-paths), or that is in a protected path.
@@ -347,6 +350,10 @@ later agent what to do.
   on Linux of Docker, containerd and Podman under `/run`. This holds even when `sandbox.read` or
   `sandbox.write` covers them. A step that reached one could start a container outside the
   sandbox.
+
+On macOS, the sandbox does not hide the items in your keychain, such as a login of `gh`. A step can also read the
+environment of most other programs of the same user, and the metadata of any path.
+[Runner security](runner-security.md#the-local-sandbox) has these gaps.
 
 ### Protected paths
 
@@ -397,7 +404,8 @@ folder in `sandbox.write`, such as `~/work/cache` in place of `~/work`. You can 
 ### What a sandboxed step can reach
 
 - **Other machines**: only through the runner's proxy, which
-  [refuses private addresses](#what-the-proxy-opens).
+  [refuses private addresses](#what-the-proxy-opens). The services of macOS can make
+  [a connection of their own](#the-ports-of-this-machine-on-macos).
 - **This machine on macOS**: the [free ports](#the-ports-of-this-machine-on-macos).
 - **This machine on Linux**: only the ports that `sandbox.reach` names. A step has
   [a network of its own](#the-network-of-a-step-on-linux).
@@ -545,8 +553,8 @@ an agent's own sandbox could not run inside it anyway, because Seatbelt profiles
 
 ### The startup check
 
-`tsune runner check` and `tsune runner start` run a trivial command in the sandbox before they
-take any work. If the command fails, the runner refuses to start and gives the reason. It never runs
+`tsune start`, `tsune runner start` and `tsune runner check` run a trivial command in the sandbox before they
+take any work. If the command fails, they stop and give the reason. The runner never runs
 steps without the sandbox instead.
 
 | Host | The check fails when |

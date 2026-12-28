@@ -69,7 +69,15 @@ Grafana or Prometheus. A test fails when either example names a metric that Tsun
 
 ## Export a job's events
 
-1. Write the event logs of one or more jobs to a file:
+1. Write the event log of a job to a file:
+
+   ```sh
+   tsune job events <job> > events.jsonl
+   ```
+
+   The command calls the control plane, and needs a token that can read.
+   [Follow the events of a job](commands.md#follow-the-events-of-a-job) says more.
+2. To export several jobs at once, or while no control plane runs, use the database:
 
    ```sh
    tsune admin export-events <job-id>... > events.jsonl
@@ -99,7 +107,8 @@ its state.
 
 ## Event export format
 
-`export-events` writes each job's whole log, oldest event first, with one JSON object a line:
+`tsune admin export-events` writes each job's whole log, oldest event first, with one JSON object a line. The lines of
+`tsune job events` have no `job_id`, and `seq` and `body` are strings there.
 
 | Field | What it holds |
 | --- | --- |

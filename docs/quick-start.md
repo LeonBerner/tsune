@@ -1,174 +1,189 @@
 # Quick start
 
-Run Tsune on your machine, and give it its first job. One command starts the control plane and a runner
-for the steps of the job. The result is a pull request in your repository.
+Run Tsune on your machine, and take one small change from a prompt to a merged pull request. One command
+starts the control plane and a runner for the steps of the job. An agent does the work, and you merge the result
+on GitHub.
 
-To build from source instead, see [Set up and contribute](dev/setup.md). To run Tsune in one container
-instead, see [Docker](docker.md).
-
-Tsune runs each step in a [sandbox](sandbox.md), which keeps the agents out of your home folder. If your
-machine cannot run the sandbox, `tsune start` stops and says what to do.
+Tsune runs each step in a [sandbox](sandbox.md), which closes your home folder to the agents. It has
+[some gaps](runner-security.md#the-local-sandbox), and most of them are on macOS. If your machine cannot run the
+sandbox, `tsune start` stops and says what to do.
 
 You need these:
 
-- Git
-- the GitHub CLI, signed in with `gh auth login`
-- a supported coding agent CLI on your `PATH`: `claude`, `codex`, `pi` or `agy`
+- macOS or Linux, with Git
+- the GitHub CLI, `gh`
+- Claude Code, `claude`, on your `PATH`, with a Claude subscription or an API key. You can
+  [use another agent](#use-another-agent)
+- a GitHub repository that you can push to
 - on Linux, bubblewrap and what it needs, as
   [Prepare a Linux host for the sandbox](sandbox.md#prepare-a-linux-host-for-the-sandbox) says
 
+[Docker](docker.md) runs Tsune in one container instead.
+
 ## Install Tsune
 
-> **Note:** No release of Tsune exists yet, so the install script cannot install one.
+> **Note:** No release of Tsune exists yet, so you build it from source. After the first release, the script in
+> [Install](../README.md#install) does this for you.
 
-Until the first release, build Tsune from source, as
-[Set up and contribute](dev/setup.md#build-and-run-tsune) says.
+You need Git, and Go at the version in [`.tool-versions`](../.tool-versions).
 
-Install the latest stable release for Linux or macOS (`amd64` or `arm64`):
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/LeonBerner/tsune/main/install.sh | sh
-```
-
-[Install](../README.md#install) in the README says how to check a download and how to upgrade.
-
-## Run your first job
-
-1. Give the GitHub CLI the `workflow` scope, and run `tsune init`. It writes Tsune's configuration
-   to `~/.tsune`. Replace `owner/name` with a repository that you control.
+1. Get the source, and build Tsune into a folder on your `PATH`:
 
    ```sh
-   gh auth refresh -s workflow
-   tsune init --repo owner/name --handle "$(gh api user --jq .login)" --login
+   git clone https://github.com/LeonBerner/tsune.git
+   cd tsune
+   mkdir -p ~/.local/bin
+   go build -o ~/.local/bin/tsune ./cmd/tsune
+   export PATH="$HOME/.local/bin:$PATH"
    ```
 
-   `tsune init` writes the files in [What `tsune init` writes](#what-tsune-init-writes).
-2. If you want a history of the files, run `git init` in `~/.tsune`, and commit them. Each later
-   command finds `~/.tsune` by itself, whatever directory you are in.
-3. Create an operator token and print it. You use it to sign in to the web app, and as `$TOKEN`
-   in the shell.
+2. Add the last line to the profile of your shell, such as `~/.zshrc`. A new terminal does not have it.
+3. Check that your shell finds the program:
 
    ```sh
-   TOKEN=$(tsune token create "$USER")
-   echo "$TOKEN"
+   tsune version
    ```
 
-4. Give Claude Code a token, unless all your agents use Codex or Pi. A step in the sandbox does not find your
-   login of Claude Code. Tsune copies only the logins of Codex and Pi into each run.
+This build has no web app, and this page does not need one. To have the web app too, install `just` and
+Node.js, run `just build`, and copy `bin/tsune` to the same folder.
 
-   Put this in `~/.tsune/runner.yaml` in place of `credentials: []`:
+## Prepare the logins
 
-   ```yaml
-   credentials:
-     - name: CLAUDE_CODE_OAUTH_TOKEN
-       hosts: [api.anthropic.com]
+The `workflow` scope of GitHub lets a job push a change to `.github/workflows/`. Such a change can run at once, so Tsune
+holds the push until a person [allows it](push-guard.md#allow-a-held-push).
+
+**Warning:** On macOS, do not export a token in the profile of your shell. A step in the sandbox can read the
+environment of most of your other programs. The sandbox also does not hide your keychain, and your login of `gh` can be
+there. [The local sandbox](runner-security.md#the-local-sandbox) has these gaps.
+
+1. Sign in to GitHub:
+
+   ```sh
+   gh auth login --scopes workflow
    ```
 
-   Then run `claude setup-token`, and export the token that it prints:
+   If you are signed in already, run `gh auth refresh --scopes workflow` instead.
+2. Make a token for Claude Code. The command opens the browser, and then prints the token once.
+
+   ```sh
+   claude setup-token
+   ```
+
+   A step in the sandbox does not find your own login of Claude Code, so it needs this token. If you use an API
+   key, go on with the next step.
+3. Export the token, or export your API key as `ANTHROPIC_API_KEY`:
 
    ```sh
    export CLAUDE_CODE_OAUTH_TOKEN=<the token>
    ```
 
-   A new terminal does not have this token, so export it there again, or name a
-   [file that holds it](credentials.md#keep-keys-out-of-steps) with `file:`.
+   A new terminal does not have this token, so export it there again before you start Tsune. A
+   [file can hold it](credentials.md#keep-keys-out-of-steps) too.
 
-5. Start Tsune in the same terminal. It names the harnesses that it found on `PATH`, and then its URL,
-   `http://127.0.0.1:7331`.
+## Start Tsune
 
-   ```sh
-   GH_TOKEN=$(gh auth token) tsune start
-   ```
+**Warning:** With your login of the GitHub CLI, Tsune can read, comment, change issues and pull requests, and merge
+on GitHub as you. The steps of your jobs and their agents can use the login too. To limit this, export a fine-grained
+token as `GH_TOKEN` before you start Tsune. [The login of the GitHub CLI](credentials.md#the-login-of-the-github-cli)
+says more.
 
-6. In another terminal, start a job. The agent does the work, opens a pull request, and merges it
-   once its checks pass:
-
-   ```sh
-   tsune job start --repo owner/name "Fix the toast position"
-   ```
-
-7. See how the job stands, with the command that the answer names:
+1. In the same terminal, start Tsune:
 
    ```sh
-   tsune job show <job>
+   tsune start
    ```
 
-To see in the terminal which jobs need you, use `tsune` with no command. This
-[terminal interface](commands.md#the-terminal-interface) shows one job at a time, and `q` ends it.
+2. When Tsune asks if it can use your login of the GitHub CLI, type `y` and press Enter.
+   It keeps the answer for the next start. With `GH_TOKEN`, it does not ask.
 
-To work in the web app, open `http://127.0.0.1:7331`, paste the token to sign in, and select
-**New job**. To connect another repository, use `tsune project add owner/name`.
-[Commands](commands.md#start-a-job) has each way to give a prompt.
+Tsune makes the folder `~/.tsune` for its state, and needs no settings file. It says which key the agents use,
+which agents it found, and which GitHub account it works as. It also warns that the agents can push with the token
+that Tsune uses. This holds until you give them a [token that only reads](credentials.md#which-token-an-agent-gets), such as
+`TSUNE_READ_TOKEN`. Tsune is ready when it prints its address:
 
-To start the same job with `curl`, call the [run API](run-api.md):
-
-```sh
-curl -sS -X POST http://127.0.0.1:7331/api/tsune.v1.JobService/CreateJob \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"key":"fix-1","repository":"owner/name","prompt":"Fix the toast position"}'
+```text
+tsune: control plane listening on http://127.0.0.1:7331
 ```
 
-To stop Tsune, press Ctrl+C. It ends the steps that run, and the next start runs them again.
+Leave Tsune open in this terminal. To stop it, press Ctrl+C. It ends the steps that run, and the next start runs
+them again.
 
-## Start with no settings
+## Start a job
 
-`tsune start` needs no settings file. With an empty `~/.tsune` it does these things:
+1. In another terminal, connect your repository. Replace `owner/name` with its name:
 
-- **GitHub.** Without `GH_TOKEN`, it asks once if it can use
-  [the login of the GitHub CLI](credentials.md#the-login-of-the-github-cli).
-- **Agents.** It uses `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` when you exported
-  it, and prints one line for [each key](credentials.md#keys-that-you-exported). With no key, it says how to
-  make one.
-- **The sandbox.** It runs each step in the [sandbox](sandbox.md).
-- **Repositories.** It tells you to add a repository to `github.repositories` in `~/.tsune/config.yaml`, and
-  then to run `tsune reload`.
+   ```sh
+   tsune project add owner/name
+   ```
+
+2. Start a job with a small change that you can judge at a look:
+
+   ```sh
+   tsune job start --repo owner/name "Add a sentence to the README that says hello"
+   ```
+
+The agent works on a branch of its own. Then Tsune opens a pull request, and a second agent judges its risk.
+
+## Answer in the inbox
+
+The inbox shows the jobs that need you, one at a time. While the agent works, no job needs you, so you do not have to
+wait there.
+
+1. Open the inbox:
+
+   ```sh
+   tsune
+   ```
+
+2. To see the job at work, press `w`, and then `1`. Press `l` to read what its steps print.
+   To go back, press Esc until you see the inbox.
+3. When the inbox asks `Merge?`, press `o`. Your browser opens the pull request.
+
+   ```text
+     Merge?   Press o to open #7 on github.com
+     One sentence in the README.
+     Left open: auto-merge is off. https://github.com/owner/name/pull/7
+   ```
+
+4. Read the change on GitHub, and merge the pull request there.
+
+Tsune merges nothing by itself until you turn on [auto-merge](merging.md). It looks at the pull request about
+once a minute. When it sees your merge, the job is done, and the inbox says `Somebody answered this job`. Any key
+goes on. Then `e` shows the jobs that ended, and `q` closes the inbox.
+
+If the inbox asks something else, such as `Failed`, press `l` to read what the step printed.
+[The terminal interface](terminal.md) explains each question. Each action is
+[a command](commands.md#commands-of-a-person) too, such as `tsune job show <job>`.
+
+## Use another agent
+
+The built-in agents use `claude`. Tsune also runs `codex`, `pi` and `agy`.
+
+1. Copy each agent that you want to change into your folder, for example:
+
+   ```sh
+   tsune setup eject agents/implement.md
+   ```
+
+2. Set `harness` in the copy, as [Agents and skills](agents-and-skills.md) says, and put that CLI on your `PATH`.
+3. Give the agent its key or its login. Tsune uses an exported `OPENAI_API_KEY` for Codex by itself.
+   [Credentials](credentials.md) has each other case.
+4. Stop Tsune, and start it again. It looks for agents and keys only when it starts.
+
+`tsune setup show` lists the built-in files. Each file in `agents/` that you do not change still needs `claude`.
 
 ## Next steps
 
-- **A team.** The pull request comes from whoever owns `GH_TOKEN`. For a team, use a
-  [GitHub App](github-app.md) instead. Each run then gets a token for its own repository that
-  lasts an hour, and no runner holds a GitHub token.
-- **Forgejo.** To work on repositories on a Forgejo server, such as Codeberg, see
-  [Forgejo](forgejo.md).
-- **Issues.** To start jobs by labeling GitHub issues, follow the
-  [GitHub Issues guide](github-issues.md#set-it-up). To start jobs by assigning Linear issues
-  to Tsune, follow the [Linear setup guide](linear.md#set-it-up).
-
-## What `tsune init` writes
-
-`tsune init` writes these files to `~/.tsune`, or to the directory that you name:
-
-```text
-.gitignore           the rule that hides state/
-config.yaml          the control plane
-runner.yaml          the runner that starts the steps
-```
-
-The default pipeline, its agents, its prompts and its scripts are built into the `tsune` program, so
-an update of Tsune updates them too. `tsune setup show` lists them. To change one, or to add a
-pipeline of your own, make a `factory/` directory, as [Factory](factory.md#change-a-built-in-file)
-says.
-
-It also creates `state/`, which holds the database and a token for a runner that you start on its own with
-`tsune runner start`. Git does not see what is in it, because `tsune init` adds `/state/` to `.gitignore`,
-and `state/` has a `.gitignore` of its own. If you named a directory, pass its `config.yaml` to each command with `--config`.
-
-| Flag | What it does |
-| --- | --- |
-| `--login` | Sets `credentials: []` and `login: true` in `runner.yaml`, so that each run gets a copy of your Codex and Pi logins. See [Login mode](credentials.md#login-mode) |
-| No flags | Writes starter templates, where you set `github.repositories` and `credentials` by hand. See [Credentials](credentials.md) |
-
-- **Logins.** The copy of a login is in the private home of the run. Claude Code and Antigravity have
-  their logins in the keychain, so they need a token or a key in `credentials`.
-  [Login mode](credentials.md#login-mode) has the details.
-- **API keys.** To use API keys such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` instead of logins,
-  leave out `--login`. List each key with its hosts under `credentials:` in `runner.yaml`, which
-  starts with `ANTHROPIC_API_KEY`. Export the keys where you run `tsune start`. Steps never hold the
-  keys, because the runner fills them in on the way to those hosts.
-- **Other harnesses.** The built-in agents use `claude`. To run `codex`, `pi` or `agy`, or to mix
-  harnesses across steps, copy each agent that you want to change with `tsune setup eject`, such as
-  `tsune setup eject agents/implement.md`. Set `harness` in the copy, and put that CLI on `PATH`. When
-  `claude-agent-acp` is on `PATH`, Claude Code runs through the Agent Client Protocol. See
-  [Agents](agents-and-skills.md).
-- **Workflow changes.** The `workflow` scope lets jobs push changes to `.github/workflows/`.
-  Tsune holds each of those changes until a person [allows it](push-guard.md).
+- **Your settings.** To change a default, run `tsune init`. It writes a `config.yaml` and a `runner.yaml` with
+  comments. From then on, `runner.yaml` must name the key of your agents, as
+  [Configuration](configuration.md#what-tsune-init-writes) says.
+- **Your pipeline.** A pipeline is the list of steps that a job runs. To add a step, a check or a gate where the job
+  waits for you, read [Pipelines](pipelines.md).
+- **The web app.** Build Tsune [with the web app](#install-tsune). Run `tsune token create me`, open the address of
+  Tsune in your browser, and sign in with the token that the command printed.
+- **Issues.** A label on a [GitHub issue](github-issues.md#set-it-up) can start a job, and so can a
+  [Linear issue](linear.md#set-it-up) that you give to Tsune.
+- **Forgejo.** To work on repositories on a Forgejo server, such as Codeberg, see [Forgejo](forgejo.md).
+- **A team.** The pull requests come from the account that Tsune uses. For a team, use a
+  [GitHub App](github-app.md). Each run then gets a token for its own repository that lasts an hour. Tsune can
+  run [on a VM](vm-deployment.md), and [each person](people.md) can have an account.

@@ -50,14 +50,16 @@ network that is not internal can go around it ([Network](runners.md#network)).
 For a local runner with the sandbox on, it refuses each address that is not public, unless
 [`sandbox.reach`](sandbox.md#let-steps-reach-a-private-address) names the host and port. That setting
 never opens the address in `control_plane`, but the proxy does not check the hosts in `credentials`.
-It is the only way out of a step. If the runner itself uses a proxy, that proxy looks up the names, and the runner
+It is the only way out of a step, apart from the services of macOS that [the gaps](#the-local-sandbox) name. If the
+runner itself uses a proxy, that proxy looks up the names, and the runner
 [checks less](sandbox.md#limits). Without the sandbox, the proxy refuses no address.
 
 ## Local runners
 
-Run a local runner as a dedicated OS account. If a runner shares an OS user with the control
-plane, an agent can read and change its database. It can also read
-[the token for the commands](../SECURITY.md#the-token-for-the-commands). The [VM setup](vm-deployment.md) runs the
+Run a runner that you start on its own as a dedicated OS account. If a runner without the sandbox shares an OS
+user with the control plane, an agent can read and change its database. It can also read
+[the token for the commands](../SECURITY.md#the-token-for-the-commands). On your own machine, you can choose to run
+`tsune start` as yourself, with the sandbox and [its gaps](#the-local-sandbox). The [VM setup](vm-deployment.md) runs the
 runner as `tsune-runner`, apart from the control plane's `tsune`, and installs what the sandbox needs.
 
 ## The control plane and the steps on one machine
@@ -120,12 +122,13 @@ A local runner runs every step under a Seatbelt profile on macOS, and under bubb
 `sandbox.enabled: false` in `runner.yaml` turns this off. The [VM setup](vm-deployment.md) installs
 bubblewrap, and the agents where no step can change them. See [Sandboxing local runs](sandbox.md) for what a step can read and write.
 
-With the sandbox on, a step cannot do these things:
+With the sandbox on, a step cannot do these things, apart from the gaps below and the
+[limits of the sandbox](sandbox.md#limits):
 
 - read or write a [protected path](sandbox.md#protected-paths), such as `~/.tsune`, `state/`, other runs or
   the runner's token, also when you allow a folder around it
 - read your home directory, apart from the home directories on its `PATH` and the paths that you allow
-- use the SSH agent of the runner
+- use the SSH agent of the runner, unless `sandbox.write` has [a folder around its socket](sandbox.md#limits) on Linux
 - reach container engines
 - write `factory/` beside the settings file, or the `tsune` program
 - on macOS, reach another Unix socket outside its run and its `sandbox.write` paths
@@ -138,18 +141,19 @@ The sandbox has these gaps:
 - **Data that leaves.** A step can send whatever it can read to any public host. The proxy refuses only
   private addresses.
 - **Network on macOS.** A step reaches a service that starts on this machine after the step, except on 7331
-  and the ports of the control plane. It can also reach a service that the list of macOS leaves out. The services
-  of macOS that check certificates run outside of the sandbox and can load a certificate from another machine.
-  Other machines can reach a server that a step starts on all addresses. [Limits](sandbox.md#limits) gives
-  each gap with its remedy.
+  and the ports of the control plane. It can also reach a service that the list of macOS leaves out. Other machines
+  can reach a server that a step starts on all addresses. While the control plane is off, a step can take its port, if
+  that is 49152 or higher. [Limits](sandbox.md#limits) gives each gap with its remedy.
+- **Certificates on macOS.** The services of macOS that check certificates run outside of the sandbox and can load a
+  certificate from another machine.
 - **Processes and metadata on macOS.** A step can list the host's processes with tools such as
   `pgrep` and `lsof`. It can also read the metadata of any path, such as its size and dates, even
   where it cannot read the contents. On Linux, a step sees only its own processes, and a path
   outside the sandbox is missing.
-- **Environments on macOS.** A step can read the environment that any process of the same user
+- **Environments on macOS.** A step can read the environment that most programs of the same user
   started with, and no Seatbelt rule stops it. `tsune start` and `tsune runner` hide their own:
   they take it through a pipe and start over without it. The shell, the service manager or another
-  program that started them with a secret in its environment still shows it. On macOS, name a
+  program that started them with a secret in its environment can still show it. On macOS, name a
   file with `file:` in `credentials` instead of exporting the key. Run the control plane as another
   user, with `--no-runner`.
 - **Sockets on Linux.** A step can reach a Unix socket at any path that it can see, the paths in

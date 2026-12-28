@@ -2,7 +2,8 @@
 
 One `docker run` starts the control plane and a runner in one container on your machine. Agents
 work inside the container, so they never see your home folder, your files or your logins. You
-need Docker and nothing else: no cluster, and no Docker socket.
+need Docker, a GitHub token and a credential for the agents. The commands below take the token from the GitHub CLI
+on your machine. You need no cluster, and no Docker socket.
 
 ## Start Tsune
 
@@ -34,8 +35,12 @@ Until the first release, [build the image yourself](#build-the-image-yourself).
    ```
 
 5. Open `http://localhost:7331` and sign in with the token.
-6. Set the bot's GitHub login and the repositories that jobs can work on, as in
-   [Change the configuration](#change-the-configuration).
+6. Connect a repository, and start a job in it:
+
+   ```sh
+   docker exec tsune tsune project add owner/name
+   docker exec tsune tsune job start --repo owner/name "Add a sentence to the README"
+   ```
 
 To open Tsune from your phone or another computer, read
 [Reach Tsune from another device](remote-access.md#run-it-in-a-container).
@@ -173,7 +178,7 @@ The container makes `/data/state/runner.token` when it starts and the file is mi
 2. Run the `docker run` command again. The new container uses the same volume.
 
 Stop the container before you remove it. After `docker rm -f`, which kills it, the next control
-plane waits about 30 seconds for the old one's leader lease to run out. Until then it hands out
+plane waits up to 45 seconds for the old one's leader lease to run out. Until then it hands out
 no runs.
 
 ## Environment variables
@@ -191,6 +196,8 @@ runner's `runner.yaml` from the container's environment, so there is no `runner.
 | `TSUNE_SLOTS` | The runner | How many runs at once. The default is 2. See [Slots](#slots) |
 | `TSUNE_SANDBOX` | The runner | The default is `false`. `true` also runs each step under bubblewrap. It needs three more Docker options. See [Turn on the sandbox](#turn-on-the-sandbox) |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` | The control plane | [Start jobs from Linear](linear.md) |
+| `DATABASE_URL` | The control plane | The address of a PostgreSQL database, in place of the SQLite file in `/data`. See [A token file with PostgreSQL](people.md#a-token-file-with-postgresql) |
+| `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `TSUNE_BOOTSTRAP_ADMIN` | The control plane | The OAuth app for the GitHub sign-in, and the first admin, such as `github-id:<your GitHub user ID>`. See [Reach Tsune from another device](remote-access.md#with-the-proxy-in-a-container-of-its-own) |
 | `TSUNE_PUBLIC_URL`, `TSUNE_TRUSTED_PROXIES`, `TSUNE_LISTEN`, `TSUNE_GITHUB_SIGNIN`, `TSUNE_ALLOW_TOKEN_ONLY_PUBLIC` | The control plane | How people reach the control plane through what runs in front of it, and how they sign in. They take the place of `server.public_url`, `server.trusted_proxies`, `server.listen`, `auth.github.enabled` and `auth.allow_token_only_public`. See [Reach Tsune from another device](remote-access.md) |
 | `TSUNE_PROXY_HEADER`, `TSUNE_PROXY_MATCH`, `TSUNE_PROXY_SECRET` | The control plane | Sign people in from a header that the proxy in front sets, with the secret that the proxy sends. They take the place of `auth.proxy.header` and `auth.proxy.match`. See [Sign people in at the proxy](remote-access.md#sign-people-in-at-the-proxy) |
 
@@ -322,6 +329,6 @@ container stops. `docker logs tsune` says why.
 
 | Compared with | One container gains | One container gives up |
 | --- | --- | --- |
-| A runner on your machine | Docker is the only thing to install, and a step finds none of the programs and files of your machine | `login: true`, and the macOS Seatbelt sandbox does not apply |
+| A runner on your machine | The agents and their tools come with the image, and a step finds none of the programs and files of your machine | `login: true`, and the macOS Seatbelt sandbox does not apply |
 | A Docker runner on the host | No Docker socket, and one command starts it | A fresh container for each run. Here steps share one container while they run |
 | A Kubernetes runner | No cluster to run | A pod for each run, network policies and the egress proxy |

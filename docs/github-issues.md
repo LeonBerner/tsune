@@ -15,6 +15,7 @@ watches. Choose one of these:
 | --- | --- |
 | A [GitHub App](github-app.md), set in `github.app` (recommended) | Tsune makes a short-lived installation token for each GitHub Issues call, for that repository alone. The app needs **Issues: Read and write**, which the [setup link](github-app.md#1-create-the-app) already asks for |
 | `GH_TOKEN`, or `GITHUB_TOKEN`, in the control plane's environment | The token must be able to read issues, manage labels, close issues and post comments on the watched repositories. It belongs to `github.handle`, a machine user. Give that account push access to the repositories, because GitHub assigns an issue to no one else |
+| [The login of the GitHub CLI](credentials.md#the-login-of-the-github-cli), after a yes to `tsune start` | Tsune works on the issues as you. The login must be able to do the same as the token above |
 
 Never put a token in `config.yaml`.
 
@@ -51,8 +52,8 @@ Never put a token in `config.yaml`.
 5. Put the `tsune` label on the issue, as a team member with write access to the repository.
    Within a minute, Tsune comments on the issue that it started a job. If you set
    `in_progress_label`, Tsune puts it on the issue.
-6. Open the web app's **Jobs** page. The job shows with the source **GitHub**, which is
-   `source: "github"` in the [run API](run-api.md).
+6. Run `tsune job list --source github`. It lists the job. The **Jobs** page of the web app shows it too, with the
+   source **GitHub**.
 
 If nothing happens, read the control plane's log, which says why Tsune ignored the issue. The audit
 log has each refusal as `forge.write.refused`.
@@ -78,7 +79,7 @@ people you trust.
 Startup and `tsune reload` refuse the configuration in each of these cases:
 
 - `allowed_apps` has an entry that is not an account ID.
-- Tsune has no `github.app` and no `GH_TOKEN`.
+- Tsune has no `github.app`, no `GH_TOKEN` and no yes for the login of the GitHub CLI.
 - `in_progress_label` is the same as `label`.
 - `poll_seconds` is under `10`, or `max_jobs_per_hour` is negative.
 - `github.repositories` is empty, or `github_issues.repositories` names a repository outside it.
