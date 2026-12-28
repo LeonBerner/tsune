@@ -42,6 +42,7 @@ func (s *brokenSandbox) Watch() func(bool) string { return func(bool) string { r
 const bubblewrapFails = "echo 'bwrap: no' >&2; exit 1"
 
 func TestAGitThatDoesNotStartGivesNoAnswer(t *testing.T) {
+	t.Setenv("GIT_TRACE", "1")
 	directory, _ := gittest.Repository(t)
 	git := openGit(t, gitWorkspace(t, directory))
 	question := []string{"show-ref", "--verify", "--quiet", "refs/heads/nowhere"}

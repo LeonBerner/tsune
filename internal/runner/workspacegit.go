@@ -92,7 +92,8 @@ func workspaceGitEnv(base []string) []string {
 			"GIT_TERMINAL_PROMPT", "GIT_ALLOW_PROTOCOL", "GIT_PROTOCOL_FROM_USER":
 			return true
 		}
-		return isRepositoryGitEnvironment(name)
+		// A trace on stderr would make each no of git look like a failed start.
+		return strings.HasPrefix(name, "GIT_TRACE") || isRepositoryGitEnvironment(name)
 	})
 	env = append(env,
 		"PATH="+pathOutside(os.Getenv("PATH"), runFolders()),
