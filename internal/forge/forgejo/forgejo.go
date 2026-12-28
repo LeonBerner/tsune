@@ -467,16 +467,13 @@ func (f *Forge) Access(ctx context.Context, repo forge.RepoRef) (forge.Access, e
 // Blobs reads the commit ref names, then each path's entry at that commit, so
 // every blob ID comes from the one commit.
 func (f *Forge) Blobs(ctx context.Context, repo forge.RepoRef, ref string, paths []string) (string, map[string]string, error) {
-	var commit struct {
-		SHA string `json:"sha"`
-	}
-	query := url.Values{"stat": {"false"}, "verification": {"false"}, "files": {"false"}}
-	if err := f.client.do(ctx, http.MethodGet, repoPath(repo)+"/git/commits/"+url.PathEscape(ref), query, nil, &commit); err != nil {
+	commit, err := f.client.commitOf(ctx, repo, ref)
+	if err != nil {
 		return "", nil, err
 	}
 	blobs := map[string]string{}
 	for _, path := range paths {
-		answer, err := f.client.send(ctx, http.MethodGet, repoPath(repo)+"/contents/"+escapePath(path), url.Values{"ref": {commit.SHA}}, nil, "application/json")
+		answer, err := f.client.send(ctx, http.MethodGet, repoPath(repo)+"/contents/"+escapePath(path), url.Values{"ref": {commit}}, nil, "application/json")
 		if forge.IsNotFound(err) {
 			continue
 		}
@@ -498,7 +495,7 @@ func (f *Forge) Blobs(ctx context.Context, repo forge.RepoRef, ref string, paths
 			blobs[path] = entry.SHA
 		}
 	}
-	return commit.SHA, blobs, nil
+	return commit, blobs, nil
 }
 
 func (f *Forge) File(ctx context.Context, repo forge.RepoRef, commit, path string) ([]byte, error) {

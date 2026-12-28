@@ -52,6 +52,8 @@ func (e *apiError) Error() string {
 // itself, which has no message.
 var errConflict = errors.New("the branch conflicts with its base")
 
+var errLongAnswer = fmt.Errorf("the answer from Forgejo is over %d MiB", maxResponseBytes>>20)
+
 func (c *client) do(ctx context.Context, method, path string, query url.Values, body, out any) error {
 	answer, err := c.send(ctx, method, path, query, body, "application/json")
 	if err != nil {
@@ -115,7 +117,7 @@ func (c *client) sendWith(ctx context.Context, method, path string, query url.Va
 		return nil, classify(response.StatusCode, answer)
 	}
 	if len(answer) > maxResponseBytes {
-		return nil, fmt.Errorf("the answer from Forgejo to %s %s is over %d MiB", method, path, maxResponseBytes>>20)
+		return nil, fmt.Errorf("%s %s: %w", method, path, errLongAnswer)
 	}
 	return answer, nil
 }
@@ -380,6 +382,19 @@ func (c *client) repository(ctx context.Context, repo forge.RepoRef) (repository
 	var found repository
 	err := c.do(ctx, http.MethodGet, repoPath(repo), nil, nil, &found)
 	return found, err
+}
+
+// commitOf returns the full SHA of the commit that ref names.
+func (c *client) commitOf(ctx context.Context, repo forge.RepoRef, ref string) (string, error) {
+	var found struct {
+		SHA string `json:"sha"`
+	}
+	query := url.Values{"stat": {"false"}, "verification": {"false"}, "files": {"false"}}
+	err := c.do(ctx, http.MethodGet, repoPath(repo)+"/git/commits/"+url.PathEscape(ref), query, nil, &found)
+	if err == nil && found.SHA == "" {
+		err = forge.Classify(forge.Transient, fmt.Errorf("the answer from Forgejo does not name the commit of %s", ref))
+	}
+	return found.SHA, err
 }
 
 func (c *client) pull(ctx context.Context, repo forge.RepoRef, number int) (pull, error) {

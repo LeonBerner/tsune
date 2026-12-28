@@ -47,6 +47,7 @@ contract internal/engine/example
 contract internal/factory
 contract internal/fleet
 contract internal/forge/forgejo
+contract internal/forge/forgetest
 contract internal/forge/github
 contract internal/forge/github/internal/ghclient
 contract internal/forgeauth

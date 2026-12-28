@@ -16,11 +16,9 @@ import (
 )
 
 type Host interface {
-	Forge() forge.Forge
+	FolderHost
 	Step() forge.Step
-	Repo() forge.RepoRef
 
-	SetRemote(path string)
 	// AddPull opens a pull request into main. A fork's head is in another
 	// repository.
 	AddPull(head string, state forge.PRState, fork bool) int
@@ -45,8 +43,6 @@ type Host interface {
 	// FailMerge makes a merge of the pull request fail with a 502. With lands,
 	// the merge lands first, as when a gateway loses the answer.
 	FailMerge(number int, lands bool)
-	// FailLookups makes every lookup fail from now on, as a forge's gateway does.
-	FailLookups()
 
 	// Closed has a pull request once for each request that closed it.
 	Closed() []int
@@ -89,6 +85,7 @@ func Contract(t *testing.T, newHost func(t *testing.T) Host) {
 	for _, each := range cases {
 		t.Run(each.name, func(t *testing.T) { each.check(t, newHost(t)) })
 	}
+	FolderContract(t, func(t *testing.T) FolderHost { return newHost(t) })
 }
 
 var cases = []struct {

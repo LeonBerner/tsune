@@ -321,6 +321,20 @@ func (g *GitHub) FailOn(pattern, message string) {
 	g.writeText("fail-on", pattern+"\n"+message+"\n")
 }
 
+// RefuseGraphQL makes each GraphQL query fail with an error of that type, as
+// GitHub does with the HTTP status 200.
+func (g *GitHub) RefuseGraphQL(kind, message string) {
+	g.t.Helper()
+	g.write("graphql-refusal", map[string]any{"data": map[string]any{"repository": nil}, "errors": []map[string]any{{"type": kind, "path": []string{"repository"}, "message": message}}})
+	g.writeText("graphql-message", "gh: "+message+"\n")
+}
+
+// SetTreeLimit makes GitHub cut a list of a tree off after that many entries.
+func (g *GitHub) SetTreeLimit(entries int) {
+	g.t.Helper()
+	g.writeText("tree-limit", strconv.Itoa(entries))
+}
+
 func (g *GitHub) Recover() {
 	g.t.Helper()
 	for _, name := range []string{"fail", "fail-on"} {
