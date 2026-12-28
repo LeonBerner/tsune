@@ -205,7 +205,10 @@ func TestStartRejectsInvalidFactory(t *testing.T) {
 	}
 }
 
-const runnerConfigBody = "control_plane: http://127.0.0.1:1\ntoken_file: runner.token\nlogin: true\n"
+const (
+	unsandboxedRunner = "control_plane: http://127.0.0.1:1\nsandbox:\n  enabled: false\n"
+	runnerConfigBody  = unsandboxedRunner + "token_file: runner.token\nlogin: true\n"
+)
 
 func TestKubernetesRunnerValidatesItsConfiguration(t *testing.T) {
 	path := writeConfigFile(t, t.TempDir(), "runner.yaml", "control_plane: http://127.0.0.1:1\ntoken_file: runner.token\nenv: [ANTHROPIC_API_KEY]\n\nkubernetes:\n  secret: s\n")

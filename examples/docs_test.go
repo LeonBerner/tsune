@@ -72,8 +72,8 @@ func TestExampleConfigsAndFactoryLoad(t *testing.T) {
 		if err != nil {
 			t.Fatalf("LoadRunner(examples/runner.yaml): %v", err)
 		}
-		if runnerCfg.Kind() != "local" {
-			t.Fatalf("Kind = %q, want local", runnerCfg.Kind())
+		if !runnerCfg.Local() || !runnerCfg.Sandbox.Enabled {
+			t.Fatalf("Kind = %q, want a local runner with the sandbox", runnerCfg.Kind())
 		}
 		if runnerCfg.Slots <= 0 {
 			t.Fatalf("Slots = %d, want > 0", runnerCfg.Slots)

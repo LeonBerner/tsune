@@ -77,7 +77,7 @@ class RunnerConfigTests(unittest.TestCase):
         self.assertIn("token_file: /data/state/runner.token\n", result.stdout)
         self.assertIn("slots: 2\n", result.stdout)
         self.assertIn("step_users: [tsune-step-1,tsune-step-2]\n", result.stdout)
-        self.assertNotIn("sandbox", result.stdout)
+        self.assertIn("sandbox:\n  enabled: false\n", result.stdout)
 
     def test_slots_and_the_sandbox_follow_their_variables(self):
         result = self.runner_yaml(TSUNE_SLOTS="3", TSUNE_SANDBOX="true")

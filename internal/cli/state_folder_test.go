@@ -52,7 +52,7 @@ func stateUsers() map[string]stateUser {
 		}, []string{"jobs.db"}},
 		"runner start with its token elsewhere": {func(t *testing.T, directory string) (int, string) {
 			token := writeConfigFile(t, t.TempDir(), "token", "token\n")
-			return runRunnerOnce(t, writeConfigFile(t, directory, "runner.yaml", "control_plane: http://127.0.0.1:1\ntoken_file: "+token+"\n"))
+			return runRunnerOnce(t, writeConfigFile(t, directory, "runner.yaml", unsandboxedRunner+"token_file: "+token+"\n"))
 		}, []string{"runner"}},
 	}
 }
@@ -173,7 +173,7 @@ func TestOnlyStepUsersMakeARunnerOpenItsStateFolderToPassThrough(t *testing.T) {
 			directory := t.TempDir()
 			token := writeConfigFile(t, t.TempDir(), "token", "token\n")
 
-			_, output := runRunnerOnce(t, writeConfigFile(t, directory, "runner.yaml", "control_plane: http://127.0.0.1:1\ntoken_file: "+token+"\nslots: 1\n"+settings))
+			_, output := runRunnerOnce(t, writeConfigFile(t, directory, "runner.yaml", unsandboxedRunner+"token_file: "+token+"\nslots: 1\n"+settings))
 
 			if _, err := os.Stat(filepath.Join(directory, "state")); err != nil {
 				t.Fatalf("the runner made no state folder: %v\n%s", err, output)
@@ -379,7 +379,7 @@ func TestARunnerStartsWithAStateFolderThatNobodyCanWrite(t *testing.T) {
 	}
 	directory := t.TempDir()
 	state := filepath.Dir(writeConfigFile(t, directory, "state/runner.token", "token\n"))
-	configPath := writeConfigFile(t, directory, "runner.yaml", "control_plane: http://127.0.0.1:1\ndata_directory: "+filepath.Join(t.TempDir(), "data")+"\n")
+	configPath := writeConfigFile(t, directory, "runner.yaml", unsandboxedRunner+"data_directory: "+filepath.Join(t.TempDir(), "data")+"\n")
 	changeMode(t, state, 0o500)
 	t.Cleanup(func() { changeMode(t, state, 0o700) })
 
@@ -414,7 +414,7 @@ func TestTsuneKeepsTheGitignoreThatAPersonWrote(t *testing.T) {
 func TestARunnerWithItsTokenAndDataElsewhereWritesNothingBesideItsSettings(t *testing.T) {
 	elsewhere, directory := t.TempDir(), t.TempDir()
 	token := writeConfigFile(t, elsewhere, "token", "token\n")
-	configPath := writeConfigFile(t, directory, "runner.yaml", "control_plane: http://127.0.0.1:1\ntoken_file: "+token+"\ndata_directory: "+filepath.Join(elsewhere, "data")+"\n")
+	configPath := writeConfigFile(t, directory, "runner.yaml", unsandboxedRunner+"token_file: "+token+"\ndata_directory: "+filepath.Join(elsewhere, "data")+"\n")
 
 	if code, output := runRunnerOnce(t, configPath); code != 0 {
 		t.Fatalf("runner start exits with %d:\n%s", code, output)

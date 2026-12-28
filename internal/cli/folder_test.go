@@ -610,7 +610,7 @@ func TestAFolderOfInitWorksWhereItIsAndAsTheFolderOfThePerson(t *testing.T) {
 func TestAMachineThatOnlyRunsStepsNeedsOnlyARunnerFile(t *testing.T) {
 	folder := newMachine(t)
 	fakegh.Install(t, "octo")
-	writeConfigFile(t, folder, "runner.yaml", "control_plane: http://127.0.0.1:1\nlogin: true\n")
+	writeConfigFile(t, folder, "runner.yaml", unsandboxedRunner+"login: true\n")
 	writeConfigFile(t, folder, "state/runner.token", "token\n")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -673,7 +673,7 @@ func TestARunnerSaysWhenItsAgentsCannotSignIn(t *testing.T) {
 			fakegh.Install(t, "octo")
 			t.Setenv("A_KEY", "fixture")
 			writeConfigFile(t, folder, "state/runner.token", "token\n")
-			writeConfigFile(t, folder, "runner.yaml", "control_plane: http://127.0.0.1:1\n"+test.settings)
+			writeConfigFile(t, folder, "runner.yaml", unsandboxedRunner+test.settings)
 			ctx, cancel := context.WithCancel(t.Context())
 			cancel()
 			var stderr bytes.Buffer
