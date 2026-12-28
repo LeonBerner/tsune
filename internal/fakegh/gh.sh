@@ -294,7 +294,7 @@ case "$method $endpoint" in
     entry=$(repo ls-tree "$commit" -- "$(field "$name")")
     if [ -n "$entry" ]; then
       set -- $entry
-      object="$object,\"$name\":{\"oid\":\"$3\",\"type\":\"$2\"}"
+      object="$object,\"$name\":{\"oid\":\"$3\",\"type\":\"$2\",\"mode\":$(printf %d "0$1")}"
     else
       object="$object,\"$name\":null"
     fi

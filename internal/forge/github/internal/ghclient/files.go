@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/LeonBerner/tsune/internal/forge"
 )
 
 func (c *Client) graphql(ctx context.Context, repository, operation, query string, fields []string, target any) error {
@@ -31,7 +33,23 @@ func (c *Client) graphql(ctx context.Context, repository, operation, query strin
 
 // commit is empty when ref names no commit.
 func (c *Client) Blobs(ctx context.Context, repository, ref string, paths []string) (commit string, blobs map[string]string, err error) {
-	const operation = "read blobs"
+	commit, entries, err := c.Entries(ctx, repository, ref, paths)
+	if err != nil || commit == "" {
+		return "", nil, err
+	}
+	blobs = map[string]string{}
+	for path, entry := range entries {
+		if entry.Type == "blob" {
+			blobs[path] = entry.ID
+		}
+	}
+	return commit, blobs, nil
+}
+
+// Entries leaves out a path that the commit does not have. commit is empty when
+// ref names no commit.
+func (c *Client) Entries(ctx context.Context, repository, ref string, paths []string) (commit string, entries map[string]forge.TreeEntry, err error) {
+	const operation = "read tree entries"
 	query := strings.Builder{}
 	query.WriteString("query($owner: String!, $name: String!, $ref: String!")
 	fields := []string{"ref=" + ref}
@@ -41,7 +59,7 @@ func (c *Client) Blobs(ctx context.Context, repository, ref string, paths []stri
 	}
 	query.WriteString(") { repository(owner: $owner, name: $name) { object(expression: $ref) { ... on Commit { oid")
 	for i := range paths {
-		fmt.Fprintf(&query, " p%d: file(path: $p%d) { oid type }", i, i)
+		fmt.Fprintf(&query, " p%d: file(path: $p%d) { oid type mode }", i, i)
 	}
 	query.WriteString(" } } } }")
 	var data struct {
@@ -59,22 +77,23 @@ func (c *Client) Blobs(ctx context.Context, repository, ref string, paths []stri
 	if err := decode(operation, object["oid"], &commit); err != nil {
 		return "", nil, err
 	}
-	blobs = map[string]string{}
+	entries = map[string]forge.TreeEntry{}
 	for i, path := range paths {
 		var entry *struct {
 			OID  string `json:"oid"`
 			Type string `json:"type"`
+			Mode int    `json:"mode"`
 		}
 		if found := object[fmt.Sprintf("p%d", i)]; found != nil {
 			if err := decode(operation, found, &entry); err != nil {
 				return "", nil, err
 			}
 		}
-		if entry != nil && entry.Type == "blob" {
-			blobs[path] = entry.OID
+		if entry != nil {
+			entries[path] = forge.TreeEntry{Path: path, Type: entry.Type, Mode: fmt.Sprintf("%06o", entry.Mode), ID: entry.OID}
 		}
 	}
-	return commit, blobs, nil
+	return commit, entries, nil
 }
 
 func (c *Client) File(ctx context.Context, repository, commit, path string) (text []byte, found bool, err error) {

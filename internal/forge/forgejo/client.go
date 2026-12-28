@@ -382,6 +382,16 @@ func (c *client) repository(ctx context.Context, repo forge.RepoRef) (repository
 	return found, err
 }
 
+// commitOf returns the full SHA of the commit that ref names.
+func (c *client) commitOf(ctx context.Context, repo forge.RepoRef, ref string) (string, error) {
+	var found struct {
+		SHA string `json:"sha"`
+	}
+	query := url.Values{"stat": {"false"}, "verification": {"false"}, "files": {"false"}}
+	err := c.do(ctx, http.MethodGet, repoPath(repo)+"/git/commits/"+url.PathEscape(ref), query, nil, &found)
+	return found.SHA, err
+}
+
 func (c *client) pull(ctx context.Context, repo forge.RepoRef, number int) (pull, error) {
 	var found pull
 	err := c.do(ctx, http.MethodGet, fmt.Sprintf("%s/pulls/%d", repoPath(repo), number), nil, nil, &found)
