@@ -42,7 +42,7 @@ of a step and a gate still show every job in a plan's file.
 
 Tsune writes with its own account, which can do more than the person who asks. Before it acts,
 Tsune asks the forge whether that person's own linked account may write to the repository
-([ADR 0024](adr/0024-the-forge-decides-who-may-have-jidoka-write.md)). When the project has a
+([ADR 0024](adr/0024-the-forge-decides-who-may-have-tsune-write.md)). When the project has a
 home repository, Tsune asks in the same places whether that person may read it.
 
 Tsune asks at these times:

@@ -1,19 +1,19 @@
 # 0033: Kubernetes runners keep no warm workspaces
 
-*   **Status:** Accepted. Supersedes [0023](0023-warm-workspaces-on-kubernetes-are-images.md), and amends
-    [0028](0028-a-kubernetes-runner-registers-each-run-with-the-clusters-proxy.md) on one point: a runner registers only runs
+*   **Status:** Accepted
 *   **Date:** 2026-12-23
-*   **Issue:** [#677](https://github.com/LeonBerner/jidoka/issues/677)
+*   **Issue:** [#677](https://github.com/LeonBerner/tsune/issues/677)
 
 ## Context
 
-[ADR 0023](0023-warm-workspaces-on-kubernetes-are-images.md) kept the warm workspaces of a Kubernetes
-runner as images in a registry of the operator. This only made the start of a run faster, and it
+A runner can keep a warm workspace of a project and start each run from a copy of it. The Jobs of a Kubernetes
+runner run on any node, and the runner shares no disk with them. So a Kubernetes runner once kept its warm
+workspaces as images in a registry of the operator. This only made the start of a run faster, and it
 needed all of this:
 
 - A second kind of Job, with three containers of its own, cloned the repository and ran the setup.
 - A second kind of registration with the egress proxy gave the clone a password that its setup must
-  never see ([ADR 0028](0028-a-kubernetes-runner-registers-each-run-with-the-clusters-proxy.md)).
+  never see.
 - The runner needed push access to a registry, and a registry library with its dependencies.
 - Whoever could push to that registry chose what the runs of a project start from.
 
@@ -34,8 +34,12 @@ The local and Docker runners do the same work with one store on their own disk.
 
 - **Keep the images.** The start of a run is faster. But each change to the runner, to the proxy or to
   the run request must then also work for the build.
-- **A volume for each project.** It needs a storage class that many nodes can mount at once, which
-  ADR 0023 rejected for that reason.
+- **A volume for each project.** It needs a storage class that many nodes can mount at once, or volume
+  clones, and many clusters have neither.
+- **The runner streams its own copy into every Pod.** It needs no registry, but each run would send the
+  whole workspace through the Kubernetes API server.
+- **An image volume.** It mounts an image and does not run it. It needs a recent Kubernetes, and support in
+  the container runtime under gVisor. The cost of the images stays.
 
 ## Consequences
 

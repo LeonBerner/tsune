@@ -1,16 +1,14 @@
 # 0034: The jobs row is the truth, and the event log is its history
 
-*   **Status:** Accepted. Supersedes [0009](0009-projections-from-the-event-log.md), and amends
-    [0007](0007-job-event-log.md), [0012](0012-retention-by-kind-of-data.md) and
-    [0013](0013-durable-execution-with-dbos.md): no event holds a snapshot of its job
+*   **Status:** Accepted
 *   **Date:** 2026-12-23
-*   **Issue:** [#676](https://github.com/LeonBerner/jidoka/issues/676)
+*   **Issue:** [#676](https://github.com/LeonBerner/tsune/issues/676)
 
 ## Context
 
-[ADR 0009](0009-projections-from-the-event-log.md) made the `jobs` table a projection of the event
-log. Each event held a full copy of the job's row and its human touches. Two commands read the
-copies: `jidoka admin rebuild-projections` and `import-events`. No screen, API method, metric or
+Before this decision, the `jobs` table was a projection of the event log
+([ADR 0007](0007-job-event-log.md)). Each event held a full copy of the job's row and its human touches. Two
+commands read the copies, to write the rows again and to import a job. No screen, API method, metric or
 workflow read them.
 
 The copies had a price:
@@ -30,13 +28,20 @@ transaction, from the same values. A wrong decision or a lost database file ther
 - **The event log is the history.** An event says what happened, who caused it and when. It holds no
   copy of the job.
 - **Every change to a job still appends an event**, in the same transaction. The claim of a run is
-  one of these events, as ADR 0009 decided. `TestEveryChangeToAJobAppendsAnEvent` drives a job
+  one of these events, because it was once the only
+  change that skipped the log. `TestEveryChangeToAJobAppendsAnEvent` drives a job
   through every kind of event and fails on a change that skips the log.
-- **`rebuild-projections` and `import-events` go away.** `export-events` stays, as an audit log.
-- **Retention changes no event.** Its other rules stay as ADR 0012 has them.
+- **No command writes a job from its events.** `tsune admin export-events` writes the log to a file, as an
+  audit log.
+- **Retention changes no event.** [ADR 0012](0012-retention-by-kind-of-data.md) has its rules.
 
 ## Alternatives
 
+- **Replay `jobs.Decide` over the log.** A later version of `Decide` can decide differently, and the replay
+  would then rewrite history. A log of facts must not depend on the code that reads it.
+- **Build the job from the public bodies of the events.** This computes the next job a second time, beside
+  `Decide`, and the two could disagree. The bodies would also need every column, so the public contract
+  would depend on the tables of the store.
 - **Keep the copy of the newest event only.** It is smaller, but each new column still needs the
   restore query and the list.
 - **Copy the row as opaque JSON and restore it with SQL.** Then no list needs a person. The two
@@ -49,5 +54,5 @@ transaction, from the same values. A wrong decision or a lost database file ther
   the log. The log still says what happened to the job. To get the row back, restore a backup of the
   database.
 - A job can no longer move to another database as its log
-  ([#84](https://github.com/LeonBerner/jidoka/issues/84)). Move the whole database instead.
+  ([#84](https://github.com/LeonBerner/tsune/issues/84)). Move the whole database instead.
 - The database is smaller, because an event holds only its facts.

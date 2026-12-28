@@ -6,7 +6,7 @@ gives the rules that keep it true. A change can break most of them without a fai
 ## Who can read and write
 
 The forge decides. Tsune never lets a person do more to a repository than the forge does
-([ADR 0024](../adr/0024-the-forge-decides-who-may-have-jidoka-write.md),
+([ADR 0024](../adr/0024-the-forge-decides-who-may-have-tsune-write.md),
 [ADR 0027](../adr/0027-the-forge-decides-who-may-read-a-repositorys-jobs.md)).
 
 - **Declare it.** Each method of the API sets `(tsune.v1.access)` and

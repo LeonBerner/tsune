@@ -2,14 +2,13 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-06
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#74](https://github.com/LeonBerner/jidoka/issues/74)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#74](https://github.com/LeonBerner/tsune/issues/74)
 
 ## Context
 
 The store kept two schemas. SQLite created its tables from a DDL string in
-`internal/tickets/store.go`, then added later columns with `addColumns` and ran
-cleanup statements on every start. PostgreSQL had its own list of twelve versioned
-migrations in `postgres.go`. A developer had to write every schema change twice, in
+Go, then added later columns and ran cleanup statements on every start. PostgreSQL had
+its own list of twelve versioned migrations. A developer had to write every schema change twice, in
 two styles, and nothing checked that the two engines ended up with the same tables.
 They had already drifted: SQLite had `seq` indexes that PostgreSQL lacked, and
 `projects.repo` was case-insensitive on one engine only.
@@ -35,22 +34,23 @@ history for both engines.
   replaced versions 1 to 32, and a dump of each engine's schema matched before and
   after. It keeps the number of the last version that it replaced, so a database that
   those versions built opens unchanged. A fresh database gets the same schema in one step.
-  The next change is `00033`.
-- **Old and new databases.** A database at an older version has no upgrade path: delete
-  it and start fresh ([ADR 0002](0002-no-backward-compatibility.md)). `Open` refuses a
-  database whose version is past the newest migration that it has. A newer Jidoka made that
-  database, and this build does not know its schema. Jidoka never migrates down.
+  Each later change adds one version.
+- **Old and new databases.** A database at version 32 or later gets the migrations that it lacks. One from
+  before version 32 has no upgrade path: delete it and start fresh
+  ([ADR 0002](0002-no-backward-compatibility.md)). `Open` refuses a database whose version is past the
+  newest migration that it has. A newer Tsune made that database, and this build does not know its schema.
+  Tsune never migrates down.
 - **Adding a change.** Add `NNNNN_name.sql` to both folders, with `-- +goose Up`.
-  Write no `Down` section: Jidoka never migrates down.
+  Write no `Down` section: Tsune never migrates down.
 
 ## Alternatives
 
 - **Atlas.** Atlas diffs a declared schema against a live database and plans the
   change. Atlas needs its CLI and a scratch database at development time. Its
-  declarative mode hides the SQL that a reviewer needs to read. Jidoka's changes are small
+  declarative mode hides the SQL that a reviewer needs to read. Tsune's changes are small
   and additive, so plain SQL files are enough.
-- **A hand-written runner.** That is what `postgres.go` was. goose already handles
-  version tracking, statement splitting and locking, so Jidoka gains nothing from a
+- **A hand-written runner.** PostgreSQL had one before. goose already handles
+  version tracking, statement splitting and locking, so Tsune gains nothing from a
   runner of its own.
 
 ## Consequences

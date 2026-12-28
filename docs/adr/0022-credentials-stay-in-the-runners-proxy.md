@@ -6,10 +6,9 @@
 ## Context
 
 A step's agent reads text that outsiders can write, such as issues, comments and repository files.
-That text can steer the agent. Until now every step held its forge token and the model keys in
-`env` as ordinary variables. A steered agent could print, commit or send them. Masking hides an
+That text can steer the agent. Before this decision, every step held its forge token and the model keys as
+ordinary variables. A steered agent could print, commit or send them. Masking hides an
 accident, not a step that wants a secret out.
-
 
 A tool needs a credential only in the requests it sends to one or two hosts. If something outside
 the step puts it there, the step never has to hold it.
@@ -32,38 +31,33 @@ tools that we tried.
 
 - **The runner keeps credentials, and a step holds placeholders.** `credentials:` in `runner.yaml`
   names each one and the hosts that can receive it. The runner always keeps the forge token, bound
-  to the hosts of the job's forge. Each run gets its own random placeholders.
+  to the hosts of the job's forge. Each run gets its own random placeholders. An agent gets a
+  second forge token that can only read, if the forge or the operator gives one.
 - **The runner process serves the proxy**, in `internal/egress`, so credentials reach no other
   process. A local runner listens on `127.0.0.1`. A Docker runner listens on the gateway of its
-  network on Linux, and on `127.0.0.1` behind `host.docker.internal` on macOS. `docker.proxy_url`
-  is gone, and `docker.allowed_hosts` does what an operator's own proxy was for.
-- **A Kubernetes runner's credentials stay in the cluster's egress proxy**, `jidoka-egress`, which
-  mounts their keys of the Secret. One proxy serves every run, so it cannot hold a run's forge
-  token, and a key's placeholder is the same in every run. The network policy says who can use the
-  proxy. Its certificate authority lives in memory, so a restart cuts off the active runs.
-  A Secret that kept the authority's key would avoid that, and leave a key to steal.
-- **Amended by
-  [ADR 0028](0028-a-kubernetes-runner-registers-each-run-with-the-clusters-proxy.md).** The
-  runner registers each run with the cluster's proxy. The proxy then holds the run's forge token.
-  It fills in the run's credentials only for that run, with placeholders of its own.
+  network on Linux, and on `127.0.0.1` behind `host.docker.internal` on macOS. `docker.allowed_hosts`
+  limits the hosts that its runs reach through the proxy.
+- **A Kubernetes runner's credentials stay in the cluster's egress proxy**, `tsune-egress`, which
+  mounts their keys of the Secret. The runner registers each run with the proxy. So the proxy also holds the
+  forge token of the run, and fills in the credentials of a run only for that run
+  ([ADR 0028](0028-a-kubernetes-runner-registers-each-run-with-the-clusters-proxy.md)). Its certificate
+  authority lives in memory, so a restart cuts off the active runs. A Secret that kept the authority's key
+  would avoid that, and leave a key to steal.
 - **It reads only the hosts a credential is bound to.** Every other connection is a tunnel it
   cannot see into.
 - **The runner hides its own environment.** On macOS any process of the same user, a sandboxed
   step included, can read the environment that a process started with. No Seatbelt rule stops
-  it, so `jidoka start` and `jidoka runner` pass their environment to themselves through a pipe
+  it, so `tsune start` and `tsune runner` pass their environment to themselves through a pipe
   and start over without it.
-
 
 ## Consequences
 
 - A step can still use a credential while its run lasts: spend on the model key, or do with the
   forge whatever its token allows. It cannot take the credential away.
-- A step that runs as the runner's own user without a sandbox can read the runner's files and
+- The sandbox of a local runner is on by default, and the proxy is then the way out of a step. A step that
+  runs as the runner's own user without a sandbox can read the runner's files and
   process. There the proxy protects against accidents only. The runner says so at start.
 - A tool that pins certificates, or ignores the proxy variables, sends the placeholder and fails
   to sign in. Such a key must go in `env`.
-- Steps on Kubernetes still hold their forge token, until the runner can hand the egress proxy a
-  run's token. (Amended by
-  [ADR 0028](0028-a-kubernetes-runner-registers-each-run-with-the-clusters-proxy.md), which does.)
-- Steps on E2B still hold every credential. The sandbox runs outside the runner's network, so it
-  has no way to the runner's proxy. (Jidoka removed the E2B runner later.)
+- A runner whose steps have no way to its proxy cannot follow this record. Its steps would hold every
+  credential.

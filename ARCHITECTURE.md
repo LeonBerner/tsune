@@ -13,7 +13,7 @@ TypeScript client generated from the public API contract in `api/tsune/v1`
 Domain-driven design and hexagonal architecture are the core principles
 ([ADR 0035](docs/adr/0035-domain-driven-and-hexagonal.md)). Each module owns its words, its rules and
 its data. The core says what it needs in ports, and HTTP, databases, forges and runners are adapters
-around it. The code moves to this design in steps, and the record says what does not follow it yet.
+around it. The code follows a part of this design, and the record says which part it does not follow.
 
 ## The parts
 
@@ -52,7 +52,7 @@ flowchart LR
 - **Terminal interface.** `tsune` with no command starts it. [`internal/tui`](internal/tui) has the screens
   and a port for the server. `internal/cli` fills that port through the public API.
 - **Public site.** `site/` holds a static page, apart from the binary and the web app
-  ([ADR 0030](docs/adr/0030-the-public-site-is-static-files.md)). GitHub Pages serves it at
+  ([ADR 0036](docs/adr/0036-the-public-site-is-a-placeholder.md)). GitHub Pages serves it at
   <https://tsune.dev/>.
 - **Live changes.** Edits to `config.yaml` or `factory/` apply live with `tsune reload`.
 
@@ -179,9 +179,9 @@ contracts that others can import: the public API, the runner protocol with its S
 each client can use it.
 `internal/platform/termtext` has the filters for the text of others, and fits filtered text to the width of a terminal.
 
-[ADR 0032](docs/adr/0032-modules-around-one-job-core.md) gives the layout and its reasons. The
-dependency rule is data in [`internal/archtest`](internal/archtest/imports_test.go), which fails on an
-import that breaks it.
+[ADR 0032](docs/adr/0032-modules-around-one-job-core.md) gives the rules between the parts and their reasons. It
+also names modules that the code does not have. The dependency rule is data in
+[`internal/archtest`](internal/archtest/imports_test.go), which fails on an import that breaks it.
 
 ## More to read
 

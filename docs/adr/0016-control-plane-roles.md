@@ -1,18 +1,18 @@
 # 0016: The control plane runs as roles of one binary, which share changes over PostgreSQL
 
-*   **Status:** Accepted, amended by [0037](0037-no-mcp-server.md)
+*   **Status:** Accepted
 *   **Date:** 2026-12-08
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#96](https://github.com/LeonBerner/jidoka/issues/96)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#96](https://github.com/LeonBerner/tsune/issues/96)
 
 ## Context
 
-`jidoka start` runs the whole control plane in one process: the API, the streams that watch
+By default, `tsune start` runs the whole control plane in one process. It has the API, the streams that watch
 jobs, and the leader's work behind the `control-plane` lease. The API and the streams scale
 with the number of people and runners. The leader's work does not scale, because one process
 does it at a time. To scale the API and the streams on their own, each part must run in a
 process of its own.
 
-Two parts of the control plane assumed one process:
+Two parts of the control plane assumed one process before this decision:
 
 - The streams (`WatchJobs`, `WatchJob` and the runner stream) heard of a commit from the hooks of
   the stores, in memory ([ADR 0008](0008-live-updates-over-connect-streams.md)). A stream on one
@@ -25,13 +25,14 @@ lead wakes a workflow through a DBOS client ([ADR 0013](0013-durable-execution-w
 
 ## Decision
 
-`jidoka start --role=api|scheduler|fanout|all` picks the part of the control plane that a
-process runs. `all` is the default, so a self-hosted control plane is one process as before.
+`tsune start --role=api|scheduler|fanout|all` picks the part of the control plane that a process runs.
+`all` is the default, so a self-hosted control plane is one process. With SQLite, that process also runs the
+steps ([ADR 0038](0038-first-a-tool-for-one-person.md)).
 
 | Role | Serves | Runs the leader's work |
 | --- | --- | --- |
 | `all` | Everything | Yes, when it holds the lease |
-| `api` | The API, the streams, MCP, the runner protocol, OAuth and the web app | No |
+| `api` | The API, the streams, the runner protocol, the forge reads, OAuth and the web app | No |
 | `scheduler` | `/healthz` | Yes, when it holds the lease |
 | `fanout` | `WatchJobs`, `WatchJob` and `/healthz` | No |
 
@@ -40,7 +41,7 @@ role also serves the streams. A deployment of `api` and `scheduler` is complete.
 `fanout` is an extra tier, and a proxy sends the stream paths to it.
 
 On PostgreSQL, the processes share changes over one `LISTEN`/`NOTIFY` channel,
-`database.Channel`. A process hears its own changes in memory, as before. It also sends its
+`database.Channel`. A process hears its own changes in memory. It also sends its
 changes on the channel, many to a notification, and it hears the changes of the other processes
 there. A notification names the process that sent it, so a process ignores its own. The channel
 name holds the schema. Deployments and tests that share a database in different schemas
@@ -51,19 +52,17 @@ when it wakes. A notification can get lost while the listening connection reconn
 costs the same as a missed wake under ADR 0008. The stream catches up when its client
 reconnects, and a runner looks again after its backstop.
 
-On SQLite, `jidoka start` refuses a role other than `all`. SQLite has no `NOTIFY`, and one
+On SQLite, `tsune start` refuses a role other than `all`. SQLite has no `NOTIFY`, and one
 host runs the database.
 
 ## Consequences
 
 - The `api` and `fanout` roles scale to many replicas. The `scheduler` role can run more than
   one replica, but only the lease holder works, and the others wait to take over.
-- This decision closes the fan-out between processes that ADR 0008 left open. During a rolling
-  deploy on PostgreSQL, a stream on one revision now hears commits on the other.
-
+- During a rolling deploy on PostgreSQL, a stream on one revision hears the commits on the other.
 - Each change on PostgreSQL costs one `pg_notify` call. A goroutine sends it after the commit,
   and batches the changes made since its last send.
-- `jidoka reload` reloads the process it reaches. With split roles, restart the processes
-  to change their configuration.
+- With split roles, `tsune reload` does nothing and says so, because it would reach only the process that
+  answers. Restart the processes to change their configuration.
 - `internal/e2e/roles_test.go` runs the three roles as separate processes on PostgreSQL. CI
   runs it in the PostgreSQL job.

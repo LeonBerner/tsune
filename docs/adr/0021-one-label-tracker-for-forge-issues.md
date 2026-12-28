@@ -5,13 +5,12 @@
 
 ## Context
 
-GitHub Issues (`internal/sources/github_issues.go`) and Forgejo issues
-(`internal/forge/forgejo/issues.go`) implemented the same workflow twice:
+Before this decision, GitHub Issues and Forgejo issues implemented the same workflow twice:
 
 1. List the open issues that carry the trigger label.
 2. Read who put each label on from the issue's timeline.
 3. Start (open, label, claim, comment).
-4. Read replies with Jidoka's marker left out.
+4. Read replies with Tsune's marker left out.
 5. Hand back, fail, finish and read states.
 
 Even the comments were the same text. Each copy had its own tests of the same behaviour.
@@ -19,25 +18,26 @@ Even the comments were the same text. Each copy had its own tests of the same be
 GitHub Issues also ran a third GitHub client of its own, next to `ghclient` in the GitHub forge.
 That client had `doJSON`, `Link` paging, a detector for rate limits and a token per repository.
 
-Planned work changes that workflow: pull request comments and `/jidoka` commands that start a
-fix run (#360), and forge permissions and attribution (#339 to #342). With two copies, each such
-change needs two edits and two sets of tests.
+With two copies, each change of that workflow needs two edits and two sets of tests.
 
 ## Decision
 
 - **One core, `internal/forge/labeltracker`.** `labeltracker.Tracker` implements
-  `tracker.Tracker` once. It decides which issues are Jidoka's and who gave them. It also owns
+  `tracker.Tracker` once. It decides which issues are Tsune's and who gave them. It also owns
   the start and the milestones, replies, states, the marker, and the warnings about the claim and
   the status that it logs once.
 - **A thin port per forge, `labeltracker.Host`.** It lists labelled issues, the label events of
   an issue, and the repository's comments. It reads an issue, opens or closes it, sets a status,
   adds and removes labels, comments and assigns. Each adapter builds its tracker:
   `github.NewIssues` and `forgejo.NewIssues`.
-- **Two hooks that every host fills.** The hooks are methods, not optional interfaces.
-  `SetStatus` does nothing on Forgejo, which has no issue status. `NamedAt` returns nothing on
-  GitHub, whose timeline keeps the name that a label had. Forgejo's rename rule is its `NamedAt`
-  over `tracker.LabelNames`. The rule is that a label put on before it took its current name
-  counts for no one.
+- **Hooks that every host fills.** The hooks are methods, not optional interfaces. So a host that lacks
+  something says so, and the core has no second path. `SetStatus` does nothing on Forgejo, which has no
+  issue status. `NamedAt` returns nothing on GitHub, whose timeline keeps the name that a label had.
+  `TextChangedAt` says when the text of an issue changed. Forgejo does not know it and returns
+  `ErrNoTextHistory`.
+
+  Forgejo's rename rule is its `NamedAt` over `tracker.LabelNames`. The rule is that a label put on before
+  it took its current name counts for no one.
 - **Not the Forge port.** Issue intake is a tracker concern. `forge.Forge` stays what the engine
   and steps need from a code host. The core lives under `internal/forge` so that it can use
   `RepoRef` and the forge error kinds. `internal/archtest` lets it import only `internal/forge`
@@ -65,14 +65,13 @@ change needs two edits and two sets of tests.
 - **Keep the HTTP client inside `internal/forge/github`.** Each call would be faster, but GitHub
   would keep two clients with two token rules and two error rules. The measured cost does not
   matter at a poll's interval.
-
 - **Keep two copies.** Every change to the workflow, and every test of it, would happen twice.
 
 ## Consequences
 
-- A forge whose issues a label hands over needs a `Host` of about 200 lines, mostly its wire
-  types (GitHub's is 253, Forgejo's 206). It does not need a tracker of 500 to 800 lines.
-- A rule about who may start work, such as a forge permission instead of `allowed_users`, is
-  one change in `labeltracker` and one host method.
-- `gh` must be on the control plane's `PATH` for GitHub Issues, as it already was for the GitHub
+- A forge whose issues a label hands over needs a `Host` of about 250 lines, mostly its wire
+  types. It does not need a tracker of 500 to 800 lines.
+- A rule about who may start work is one change in `labeltracker` and one host method. The rule of
+  [ADR 0024](0024-the-forge-decides-who-may-have-tsune-write.md) came in that way.
+- `gh` must be on the control plane's `PATH` for GitHub Issues, as for the GitHub
   forge.

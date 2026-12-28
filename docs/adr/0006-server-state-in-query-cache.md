@@ -2,40 +2,39 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-06
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#113](https://github.com/LeonBerner/jidoka/issues/113)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#113](https://github.com/LeonBerner/tsune/issues/113)
 
 ## Context
 
-Every screen loaded its data its own way. One used a `useEffect` with a `setTimeout` poll loop.
-Others used a status loader, a hand-written cache for Settings, or a cursor poller for run events.
-Each one handled cancellation, out-of-order replies, refetching after a change and the signed-out
-state by itself, and the app cached nothing between screens. Coder and Argo CD put server state in
-TanStack Query, and `@connectrpc/connect-query` turns each RPC of a service schema into typed hooks
-and query keys.
+Every screen loaded its data its own way before this decision. One used a `useEffect` with a `setTimeout`
+poll loop. Others used a status loader, a hand-written cache for Settings, or a cursor poller for run
+events. Each one handled cancellation, out-of-order replies, refetching after a change and the signed-out
+state by itself, and the app cached nothing between screens. Coder and Argo CD put server state in TanStack
+Query, and `@connectrpc/connect-query` turns each RPC of a service schema into typed hooks and query keys.
 
 ## Decision
 
 - **One `QueryClient` and the Connect `TransportProvider`** wrap the app (`src/api/query.tsx`).
-  Reads are `useQuery`, writes are `useMutation` (`useWrite`), and nothing calls a Connect
-  client from an effect.
+  Reads are `useQuery` and writes are `useMutation` (`useWrite`). Only the module that opens the live
+  streams, `src/api/live.ts`, calls a Connect client from an effect.
 - **Nothing is fresh, and the cache keeps unused answers for five minutes.** A screen shows the
   cached answer at once and asks again behind it. Five minutes covers a move between screens,
   and it is short enough that a screen opened after a long absence starts from a skeleton.
-  As before, the app does not retry a read. The screen says so and offers Retry, and a poll
-  asks again.
-- **Polling is `refetchInterval` on the query.** The intervals are the ones the loops had. The
-  fleet, the job, run events and automations poll every 2 s. The inbox and the setup poll every
-  10 s, and the dashboard every 15 s. #81 can drop polling with a change to one option per
-  query.
+  The app does not retry a read. The screen says so and offers Retry, and a poll asks again.
+- **The screens of a job do not poll.** The live streams refresh them
+  ([ADR 0008](0008-live-updates-over-connect-streams.md)).
+- **What no stream announces polls with `refetchInterval` on the query.** The runners, the automations, the
+  setup and the evals that run do so, each at its own interval from 2 s to 60 s. A queued job also polls,
+  because the reason why it waits depends on the runners.
 - **Polling stops in a hidden tab.** Polling pauses while the tab is hidden
   (`refetchIntervalInBackground` stays false). Every read asks again when the tab becomes
   visible or the window regains focus, through the custom `focusManager` listener in
-  `query.tsx`. The loops that this replaces kept running in hidden tabs.
-- **A write invalidates by key.** `useWrite` invalidates every read of the method's service
-  (`createConnectQueryKey({ schema, cardinality: "finite" })`, always with the cardinality,
-  [connect-query-es#449](https://github.com/connectrpc/connect-query-es/pull/449)), and waits
-  for the reads on screen to answer. A write whose answer is the new state stores it
-  instead (`useSeed`).
+  `query.tsx`.
+- **A write invalidates by key.** `useWrite` invalidates every read of the method's service, or the reads
+  that the caller names (`invalidates`). It uses `createConnectQueryKey({ schema, cardinality: "finite" })`,
+  always with the cardinality
+  ([connect-query-es#449](https://github.com/connectrpc/connect-query-es/pull/449)). Then it waits for the
+  reads on screen to answer. A write whose answer is the new state stores it instead (`useSeed`).
 - **A run's events are one query that appends.** `ListRunEvents` is a cursor over an
   append-only log. `useInfiniteQuery` would ask again for every page on each poll. The
   query function reads the cached events instead, and asks only for what follows its cursor.

@@ -2,7 +2,7 @@
 
 *   **Status:** Accepted
 *   **Date:** 2026-12-08
-*   **Epic:** [#67](https://github.com/LeonBerner/jidoka/issues/67), issue [#95](https://github.com/LeonBerner/jidoka/issues/95)
+*   **Epic:** [#67](https://github.com/LeonBerner/tsune/issues/67), issue [#95](https://github.com/LeonBerner/tsune/issues/95)
 
 ## Context
 
@@ -13,7 +13,7 @@ runner in any language.
 The runner's side of the protocol lived in `internal/agentrunner`, which no code outside this
 module can import. The only tests of the wire were the tests of that package, against its own
 fake control plane. Someone who wrote a runner had nothing to check it against. The spec could
-also drift from what Jidoka's runner did, and no test would fail.
+also drift from what Tsune's runner did, and no test would fail.
 
 ## Decision
 
@@ -22,7 +22,7 @@ also drift from what Jidoka's runner did, and no test would fail.
   lease, the event spool and the retries of a completion. The SDK imports only `api/runner/v1`.
 - **One loop and two interfaces.** `Run(ctx, Config, Executor)` is the runner's whole loop. An
   `Executor` runs one run and returns its `runnerv1.Completion`, and `EventLog` appends a run's
-  events to the spool. Jidoka's local, Docker and Kubernetes runners run on the SDK, and so does
+  events to the spool. Tsune's local, Docker and Kubernetes runners run on the SDK, and so does
   `api/runner/sdk/example`, a runner of under 150 lines.
 
 - **One conformance suite in `api/runner/conformance`.** It is a Go package, as
@@ -48,13 +48,13 @@ also drift from what Jidoka's runner did, and no test would fail.
   runner outside this module could use it. The behavior that the spec describes would also live
   in a package that others can only read.
 - **A separate repository or Go module.** A versioned module suits a protocol with outside
-  users. Jidoka has none yet, and changes the protocol together with its runners
+  users. Tsune has none yet, and changes the protocol together with its runners
   ([ADR 0002](0002-no-backward-compatibility.md)). A second module would therefore need a
   release for every change to the wire. `api/` is already the part of this module that others
   use, so the
   SDK lives beside the types that it speaks.
 - **A suite of the wire alone, with no SDK.** It would check other people's runners, but
-  Jidoka's runners would keep a private client. Anyone who writes a runner in Go would also
+  Tsune's runners would keep a private client. Anyone who writes a runner in Go would also
   write the stream, the fallback and the spool again.
 
 
@@ -62,7 +62,7 @@ also drift from what Jidoka's runner did, and no test would fail.
 
 - A runner in Go is an `Executor` and a `main` function. A runner in another language runs the
   suite from a short Go test that starts its process.
-- The suite found two places where Jidoka's runner broke the spec:
+- The suite found two places where Tsune's runner broke the spec:
   - The runner sent events again every second after the control plane refused them for good.
   - A runner whose token the control plane rejected did not ask less often within the first
     eight seconds.

@@ -20,8 +20,7 @@ rename without aliases.
   variables, the folders, the services, the images and the guides use only the new name.
 - **No old name works.** Tsune reads no variable that starts with `JIDOKA_`, no `.jidoka/` folder
   and no `jidoka/` branch. It has no alias and no fallback.
-- **Old records keep the old name.** Records 0001 to 0038 say Jidoka, and nobody edits them for the
-  name. Where an old record says Jidoka, read Tsune. A record from 0039 on says Tsune.
+- **The records use the new name too.** Only this record has the old one, because it is about the name.
 - **The versions start again.** The first release of Tsune is `0.1.0`. The history of Jidoka, to
   `v0.9.0`, stays in git.
 
@@ -31,10 +30,7 @@ rename without aliases.
   is `tsune.v1`.
 - An installation of Jidoka does not continue, and no guide moves its data. Nobody depends on one, so a
   person starts with a new folder and a new database.
-- A link to `github.com/LeonBerner/jidoka` in an old record still works, because GitHub redirects
-  it. A new repository with the old name would end the redirect.
-- The index of the records uses the new name in each row. The file name of record 0024 keeps the
-  old name.
-- The old name also stays in this record and in one sentence of `CHANGELOG.md`. A link to record 0024 has
-  the old name in its target.
+- An old link to `github.com/LeonBerner/jidoka` still works, because GitHub redirects it. A new repository
+  with the old name would end the redirect.
+- The old name stays in this record and in one sentence of `CHANGELOG.md`.
 - Until the first release of Tsune, the install script and `tsune update` cannot install a release.

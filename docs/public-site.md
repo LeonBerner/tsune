@@ -1,13 +1,12 @@
 # Public site
 
 This page is for a person who changes or publishes the public site. For now the site is one page that
-holds the place of the new landing page ([ADR 0036](adr/0036-the-public-site-is-a-placeholder.md)). The
-guides are on GitHub, and [the list of guides](README.md) starts there.
+holds the place of the new landing page. The guides are on GitHub, and [the list of guides](README.md) starts there.
 
 ## Change a page
 
 [`site/`](../site) holds the public site, which is static files
-([ADR 0030](adr/0030-the-public-site-is-static-files.md)). Its [guide](../site/AGENTS.md) lists what
+([ADR 0036](adr/0036-the-public-site-is-a-placeholder.md)). Its [guide](../site/AGENTS.md) lists what
 a page must keep.
 
 1. Serve the site, and open the address that Astro prints:
