@@ -55,8 +55,8 @@ type Policy struct {
 	user     *syscall.Credential
 }
 
-func (p Policy) Wrap(command []string, files []*os.File) (wrapped []string, inherited []*os.File, cleanup func()) {
-	return p.backend.wrap(p.launcher, p, command), files, func() {}
+func (p Policy) Wrap(command []string, files []*os.File) (wrapped []string, inherited []*os.File, cleanup func(), err error) {
+	return p.backend.wrap(p.launcher, p, command), files, func() {}, nil
 }
 
 // WrapStep is Wrap for a step, which also gets the free ports of this machine and variables of its own. It
@@ -67,11 +67,11 @@ func (p Policy) WrapStep(ctx context.Context, command []string, files []*os.File
 			return nil, nil, nil, err
 		}
 	}
-	wrapped, inherited, cleanup = p.Wrap(command, files)
-	if p.backend.stepPrefix != nil {
+	wrapped, inherited, cleanup, err = p.Wrap(command, files)
+	if err == nil && p.backend.stepPrefix != nil {
 		wrapped = append(p.backend.stepPrefix(p.scratch), wrapped...)
 	}
-	return wrapped, inherited, cleanup, nil
+	return wrapped, inherited, cleanup, err
 }
 
 func (p Policy) Protecting(root string, paths []string) Policy {

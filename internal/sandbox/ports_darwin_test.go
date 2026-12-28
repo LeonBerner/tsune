@@ -94,7 +94,7 @@ func TestAStepRunsAProgramWithAnEqualsSignInItsPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args, err := policy.WrapStep(t.Context(), []string{program})
+	args, _, _, err := policy.WrapStep(t.Context(), []string{program}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

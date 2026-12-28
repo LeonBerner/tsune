@@ -45,10 +45,10 @@ type Command struct {
 }
 
 type Sandbox interface {
-	// Wrap returns the command to start, and the files that it inherits, with the given files first. Run
-	// cleanup once, after the command ends or does not start. It does not close the given files.
-	Wrap(command []string, files []*os.File) (wrapped []string, inherited []*os.File, cleanup func())
-	// WrapStep is Wrap for a step. A step that it returns an error for does not run, and has no cleanup.
+	// Wrap puts the given files first in inherited, and without an error the caller runs cleanup once, after the
+	// command ends or does not start.
+	Wrap(command []string, files []*os.File) (wrapped []string, inherited []*os.File, cleanup func(), err error)
+	// WrapStep is Wrap for a step.
 	WrapStep(ctx context.Context, command []string, files []*os.File) (wrapped []string, inherited []*os.File, cleanup func(), err error)
 	// Watch records what the sandbox denies from now until stop. stop(true)
 	// returns text that names what was denied, for the output of a process

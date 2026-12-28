@@ -222,7 +222,9 @@ func (g workspaceGit) command(ctx context.Context, args ...string) (cmd *exec.Cm
 	}
 	argv, files, cleanup := append([]string{program, "--no-pager"}, args...), []*os.File(nil), func() {}
 	if g.sandbox != nil {
-		argv, files, cleanup = g.sandbox.Wrap(argv, nil)
+		if argv, files, cleanup, err = g.sandbox.Wrap(argv, nil); err != nil {
+			return &exec.Cmd{Err: err}, func() {}
+		}
 	}
 	cmd = exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.ExtraFiles = files

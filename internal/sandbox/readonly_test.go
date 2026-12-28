@@ -4,7 +4,6 @@ package sandbox
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -28,9 +27,8 @@ func TestStepsCannotChangeReadOnlyPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	step := func(script string) error {
-		args, _, _ := policy.Wrap([]string{"/bin/sh", "-c", script}, nil)
-		command := exec.Command(args[0], args[1:]...)
-		command.Env, command.Dir = environment, root
+		command := commandIn(t, policy, environment, "/bin/sh", "-c", script)
+		command.Dir = root
 		return command.Run()
 	}
 	for _, script := range []string{

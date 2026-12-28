@@ -17,14 +17,13 @@ type prefixSandbox struct {
 	watches, stops, explains int
 }
 
-func (s *prefixSandbox) Wrap(command []string, files []*os.File) ([]string, []*os.File, func()) {
+func (s *prefixSandbox) Wrap(command []string, files []*os.File) ([]string, []*os.File, func(), error) {
 	s.got = slices.Clone(command)
-	return append([]string{"/usr/bin/env", "SANDBOXED=yes"}, command...), files, func() {}
+	return append([]string{"/usr/bin/env", "SANDBOXED=yes"}, command...), files, func() {}, nil
 }
 
 func (s *prefixSandbox) WrapStep(_ context.Context, command []string, files []*os.File) ([]string, []*os.File, func(), error) {
-	wrapped, inherited, cleanup := s.Wrap(command, files)
-	return wrapped, inherited, cleanup, nil
+	return s.Wrap(command, files)
 }
 
 func (s *prefixSandbox) Watch() func(explain bool) string {

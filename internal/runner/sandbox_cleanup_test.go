@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,32 +19,45 @@ import (
 // pipeSandbox gives each command the end of a pipe, so its cleanup sees if a process still runs.
 type pipeSandbox struct {
 	t *testing.T
-	// notStarted is the number of the command that does not start, from 1.
-	notStarted int
-	wrapping   func()
+	// notStarted and refused are the number of a command, from 1.
+	notStarted, refused int
+	wrapping            func()
+	// before stands in the shell before the command.
+	before string
+	// limit is how long the cleanup waits for the end of each process.
+	limit time.Duration
 
-	mu               sync.Mutex
-	wrapped, cleaned int
-	written          string
+	mu                      sync.Mutex
+	asked, wrapped, cleaned int
+	written                 string
 }
 
-func (s *pipeSandbox) Wrap(command []string, files []*os.File) ([]string, []*os.File, func()) {
+var errRefused = errors.New("the sandbox refuses the command")
+
+func (s *pipeSandbox) Wrap(command []string, files []*os.File) ([]string, []*os.File, func(), error) {
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		s.t.Fatal(err)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	command = append([]string{"/bin/sh", "-c", fmt.Sprintf(`printf started, >&%d; exec "$@"`, 3+len(files)), "sh"}, command...)
-	if s.wrapped++; s.wrapped == s.notStarted {
-		command = []string{"/nowhere/program"}
+	command = append([]string{"/bin/sh", "-c", fmt.Sprintf(`printf started, >&%d; %s exec "$@"`, 3+len(files), s.before), "sh"}, command...)
+	s.asked++
+	if s.asked == s.refused {
+		_, _ = reader.Close(), writer.Close()
+		return nil, nil, nil, errRefused
+	}
+	s.wrapped++
+	if s.asked == s.notStarted {
+		// No program can start with this argument, not even nice, which macOS puts before a step.
+		command = []string{"/nowhere/program\x00"}
 	}
 	if s.wrapping != nil {
 		s.wrapping()
 	}
 	return command, append(files[:len(files):len(files)], writer), func() {
 		_ = writer.Close()
-		_ = reader.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_ = reader.SetReadDeadline(time.Now().Add(cmp.Or(s.limit, 5*time.Second)))
 		body, err := io.ReadAll(reader)
 		_ = reader.Close()
 		if err != nil {
@@ -53,12 +67,11 @@ func (s *pipeSandbox) Wrap(command []string, files []*os.File) ([]string, []*os.
 		defer s.mu.Unlock()
 		s.cleaned++
 		s.written += string(body)
-	}
+	}, nil
 }
 
 func (s *pipeSandbox) WrapStep(_ context.Context, command []string, files []*os.File) ([]string, []*os.File, func(), error) {
-	wrapped, inherited, cleanup := s.Wrap(command, files)
-	return wrapped, inherited, cleanup, nil
+	return s.Wrap(command, files)
 }
 
 func (s *pipeSandbox) Watch() func(bool) string { return func(bool) string { return "" } }
@@ -67,7 +80,9 @@ func TestEachEndOfAStepRunsTheCleanupOfTheSandbox(t *testing.T) {
 	for name, test := range map[string]struct {
 		script       string
 		timeout      time.Duration
+		idle         time.Duration
 		notStarted   int
+		refused      int
 		cancelBefore bool
 		cancelAfter  time.Duration
 		want         string
@@ -79,11 +94,13 @@ func TestEachEndOfAStepRunsTheCleanupOfTheSandbox(t *testing.T) {
 		"it is cancelled before a start": {script: "exit 0", cancelBefore: true, want: StateCancelled},
 		"it is cancelled":                {script: "sleep 30", cancelAfter: 200 * time.Millisecond, want: StateCancelled},
 		"it times out":                   {script: "sleep 30", timeout: 200 * time.Millisecond, want: StateTimedOut},
+		"it says nothing for too long":   {script: "sleep 30", idle: 200 * time.Millisecond, want: StateTimedOut},
+		"the sandbox refuses it":         {script: "exit 0", refused: 1, want: StateFailed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			sandbox := &pipeSandbox{t: t, notStarted: test.notStarted}
+			sandbox := &pipeSandbox{t: t, notStarted: test.notStarted, refused: test.refused}
 			if test.cancelBefore {
 				sandbox.wrapping = cancel
 			}
@@ -92,14 +109,14 @@ func TestEachEndOfAStepRunsTheCleanupOfTheSandbox(t *testing.T) {
 			}
 			result, _ := Execute(ctx, Options{
 				Directory: t.TempDir(), DataDirectory: t.TempDir(), Environment: os.Environ(),
-				Command: Command{Name: "step", Args: []string{"sh", "-c", test.script}, Timeout: cmp.Or(test.timeout, testTimeout)},
+				Command: Command{Name: "step", Args: []string{"sh", "-c", test.script}, Timeout: cmp.Or(test.timeout, testTimeout), IdleTimeout: test.idle},
 				Stdout:  &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Sandbox: sandbox,
 			})
 			if result.State != test.want {
 				t.Errorf("state = %s, want %s", result.State, test.want)
 			}
-			if sandbox.wrapped != 1 || sandbox.cleaned != 1 {
-				t.Errorf("%d commands had %d cleanups, want one for one", sandbox.wrapped, sandbox.cleaned)
+			if want := 1 - test.refused; sandbox.wrapped != want || sandbox.cleaned != want {
+				t.Errorf("%d commands had %d cleanups, want %d", sandbox.wrapped, sandbox.cleaned, want)
 			}
 		})
 	}
@@ -147,15 +164,17 @@ func TestEachEndOfGitRunsTheCleanupOfTheSandbox(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			try := func(ctx context.Context, notStarted int) (*pipeSandbox, error) {
-				sandbox := &pipeSandbox{t: t, notStarted: notStarted}
+			t.Parallel()
+			try := func(ctx context.Context, sandbox *pipeSandbox) (*pipeSandbox, error) {
+				sandbox.t = t
 				err := call(ctx, sandbox)
-				if sandbox.wrapped == 0 || sandbox.cleaned != sandbox.wrapped {
-					t.Errorf("without a start of command %d: %d commands had %d cleanups", notStarted, sandbox.wrapped, sandbox.cleaned)
+				if sandbox.asked == 0 || sandbox.cleaned != sandbox.wrapped {
+					t.Errorf("not started: %d, refused: %d: %d commands had %d cleanups", sandbox.notStarted, sandbox.refused, sandbox.wrapped, sandbox.cleaned)
 				}
 				return sandbox, err
 			}
-			whole, err := try(t.Context(), 0)
+			// Each command runs longer than its cleanup waits, so a cleanup before its end is an error.
+			whole, err := try(t.Context(), &pipeSandbox{before: "sleep 1;", limit: 500 * time.Millisecond})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -163,14 +182,19 @@ func TestEachEndOfGitRunsTheCleanupOfTheSandbox(t *testing.T) {
 				t.Errorf("%d of %d commands started before their cleanup", started, whole.wrapped)
 			}
 			for number := range whole.wrapped {
-				if _, err := try(t.Context(), number+1); err == nil {
+				if _, err := try(t.Context(), &pipeSandbox{notStarted: number + 1}); err == nil {
 					t.Errorf("command %d did not start, and there is no error", number+1)
 				}
+				if _, err := try(t.Context(), &pipeSandbox{refused: number + 1}); err == nil || !strings.Contains(err.Error(), errRefused.Error()) {
+					t.Errorf("the sandbox refused command %d, and the error is %v", number+1, err)
+				}
 			}
-			cancelled, cancel := context.WithCancel(t.Context())
-			cancel()
-			if _, err := try(cancelled, 0); err == nil {
-				t.Error("a cancelled call gives no error")
+			for name, after := range map[string]time.Duration{"before its start": 0, "while it runs": 300 * time.Millisecond} {
+				cancelled, cancel := context.WithTimeout(t.Context(), after)
+				if _, err := try(cancelled, &pipeSandbox{before: "exec sleep 30;"}); err == nil {
+					t.Errorf("a call that is cancelled %s gives no error", name)
+				}
+				cancel()
 			}
 		})
 	}

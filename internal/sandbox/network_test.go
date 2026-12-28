@@ -5,7 +5,6 @@ package sandbox
 import (
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -59,10 +58,7 @@ func TestStepsCannotReadTheRunnersToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args, _, _ := policy.Wrap([]string{"/bin/cat", token}, nil)
-	command := exec.Command(args[0], args[1:]...)
-	command.Env = environment
-	if output, err := command.Output(); len(output) != 0 {
+	if output, err := commandIn(t, policy, environment, "/bin/cat", token).Output(); len(output) != 0 {
 		t.Fatalf("a step read the token: %q, %v", output, err)
 	}
 }
@@ -92,10 +88,7 @@ func TestStepsReachNoUnixSocketOutsideTheirRun(t *testing.T) {
 			host, port, _ := net.SplitHostPort(listener.Addr().String())
 			flags = []string{host, port}
 		}
-		args, _, _ := policy.Wrap(append([]string{"/usr/bin/nc", "-w", "1"}, flags...), nil)
-		command := exec.Command(args[0], args[1:]...)
-		command.Env = environment
-		command.Stdin = nil
+		command := commandIn(t, policy, environment, append([]string{"/usr/bin/nc", "-w", "1"}, flags...)...)
 		done := make(chan bool, 1)
 		go func() { done <- accepted(listener) }()
 		_ = command.Run()

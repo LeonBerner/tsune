@@ -32,10 +32,7 @@ func linkTo(t *testing.T, target, name string) {
 
 func outputOf(t *testing.T, policy Policy, environment []string, script string) string {
 	t.Helper()
-	args, _, _ := policy.Wrap([]string{"/bin/sh", "-c", script}, nil)
-	command := exec.Command(args[0], args[1:]...)
-	command.Env = environment
-	output, err := command.CombinedOutput()
+	output, err := commandIn(t, policy, environment, "/bin/sh", "-c", script).CombinedOutput()
 	if _, ended := err.(*exec.ExitError); err != nil && !ended {
 		t.Fatal(err)
 	}
@@ -77,7 +74,10 @@ func bubblewrapMounts(t *testing.T, sandbox *Sandbox, root string, readOnly ...s
 	if err != nil {
 		t.Fatal(err)
 	}
-	args, _, _ := policy.Wrap([]string{"true"}, nil)
+	args, _, _, err := policy.Wrap([]string{"true"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	options, _ := bwrapOptions(t, args)
 	return options
 }
