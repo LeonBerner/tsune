@@ -18,6 +18,7 @@ import (
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
+	"github.com/LeonBerner/tsune/internal/sandboxtest"
 	"github.com/LeonBerner/tsune/internal/terminaltest"
 )
 
@@ -125,7 +126,7 @@ func wantLoginNotKept(t *testing.T, folder, output string) {
 }
 
 func TestStartAsksOnceBeforeItUsesTheLoginOfTheGitHubCLI(t *testing.T) {
-	needSandbox(t)
+	sandboxtest.Need(t)
 	folder, github := signedInMachine(t)
 	first := startAt(t)
 	first.wantQuestion(t)

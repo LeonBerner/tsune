@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/LeonBerner/tsune/internal/jobs"
-	"github.com/LeonBerner/tsune/internal/sandbox"
+	"github.com/LeonBerner/tsune/internal/sandboxtest"
 )
 
 const (
@@ -26,7 +26,7 @@ const (
 )
 
 func TestAStepOfARunnerThatSaysNothingAboutTheSandboxReachesNothingOfThePerson(t *testing.T) {
-	needSandbox(t)
+	sandboxtest.Need(t)
 	const alone = "env: [ANTHROPIC_API_KEY]\n"
 	for name, test := range map[string]struct {
 		settings string
@@ -93,13 +93,6 @@ func TestAStepOfARunnerThatSaysNothingAboutTheSandboxReachesNothingOfThePerson(t
 				t.Errorf("the file of the step: %v, and the services of the person got %d requests", err, asked.Load())
 			}
 		})
-	}
-}
-
-func needSandbox(t *testing.T) {
-	t.Helper()
-	if _, err := sandbox.New(sandbox.Options{Home: t.TempDir()}); err != nil {
-		t.Skipf("no sandbox here: %v", err)
 	}
 }
 

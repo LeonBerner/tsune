@@ -14,6 +14,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/fleet"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/runs"
+	"github.com/LeonBerner/tsune/internal/sandboxtest"
 )
 
 func startOneProcess(t *testing.T, chosen options) *crashable {
@@ -42,9 +43,22 @@ func (s *system) wantRunnerOfStart(t *testing.T) {
 	}
 }
 
+func isHeld(t *testing.T, path string) bool {
+	t.Helper()
+	file, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return false
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	return syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil
+}
+
 func TestARunThatTheEndOfTheProcessCutsShortPassesAfterTheNextStart(t *testing.T) {
-	for name, end := range map[string]func(t *testing.T, c *crashable, jobID string, step int){
-		"Ctrl+C": func(t *testing.T, c *crashable, jobID string, step int) {
+	for name, end := range map[string]func(t *testing.T, c *crashable, jobID string, lives func() bool){
+		"Ctrl+C": func(t *testing.T, c *crashable, jobID string, lives func() bool) {
 			if err := c.process.Process.Signal(os.Interrupt); err != nil {
 				t.Fatal(err)
 			}
@@ -56,32 +70,31 @@ func TestARunThatTheEndOfTheProcessCutsShortPassesAfterTheNextStart(t *testing.T
 			if code := c.process.ProcessState.ExitCode(); code != 0 {
 				t.Errorf("exit code = %d, want 0", code)
 			}
-			if err := syscall.Kill(step, 0); err != syscall.ESRCH {
-				t.Errorf("the step lives on after the process: %v", err)
+			if lives() {
+				t.Error("the step lives on after the process")
 			}
 			if history, err := c.store.RunsOf(t.Context(), jobID); err != nil || len(history) == 0 || history[0].Status != runs.Interrupted {
 				t.Fatalf("runs = %+v, err = %v; want the run reported before the server ended", history, err)
 			}
 			c.start(t)
 		},
-		"a crash": func(t *testing.T, c *crashable, _ string, step int) {
+		"a crash": func(t *testing.T, c *crashable, _ string, lives func() bool) {
 			c.restart(t)
-			eventually(t, "the step of the dead process to stop", func() bool { return syscall.Kill(step, 0) == syscall.ESRCH })
+			eventually(t, "the step of the dead process to stop", func() bool { return !lives() })
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			sandboxtest.Need(t)
 			output := t.TempDir()
-			c := startOneProcess(t, options{factory: lingeringFactory(output)})
-			job, step := c.startJob(t, "api:lingering", "lingering"), 0
-			eventually(t, "the step to start", func() bool {
-				body, _ := os.ReadFile(filepath.Join(output, "pid"))
-				_, err := fmt.Sscan(string(body), &step)
-				return err == nil
+			c := startOneProcess(t, options{
+				factory: lingeringFactory(output),
+				runner:  fmt.Sprintf("sandbox:\n  read: [%q]\n  write: [%q]\n", os.Args[0], output),
 			})
-			t.Cleanup(func() { _ = syscall.Kill(-step, syscall.SIGKILL) })
-			time.Sleep(time.Second)
+			lives := func() bool { return isHeld(t, filepath.Join(output, "held")) }
+			job := c.startJob(t, "api:lingering", "lingering")
+			eventually(t, "the step to start", lives)
 
-			end(t, c, job.ID, step)
+			end(t, c, job.ID, lives)
 
 			c.waitForState(t, job.ID, jobs.Done)
 			if history, err := c.store.RunsOf(t.Context(), job.ID); err != nil || len(history) != 2 || history[0].Status != runs.Interrupted || history[1].Status != runs.Succeeded {
@@ -92,7 +105,7 @@ func TestARunThatTheEndOfTheProcessCutsShortPassesAfterTheNextStart(t *testing.T
 }
 
 func TestAStepReadsNoFileOfTheServerInItsProcess(t *testing.T) {
-	needSandbox(t)
+	sandboxtest.Need(t)
 	const files = "jobs.db jobs.db-wal jobs.db-shm config.yaml runner.yaml state/commands.token"
 	c := startOneProcess(t, options{
 		runner: "sandbox:\n  read: [.]\n",

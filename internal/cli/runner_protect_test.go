@@ -17,14 +17,12 @@ import (
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/fakegh"
 	"github.com/LeonBerner/tsune/internal/runner"
-	"github.com/LeonBerner/tsune/internal/sandbox"
+	"github.com/LeonBerner/tsune/internal/sandboxtest"
 )
 
 func newRunnerFolder(t *testing.T) string {
 	t.Helper()
-	if _, err := sandbox.New(sandbox.Options{Home: t.TempDir()}); err != nil {
-		t.Skipf("no sandbox here: %v", err)
-	}
+	sandboxtest.Need(t)
 	fakegh.Install(t, "tsune-bot")
 	t.Setenv("GH_TOKEN", "fixture")
 	t.Setenv("SSH_AUTH_SOCK", "")

@@ -18,6 +18,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/database"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	jobstore "github.com/LeonBerner/tsune/internal/jobs/store"
+	"github.com/LeonBerner/tsune/internal/sandboxtest"
 )
 
 func TestOnANewMachineOneCommandTakesAJobToItsPullRequest(t *testing.T) {
@@ -28,7 +29,7 @@ func TestOnANewMachineOneCommandTakesAJobToItsPullRequest(t *testing.T) {
 
 func runOnANewMachine(t *testing.T, flags ...string) {
 	const ofThePerson, ofTheServer = "must-not-leak-login", "must-not-leak-metrics"
-	needSandbox(t)
+	sandboxtest.Need(t)
 	found := prepare(t, options{claude: claudeScript, noFactory: true})
 	if len(flags) > 0 {
 		t.Setenv("GH_TOKEN", "")

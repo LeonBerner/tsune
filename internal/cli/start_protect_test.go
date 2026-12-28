@@ -11,19 +11,12 @@ import (
 
 	"github.com/LeonBerner/tsune/internal/config"
 	"github.com/LeonBerner/tsune/internal/fakegh"
-	"github.com/LeonBerner/tsune/internal/sandbox"
+	"github.com/LeonBerner/tsune/internal/sandboxtest"
 )
-
-func needSandbox(t *testing.T) {
-	t.Helper()
-	if _, err := sandbox.New(sandbox.Options{Home: t.TempDir()}); err != nil {
-		t.Skipf("no sandbox here: %v", err)
-	}
-}
 
 func newMachineWithASandbox(t *testing.T) (folder string) {
 	t.Helper()
-	needSandbox(t)
+	sandboxtest.Need(t)
 	folder = newMachine(t)
 	fakegh.Install(t, "octo")
 	return folder
