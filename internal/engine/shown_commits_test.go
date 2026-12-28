@@ -11,19 +11,23 @@ import (
 	"github.com/LeonBerner/tsune/internal/runs"
 )
 
-func TestAnApprovalWithNoBranchOnTheForgeCountsOnlyIfTheGateShowsEachCommit(t *testing.T) {
+func TestAnApprovalWithNoBaseBranchCountsOnlyIfTheGateShowsEachCommit(t *testing.T) {
 	for name, test := range map[string]struct {
-		baseRef, baseSHA string
-		counts           bool
+		baseRef, baseSHA, branch string
+		counts                   bool
 	}{
-		"a base branch":                        {"origin/main", outside, true},
-		"no base branch, and no other commits": {"", "", true},
-		"no base branch":                       {"", outside, false},
+		"a base branch":                               {"origin/main", outside, "", true},
+		"no base branch, and no other commits":        {"", "", "", true},
+		"no base branch":                              {"", outside, "", false},
+		"no other commits, and a branch on the forge": {"", "", foreign, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, job := jobWithGates(t, gated(bothGates))
 			saved := &runnerv1.Checkpoint{FailedStep: "g1", HeadSHA: "head", BranchHead: "pushed", BaseRef: test.baseRef, BaseSHA: test.baseSHA}
 			complete(t, e, startsAt(t, e, "").RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: "g1", Checkpoint: saved})
+			if test.branch != "" {
+				branchAt(e, job, test.branch)
+			}
 			if !test.counts {
 				if err := approvalOf(t, e, job); err == nil || !strings.Contains(err.Error(), "base branch") {
 					t.Fatalf("err = %v, want it to ask for the base branch", err)
