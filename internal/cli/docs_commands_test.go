@@ -14,7 +14,7 @@ import (
 
 var (
 	textBlock     = regexp.MustCompile("(?ms)^ *```text\n.*?^ *```")
-	notACommand   = regexp.MustCompile(`"[^"$\n]*"|'[^'\n]*'|(?m:(?:^|\s)#.*$)`)
+	notACommand   = regexp.MustCompile(`"[^"$\n]*(?:\$\w+[^"$\n]*)*"|'[^'\n]*'|(?m:(?:^|\s)#.*$)`)
 	inCode        = regexp.MustCompile("(?ms)^ *```.*?^ *```|`[^`]+`")
 	commandEnds   = regexp.MustCompile(`\$\(|[|;&()\n]`)
 	beforeCommand = regexp.MustCompile("^[`\\s]*(?:(?:\\$|- run:|run:|export|exec|sudo|[A-Z_]+=\\S*) +)*")
