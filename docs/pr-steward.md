@@ -100,8 +100,8 @@ For each failure, while the job has retries left, the control plane does these t
 
 The database keeps the count across restarts of the control plane. When the retries are used up,
 Tsune marks the job `failed` after a failed check, or leaves the pull request open after a
-conflict. Then it notifies a person. Insights does not count these automatic runs as
-`reruns` by a person.
+conflict. Then it notifies a person. `GetStats` of the API does not count these automatic
+runs as `reruns` by a person.
 
 The fix run's prompt tells the agent to fetch `origin` and merge the job's target base ref. That is
 `refs/remotes/origin/<base_branch>` when `base_branch` is set, or `refs/remotes/origin/HEAD` otherwise.
