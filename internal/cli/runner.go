@@ -132,6 +132,9 @@ func warnAboutSignIn(stderr io.Writer, runnerConfig agentrunner.Settings, settin
 	remedy += " in " + settings
 	if runnerConfig.InServer() && runnerConfig.TakesExportedKeys() {
 		remedy = "export a key such as ANTHROPIC_API_KEY and start again, " + remedy
+		if _, err := exec.LookPath("claude"); err == nil {
+			remedy = "for Claude Code, run claude setup-token, export the token as CLAUDE_CODE_OAUTH_TOKEN, and start again"
+		}
 	}
 	fmt.Fprintf(stderr, "tsune: warning: the agents of this runner have no way to sign in; %s\n", remedy)
 }
