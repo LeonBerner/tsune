@@ -4,9 +4,6 @@ server:
   # Relative paths are read from this file's directory. Tsune writes its
   # state under state/, which has a .gitignore of its own.
   database: state/jobs.db
-  # durable runs each job as a DBOS workflow in the same database, so a crash
-  # mid-wait loses nothing. See docs/configuration.md.
-  # orchestrator: builtin
   # The folder with your factory files, over the built-in ones. It must exist
   # when you set it here.
   # factory: factory
