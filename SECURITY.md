@@ -294,7 +294,7 @@ The control plane may face the internet. Tsune supports these three deployments:
 
 - The [VM deploy](docs/vm-deployment.md) keeps it on `127.0.0.1`, and you reach it over SSH.
 - [One container](docs/docker.md) publishes it on the host's `127.0.0.1` only.
-- [Kubernetes](docs/local-factory/continuous-deployment.md) reaches it through an authenticated
+- [Kubernetes](docs/gke-releases.md) reaches it through an authenticated
   port-forward.
 
 Publish the one container more widely only behind HTTPS, with a public `server.public_url`. With a

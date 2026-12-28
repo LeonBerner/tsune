@@ -9,7 +9,7 @@ again.
 `deploy.py` only updates images, so the installation must exist before the first release.
 
 1. Apply `deploy/kubernetes/control-plane-gke` once.
-2. Create the Secrets that [Runners](../runners.md#run-the-runner-in-the-cluster) lists.
+2. Create the Secrets that [Runners](runners.md#run-the-runner-in-the-cluster) lists.
 3. Put `config.yaml` on the state volume. If you changed or added factory files, put the factory
    directory there too.
 4. In `config.yaml`, set `listen` to a Pod address, such as `0.0.0.0:7341`.

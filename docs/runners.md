@@ -266,7 +266,7 @@ them to `allowed_hosts` and run `tsune kubernetes install` again.
 control plane image.
 
 1. If the control plane has a `server.public_url`, change `control_plane` in `resources.yaml`, as in
-   [Give the runner an address that works](local-factory/continuous-deployment.md#give-the-runner-an-address-that-works).
+   [Give the runner an address that works](gke-releases.md#give-the-runner-an-address-that-works).
 2. Apply the overlay.
 3. Create the Secret `tsune-github` in the namespace `tsune-system`. Its key `GH_TOKEN` has the token of the
    control plane, which does not start without this Secret.

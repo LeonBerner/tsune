@@ -19,7 +19,7 @@ then how it works. To run a first job, start with the [quick start](quick-start.
 | [Configuration](configuration.md) | Look up every setting of `config.yaml` and `runner.yaml` |
 | [Commands](commands.md) | Look up every command, its exit codes and its JSON |
 | [Monitoring](monitoring.md) | Send job traces, scrape metrics, and export a job's events |
-| [GKE releases](local-factory/continuous-deployment.md) | Release new images to a GKE cluster, with a backup first |
+| [GKE releases](gke-releases.md) | Release new images to a GKE cluster, with a backup first |
 
 ## Connect a forge and a tracker
 
