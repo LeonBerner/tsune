@@ -68,7 +68,7 @@ you say yes. You need a Tsune that runs a job, as in the [quick start](quick-sta
    ```
 
 The job then opens the pull request. `tsune` with no command shows the same job and its gate in the
-[terminal interface](commands.md#the-terminal-interface).
+[terminal interface](terminal.md).
 
 | If this happens | Do this |
 | --- | --- |
