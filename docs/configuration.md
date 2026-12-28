@@ -330,8 +330,13 @@ With [the runner of `tsune start`](runners.md#the-runner-of-tsune-start), a relo
 changes. That runner closes the paths of the control plane to its steps once, at the start:
 
 - a `server.factory` that names another folder
-- a `github.app` whose `private_key_file` names another file. No other change in that `github.app` applies either.
-  A new key in the same file and a new `private_key_command` still apply.
+- a `github.app` whose `private_key_file` names another file, or whose `private_key_command` has a new absolute
+  path. No other change in that `github.app` applies either, and `github.handle` keeps its old value too.
+  A new key in the same file and any other new `private_key_command` still apply.
+
+If `server.factory` or a path in `private_key_command` is a link that now leads to another place, the reload
+fails and changes nothing. An update of the program that the command names can move such a link too. Restart
+Tsune to use the new place.
 
 A change to one of the [environment variables](#environment-variables) of the control plane process
 also needs a restart.

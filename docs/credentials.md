@@ -1,7 +1,8 @@
 # Credentials
 
 A credential is an environment variable that a tool already reads, such as `ANTHROPIC_API_KEY`.
-Credentials live on runners, and the control plane never holds a credential that a step uses.
+Credentials live on runners. The control plane never gets them from a runner that you start on its own. With
+`tsune start`, one process is the control plane and the runner, so it holds the credentials of the steps too.
 `runner.yaml` gives a credential to steps in one of two ways:
 
 - **`credentials`** keeps the value with the runner, and steps hold a placeholder. Use it for a key

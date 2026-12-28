@@ -164,8 +164,10 @@ The sandbox has these gaps:
 - **Files of the control plane in other places.** The runner of `tsune start` protects them. A runner that
   starts on its own does not read `config.yaml`. For it, name a database, a key of a GitHub App or a TLS key
   outside `state/` in [`sandbox.deny`](sandbox.md#close-a-path-to-every-step). Keep its `server.factory` elsewhere
-  out of `sandbox.write`. For both, keep a script that `private_key_command` starts out of
-  `sandbox.write`.
+  out of `sandbox.write`.
+- **A script for the key of the GitHub App.** The runner of `tsune start` keeps steps from a change to a script in
+  `private_key_command` only if the command names it with an absolute path. With another name, or with a runner that
+  starts on its own, keep the script out of `sandbox.write`.
 - **Keychain on macOS.** The sandbox does not close off the keychain. The profile allows the macOS
   security services that TLS needs, and a step's keychain queries reach them. Do not rely on the
   sandbox to hide keychain items from a step.

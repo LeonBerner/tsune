@@ -631,6 +631,9 @@ runner that gives the level, or lower the pipeline's `isolation:`.
 - **A factory in another place**: a runner that starts on its own does not read `config.yaml`, so it does not
   know `server.factory`. Each runner, also the one of `tsune start`, does not follow the links in the factory or
   deeper in `~/.tsune`. Keep these folders out of `sandbox.write`, and add a secret one to `sandbox.deny`.
+- **A link to the factory that you move**: the runner of `tsune start` checks at its start that no step can write
+  into the factory. `tsune reload` refuses a link that now leads to another place. But `tsune eval start` and the
+  page with the changes of the factory read the new place at once. Do not move this link into `sandbox.write`.
 - **A link that starts `tsune` on Linux**: the runner knows the program, but not the link that started it. Keep
   the folder of the link out of `sandbox.write`.
 - **What the tests do not run on Linux**: they run the protected paths and the SSH agent in a real sandbox. For

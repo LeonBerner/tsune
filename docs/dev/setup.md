@@ -126,6 +126,7 @@ a package that needs a database, `git` or a server.
 | `GIT_CONFIG_GLOBAL=/dev/null` | Set it on a machine that signs commits. |
 | `TEST_POSTGRES_URL` | Runs the store tests on PostgreSQL instead of SQLite. Its user must be able to create databases. |
 | `TSUNE_TEST_ONLY_POSTGRES=1` | Skips the tests that open only SQLite |
+| `TSUNE_TEST_SANDBOX=required` | Fails the tests that call `sandboxtest.Need`, in place of a skip, on a machine that cannot run the sandbox. The Linux tests of CI set it. |
 
 ### Which level tests a behavior
 

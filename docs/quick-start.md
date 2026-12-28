@@ -70,6 +70,9 @@ curl -fsSL https://raw.githubusercontent.com/LeonBerner/tsune/main/install.sh | 
    export CLAUDE_CODE_OAUTH_TOKEN=<the token>
    ```
 
+   A new terminal does not have this token, so export it there again, or name a
+   [file that holds it](credentials.md#keep-keys-out-of-steps) with `file:`.
+
 5. Start Tsune in the same terminal. It names the harnesses that it found on `PATH`, and then its URL,
    `http://127.0.0.1:7331`.
 

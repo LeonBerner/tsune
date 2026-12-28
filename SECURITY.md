@@ -111,12 +111,6 @@ default, keeps the steps away from the files, the memory and the address of the 
 [The control plane and the steps on one machine](docs/runner-security.md#the-control-plane-and-the-steps-on-one-machine)
 says what is protected, what is open and how to separate them.
 
-#### The login of the GitHub CLI
-
-Tsune uses the login that the GitHub CLI stored only after a yes from you. That login can often do more than
-Tsune needs. [The login of the GitHub CLI](docs/credentials.md#the-login-of-the-github-cli) says how to limit
-it.
-
 #### One token for many repositories
 
 One token reaches many repositories. A prompt injection in one repository can reach any other
@@ -128,9 +122,9 @@ on the control plane.
 
 #### The login of the GitHub CLI
 
-The control plane uses the login that the GitHub CLI stored only after a yes from you. That login can often do
-more than Tsune needs. [The login of the GitHub CLI](docs/credentials.md#the-login-of-the-github-cli) says how
-to limit it.
+Tsune uses the login that the GitHub CLI stored only after a yes from you. That login can often do more than
+Tsune needs. [The login of the GitHub CLI](docs/credentials.md#the-login-of-the-github-cli) says how to limit
+it.
 
 #### Tokens for agents outside Tsune
 
