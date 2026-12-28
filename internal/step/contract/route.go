@@ -56,10 +56,6 @@ var (
 	}
 )
 
-func (p Playbook) Title() string { return playbooks[p] }
-
-func (p Principle) Title() string { return principles[p] }
-
 type Route struct {
 	Playbook   Playbook    `json:"playbook"`
 	Reason     string      `json:"reason"`

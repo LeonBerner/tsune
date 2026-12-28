@@ -223,6 +223,17 @@ func TestAScreenshotsFileThatIsNotValidSaysWhyAndPushesNothing(t *testing.T) {
 	}
 }
 
+func TestTheReasonForNoScreenshotsLeavesOutThePathOfTheControlDirectory(t *testing.T) {
+	control := t.TempDir()
+	if err := os.Mkdir(filepath.Join(control, contract.ScreenshotsFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want := "Body\n\n## Screenshots\n\nThe screenshots cannot be shown: `screenshots.json cannot be read: is a directory`\n"
+	if body, calls := addWithoutGit(t, control); body != want || len(calls) != 0 {
+		t.Fatalf("body =\n%s\nwant\n%s\ncalls = %v", body, want, calls)
+	}
+}
+
 func TestTheReasonForNoScreenshotsIsShort(t *testing.T) {
 	control := t.TempDir()
 	write(t, filepath.Join(control, contract.ScreenshotsFile), `{"`+strings.Repeat("x", 60<<10)+`":1}`)
