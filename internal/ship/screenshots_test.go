@@ -171,7 +171,7 @@ func TestScreenshotsThatCannotBeShownSayWhy(t *testing.T) {
 				Git: workspaceGit(workspace), Log: &log, Control: control, JobID: jobID,
 				URL: func(commit, file string) string { return commit + "/" + file },
 			})
-			want := "Shows retry counts.\n\n## Screenshots\n\nThe screenshots cannot be shown: " + test.want + "\n"
+			want := "Shows retry counts.\n\n## Screenshots\n\nThe screenshots cannot be shown: `" + test.want + "`\n"
 			if body != want {
 				t.Fatalf("body =\n%s\nwant\n%s", body, want)
 			}
@@ -206,8 +206,10 @@ func TestABodyWithoutScreensStaysAsItIs(t *testing.T) {
 func TestAScreenshotsFileThatIsNotValidSaysWhyAndPushesNothing(t *testing.T) {
 	for name, test := range map[string]struct{ file, want string }{
 		"a path": {`{"screens":[{"name":"Jobs","light":"../jobs.png","dark":"jobs-dark.png"}]}`,
-			`screenshots.json screen 1 names the screenshot "../jobs.png", which is not a PNG file name such as jobs-light.png`},
-		"not JSON": {`screens`, "screenshots.json is not valid JSON: invalid character 's' looking for beginning of value"},
+			"`screenshots.json screen 1 names the screenshot \"../jobs.png\", which is not a PNG file name such as jobs-light.png`"},
+		"a mention and an image": {"{\"\\n\\n`@octocat ![x](https://example.com/a.png)\":1}",
+			"``screenshots.json is not valid JSON: json: unknown field \"\\n\\n`@octocat ![x](https://example.com/a.png)\"``"},
+		"not JSON": {`screens`, "`screenshots.json is not valid JSON: invalid character 's' looking for beginning of value`"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			control := t.TempDir()

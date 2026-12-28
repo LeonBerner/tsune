@@ -77,6 +77,10 @@ The pull request shows it, so a reviewer can see how the work was done:
 
 ## Screenshots
 
+If screenshots.json exists in the control directory and you take no
+screenshots in this run, remove it. An earlier run wrote it, and its pictures
+are gone.
+
 When you follow the Frontend playbook, keep the final screenshots in
 `"$TSUNE_DIR/screenshots/"`. List each screen that you changed in
 screenshots.json in the control directory, so that the pull request shows each

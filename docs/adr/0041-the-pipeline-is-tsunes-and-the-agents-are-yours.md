@@ -44,8 +44,8 @@ become short and neutral, and a person can replace them.
 Our own way of working becomes a template: a folder in this repository that is not in the program. A person copies it
 into `~/.tsune` with one command, and then owns the copy. A test checks that the template loads.
 
-The route goes away, because it reports on playbooks that the program no longer knows. The screenshots, which are in
-the same file today, get a file of their own.
+The route goes away, because it reports on playbooks that the program no longer knows. The screenshots, which
+were in the same file, have a file of their own.
 
 ### Two levels with one layout
 
@@ -215,7 +215,7 @@ The program of today differs from the decision in these points. A row goes when 
 | Point | Today |
 | --- | --- |
 | Skills in the program | `skills/embed.go` puts the `core` skill in the binary, and the `implement` and `review` agents read it |
-| The route | The agent writes `route.json`, and the pull request and the job page show it. The same file lists the screenshots |
+| The route | The agent writes `route.json`, and the pull request and the job page show it |
 | The template | It does not exist |
 | The folder of the person | It is `~/.tsune/factory` |
 | `work:` and `skills:` in a pipeline | The loader refuses both keys |

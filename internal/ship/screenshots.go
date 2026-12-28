@@ -72,7 +72,8 @@ func AddScreenshots(ctx context.Context, body string, options ScreenshotOptions)
 	}
 	section := "## Screenshots\n\n"
 	if err != nil {
-		section += "The screenshots cannot be shown: " + contract.Note(err) + "\n"
+		// GitHub sends a mention also when its @ is escaped, but not in a code span.
+		section += "The screenshots cannot be shown: " + codeSpan(contract.Note(err)) + "\n"
 	} else {
 		section += screenshotTable(shown, func(file string) string { return options.URL(commit, file) })
 	}
