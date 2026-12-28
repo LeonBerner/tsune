@@ -69,3 +69,6 @@ Look for these faults:
 
 Keep one PNG for each screen, color scheme and side, named for all three. Examples are
 `jobs-board-before-light.png` and `jobs-board-light.png`.
+
+If your environment asks for a list of the screens, such as `screenshots.json`, write it in the
+form that your environment gives.

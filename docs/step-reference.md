@@ -131,8 +131,10 @@ with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdou
   See [Work across repositories](linked-jobs.md#work-across-repositories-as-one-piece-of-work).
 - **Parent job.** If `$TSUNE_PARENT_JOB_URL` is set, the last line of the body links the job that
   started this one.
-- **Route.** The body ends with the route from `route.json`, if there is one, after the
-  screenshots that it lists. See [Control files](#control-files).
+- **Screenshots.** If `screenshots.json` lists screens, the body shows them. See
+  [Screenshots](#screenshots).
+- **Route.** The body ends with the route from `route.json`, if there is one. See
+  [Route](#route).
 - **Job.** Then comes a line that names the job and the
   [starter of the job](people.md#who-started-the-job). If `$TSUNE_JOB_URL` is set, the line links
   the job. A new pull request is assigned to the starter. The pull request of an eval job has no
@@ -227,13 +229,14 @@ commit never picks them up. Each file must be a regular file of at most 64 KiB, 
 | `prompt.md` | The request of the job and the replies, which Tsune writes |
 | `result.md` | When every step passes, its text is the result of the job. Without it, the result is "Every step passed." When a step fails after it wrote this file, the text says why the job failed |
 | `assumptions.md` | The choices that the agent made with nobody to ask. The publish step adds the list to the pull request under **Assumptions** |
-| `route.json` | How an agent did its step. See [Route](#route). `tsune pr open` adds it to the body of the pull request as a **Route** section. The runner reports it when the run ends, and the job page shows it on the **Route** tab of the agent steps of the run, without the screens. A file that breaks the rules, has another field, or names a playbook or principle that Tsune does not ship shows in the body as not valid. The pull request still opens |
+| `route.json` | How an agent did its step. See [Route](#route). `tsune pr open` adds it to the body of the pull request as a **Route** section. The runner reports it when the run ends, and the job page shows it on the **Route** tab of the agent steps of the run. A file that breaks the rules, has another field, or names a playbook or principle that Tsune does not ship shows in the body as not valid. The pull request still opens |
 | `review.json` | What a review step found: its `verdict`, a `summary` and its `findings`. The runner reads it after each step and reports each review when the run ends, for the [reviews of later runs](pr-steward.md#repeat-reviews) |
 | `prompts/review-history.json` | The [reviews of earlier runs](pr-steward.md#repeat-reviews), which Tsune writes |
 | `merge-gate.json` | The [judgment of the merge gate](merging.md#merge-gate): its `decision`, its `risk` and a `reason` |
 | `check-cause.json` | Why a [failed check](pr-steward.md#what-the-agent-learns-about-a-failed-check) failed, from the agent that had to fix it |
 | `first-review.json` | The review that `scripts/revise.sh` set aside, with what the reviser did about each finding |
-| `screenshots/` | The PNG screenshots that `route.json` lists, named like `jobs-board-light.png`. At most 10 screens, and 5 MiB a file. See [Screenshots](#screenshots) |
+| `screenshots.json` | The screens that the change touched, at most 10. See [Screenshots](#screenshots) |
+| `screenshots/` | The PNG screenshots that `screenshots.json` lists, named like `jobs-board-light.png`. At most 5 MiB a file. See [Screenshots](#screenshots) |
 | `push-held.json` | What the [push guard](push-guard.md) found, from `tsune push`, when it held the push. When the step fails, the job shows as **Push held** |
 | `change.patch` | The change that `tsune push` could not push, at most 4 MiB. The run keeps it as its [saved patch](run-api.md#apply-a-saved-patch) |
 | `retry-at` | When to try again, an RFC 3339 time, from a step that exits with status `75` because a [usage limit](pipelines.md#usage-limits) stopped it. The job waits until then and resumes at that step |
@@ -252,9 +255,16 @@ commit never picks them up. Each file must be a regular file of at most 64 KiB, 
 | `reason` | One sentence on why the playbook fit |
 | `principles` | File names from `skills/core/references/principles` |
 | `checks` | The commands that the agent ran |
-| `screens` | Each screen that the change touched: its `name`, and the file names of its `light` and `dark` screenshots in `screenshots/`. Optionally, its `before_light` and `before_dark` screenshots, both or neither, taken at the commit that the change starts from. A screen without them is new |
 
 ### Screenshots
+
+`screenshots.json` is an object with the list `screens`. Each screen has these fields:
+
+| Field | Value |
+| --- | --- |
+| `name` | The name of the screen, at most 80 characters |
+| `light`, `dark` | The file names of its screenshots in `screenshots/`, taken after the change |
+| `before_light`, `before_dark` | Optional, both or neither. The file names of its screenshots at the commit that the change starts from. A screen without them is new |
 
 `tsune pr open` force-pushes the screenshots as one commit to the ref
 `refs/tsune/screenshots/<job id>`. The commit holds only the screenshots and a `screens.json` that
@@ -266,8 +276,9 @@ lists them. Its message has `[skip ci]`.
 - A screen listed without a "before" keeps the "before" that the ref held for a screen with the
   same name. A later run of the job does not have to take it again.
 - A reader who can read the repository sees them.
-- If the screenshots cannot be pushed, the section shows the reason, and the pull request still
-  opens. A "before" that is missing or not valid shows its reason in its place, beside the "after".
+- If `screenshots.json` is not valid or the screenshots cannot be pushed, the section shows the
+  reason, and the pull request still opens. A "before" that is missing or not valid shows its
+  reason in its place, beside the "after".
 - The ref is not a branch, so it stays out of the branch list and out of default clones. Nothing
   deletes it, so the images still show after the pull request merges.
 

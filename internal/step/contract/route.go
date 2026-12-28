@@ -68,7 +68,6 @@ type Route struct {
 	Reason     string      `json:"reason"`
 	Principles []Principle `json:"principles"`
 	Checks     []string    `json:"checks"`
-	Screens    []Screen    `json:"screens"`
 }
 
 var ErrNoRoute = errors.New("the agent wrote no route.json")
@@ -106,9 +105,6 @@ func ParseRoute(body []byte) (Route, error) {
 	route.Reason = OneLine(route.Reason)
 	for i := range route.Checks {
 		route.Checks[i] = OneLine(route.Checks[i])
-	}
-	for i := range route.Screens {
-		route.Screens[i].Name = OneLine(route.Screens[i].Name)
 	}
 	if err := checkRoute(route); err != nil {
 		return Route{}, err
@@ -148,10 +144,9 @@ func checkRoute(route Route) error {
 			return fmt.Errorf("route.json check %d is longer than %d characters", i+1, maxRouteCheckRunes)
 		}
 	}
-	return CheckScreens(route.Screens)
+	return nil
 }
 
-// ReportRoute leaves out the screens, which stay in the pull request.
 func ReportRoute(body []byte) runnerv1.Route {
 	route, err := ParseRoute(body)
 	if err != nil {

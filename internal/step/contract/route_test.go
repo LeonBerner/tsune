@@ -51,6 +51,7 @@ func TestReadRouteTakesOnlyAWellFormedRoute(t *testing.T) {
 		},
 		{name: "not JSON", body: `playbook: bug-fix`, wantErr: "route.json is not valid JSON"},
 		{name: "unknown field", body: `{"playbook":"bug-fix","reason":"r","confidence":"high"}`, wantErr: `unknown field "confidence"`},
+		{name: "screens", body: `{"playbook":"frontend","reason":"r","screens":[]}`, wantErr: `unknown field "screens"`},
 		{name: "two objects", body: `{"playbook":"bug-fix","reason":"r"} {"playbook":"feature","reason":"r"}`, wantErr: "route.json must hold one JSON object"},
 		{name: "no playbook", body: `{"reason":"r"}`, wantErr: "route.json has no playbook"},
 		{name: "unknown playbook", body: `{"playbook":"hotfix","reason":"r"}`, wantErr: `route.json has an unknown playbook "hotfix"`},
@@ -89,7 +90,7 @@ func TestReadRouteWithoutAFileIsErrNoRoute(t *testing.T) {
 
 func TestReportRouteGivesTheRouteWithItsTitlesOrWhyItIsNotValid(t *testing.T) {
 	body := `{"playbook":"bug-fix","reason":" The handler  returned 500. ","principles":["fix-root-causes","show-the-check-fails"],` +
-		`"checks":["go test ./..."],"screens":[{"name":"Toast","light":"toast-light.png","dark":"toast-dark.png"}]}`
+		`"checks":["go test ./..."]}`
 	got := ReportRoute([]byte(body))
 	want := runnerv1.Route{
 		Playbook:      "bug-fix",

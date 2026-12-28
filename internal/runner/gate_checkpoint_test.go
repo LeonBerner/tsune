@@ -400,3 +400,23 @@ func TestGateDetailsValidationAndOptionalMissingFile(t *testing.T) {
 		}
 	})
 }
+
+func TestAGateKeepsTheListOfScreensForTheStepThatPublishes(t *testing.T) {
+	const listed = `{"screens":[{"name":"Jobs board","light":"jobs-light.png","dark":"jobs-dark.png"}]}`
+	steps := []runnerv1.Step{
+		{Name: "checkout", Run: checkoutScript(initBareRemote(t))},
+		{Name: "implement", Run: `printf '%s' '` + listed + `' > "$TSUNE_DIR/screenshots.json"`},
+		{Name: "approve", Gate: &runnerv1.Gate{Message: "Publish this?"}},
+		{Name: "publish", Run: `cp "$TSUNE_DIR/screenshots.json" "$TSUNE_DIR/result.md"`},
+	}
+	waiting, _ := run(t, stepsRequest(steps...))
+	if waiting.State != StateWaiting {
+		t.Fatalf("result = %+v", waiting)
+	}
+	resumed := stepsRequest(steps...)
+	resumed.ResumeFromStep, resumed.Checkpoint = "publish", waiting.Checkpoint
+	published, _ := run(t, resumed)
+	if published.State != StateSucceeded || published.Report.Summary != listed {
+		t.Fatalf("result = %+v, want publish to read the list of screens", published)
+	}
+}

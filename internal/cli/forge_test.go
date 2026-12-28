@@ -206,8 +206,8 @@ func TestPROpenShowsTheScreenshotsBeforeTheRoute(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(control, "screenshots"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	route := `{"playbook":"frontend","reason":"The board needs a retry count.","screens":[{"name":"Jobs board","light":"jobs-light.png","dark":"jobs-dark.png"}]}`
-	files := map[string]string{"route.json": route, "screenshots/jobs-light.png": "\x89PNG\r\n\x1a\nlight", "screenshots/jobs-dark.png": "\x89PNG\r\n\x1a\ndark"}
+	files := map[string]string{"route.json": `{"playbook":"frontend","reason":"The board needs a retry count."}`,
+		"screenshots.json": `{"screens":[{"name":"Jobs board","light":"jobs-light.png","dark":"jobs-dark.png"}]}`, "screenshots/jobs-light.png": "\x89PNG\r\n\x1a\nlight", "screenshots/jobs-dark.png": "\x89PNG\r\n\x1a\ndark"}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(control, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)

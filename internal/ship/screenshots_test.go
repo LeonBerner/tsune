@@ -13,7 +13,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
-const jobsRoute = `{"playbook":"frontend","reason":"The board needs a retry count.","screens":[{"name":"Jobs board","light":"jobs-light.png","dark":"jobs-dark.png"}]}`
+const jobsScreens = `{"screens":[{"name":"Jobs board","light":"jobs-light.png","dark":"jobs-dark.png"}]}`
 
 func workspaceGit(dir string) Git {
 	return func(ctx context.Context, stdout io.Writer, args ...string) (string, error) {
@@ -26,12 +26,12 @@ func workspaceGit(dir string) Git {
 	}
 }
 
-func screenshotJob(t *testing.T, route string, files ...string) (origin, workspace, control string) {
+func screenshotJob(t *testing.T, screens string, files ...string) (origin, workspace, control string) {
 	t.Helper()
-	return screenshotJobIn(t, "sha1", route, files...)
+	return screenshotJobIn(t, "sha1", screens, files...)
 }
 
-func screenshotJobIn(t *testing.T, format, route string, files ...string) (origin, workspace, control string) {
+func screenshotJobIn(t *testing.T, format, screens string, files ...string) (origin, workspace, control string) {
 	t.Helper()
 	root := t.TempDir()
 	origin, workspace, control = filepath.Join(root, "origin.git"), filepath.Join(root, "workspace"), filepath.Join(root, "control")
@@ -44,9 +44,7 @@ func screenshotJobIn(t *testing.T, format, route string, files ...string) (origi
 	if err := os.MkdirAll(filepath.Join(control, contract.ScreenshotsDir), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if route != "" {
-		write(t, filepath.Join(control, contract.RouteFile), route)
-	}
+	write(t, filepath.Join(control, contract.ScreenshotsFile), screens)
 	for _, file := range files {
 		write(t, filepath.Join(control, contract.ScreenshotsDir, file), string(pngSignature)+file)
 	}
@@ -64,8 +62,8 @@ func addScreenshots(t *testing.T, workspace, control string, log io.Writer) stri
 	})
 }
 
-func TestAPullRequestShowsTheScreenshotsTheRouteLists(t *testing.T) {
-	origin, workspace, control := screenshotJob(t, jobsRoute, "jobs-light.png", "jobs-dark.png")
+func TestAPullRequestShowsTheScreenshotsThatTheAgentLists(t *testing.T) {
+	origin, workspace, control := screenshotJob(t, jobsScreens, "jobs-light.png", "jobs-dark.png")
 	body := addScreenshots(t, workspace, control, io.Discard)
 
 	commit := run(t, origin, "rev-parse", "refs/tsune/screenshots/j_1")
@@ -99,7 +97,7 @@ func TestAPullRequestShowsTheScreenshotsTheRouteLists(t *testing.T) {
 }
 
 func TestScreenshotsReachASHA256Repository(t *testing.T) {
-	origin, workspace, control := screenshotJobIn(t, "sha256", jobsRoute, "jobs-light.png", "jobs-dark.png")
+	origin, workspace, control := screenshotJobIn(t, "sha256", jobsScreens, "jobs-light.png", "jobs-dark.png")
 	var log bytes.Buffer
 	body := addScreenshots(t, workspace, control, &log)
 	if log.Len() != 0 {
@@ -113,7 +111,7 @@ func TestScreenshotsReachASHA256Repository(t *testing.T) {
 }
 
 func TestScreenshotsReplaceTheOnesAnEarlierRunPushed(t *testing.T) {
-	origin, workspace, control := screenshotJob(t, jobsRoute, "jobs-light.png", "jobs-dark.png")
+	origin, workspace, control := screenshotJob(t, jobsScreens, "jobs-light.png", "jobs-dark.png")
 	addScreenshots(t, workspace, control, io.Discard)
 	first := run(t, origin, "rev-parse", "refs/tsune/screenshots/j_1")
 	write(t, filepath.Join(control, contract.ScreenshotsDir, "jobs-dark.png"), string(pngSignature)+"darker")
@@ -144,7 +142,7 @@ func TestScreenshotsThatCannotBeShownSayWhy(t *testing.T) {
 		{name: "a link", setup: func(t *testing.T, _, control string) {
 			path := filepath.Join(control, contract.ScreenshotsDir, "jobs-dark.png")
 			os.Remove(path)
-			if err := os.Symlink(filepath.Join(control, contract.RouteFile), path); err != nil {
+			if err := os.Symlink(filepath.Join(control, contract.ScreenshotsFile), path); err != nil {
 				t.Fatal(err)
 			}
 		}, want: "the screenshot jobs-dark.png is not a regular file"},
@@ -160,7 +158,7 @@ func TestScreenshotsThatCannotBeShownSayWhy(t *testing.T) {
 		}, want: "they could not be pushed to refs/tsune/screenshots/j_1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			origin, workspace, control := screenshotJob(t, jobsRoute, "jobs-light.png", "jobs-dark.png")
+			origin, workspace, control := screenshotJob(t, jobsScreens, "jobs-light.png", "jobs-dark.png")
 			if test.setup != nil {
 				test.setup(t, origin, control)
 			}
@@ -188,23 +186,44 @@ func TestScreenshotsThatCannotBeShownSayWhy(t *testing.T) {
 }
 
 func TestABodyWithoutScreensStaysAsItIs(t *testing.T) {
-	for name, route := range map[string]string{
-		"no route":   "",
-		"no screens": `{"playbook":"bug-fix","reason":"The export dropped its last row."}`,
-		"invalid":    `{"playbook":"frontend","reason":"r","screens":[{"name":"Jobs","light":"../jobs.png","dark":"jobs-dark.png"}]}`,
+	for name, file := range map[string][2]string{
+		"no file":              {},
+		"no screens":           {contract.ScreenshotsFile, `{"screens":[]}`},
+		"screens in the route": {contract.RouteFile, `{"playbook":"frontend","reason":"r","screens":[{"name":"Jobs","light":"jobs-light.png","dark":"jobs-dark.png"}]}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			control := t.TempDir()
-			if route != "" {
-				write(t, filepath.Join(control, contract.RouteFile), route)
+			if file[0] != "" {
+				write(t, filepath.Join(control, file[0]), file[1])
 			}
-			var calls []string
-			body := AddScreenshots(t.Context(), "Body", ScreenshotOptions{Git: fakeGit("", nil, &calls), Control: control, JobID: "j_1"})
-			if body != "Body" || len(calls) != 0 {
+			if body, calls := addWithoutGit(t, control); body != "Body" || len(calls) != 0 {
 				t.Fatalf("body = %q, calls = %v", body, calls)
 			}
 		})
 	}
+}
+
+func TestAScreenshotsFileThatIsNotValidSaysWhyAndPushesNothing(t *testing.T) {
+	for name, test := range map[string]struct{ file, want string }{
+		"a path": {`{"screens":[{"name":"Jobs","light":"../jobs.png","dark":"jobs-dark.png"}]}`,
+			`screenshots.json screen 1 names the screenshot "../jobs.png", which is not a PNG file name such as jobs-light.png`},
+		"not JSON": {`screens`, "screenshots.json is not valid JSON: invalid character 's' looking for beginning of value"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			control := t.TempDir()
+			write(t, filepath.Join(control, contract.ScreenshotsFile), test.file)
+			want := "Body\n\n## Screenshots\n\nThe screenshots cannot be shown: " + test.want + "\n"
+			if body, calls := addWithoutGit(t, control); body != want || len(calls) != 0 {
+				t.Fatalf("body =\n%s\nwant\n%s\ncalls = %v", body, want, calls)
+			}
+		})
+	}
+}
+
+func addWithoutGit(t *testing.T, control string) (body string, calls []string) {
+	t.Helper()
+	body = AddScreenshots(t.Context(), "Body", ScreenshotOptions{Git: fakeGit("", nil, &calls), Control: control, JobID: "j_1"})
+	return body, calls
 }
 
 func TestAScreensNameIsOnlyText(t *testing.T) {
@@ -217,14 +236,14 @@ func TestAScreensNameIsOnlyText(t *testing.T) {
 	}
 }
 
-const pairedRoute = `{"playbook":"frontend","reason":"The board needs a retry count.","screens":[` +
+const pairedScreens = `{"screens":[` +
 	`{"name":"Jobs board","light":"jobs-light.png","dark":"jobs-dark.png","before_light":"jobs-before-light.png","before_dark":"jobs-before-dark.png"},` +
 	`{"name":"Retries","light":"retries-light.png","dark":"retries-dark.png"}]}`
 
 var pairedFiles = []string{"jobs-light.png", "jobs-dark.png", "jobs-before-light.png", "jobs-before-dark.png", "retries-light.png", "retries-dark.png"}
 
 func TestAPullRequestPairsEachScreenBeforeAndAfter(t *testing.T) {
-	origin, workspace, control := screenshotJob(t, pairedRoute, pairedFiles...)
+	origin, workspace, control := screenshotJob(t, pairedScreens, pairedFiles...)
 	body := addScreenshots(t, workspace, control, io.Discard)
 
 	commit := run(t, origin, "rev-parse", "refs/tsune/screenshots/j_1")
@@ -252,7 +271,7 @@ func TestABeforeThatCannotBeShownSaysWhy(t *testing.T) {
 		}, `The screenshot jobs\-before\-light\.png is not a PNG\.`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			origin, workspace, control := screenshotJob(t, pairedRoute, pairedFiles...)
+			origin, workspace, control := screenshotJob(t, pairedScreens, pairedFiles...)
 			test.setup(control)
 			body := addScreenshots(t, workspace, control, io.Discard)
 
@@ -269,14 +288,14 @@ func TestABeforeThatCannotBeShownSaysWhy(t *testing.T) {
 }
 
 func TestALaterRunKeepsTheBeforeOfAnEarlierOne(t *testing.T) {
-	origin, workspace, control := screenshotJob(t, pairedRoute, pairedFiles...)
+	origin, workspace, control := screenshotJob(t, pairedScreens, pairedFiles...)
 	addScreenshots(t, workspace, control, io.Discard)
 
 	later := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(later, contract.ScreenshotsDir), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(later, contract.RouteFile), `{"playbook":"frontend","reason":"r","screens":[`+
+	write(t, filepath.Join(later, contract.ScreenshotsFile), `{"screens":[`+
 		`{"name":"Jobs board","light":"board-light.png","dark":"board-dark.png"},`+
 		`{"name":"Retries","light":"retries-light.png","dark":"retries-dark.png"}]}`)
 	for _, file := range []string{"board-light.png", "board-dark.png", "retries-light.png", "retries-dark.png"} {
