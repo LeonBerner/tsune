@@ -26,7 +26,9 @@ const (
 // Revision is the oldest one whose server shows the whole question, and an older server hides a part with no word.
 func (k Kind) Revision() int32 {
 	switch k {
-	case Approve, AllowPush:
+	case Approve:
+		return 17
+	case AllowPush:
 		return 14
 	}
 	return 9

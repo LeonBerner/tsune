@@ -345,7 +345,7 @@ func TestADecisionThatFailsIsSentOneTime(t *testing.T) {
 }
 
 func TestEachDecisionNeedsAServerThatShowsAndChecksIt(t *testing.T) {
-	for kind, want := range map[Kind]int32{Approve: 14, Deny: 9, SendBack: 9, AllowPush: 14} {
+	for kind, want := range map[Kind]int32{Approve: 17, Deny: 9, SendBack: 9, AllowPush: 14} {
 		if got := kind.Revision(); got != want {
 			t.Errorf("kind %d needs revision %d, want %d", kind, got, want)
 		}

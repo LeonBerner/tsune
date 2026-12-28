@@ -168,7 +168,7 @@ func TestThePortSaysWhyThereIsNoQuestion(t *testing.T) {
 }
 
 func TestAnApprovalNeedsAServerThatShowsTheWholeQuestion(t *testing.T) {
-	for _, revision := range []int32{inboxRevision, 13} {
+	for _, revision := range []int32{inboxRevision, 16} {
 		p := portAt(t, decisionsOf(atAGateToDecide()), revision)
 		question, none := p.Ask(t.Context(), jobID, jobwords.Approval)
 		if question != nil {

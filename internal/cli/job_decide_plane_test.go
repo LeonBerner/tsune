@@ -46,7 +46,7 @@ func (c decisionCase) args(more ...string) []string {
 func decisionCases() map[string]decisionCase {
 	const message = "Use the other API"
 	return map[string]decisionCase{
-		"approve":   {"approve", nil, atAGateToDecide, atTheNextGate, "--run", lastRun, &tsunev1.ApproveGateRequest{JobId: jobID, RunId: lastRun}, "approved", 14},
+		"approve":   {"approve", nil, atAGateToDecide, atTheNextGate, "--run", lastRun, &tsunev1.ApproveGateRequest{JobId: jobID, RunId: lastRun}, "approved", 17},
 		"deny":      {"deny", nil, atAGateToDecide, atTheNextGate, "--run", lastRun, &tsunev1.DenyGateRequest{JobId: jobID, RunId: lastRun}, "denied", 9},
 		"send-back": {"send-back", []string{"--message", message}, atAGateToDecide, atTheNextGate, "--run", lastRun, &tsunev1.SendBackGateRequest{JobId: jobID, RunId: lastRun, Message: message}, "sent back", 9},
 		"held push": {"rerun", []string{"--allow-held-push"}, heldJob, heldAgain, "--run", lastRun, &tsunev1.RerunJobRequest{JobId: jobID, FromStep: "publish", AllowHeldPush: true, RunId: lastRun}, "runs again", 14},
