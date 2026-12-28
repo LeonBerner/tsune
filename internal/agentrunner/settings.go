@@ -82,6 +82,7 @@ func (l *Login) UnmarshalYAML(node *yaml.Node) error {
 }
 
 type Sandbox struct {
+	// The default of a local runner is true, and only the package runnerconfig sets it.
 	Enabled bool     `yaml:"enabled"`
 	Read    []string `yaml:"read"`
 	Write   []string `yaml:"write"`
@@ -294,7 +295,7 @@ func (s *Settings) applySandboxDefaults(directory string) error {
 	case s.Docker != nil:
 		return errors.New("sandbox: Docker runners isolate steps in containers; remove the sandbox block")
 	case sandboxes[goos] == "":
-		return fmt.Errorf("sandbox: the sandbox needs macOS or Linux, and this host runs %s", goos)
+		return fmt.Errorf("sandbox: the sandbox needs macOS or Linux, and this host runs %s. Set sandbox.enabled: false in runner.yaml to run the steps without it", goos)
 	}
 	for _, list := range []struct {
 		name    string
