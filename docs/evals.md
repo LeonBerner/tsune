@@ -220,7 +220,6 @@ fraction of its own side's jobs.
 - Tokens, cost, run time and the merge gate count only a job's first turn, until the job was first
   no longer working or waiting. An eval job never gets PR Steward or a reply, so the report leaves
   out a later run of the job that it replays.
-- A job that ran before Tsune measured changes shows `-` for its diff.
 
 After the control plane answers once, `--wait` keeps asking. A look that the control plane does not
 answer within 30s, or that cannot reach it, says so on stderr and asks again 10s later. After 10
@@ -275,8 +274,6 @@ reload applied yet. `ListEvals` lists the newest 20 evals with their totals.
 
 ## Limits
 
-- A job that ran before Tsune measured changes cannot be replayed, because Tsune does not know
-  the commit that it started from.
 - With `candidate_on_disk`, the control plane refuses when the directory did not change after it
   loaded it. It also refuses on a control plane that runs as
   [separate processes](adr/0016-control-plane-roles.md), which apply factory changes only when they

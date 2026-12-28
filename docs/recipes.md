@@ -17,7 +17,7 @@ syntax and its rules.
    `<source>` is a checkout of the Tsune repository.
 2. Run `tsune setup check`, then `tsune reload`.
    The reload does not interrupt a job.
-3. Choose the pipeline on **New job**.
+3. Start a job with `tsune job start --pipeline <name>`, or choose the pipeline on **New job**.
    To use `cross-model-review` or `formal-verify` for each job that names no pipeline, set it as
    `server.default_pipeline` in `config.yaml`.
 

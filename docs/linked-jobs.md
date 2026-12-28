@@ -128,7 +128,7 @@ no label.
          git checkout --detach "${TSUNE_MERGE_SHA:-refs/remotes/origin/HEAD}"
    ```
 
-   Without a merge, such as from **New job**, this checks out the default branch.
+   Without a merge, such as from `tsune job start` or **New job**, this checks out the default branch.
 2. Add the steps that deploy, with your own scripts in `factory/scripts/`.
 3. If a person must approve the step to production, add a [gate](gates.md#pause-a-job-for-approval)
    before it. The run after the gate deploys the same commit.
@@ -170,7 +170,7 @@ deploy runner, but it does not replace the labels.
 | `pipeline` | The pipeline of the linked job. The short form `trigger: <pipeline>` sets only this |
 | `vars` | Values for the inputs of that pipeline. They cannot set `repo` or an input that the pipeline does not declare |
 | `from` | A file name in `$TSUNE_DIR`, not a path. Each entry of the file starts one linked job |
-| `pipelines` | With `from`: the pipelines that an entry can ask for. The first is the default |
+| `pipelines` | Required with `from`: the pipelines that an entry can ask for. The first is the default |
 | `max` | With `from`: the most entries the file can have. The default is 10 |
 
 - `trigger` cannot go with `run`, `agent` or `gate` in one step.

@@ -52,7 +52,7 @@ decides something can run at `high` with an advisor.
 2. Run `tsune reload`.
 
 A pipeline, a step or a job can
-[override](pipelines.md#extends) both
+[override](pipelines.md#overrides) both
 settings, as it can the model. [Effort levels](#effort-levels) lists the levels for each harness.
 
 ## Run any agent that speaks ACP
@@ -206,7 +206,7 @@ a token, of what Tsune gives the agent before its task:
   to follow, and those of the home repository
 
 A `CLAUDE.md` that links to `AGENTS.md` counts once. Docs that an agent opens by itself do not
-count. The job page shows the context tokens of each run. The Spending view of the Dashboard
+count. The job page shows the context tokens of each run. The Spending view of Insights
 shows the context that a run starts with beside what runs cost. A factory whose rules and skills
 grow shows it there. The number is an estimate, because a harness counts tokens its own way and
 adds its own instructions.

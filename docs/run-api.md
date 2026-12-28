@@ -174,7 +174,7 @@ curl -sS -G "$TSUNE_URL/api/tsune.v1.JobService/GetJob" \
   ],
   "runs": [
     {
-      "id": "r_5d2b1e90",
+      "id": "run_4a7d1ed414474e40a1b2c3d4",
       "state": "RUN_STATE_SUCCEEDED",
       "harness": "claude",
       "runner": "build-box",
@@ -195,8 +195,8 @@ curl -sS -G "$TSUNE_URL/api/tsune.v1.JobService/GetJob" \
     {"name": "implement", "agents": [{"name": "implementer", "options": {"harness": "claude"}}]}
   ],
   "progress": [
-    {"name": "checkout", "state": "STEP_STATE_SUCCEEDED", "startedAt": "2026-11-22T15:00:31Z", "duration": "3.2s", "runId": "r_5d2b1e90"},
-    {"name": "implement", "state": "STEP_STATE_SUCCEEDED", "startedAt": "2026-11-22T15:00:35Z", "duration": "212s", "runId": "r_5d2b1e90"}
+    {"name": "checkout", "state": "STEP_STATE_SUCCEEDED", "startedAt": "2026-11-22T15:00:31Z", "duration": "3.2s", "runId": "run_4a7d1ed414474e40a1b2c3d4"},
+    {"name": "implement", "state": "STEP_STATE_SUCCEEDED", "startedAt": "2026-11-22T15:00:35Z", "duration": "212s", "runId": "run_4a7d1ed414474e40a1b2c3d4"}
   ]
 }
 ```
@@ -298,7 +298,7 @@ time. Output is in `data`, as base64 text in JSON. Take the run ID from the `run
 
 <!-- tsune.v1.RunService/ListRunEvents request -->
 ```json
-{"runId": "r_5d2b1e90", "afterCursor": 0}
+{"runId": "run_4a7d1ed414474e40a1b2c3d4", "afterCursor": 0}
 ```
 
 <!-- tsune.v1.RunService/ListRunEvents response -->
@@ -327,7 +327,7 @@ page then has all of it.
 
 <!-- tsune.v1.RunService/GetRunOutput request -->
 ```json
-{"runId": "r_5d2b1e90", "afterCursor": 0}
+{"runId": "run_4a7d1ed414474e40a1b2c3d4", "afterCursor": 0}
 ```
 
 <!-- tsune.v1.RunService/GetRunOutput response -->
@@ -350,7 +350,7 @@ Tsune does not check it. To see what a person approves at a gate, read `GetGateC
 
 <!-- tsune.v1.RunService/GetRunPatch request -->
 ```json
-{"runId": "r_5d2b1e90"}
+{"runId": "run_4a7d1ed414474e40a1b2c3d4"}
 ```
 
 <!-- tsune.v1.RunService/GetRunPatch response -->
@@ -363,14 +363,15 @@ To apply the patch to your clone, run this in it:
 ```sh
 curl -sS "$TSUNE_URL/api/tsune.v1.RunService/GetRunPatch" \
   -H "Authorization: Bearer $TSUNE_TOKEN" -H "Content-Type: application/json" \
-  -d '{"runId": "r_5d2b1e90"}' | jq -r .patch | base64 -d | git am
+  -d '{"runId": "run_4a7d1ed414474e40a1b2c3d4"}' | jq -r .patch | base64 -d | git am
 ```
 
 ## Read a job's events
 
 `tsune.v1.JobService/ListJobEvents` returns the event log of one job, up to 200 events at a time. The log has
 one event for each change that Tsune recorded for the job, and never changes an old one.
-It is the log that `WatchJob` streams, so use this call when you do not need a stream.
+It is the log that `WatchJob` streams, so use this call when you do not need a stream. [Job events](job-events.md)
+has the types and the fields of `body`.
 
 1. Call `ListJobEvents` with the job's ID and `afterSeq` 0.
 2. While `hasMore` is true, call it again with the `nextSeq` of the page as `afterSeq`.
@@ -776,6 +777,8 @@ the codes that you will meet:
 | `invalid_argument` | 400 | The request is not valid: a missing key, a repository that is not connected, an unknown pipeline, or a missing or undeclared pipeline input |
 | `not_found` | 404 | No job, run or automation has that ID or name. Or it is of a repository that the forge account linked to the token's owner cannot read |
 | `failed_precondition` | 400 | The job is not in a state that allows this, such as cancelling a job that ended |
+| `unavailable` | 503 | The forge or a part of Tsune does not answer now. Try the call again |
+| `internal` | 500 | A fault in Tsune. The log of the control plane has more |
 | `permission_denied`, with `cross-origin request blocked` | 403 | A browser sent the call from a page of another origin. The API refuses it, reads included, also with a valid token |
 | `unknown`, with `misdirected request` | 421 | The URL of the call names a host that the control plane does not answer to. [Host names](#host-names) lists the names that work |
 
@@ -822,8 +825,8 @@ Every route needs `Authorization: Bearer <token>` or the sign-in cookie, except 
 
 | Field | Meaning |
 | --- | --- |
-| `key` | Your ID for the request, at most 200 bytes. A retry with the same key and the same kind of work (a `prompt` or an `issue_number`) returns the same job, so retries are safe |
-| `repository` | A connected repository, as `owner/name`. It is in `github.repositories`, or added on Settings → Projects |
+| `key` | Your ID for the request, at most 200 bytes. A retry with the same key and the same kind of work (a `prompt` or an `issueNumber`) returns the same job, so retries are safe |
+| `repository` | A connected repository, as `owner/name`. It is in `github.repositories`, or added with `tsune project add` or on Settings → Projects |
 | `pipeline` | Optional. A pipeline in the factory. Without one, the job uses `default_pipeline`. That pipeline clones the repository, implements the change, opens one pull request, runs `merge-gate`, and merges when the project's `auto_merge` is on |
 | `baseBranch` | Optional. The branch to fork `tsune/<job-id>` from and to open the pull request against, such as `develop` or `release/1.2`. Without one, the repository's default branch. An invalid git branch name is `invalid_argument` |
 | `inputs` | Optional. String values for the [pipeline's inputs](pipelines.md#pipeline-inputs). A missing required input, an undeclared name, or a value over 1024 bytes is `invalid_argument`. `repo` is not an input: name the repository in `repository` |
@@ -842,6 +845,7 @@ Every route needs `Authorization: Bearer <token>` or the sign-in cookie, except 
 | `idPrefix` | Only jobs with an ID that starts with this text: `j_` and at least 4 characters from `0-9` and `a-f`. `counts` and `sources` ignore it. If no job matches and a forge does not answer about a repository for now, the error is `unavailable`. A repository that is gone from the forge does not cause this error |
 | `sort` | `JOB_SORT_UPDATED` puts the job that changed last first. The board and the inbox ignore it, because they have an order of their own |
 | `limit`, `offset` | A page of the list or of the inbox. `limit` is at most 200 |
+| `doneLimit` | How many ended jobs `JOB_LIST_VIEW_BOARD` has, from 1 to 200. The default is 20 |
 | `view` | `JOB_LIST_VIEW_BOARD` answers with every active job, and the most recent ended ones, as the web app's Jobs list does. `JOB_LIST_VIEW_INBOX` answers with [the inbox](#the-inbox) |
 
 ### The inbox
@@ -908,10 +912,11 @@ filter by `states`, as each count does.
 | `source` | Where the job came from |
 | --- | --- |
 | `web` | The web app |
-| `api` | A call with a token, such as `curl` |
+| `api` | A call with a token, such as `tsune job start` or `curl` |
 | `schedule` | An automation |
 | `trigger` | A [`trigger:` step or `on_merge`](linked-jobs.md#triggers-and-on_merge) that started a child job |
-| `github`, `linear` | An issue tracker, such as [GitHub Issues](github-issues.md) or [Linear](linear.md) |
+| `github`, `forgejo`, `linear` | An issue on [GitHub](github-issues.md), [Forgejo](forgejo.md) or [Linear](linear.md) |
+| `eval` | An [eval](evals.md), which runs a past job again |
 
 ## How it works
 
@@ -957,8 +962,8 @@ writes it. The first message has no `event` and no `runId`, and its `seq` is whe
 starts. A message with a `runId` says that the run was queued, started, ended or printed more. A
 heartbeat's `seq` is the same as the last message's.
 
-A `sinceSeq` past the end of the log is `INVALID_ARGUMENT`. A job that someone deletes while you
-watch ends the stream with `NOT_FOUND`.
+A `sinceSeq` past the end of the log is `invalid_argument`. A job that someone deletes while you
+watch ends the stream with `not_found`.
 
 ### What WatchJobs sends
 

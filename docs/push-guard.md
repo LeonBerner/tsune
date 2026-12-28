@@ -22,12 +22,8 @@ the change. [Commands](commands.md#decide-about-a-job) says more.
 You allow only the push of the run whose findings you read. If the job ran again since then, Tsune
 refuses and allows nothing. Then read the findings of the new run.
 
-A push that was held before an update of Tsune can name no run. Nobody can allow it. The page then
-shows no button, and the command says so. Run the job again from the step that held the push. If the guard
-holds the push again, you can allow that one.
-
-The same is true when [the pipeline changed](gates.md#when-the-pipeline-changes) and the held step is gone, or
-nobody approved a gate before it for this change. `tsune job show <job>` then prints
+Nobody can allow a push when [the pipeline changed](gates.md#when-the-pipeline-changes) and the held step is gone, or
+nobody approved a gate before it for this change. The page then shows no button. `tsune job show <job>` then prints
 `tsune job rerun <job> --from <step>`, which keeps the change. If the pipeline is gone, put it back first. If the
 command still has no `--from`, no saved change is there to start from, and the job can only start from the beginning.
 
@@ -256,7 +252,7 @@ that one has none, the patch has those of the job's branch.
 `tsune push` checks the change against the push guard, then pushes the commit that it checked to the job's branch.
 It pushes to no other branch. When the forge
 rejects the push, for example because the token cannot change workflow files, the step fails with
-the forge's answer. The job fails, says why, and the merge step never runs. In the shipped pipelines, a job
+the forge's answer. The job fails, says why, and the merge step never runs. In the built-in pipeline, a job
 whose branch has no commits pushes nothing and is done without a pull request.
 
 The job's branch can move during the run. For example, a reviewer pushes a commit to it, or a person
