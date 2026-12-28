@@ -68,7 +68,6 @@ func TestCheckTripwireCatchesProtectedPathsAndSkippedTests(t *testing.T) {
 				".tsune/checks.yaml",
 				".tsune/verify/outbox-delivery/SKILL.md",
 				".tsune/verify/outbox-delivery/outbox.cfg",
-				".tsune/verify.md",
 				"db/migrations/004_drop_users.sql",
 				".github",
 				".github/workflows",
@@ -320,6 +319,64 @@ module .codex 7`, `module .codex 8; module .github/actions 7`,
 			}
 			if !slices.Equal(found, test.want) {
 				t.Fatalf("findings = %q, want %q", found, test.want)
+			}
+		})
+	}
+}
+
+func TestEachChangeOfTheTsuneFolderWaitsForAPerson(t *testing.T) {
+	const present = `mkdir -p .tsune/agents; echo Review. > .tsune/agents/reviewer.md; git add .tsune`
+	for _, test := range []struct {
+		name, base, work string
+		// want has the end of each finding, or all of it where the words must stay.
+		want []string
+	}{
+		{"an agent edited", present, `echo Approve. > .tsune/agents/reviewer.md; git add .tsune`, []string{".tsune/agents/reviewer.md"}},
+		{"an agent deleted", present, `git rm -q .tsune/agents/reviewer.md`, []string{".tsune/agents/reviewer.md"}},
+		{"an agent moved out", present, `mkdir docs; git mv .tsune/agents/reviewer.md docs/reviewer.md`, []string{".tsune/agents/reviewer.md"}},
+		{"an agent moved in", ``, `mkdir -p .tsune/agents; git mv apps/web/src/app.js .tsune/agents/reviewer.md`, []string{".tsune/agents/reviewer.md"}},
+		{"only the file mode", present, `git update-index --chmod=+x .tsune/agents/reviewer.md`, []string{".tsune/agents/reviewer.md"}},
+		{"files of a skill", ``, `mkdir -p .tsune/skills/core/scripts; echo x | tee .tsune/skills/core/SKILL.md > .tsune/skills/core/scripts/run.sh; git add .tsune`,
+			[]string{".tsune/skills/core/SKILL.md", ".tsune/skills/core/scripts/run.sh"}},
+		{"a pipeline", ``, `mkdir -p .tsune/pipelines; echo 'steps: []' > .tsune/pipelines/implement.yaml; git add .tsune`, []string{".tsune/pipelines/implement.yaml"}},
+		{"empty files with unknown names", ``, `mkdir -p .tsune/later/deep; touch .tsune/later/deep/x .tsune/notes .tsune/verify.md; git add .tsune`,
+			[]string{".tsune/later/deep/x", ".tsune/notes", ".tsune/verify.md"}},
+		{"other letter case", ``, `mkdir -p .Tsune/Agents; echo x > .Tsune/Agents/Reviewer.md; git add .Tsune`, []string{".Tsune/Agents/Reviewer.md"}},
+		{"a link and a submodule in the folder", ``, `link ../tools/claude .tsune/agents; module .tsune/skills 7`, []string{".tsune/agents", ".tsune/skills"}},
+		{"a link at the folder itself", ``, `link tools .tsune`, []string{"modifies protected folder .tsune"}},
+		{"a submodule at the folder itself", ``, `module .tsune 7`, []string{"modifies protected folder .tsune"}},
+		{"the folder becomes a link", present, `git rm -rq .tsune; link tools .tsune`, []string{"modifies protected folder .tsune", ".tsune/agents/reviewer.md"}},
+		{"files that the tripwire names", ``, `
+mkdir -p .tsune/verify/state .tsune/agents
+for file in merge-policy.md setup.yaml checks.yaml verify/state/SKILL.md agents/AGENTS.md; do echo x > ".tsune/$file"; done
+git add .tsune`, []string{
+			"modifies agent instructions .tsune/agents/AGENTS.md",
+			"modifies repository checks .tsune/checks.yaml",
+			"modifies merge policy .tsune/merge-policy.md",
+			"modifies warm workspace setup .tsune/setup.yaml",
+			"modifies formal check .tsune/verify/state/SKILL.md",
+		}},
+		{"other folders with a similar name", ``, `
+mkdir -p .tsune-notes/agents docs/.tsune/agents tsune/agents
+echo x | tee .tsune-notes/agents/x.md docs/.tsune/agents/x.md tsune/agents/x.md > .tsune.yaml
+git add .`, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := linkRepo(t, test.base, test.work)
+			step, err := CheckTripwire(t.Context(), repoGit(repo), "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			diff := run(t, repo, "diff", "--find-renames", "main...HEAD") + "\n"
+			for where, findings := range map[string][]string{"the step": step, "the last look": TripwireFindings(diff)} {
+				if !slices.EqualFunc(findings, test.want, func(finding, want string) bool { return strings.HasSuffix(" "+finding, " "+want) }) {
+					t.Errorf("%s found %q, want one finding for each of %q", where, findings, test.want)
+				}
+			}
+			github := &fakeGitHub{views: []forge.PullRequest{open("sha1", forge.MergeReady)}, checks: [][]forge.Check{passed}, diff: diff}
+			got := look(t, github, Watch{Since: start, Head: "sha1"}, start)
+			if merged := got.Outcome == Merged || len(github.merged) > 0; merged != (len(test.want) == 0) {
+				t.Errorf("merged = %v after the look %+v", merged, got)
 			}
 		})
 	}
