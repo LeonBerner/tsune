@@ -340,7 +340,8 @@ If an entry of `sandbox.deny` does not exist, the runner prints a warning, becau
 closes the path if it appears later.
 
 Do not install a program in a protected folder such as `~/.tsune`, because a step cannot run it from there.
-If `tsune` itself is in such a folder, the runner prints a warning. Install it in another folder.
+If `tsune` itself is in such a folder, no step can run it. On Linux, each sandboxed step starts through `tsune`,
+so the runner does not start. On macOS, the runner prints a warning. Install `tsune` in another folder.
 
 The socket in the runner's `SSH_AUTH_SOCK` is closed too, but it does not stop the runner. For example,
 `sandbox.write: [/tmp/my-cache]` and an SSH agent in `/tmp` work together. A step cannot use the socket, also
@@ -432,6 +433,8 @@ of the step reaches that server.
 - **A loopback host.** That is `localhost`, a name below it, or an address such as `127.0.0.1` or `::1`. The
   entry opens the port at each loopback address of this machine. An entry with another host opens the address
   only through the proxy.
+- **Many connections.** One command has at most 256 open connections to the proxy and to the services in
+  `sandbox.reach` together. The next one waits until another one closes.
 - **An entry that the runner refuses.** The runner does not start when an entry names a loopback host with a
   port below 1024, with 7331 or with the port in `control_plane`. Give the service another port.
 
@@ -606,6 +609,8 @@ runner that gives the level, or lower the pipeline's `isolation:`.
   the service or the server of the test use a port from 1024.
 - **A service that is off, on Linux**: with an entry in `sandbox.reach`, a step connects, and then the connection
   closes at once. Without the sandbox, the tool gets `Connection refused` instead.
+- **A service that stops sending, on Linux**: the step can go on to send for 10 seconds. Then the
+  connection closes.
 - **UDP services on this machine, on Linux**: `sandbox.reach` opens a port only for TCP.
 - **The test server of a step, on Linux**: you cannot open it in a browser of this machine.
 - **Tools that do not use a proxy**: they cannot leave the machine. Examples are a database client,

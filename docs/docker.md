@@ -127,6 +127,11 @@ measurements.
 A sandboxed step finds no `/data` at all. [Sandboxing local runs](sandbox.md) lists what a
 sandboxed step can read and write.
 
+A sandboxed step reaches other machines only through the runner's proxy, and another container is another
+machine. So a plain client, such as `psql`, does not reach a database in another container, also not with
+`sandbox.reach`. That setting helps such a client only for a service in the container of the runner. A tool that
+knows `HTTPS_PROXY` reaches the other container if `sandbox.reach` names its host and port.
+
 ## Replace a lost runner token
 
 The container makes `/data/state/runner.token` when it starts and the file is missing. It stops if the token
