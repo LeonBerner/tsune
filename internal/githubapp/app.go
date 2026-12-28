@@ -96,13 +96,14 @@ type refusal struct{ error }
 
 func (refusal) Is(target error) bool { return target == ErrRefused }
 
-// GitHub also answers 403 for its rate limits.
-func refuses(status int, message string) bool {
-	switch status {
+// GitHub also answers 403 for its rate limits, and not always with a header.
+func refuses(response *http.Response, message string) bool {
+	switch response.StatusCode {
 	case http.StatusNotFound, http.StatusUnprocessableEntity:
 		return true
 	case http.StatusForbidden:
-		return !strings.Contains(strings.ToLower(message), "rate limit")
+		limited := response.Header.Get("Retry-After") != "" || response.Header.Get("X-RateLimit-Remaining") == "0"
+		return !limited && !strings.Contains(strings.ToLower(message), "rate limit")
 	}
 	return false
 }
@@ -210,7 +211,7 @@ func (a *App) mint(ctx context.Context, permissions map[string]string, repositor
 	if len(repositories) > 1 {
 		what = fmt.Sprintf("%d repositories of %s", len(repositories), owner)
 	}
-	installation, err := a.installation(ctx, repositories[0])
+	installation, remembered, err := a.installation(ctx, repositories[0])
 	if err != nil {
 		return token{}, err
 	}
@@ -222,6 +223,10 @@ func (a *App) mint(ctx context.Context, permissions map[string]string, repositor
 	status, err := a.call(ctx, http.MethodPost, "/app/installations/"+strconv.FormatInt(installation, 10)+"/access_tokens", request, &reply)
 	if status == http.StatusNotFound || status == http.StatusUnprocessableEntity {
 		a.forget(repositories[0])
+		if remembered {
+			// A person can install the App again, and it then has a new ID.
+			return a.mint(ctx, permissions, repositories...)
+		}
 	}
 	if err != nil {
 		return token{}, fmt.Errorf("get a token for %s: %w", what, err)
@@ -232,27 +237,27 @@ func (a *App) mint(ctx context.Context, permissions map[string]string, repositor
 	return token{value: reply.Token, expires: reply.ExpiresAt}, nil
 }
 
-func (a *App) installation(ctx context.Context, repository string) (int64, error) {
+func (a *App) installation(ctx context.Context, repository string) (id int64, remembered bool, err error) {
 	a.mu.Lock()
-	id, ok := a.installations[repository]
+	id, remembered = a.installations[repository]
 	a.mu.Unlock()
-	if ok {
-		return id, nil
+	if remembered {
+		return id, true, nil
 	}
 	var reply struct {
 		ID int64 `json:"id"`
 	}
 	status, err := a.call(ctx, http.MethodGet, "/repos/"+repository+"/installation", nil, &reply)
 	if status == http.StatusNotFound {
-		return 0, refusal{fmt.Errorf("the GitHub App is not installed on %s", repository)}
+		return 0, false, refusal{fmt.Errorf("the GitHub App is not installed on %s", repository)}
 	}
 	if err != nil {
-		return 0, fmt.Errorf("find the GitHub App's installation on %s: %w", repository, err)
+		return 0, false, fmt.Errorf("find the GitHub App's installation on %s: %w", repository, err)
 	}
 	a.mu.Lock()
 	a.installations[repository] = reply.ID
 	a.mu.Unlock()
-	return reply.ID, nil
+	return reply.ID, false, nil
 }
 
 func (a *App) Installed(ctx context.Context, repository string) error {
@@ -262,7 +267,7 @@ func (a *App) Installed(ctx context.Context, repository string) error {
 	// Ask GitHub every time: the app may be gone from the repository since
 	// Tsune cached its installation.
 	a.forget(repository)
-	_, err := a.installation(ctx, repository)
+	_, _, err := a.installation(ctx, repository)
 	return err
 }
 
@@ -354,7 +359,7 @@ func (a *App) request(ctx context.Context, method, path, token string, body, rep
 			failure.Message = http.StatusText(response.StatusCode)
 		}
 		err := fmt.Errorf("GitHub replied %d: %s", response.StatusCode, failure.Message)
-		if refuses(response.StatusCode, failure.Message) {
+		if refuses(response, failure.Message) {
 			err = refusal{err}
 		}
 		return response.StatusCode, err

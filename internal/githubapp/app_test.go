@@ -9,8 +9,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -34,6 +37,7 @@ type fakeGitHub struct {
 	tokenRequests []map[string]any
 	tokenStatus   int
 	tokenMessage  string
+	tokenHeader   http.Header
 }
 
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -64,13 +68,20 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": id})
-	case r.Method == http.MethodPost && r.URL.Path == "/app/installations/42/access_tokens":
+	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/app/installations/"):
+		id, _ := strconv.ParseInt(strings.Split(r.URL.Path, "/")[3], 10, 64)
+		if !slices.Contains(slices.Collect(maps.Values(f.installed)), id) {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"Not Found"}`))
+			return
+		}
 		var body map[string]any
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			f.t.Errorf("token body: %v", err)
 		}
 		f.tokenRequests = append(f.tokenRequests, body)
 		if f.tokenStatus != 0 {
+			maps.Copy(w.Header(), f.tokenHeader)
 			w.WriteHeader(f.tokenStatus)
 			_ = json.NewEncoder(w).Encode(map[string]string{"message": cmp.Or(f.tokenMessage, "Resource not accessible by integration")})
 			return
@@ -158,20 +169,38 @@ func TestARefusalOfGitHubIsNotAFailureToAnswer(t *testing.T) {
 	for _, each := range []struct {
 		status  int
 		message string
+		header  http.Header
 		refused bool
 	}{
-		{http.StatusForbidden, "This installation has been suspended", true},
-		{http.StatusNotFound, "Not Found", true},
-		{http.StatusUnprocessableEntity, "There is at least one repository that does not exist", true},
-		{http.StatusForbidden, "You have exceeded a secondary rate limit", false},
-		{http.StatusTooManyRequests, "API rate limit exceeded", false},
-		{http.StatusUnauthorized, "'Expiration time' claim is too far in the future", false},
-		{http.StatusBadGateway, "Bad Gateway", false},
+		{http.StatusForbidden, "This installation has been suspended", http.Header{"X-Ratelimit-Remaining": {"4999"}}, true},
+		{http.StatusNotFound, "Not Found", nil, true},
+		{http.StatusUnprocessableEntity, "There is at least one repository that does not exist", nil, true},
+		{http.StatusForbidden, "You have exceeded a secondary rate limit", nil, false},
+		{http.StatusForbidden, "You have triggered an abuse detection mechanism", http.Header{"Retry-After": {"60"}}, false},
+		{http.StatusForbidden, "Forbidden", http.Header{"X-Ratelimit-Remaining": {"0"}}, false},
+		{http.StatusTooManyRequests, "API rate limit exceeded", nil, false},
+		{http.StatusUnauthorized, "'Expiration time' claim is too far in the future", nil, false},
+		{http.StatusBadGateway, "Bad Gateway", nil, false},
 	} {
-		fake.tokenStatus, fake.tokenMessage = each.status, each.message
+		fake.tokenStatus, fake.tokenMessage, fake.tokenHeader = each.status, each.message, each.header
 		if _, err := app.Token(t.Context(), "owner/repo", Permissions); err == nil || errors.Is(err, ErrRefused) != each.refused {
 			t.Errorf("%d %s: err = %v, want a refusal: %v", each.status, each.message, err, each.refused)
 		}
+	}
+}
+
+func TestTokenFindsAnAppThatWasInstalledAgain(t *testing.T) {
+	app, fake := newApp(t)
+	if _, err := app.Token(t.Context(), "owner/repo", Permissions); err != nil {
+		t.Fatal(err)
+	}
+	fake.installed = map[string]int64{"owner/repo": 43}
+	if token, err := app.Token(t.Context(), "owner/repo", Permissions); err != nil || token != "ghs_scoped" {
+		t.Fatalf("token = %q, err = %v", token, err)
+	}
+	fake.installed = nil
+	if _, err := app.Token(t.Context(), "owner/repo", Permissions); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "not installed") {
+		t.Fatalf("after the App was removed: err = %v, want a refusal", err)
 	}
 }
 
