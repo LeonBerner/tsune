@@ -310,6 +310,8 @@ case "$method $endpoint" in
   commit=$(repo rev-parse --verify --quiet --end-of-options "$(field ref)^{commit}")
   if [ -z "$commit" ]; then echo '{"data":{"repository":{"object":null}}}'; exit 0; fi
   object="\"oid\":\"$commit\""
+  errors=
+  messages=
   for name in $(printf '%s' "$fields" | sed -n 's/^\(p[0-9]*\)=.*/\1/p'); do
     entry=$(repo ls-tree "$commit" -- "$(field "$name")")
     if [ -n "$entry" ]; then
@@ -317,8 +319,16 @@ case "$method $endpoint" in
       object="$object,\"$name\":{\"oid\":\"$3\",\"type\":\"$2\",\"mode\":$(printf %d "0$1")}"
     else
       object="$object,\"$name\":null"
+      message="Could not resolve file for path '$(field "$name")'."
+      errors="$errors${errors:+,}{\"type\":\"NOT_FOUND\",\"path\":[\"repository\",\"object\",\"$name\"],\"message\":\"$message\"}"
+      messages="$messages${messages:+
+}$message"
     fi
   done
+  if [ -n "$errors" ]; then
+    printf '{"data":{"repository":{"object":{%s}}},"errors":[%s]}\n' "$object" "$errors"
+    echo "gh: $messages" >&2; exit 1
+  fi
   printf '{"data":{"repository":{"object":{%s}}}}\n' "$object";;
 "POST repos/"*"/comments")
   number=$(printf %s "$endpoint" | sed -n 's/.*issues\/\([0-9]*\)\/comments/\1/p')

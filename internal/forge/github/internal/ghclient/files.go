@@ -1,6 +1,7 @@
 package ghclient
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,9 +11,24 @@ import (
 	"github.com/LeonBerner/tsune/internal/forge"
 )
 
+type queryError struct {
+	Type string `json:"type"`
+	Path []any  `json:"path"`
+}
+
 func (c *Client) graphql(ctx context.Context, repository, operation, query string, fields []string, target any) error {
-	if err := validRepository(repository); err != nil {
+	data, _, err := c.query(ctx, repository, operation, query, fields)
+	if err != nil {
 		return err
+	}
+	return decode(operation, data, target)
+}
+
+// query returns the data and the errors of the answer also with an error,
+// because GitHub can answer one part of a query and refuse another.
+func (c *Client) query(ctx context.Context, repository, operation, query string, fields []string) (json.RawMessage, []queryError, error) {
+	if err := validRepository(repository); err != nil {
+		return nil, nil, err
 	}
 	owner, name, _ := strings.Cut(repository, "/")
 	args := []string{"api", "graphql", "--method", "POST", "-f", "query=" + query, "-f", "owner=" + owner, "-f", "name=" + name}
@@ -22,21 +38,31 @@ func (c *Client) graphql(ctx context.Context, repository, operation, query strin
 	output, err := c.run(ctx, repository, operation, nil, args...)
 	var answer struct {
 		Data   json.RawMessage `json:"data"`
-		Errors []struct {
-			Type string `json:"type"`
-		} `json:"errors"`
+		Errors []queryError    `json:"errors"`
 	}
-	if err != nil {
-		var failure *Error
-		if errors.As(err, &failure) && json.Unmarshal(output, &answer) == nil && len(answer.Errors) > 0 {
-			failure.Type = answer.Errors[0].Type
+	malformed := decode(operation, output, &answer)
+	if err == nil {
+		return answer.Data, answer.Errors, malformed
+	}
+	var failure *Error
+	if malformed == nil && errors.As(err, &failure) {
+		failure.Type = refusalType(answer.Errors)
+	}
+	return answer.Data, answer.Errors, err
+}
+
+// refusalType is empty for errors that differ, and for a NOT_FOUND of something
+// inside a repository that GitHub found.
+func refusalType(failures []queryError) string {
+	if len(failures) == 0 {
+		return ""
+	}
+	for _, failure := range failures {
+		if failure.Type != failures[0].Type || failure.Type == "NOT_FOUND" && len(failure.Path) != 1 {
+			return ""
 		}
-		return err
 	}
-	if err := decode(operation, output, &answer); err != nil {
-		return err
-	}
-	return decode(operation, answer.Data, target)
+	return failures[0].Type
 }
 
 // commit is empty when ref names no commit.
@@ -75,7 +101,15 @@ func (c *Client) Entries(ctx context.Context, repository, ref string, paths []st
 			Object map[string]json.RawMessage `json:"object"`
 		} `json:"repository"`
 	}
-	if err := c.graphql(ctx, repository, operation, query.String(), fields, &data); err != nil {
+	answer, failures, err := c.query(ctx, repository, operation, query.String(), fields)
+	if err != nil && len(failures) == 0 {
+		return "", nil, err
+	}
+	if malformed := decode(operation, answer, &data); malformed != nil {
+		return "", nil, cmp.Or(err, malformed)
+	}
+	// GitHub gives an error for each path that the commit does not have.
+	if err != nil && (data.Repository == nil || !onlyMissing(failures, data.Repository.Object, len(paths))) {
 		return "", nil, err
 	}
 	if data.Repository == nil || data.Repository.Object["oid"] == nil {
@@ -102,6 +136,23 @@ func (c *Client) Entries(ctx context.Context, repository, ref string, paths []st
 		}
 	}
 	return commit, entries, nil
+}
+
+func onlyMissing(failures []queryError, object map[string]json.RawMessage, paths int) bool {
+	asked := map[string]bool{}
+	for i := range paths {
+		asked[fmt.Sprintf("p%d", i)] = true
+	}
+	for _, failure := range failures {
+		if failure.Type != "NOT_FOUND" || len(failure.Path) != 3 || failure.Path[0] != "repository" || failure.Path[1] != "object" {
+			return false
+		}
+		name, _ := failure.Path[2].(string)
+		if !asked[name] || string(object[name]) != "null" {
+			return false
+		}
+	}
+	return object["oid"] != nil
 }
 
 func (c *Client) File(ctx context.Context, repository, commit, path string) (text []byte, found bool, err error) {

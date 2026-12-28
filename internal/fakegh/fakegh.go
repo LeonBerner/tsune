@@ -325,7 +325,7 @@ func (g *GitHub) FailOn(pattern, message string) {
 // GitHub does with the HTTP status 200.
 func (g *GitHub) RefuseGraphQL(kind, message string) {
 	g.t.Helper()
-	g.write("graphql-refusal", map[string]any{"data": map[string]any{"repository": nil}, "errors": []map[string]string{{"type": kind, "message": message}}})
+	g.write("graphql-refusal", map[string]any{"data": map[string]any{"repository": nil}, "errors": []map[string]any{{"type": kind, "path": []string{"repository"}, "message": message}}})
 	g.writeText("graphql-message", "gh: "+message+"\n")
 }
 
