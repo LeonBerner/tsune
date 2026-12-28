@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 	"unicode/utf8"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
@@ -17,9 +16,6 @@ const (
 	maxRouteReasonRunes = 300
 	maxRouteChecks      = 20
 	maxRouteCheckRunes  = 200
-	// maxNoteRunes caps the error a pull request shows for a control file, which
-	// can quote any name in it.
-	maxNoteRunes = 300
 )
 
 // Playbook names one of the core skill's playbooks: its file name in
@@ -137,18 +133,4 @@ func ReportRoute(body []byte) runnerv1.Route {
 		report.Principles = append(report.Principles, runnerv1.RoutePrinciple{Name: string(principle), Title: principles[principle]})
 	}
 	return report
-}
-
-func OneLine(text string) string {
-	return strings.Join(strings.Fields(text), " ")
-}
-
-// Note is why a control file cannot be used, short enough to show.
-func Note(err error) string { return clip(err.Error(), maxNoteRunes) }
-
-func clip(text string, n int) string {
-	if utf8.RuneCountInString(text) <= n {
-		return text
-	}
-	return string([]rune(text)[:n]) + "…"
 }
