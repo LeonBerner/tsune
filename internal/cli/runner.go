@@ -51,21 +51,11 @@ func newRunnerCommand(options *commandOptions) *cobra.Command {
 			} else if err != nil {
 				return err
 			}
-			executor, err := newExecutor(command.Context(), options, runnerConfig)
-			if err != nil {
-				return err
-			}
-			if err := checkRunnerToken(runnerConfig, settings); err != nil {
-				return err
-			}
-			warnAboutSignIn(options.stderr, runnerConfig, settings)
-			warnAboutClaudeLogin(options.stderr, runnerConfig, settings)
-			daemon, err := agentrunner.NewDaemon(runnerConfig, executor, options.stderr)
+			daemon, err := newDaemon(command.Context(), options, runnerConfig, settings)
 			if err != nil {
 				return err
 			}
 			fmt.Fprintf(options.stderr, "tsune: runner connecting to %s\n", runnerConfig.ControlPlane)
-			logRunnerStartup(options.stderr, runnerConfig, daemon)
 			return daemon.Run(command.Context())
 		},
 	})
@@ -96,6 +86,24 @@ func newRunnerCommand(options *commandOptions) *cobra.Command {
 	return root
 }
 
+func newDaemon(ctx context.Context, options *commandOptions, runnerConfig agentrunner.Settings, settings string) (*agentrunner.Daemon, error) {
+	executor, err := newExecutor(ctx, options, runnerConfig)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkRunnerToken(runnerConfig, settings); err != nil {
+		return nil, err
+	}
+	warnAboutSignIn(options.stderr, runnerConfig, settings)
+	warnAboutClaudeLogin(options.stderr, runnerConfig, settings)
+	daemon, err := agentrunner.NewDaemon(runnerConfig, executor, options.stderr)
+	if err != nil {
+		return nil, err
+	}
+	logRunnerStartup(options.stderr, runnerConfig, daemon)
+	return daemon, nil
+}
+
 func checkRunnerToken(runnerConfig agentrunner.Settings, settings string) error {
 	_, err := runnerConfig.Token()
 	if errors.Is(err, fs.ErrNotExist) {
@@ -121,7 +129,22 @@ func warnAboutSignIn(stderr io.Writer, runnerConfig agentrunner.Settings, settin
 	if runnerConfig.Local() {
 		remedy += ", or set login: true to use the logins of Codex and Pi on this machine,"
 	}
-	fmt.Fprintf(stderr, "tsune: warning: the agents of this runner have no way to sign in; %s in %s\n", remedy, settings)
+	remedy += " in " + settings
+	if runnerConfig.InServer() && runnerConfig.TakesExportedKeys() {
+		remedy = "export a key such as ANTHROPIC_API_KEY and start again, " + remedy
+		if _, err := exec.LookPath("claude"); err == nil {
+			remedy = "for Claude Code, run claude setup-token, export the token as CLAUDE_CODE_OAUTH_TOKEN, and start again"
+		}
+	}
+	fmt.Fprintf(stderr, "tsune: warning: the agents of this runner have no way to sign in; %s\n", remedy)
+}
+
+// A step user passes through the state folder to its run.
+func stateMode(runnerConfig agentrunner.Settings) fs.FileMode {
+	if len(runnerConfig.StepUsers) > 0 {
+		return 0o711
+	}
+	return 0o700
 }
 
 func warnAboutClaudeLogin(stderr io.Writer, runnerConfig agentrunner.Settings, settings string) {
@@ -153,11 +176,7 @@ func copiesClaudeLogin(paths []string) bool {
 }
 
 func prepareRunnerState(options *commandOptions, runnerConfig agentrunner.Settings) error {
-	mode := fs.FileMode(0o700)
-	if len(runnerConfig.StepUsers) > 0 {
-		mode = 0o711
-	}
-	err := prepareStateFor(options.configPath, mode, runnerConfig.TokenFile, runnerConfig.DataDirectory)
+	err := prepareStateFor(options.configPath, stateMode(runnerConfig), runnerConfig.TokenFile, runnerConfig.DataDirectory)
 	if err == nil || errors.Is(err, errNoFolder) || errors.Is(err, errForeignState) {
 		return err
 	}
@@ -175,9 +194,14 @@ func newExecutor(ctx context.Context, options *commandOptions, runnerConfig agen
 		executor, err = agentrunner.NewLocal(runnerConfig, options.stderr)
 	}
 	if err == nil {
-		warnAboutAgentToken(options.stderr, os.Getenv)
+		getenv := runnerConfig.EnvironmentOfRuns(os.Getenv)
+		if strings.TrimSpace(os.Getenv(forge.GitHubTokenEnv)) != "" {
+			warnAboutAgentToken(options.stderr, getenv)
+		} else if getenv(forge.GitHubTokenEnv) != "" && strings.TrimSpace(getenv(runner.ReadTokenEnv)) == "" {
+			fmt.Fprintf(options.stderr, "tsune: warning: the agents of a run on github.com can push with the token that Tsune uses; set %s to a token that only reads, or give the control plane a GitHub App\n", runner.ReadTokenEnv)
+		}
 		// A failed scope lookup must not prevent the runner from taking work.
-		if scopes, scopeErr := githubforge.TokenScopes(ctx, forge.GitHubToken(os.Getenv)); scopeErr == nil {
+		if scopes, scopeErr := githubforge.TokenScopes(ctx, forge.GitHubToken(getenv)); scopeErr == nil {
 			warnAboutTokenScopes(options.stderr, scopes)
 		}
 	}
@@ -235,7 +259,7 @@ func logRunnerStartup(stderr io.Writer, runnerConfig agentrunner.Settings, daemo
 	if probed && len(harnesses) == 0 {
 		checked := strings.Join(append(contract.HarnessNames(), runnerConfig.ACP...), ", ")
 		if runnerConfig.Local() {
-			fmt.Fprintf(stderr, "tsune: warning: no agent harnesses found on PATH (checked: %s); install a supported agent CLI and ensure it is on PATH\n", checked)
+			fmt.Fprintf(stderr, "tsune: warning: no agent harnesses found on PATH (checked: %s); install a supported agent CLI, ensure it is on PATH, and start again\n", checked)
 		} else {
 			fmt.Fprintf(stderr, "tsune: warning: no agent harnesses found in runner image (checked: %s); agent steps will not be scheduled to this runner\n", checked)
 		}

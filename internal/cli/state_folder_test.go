@@ -38,7 +38,7 @@ func stateUsers() map[string]stateUser {
 		return func(t *testing.T, directory string) (int, string) {
 			t.Helper()
 			writeConfigFile(t, directory, "factory/pipelines/default.yaml", "description: Test.\nsteps:\n  - name: work\n    run: \"true\"\n")
-			return runUntilListening(t, "start", "--config", writeConfigFile(t, directory, "config.yaml", settings))
+			return runUntilListening(t, "start", "--no-runner", "--config", writeConfigFile(t, directory, "config.yaml", settings))
 		}
 	}
 	return map[string]stateUser{

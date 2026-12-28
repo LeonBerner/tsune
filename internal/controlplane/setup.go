@@ -39,7 +39,9 @@ func (a setupAPI) setup(ctx context.Context, refresh bool) (*tsunev1.Setup, erro
 	case st.app == nil:
 		github.Ok = true
 		github.Detail = "No GitHub App is set, so runs use " + source + "."
-		if source == config.GitHubCLI {
+		if source == config.GitHubCLI && a.runsSteps {
+			github.Detail = "No GitHub App is set, so the control plane and its runs use the login of " + source + "."
+		} else if source == config.GitHubCLI {
 			github.Detail = "No GitHub App is set, so the control plane uses the login of " + source + ". A runner needs GH_TOKEN."
 		}
 		github.Fix = "Set up a GitHub App so each run gets a short-lived token and commits as the app."

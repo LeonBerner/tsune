@@ -98,9 +98,9 @@ func tokenWorks(t *testing.T, configPath, token string) bool {
 	return err == nil
 }
 
-func startAndStop(t *testing.T, configPath string) (logs string) {
+func startAndStop(t *testing.T, configPath string, flags ...string) (logs string) {
 	t.Helper()
-	logs = runStartUntilListening(t, configPath)
+	logs = runStartUntilListening(t, configPath, flags...)
 	if strings.Contains(logs, identity.TokenPrefix) {
 		t.Fatalf("the log shows a token:\n%s", logs)
 	}
@@ -332,7 +332,7 @@ func TestAStartThatCannotWriteTheFileMakesNoToken(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logs := startAndStop(t, configPath)
+	logs := startAndStop(t, configPath, "--no-runner")
 
 	if !strings.Contains(logs, "tsune: warning: ") || !strings.Contains(logs, state) {
 		t.Errorf("the log does not warn about %s:\n%s", state, logs)
@@ -733,7 +733,7 @@ func TestStartClearsWhatACrashLeftBesideTheTokenFile(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, entry := range entries {
-				if !slices.Contains([]string{".gitignore", "commands.token", "control-plane.json"}, entry.Name()) {
+				if !slices.Contains([]string{".gitignore", "commands.token", "control-plane.json", "runner"}, entry.Name()) {
 					t.Errorf("start left %s", entry.Name())
 				}
 			}

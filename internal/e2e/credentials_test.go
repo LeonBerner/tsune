@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,9 +13,9 @@ import (
 	"testing"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
-	"github.com/LeonBerner/tsune/internal/agentrunner"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
+	"github.com/LeonBerner/tsune/internal/sandboxtest"
 )
 
 func TestAnAgentUsesAModelKeyItNeverHolds(t *testing.T) {
@@ -35,11 +34,7 @@ func TestAnAgentUsesAModelKeyItNeverHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if local, err := agentrunner.NewLocal(agentrunner.Settings{DataDirectory: t.TempDir(), TokenFile: roots, Slots: 1, Sandbox: agentrunner.Sandbox{Enabled: true}}, io.Discard); err != nil {
-		t.Skipf("the sandbox cannot run here: %v", err)
-	} else {
-		local.Close()
-	}
+	sandboxtest.Need(t)
 
 	s := startWith(t, options{
 		claude: func(string) string {

@@ -326,6 +326,18 @@ leaves it as it was:
 - `telemetry.otlp_endpoint`
 - `telemetry.metrics_listen`
 
+With [the runner of `tsune start`](runners.md#the-runner-of-tsune-start), a reload also does not apply these
+changes. That runner closes the paths of the control plane to its steps once, at the start:
+
+- a `server.factory` that names another folder
+- a `github.app` whose `private_key_file` names another file, or whose `private_key_command` has a new absolute
+  path. No other change in that `github.app` applies either, and `github.handle` keeps its old value too.
+  A new key in the same file and any other new `private_key_command` still apply.
+
+If `server.factory` or a path in `private_key_command` is a link that now leads to another place, the reload
+fails and changes nothing. An update of the program that the command names can move such a link too. Restart
+Tsune to use the new place.
+
 A change to one of the [environment variables](#environment-variables) of the control plane process
 also needs a restart.
 
@@ -335,9 +347,9 @@ also needs a restart.
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `control_plane` | HTTP or HTTPS URL | `http://127.0.0.1:7331` | The control plane's address. See [which hosts work](runners.md#the-address-of-the-control-plane) |
+| `control_plane` | HTTP or HTTPS URL | `http://127.0.0.1:7331` | The control plane's address. The [runner of `tsune start`](runners.md#the-runner-of-tsune-start) does not need it. See [which hosts work](runners.md#the-address-of-the-control-plane) |
 | `token_file` | path | `state/runner.token` | A file that holds this runner's token. `tsune init` writes the token there. Outside `state/`, git shows the file unless a `.gitignore` hides it |
-| `data_directory` | path | `state/runner` | The workspaces and activity, which the runner removes after each run. Each local runner needs a directory of its own, and refuses to start on one that another runner uses |
+| `data_directory` | path | `state/runner` | The workspaces and activity, which the runner removes after each run. Each local or Docker runner needs a directory of its own, and refuses to start on one that another runner uses |
 | `slots` | integer, more than zero | `1` | How many runs at once |
 | `labels` | list of labels | none | The labels that this runner advertises, such as `macos` or `gpu`. See [Targeting hosts with labels](runners.md#target-hosts-with-labels) |
 | `credentials` | list | none | Keys that the runner keeps from its steps, each with a `name`, the `hosts` that can receive it and an optional `file`. Steps see a placeholder. On Kubernetes, each names a key of the Secret and has no `file`. See [Keep keys out of steps](credentials.md#keep-keys-out-of-steps) |
@@ -349,7 +361,7 @@ also needs a restart.
 | `sandbox.read` | list of paths | none | More paths that sandboxed steps can read. It accepts `~` and paths relative to `runner.yaml`. A [protected path](sandbox.md#protected-paths) stays closed, and the runner prints a warning |
 | `sandbox.write` | list of paths | none | More paths that sandboxed steps can read and write. Every run shares them. A path that contains a [protected path](sandbox.md#protected-paths) or is in one is an error. So is one around or in [the factory or the `tsune` program](sandbox.md#paths-that-a-step-can-read-but-not-write) |
 | `sandbox.deny` | list of paths | none | More [protected paths](sandbox.md#protected-paths), which no sandboxed step can read or write. The runner protects its own files without an entry. It prints a warning for a path that does not exist |
-| `sandbox.reach` | list of `host:port` | none | The private addresses that the runner's proxy opens to sandboxed steps, such as `[forge.home:3000, localhost:11434]`. Each entry opens one host at one port. An entry for the address in `control_plane` is an error. An entry for `localhost` also opens that port directly, on macOS only over IPv4. An entry for `localhost` with 7331 or the port in `control_plane` is an error. On Linux, so is one with a port below 1024. See [Let steps reach a private address](sandbox.md#let-steps-reach-a-private-address) |
+| `sandbox.reach` | list of `host:port` | none | The private addresses that the runner's proxy opens to sandboxed steps, such as `[forge.home:3000, localhost:11434]`. Each entry opens one host at one port. An entry for an address of the control plane is an error. An entry for `localhost` also opens that port directly, on macOS only over IPv4. An entry for `localhost` with 7331 or a port of the control plane is an error. On Linux, so is one with a port below 1024. See [Let steps reach a private address](sandbox.md#let-steps-reach-a-private-address) |
 | `step_users` | list of OS users | none, which runs steps as the runner's own user | The OS users that a local runner starts steps as, such as `[tsune-step-1, tsune-step-2]`. See [Step users](#step-users) |
 | `warm_workspaces` | boolean | `false`, for the storage it takes | Keep each project's [warm workspace](warm-workspaces.md), so that the project's runs start from a copy of what its setup left. It is in `data_directory/warm/`. Not allowed with `kubernetes` |
 | `docker.*` | block | none | Make this a hardened Docker container runner. See [Docker settings](#docker-settings) |
@@ -358,7 +370,8 @@ also needs a restart.
 A runner can have `docker` or `kubernetes`, not both.
 
 A runner with no `credentials`, no `env` and no `login` starts, and warns that its agents have no way to
-sign in. Tsune uses no key that you only exported.
+sign in. Only `tsune start` uses [a key that you exported](credentials.md#keys-that-you-exported).
+`tsune runner start` uses no key that `runner.yaml` does not name.
 
 ### Docker settings
 
@@ -620,7 +633,8 @@ one from `tsune token create`.
 Three cases need care:
 
 - If two control planes start from one folder, a command finds only the last one that started. Give each
-  one a folder of its own.
+  one a folder of its own. With SQLite, a second `tsune start` stops and says that Tsune already runs there,
+  because the runner of the first one uses `state/runner`.
 - If two machines or containers share the folder, the address in it can belong to the other one. Give
   the address and a token there.
 - If the file system does not support locks, such as some network file systems, a command finds no

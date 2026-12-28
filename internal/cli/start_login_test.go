@@ -18,6 +18,7 @@ import (
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
+	"github.com/LeonBerner/tsune/internal/sandboxtest"
 	"github.com/LeonBerner/tsune/internal/terminaltest"
 )
 
@@ -125,6 +126,7 @@ func wantLoginNotKept(t *testing.T, folder, output string) {
 }
 
 func TestStartAsksOnceBeforeItUsesTheLoginOfTheGitHubCLI(t *testing.T) {
+	sandboxtest.Need(t)
 	folder, github := signedInMachine(t)
 	first := startAt(t)
 	first.wantQuestion(t)
@@ -152,7 +154,7 @@ func TestStartAsksOnceBeforeItUsesTheLoginOfTheGitHubCLI(t *testing.T) {
 		t.Errorf("the folder holds %v, err = %v; want only state, where no step can change the answer", entries, err)
 	}
 
-	second := startWith(t)
+	second := startWithRunner(t)
 	if got := accountOf(t, second, folder); got != "octo" {
 		t.Errorf("the account is %q at the second start, want the one of the login", got)
 	}
@@ -230,7 +232,7 @@ func TestWhatAPersonTypedBeforeTheQuestionIsNoAnswer(t *testing.T) {
 			s := sitAtTerminal(t)
 			s.Type(t, test.before)
 			s.wantSoon(t, "what the person typed", func(seen string) bool { return seen == test.before })
-			s.start(t)
+			s.start(t, "--no-runner")
 			s.wantQuestion(t)
 			s.Type(t, test.answer)
 			if test.yes {
@@ -254,38 +256,80 @@ func TestWhatAPersonTypedBeforeTheQuestionIsNoAnswer(t *testing.T) {
 }
 
 func TestTheQuestionSaysWhatAYesAllows(t *testing.T) {
-	signedInMachine(t)
-	s := startAt(t)
-	s.wantQuestion(t)
-	asked := s.Seen()
-	s.stop()
-	s.end(t)
+	const noAgent = `(?i)agents do not get it`
+	for name, test := range map[string]struct {
+		flags       []string
+		says, never map[string]string
+	}{
+		"a start that runs no steps": {
+			[]string{"--no-runner"},
+			map[string]string{"who gets the login": `(?i)the control plane can [^.]*`, "that no agent gets it": noAgent, "what a runner needs": `(?i)a runner needs its own GH_TOKEN`},
+			map[string]string{"that agents work with the login": `(?i)and its agents`},
+		},
+		"a start that runs steps": {
+			nil,
+			map[string]string{"that steps use it": `(?i)\b(steps|agents)\b[^.]*\b(use|push|with)\b`},
+			map[string]string{"that no agent gets it": noAgent, "that a runner needs a token": `(?i)a runner needs its own GH_TOKEN`},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			signedInMachine(t)
+			s := startAt(t, test.flags...)
+			s.wantQuestion(t)
+			asked := s.Seen()
+			s.stop()
+			s.end(t)
+			wantWhatAYesAllows(t, asked)
+			for what, words := range test.says {
+				if !regexp.MustCompile(words).MatchString(asked) {
+					t.Errorf("the question does not say %s, %q:\n%s", what, words, asked)
+				}
+			}
+			for what, words := range test.never {
+				if regexp.MustCompile(words).MatchString(asked) {
+					t.Errorf("the question says %s, %q:\n%s", what, words, asked)
+				}
+			}
+		})
+	}
+}
+
+func wantWhatAYesAllows(t *testing.T, asked string) {
+	t.Helper()
 	for what, words := range map[string]string{
 		"why it asks":         `GH_TOKEN is not set`,
-		"who gets the login":  `(?i)the control plane can [^.]*`,
 		"that it can read":    `can [^.]*\bread\b`,
 		"that it can comment": `can [^.]*\bcomment\b`,
 		"that it can merge":   `can [^.]*\bmerge\b`,
 		"in whose name":       `\bas you\b`,
 		"that the login can do more than Tsune does": `(?i)login can often do more`,
-		"that no agent gets it":                      `Agents do not get it`,
-		"what a runner needs":                        `(?i)a runner needs its own GH_TOKEN`,
 		"that it is for this folder":                 `for this folder\?`,
 	} {
 		if !regexp.MustCompile(words).MatchString(asked) {
 			t.Errorf("the question does not say %s, %q:\n%s", what, words, asked)
 		}
 	}
-	if regexp.MustCompile(`(?i)and its agents`).MatchString(asked) {
-		t.Errorf("the question says that agents work with the login, and they never get it:\n%s", asked)
-	}
+}
+
+func TestAYesForTheServerAloneGivesTheLoginToNoStep(t *testing.T) {
+	folder, github := signedInMachine(t)
+	writeConfigFile(t, folder, "state/.gitignore", "*\n")
+	writeConfigFile(t, folder, "state/gh-login", "yes")
+	s := startAt(t)
+	s.wantQuestion(t)
+	wantLoginUnused(t, github)
+	s.stop()
+	s.end(t)
+	_, output := run(t, "start")
+	wantAll(t, output, sayYes, "steps of your jobs", "does not cover the steps")
+	wantLoginUnused(t, github)
 }
 
 func TestAServerWithTheLoginSaysThatARunnerNeedsATokenOfItsOwn(t *testing.T) {
 	const command = "To let a runner and its steps use it too, start the runner with GH_TOKEN=$(gh auth token) tsune runner start"
 	t.Run("in the folder of the person", func(t *testing.T) {
 		signedInMachine(t)
-		for _, flags := range [][]string{{"--gh-login=yes"}, nil} {
+		for _, flags := range [][]string{{"--no-runner", "--gh-login=yes"}, {"--no-runner"}} {
 			server := startWith(t, flags...)
 			server.wait(t)
 			if lines := linesWith(logOf(server), command); len(lines) != 1 || strings.Contains(lines[0], "--config") {
@@ -296,16 +340,25 @@ func TestAServerWithTheLoginSaysThatARunnerNeedsATokenOfItsOwn(t *testing.T) {
 	t.Run("in another folder", func(t *testing.T) {
 		signedInMachine(t)
 		folder := t.TempDir()
-		server := startWith(t, "--gh-login=yes", "--config", writeConfigFile(t, folder, "config.yaml", ""))
+		server := startWith(t, "--no-runner", "--gh-login=yes", "--config", writeConfigFile(t, folder, "config.yaml", ""))
 		server.wait(t)
 		if want := command + configFlag(filepath.Join(folder, "runner.yaml")); len(linesWith(logOf(server), want)) != 1 {
 			t.Errorf("no line names %q, the runner of this folder:\n%s", want, logOf(server))
 		}
 	})
+	t.Run("not when its own runner gets the login", func(t *testing.T) {
+		folder, _ := signedInMachine(t)
+		writeConfigFile(t, folder, "runner.yaml", withoutSandbox)
+		server := startWithRunner(t, "--gh-login=yes")
+		server.wait(t)
+		if strings.Contains(logOf(server), "tsune runner start") {
+			t.Errorf("start sends the person to a second runner:\n%s", logOf(server))
+		}
+	})
 	t.Run("not with a token that a runner can take too", func(t *testing.T) {
 		signedInMachine(t)
 		t.Setenv("GH_TOKEN", "exported")
-		server := startWith(t, "--gh-login=yes")
+		server := startWith(t, "--no-runner", "--gh-login=yes")
 		server.wait(t)
 		if strings.Contains(logOf(server), command) {
 			t.Errorf("start talks about the login, and it uses GH_TOKEN:\n%s", logOf(server))
@@ -349,7 +402,7 @@ func TestAnAnswerThatAnotherUserCanWriteIsNoAnswer(t *testing.T) {
 				t.Errorf("code = 0, want no server on an answer that another user can give:\n%s", output)
 			}
 			wantAll(t, output, path, "other users", sayYes)
-			asked := startAt(t)
+			asked := startAt(t, "--no-runner")
 			asked.wantQuestion(t)
 			if calls := usesOfTheLogin(github); len(calls) != before {
 				t.Errorf("Tsune used the login before a new answer: %q", calls[before:])
@@ -520,7 +573,7 @@ func TestStartDoesNotAskWhenItHasAnotherWayToGitHub(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			folder, github := signedInMachine(t)
 			prepare(t, folder)
-			s := startAt(t)
+			s := startAt(t, "--no-runner")
 			s.wantServer(t)
 			s.stop()
 			if code := s.end(t); code != 0 || loginQuestion.MatchString(s.Seen()) {
@@ -536,7 +589,7 @@ func TestStartDoesNotAskWhenItHasAnotherWayToGitHub(t *testing.T) {
 
 func TestTheSetupPageSaysThatARunnerDoesNotGetTheLogin(t *testing.T) {
 	folder, _ := signedInMachine(t)
-	server := startWith(t, "--gh-login=yes")
+	server := startWith(t, "--no-runner", "--gh-login=yes")
 	client := tsunev1connect.NewSetupServiceClient(http.DefaultClient, server.url+"/api")
 	request := connect.NewRequest(&tsunev1.GetSetupRequest{})
 	request.Header().Set("Authorization", "Bearer "+readTokenFile(t, filepath.Join(folder, "config.yaml")))

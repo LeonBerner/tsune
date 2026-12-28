@@ -42,7 +42,7 @@ a bot account.
 
 3. Set `github.repositories` in `../tsune-dev/config.yaml`. Set `github.handle` too, if Tsune must
    not work as the account of `GH_TOKEN`.
-4. Run `just local`. It starts the control plane and a runner from that directory.
+4. Run `just local`. It runs `tsune start` with that directory, so it starts the control plane and a runner.
 
 If you do not need the web app, run `go build ./cmd/tsune`. This needs no Node.js. The binary serves a
 page that says how to build the web app, and everything else works.
@@ -126,6 +126,7 @@ a package that needs a database, `git` or a server.
 | `GIT_CONFIG_GLOBAL=/dev/null` | Set it on a machine that signs commits. |
 | `TEST_POSTGRES_URL` | Runs the store tests on PostgreSQL instead of SQLite. Its user must be able to create databases. |
 | `TSUNE_TEST_ONLY_POSTGRES=1` | Skips the tests that open only SQLite |
+| `TSUNE_TEST_SANDBOX=required` | Fails the tests that call `sandboxtest.Need`, in place of a skip, on a machine that cannot run the sandbox. The Linux tests of CI set it. |
 
 ### Which level tests a behavior
 

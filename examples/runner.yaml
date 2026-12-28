@@ -1,4 +1,6 @@
-# A local runner. Start it with: tsune runner start
+# The runner that starts the steps. tsune start runs it beside the control plane,
+# and needs neither control_plane nor token_file. They are for a runner that you
+# start on its own, with tsune runner start.
 control_plane: http://127.0.0.1:7331
 token_file: state/runner.token
 data_directory: state/runner

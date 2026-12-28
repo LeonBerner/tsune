@@ -1,13 +1,13 @@
 # Quick start
 
-Run the control plane and one local runner on your machine, and give Tsune its first job. The
-result is a pull request in your repository.
+Run Tsune on your machine, and give it its first job. One command starts the control plane and a runner
+for the steps of the job. The result is a pull request in your repository.
 
-To build from source instead, see [Set up and contribute](dev/setup.md). To run both in one container
+To build from source instead, see [Set up and contribute](dev/setup.md). To run Tsune in one container
 instead, see [Docker](docker.md).
 
-The runner runs each step in a [sandbox](sandbox.md), which keeps the agents out of your home folder. If your
-machine cannot run the sandbox, the runner does not start and says why.
+Tsune runs each step in a [sandbox](sandbox.md), which keeps the agents out of your home folder. If your
+machine cannot run the sandbox, `tsune start` stops and says what to do.
 
 You need these:
 
@@ -43,19 +43,9 @@ curl -fsSL https://raw.githubusercontent.com/LeonBerner/tsune/main/install.sh | 
    ```
 
    `tsune init` writes the files in [What `tsune init` writes](#what-tsune-init-writes).
-2. Run `claude setup-token` to make a token for Claude Code. The built-in agents use Claude Code, and a step
-   in the sandbox does not find your login. Then put this in `~/.tsune/runner.yaml` in place of `credentials: []`:
-
-   ```yaml
-   credentials:
-     - name: CLAUDE_CODE_OAUTH_TOKEN
-       hosts: [api.anthropic.com]
-   ```
-
-   If all your agents use Codex or Pi, leave this step out. The runner copies their logins into each run.
-3. If you want a history of the files, run `git init` in `~/.tsune`, and commit them. Each later
+2. If you want a history of the files, run `git init` in `~/.tsune`, and commit them. Each later
    command finds `~/.tsune` by itself, whatever directory you are in.
-4. Create an operator token and print it. You use it to sign in to the web app, and as `$TOKEN`
+3. Create an operator token and print it. You use it to sign in to the web app, and as `$TOKEN`
    in the shell.
 
    ```sh
@@ -63,28 +53,41 @@ curl -fsSL https://raw.githubusercontent.com/LeonBerner/tsune/main/install.sh | 
    echo "$TOKEN"
    ```
 
-5. Start the control plane in one terminal. It prints its URL, `http://127.0.0.1:7331`.
+4. Give Claude Code a token, unless all your agents use Codex or Pi. A step in the sandbox does not find your
+   login of Claude Code. Tsune copies only the logins of Codex and Pi into each run.
+
+   Put this in `~/.tsune/runner.yaml` in place of `credentials: []`:
+
+   ```yaml
+   credentials:
+     - name: CLAUDE_CODE_OAUTH_TOKEN
+       hosts: [api.anthropic.com]
+   ```
+
+   Then run `claude setup-token`, and export the token that it prints:
+
+   ```sh
+   export CLAUDE_CODE_OAUTH_TOKEN=<the token>
+   ```
+
+   A new terminal does not have this token, so export it there again, or name a
+   [file that holds it](credentials.md#keep-keys-out-of-steps) with `file:`.
+
+5. Start Tsune in the same terminal. It names the harnesses that it found on `PATH`, and then its URL,
+   `http://127.0.0.1:7331`.
 
    ```sh
    GH_TOKEN=$(gh auth token) tsune start
    ```
 
-6. Start the local runner in another terminal. It logs the harnesses that it found on `PATH`. Leave out the
-   first line if you made no token for Claude Code.
-
-   ```sh
-   export CLAUDE_CODE_OAUTH_TOKEN=<the token>
-   GH_TOKEN=$(gh auth token) tsune runner start
-   ```
-
-7. In another terminal, start a job. The agent does the work, opens a pull request, and merges it
+6. In another terminal, start a job. The agent does the work, opens a pull request, and merges it
    once its checks pass:
 
    ```sh
    tsune job start --repo owner/name "Fix the toast position"
    ```
 
-8. See how the job stands, with the command that the answer names:
+7. See how the job stands, with the command that the answer names:
 
    ```sh
    tsune job show <job>
@@ -105,6 +108,21 @@ curl -sS -X POST http://127.0.0.1:7331/api/tsune.v1.JobService/CreateJob \
   -d '{"key":"fix-1","repository":"owner/name","prompt":"Fix the toast position"}'
 ```
 
+To stop Tsune, press Ctrl+C. It ends the steps that run, and the next start runs them again.
+
+## Start with no settings
+
+`tsune start` needs no settings file. With an empty `~/.tsune` it does these things:
+
+- **GitHub.** Without `GH_TOKEN`, it asks once if it can use
+  [the login of the GitHub CLI](credentials.md#the-login-of-the-github-cli).
+- **Agents.** It uses `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` when you exported
+  it, and prints one line for [each key](credentials.md#keys-that-you-exported). With no key, it says how to
+  make one.
+- **The sandbox.** It runs each step in the [sandbox](sandbox.md).
+- **Repositories.** It tells you to add a repository to `github.repositories` in `~/.tsune/config.yaml`, and
+  then to run `tsune reload`.
+
 ## Next steps
 
 - **A team.** The pull request comes from whoever owns `GH_TOKEN`. For a team, use a
@@ -123,7 +141,7 @@ curl -sS -X POST http://127.0.0.1:7331/api/tsune.v1.JobService/CreateJob \
 ```text
 .gitignore           the rule that hides state/
 config.yaml          the control plane
-runner.yaml          a local runner
+runner.yaml          the runner that starts the steps
 ```
 
 The default pipeline, its agents, its prompts and its scripts are built into the `tsune` program, so
@@ -131,10 +149,9 @@ an update of Tsune updates them too. `tsune setup show` lists them. To change on
 pipeline of your own, make a `factory/` directory, as [Factory](factory.md#change-a-built-in-file)
 says.
 
-It also creates `state/`, which holds the database and a token for the local runner. Git does not see
-what is in it, because `tsune init` adds `/state/` to `.gitignore`, and `state/` has a `.gitignore` of
-its own. If you named a directory, pass its `config.yaml` or `runner.yaml` to each command with
-`--config`.
+It also creates `state/`, which holds the database and a token for a runner that you start on its own with
+`tsune runner start`. Git does not see what is in it, because `tsune init` adds `/state/` to `.gitignore`,
+and `state/` has a `.gitignore` of its own. If you named a directory, pass its `config.yaml` to each command with `--config`.
 
 | Flag | What it does |
 | --- | --- |
@@ -146,7 +163,7 @@ its own. If you named a directory, pass its `config.yaml` or `runner.yaml` to ea
   [Login mode](credentials.md#login-mode) has the details.
 - **API keys.** To use API keys such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` instead of logins,
   leave out `--login`. List each key with its hosts under `credentials:` in `runner.yaml`, which
-  starts with `ANTHROPIC_API_KEY`. Export the keys where the runner starts. Steps never hold the
+  starts with `ANTHROPIC_API_KEY`. Export the keys where you run `tsune start`. Steps never hold the
   keys, because the runner fills them in on the way to those hosts.
 - **Other harnesses.** The built-in agents use `claude`. To run `codex`, `pi` or `agy`, or to mix
   harnesses across steps, copy each agent that you want to change with `tsune setup eject`, such as

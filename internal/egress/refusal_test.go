@@ -46,7 +46,7 @@ func TestTheLogOfARefusalHoldsNoSecretOfTheRequest(t *testing.T) {
 
 func TestAPublicAddressOfThisMachineDoesNotOpenItsControlPlane(t *testing.T) {
 	const own = "2606:4700::20"
-	n := newNetwork(t, Options{PublicOnly: true, ReachSetting: reachSetting, ControlPlane: "127.0.0.1:4711"}, map[string][][]string{
+	n := newNetwork(t, Options{PublicOnly: true, ReachSetting: reachSetting, ControlPlane: []string{"127.0.0.1:4711"}}, map[string][][]string{
 		"mac.example.test": always(own),
 		"web.example.test": always(webAddress),
 	})
@@ -58,7 +58,7 @@ func TestAPublicAddressOfThisMachineDoesNotOpenItsControlPlane(t *testing.T) {
 }
 
 func TestReachStaysClosedWhenTheControlPlaneIsUnknown(t *testing.T) {
-	options := Options{PublicOnly: true, ReachSetting: reachSetting, ControlPlane: "tsune.home:4711", Reach: []string{"nas.home:4711", "nas.home:5001"}}
+	options := Options{PublicOnly: true, ReachSetting: reachSetting, ControlPlane: []string{"tsune.home:4711"}, Reach: []string{"nas.home:4711", "nas.home:5001"}}
 	answers := map[string][][]string{"nas.home": always(homeAddress)}
 	n := newNetwork(t, options, answers)
 	n.mustRefuse(t, "nas.home:4711")
@@ -73,8 +73,8 @@ func TestReachStaysClosedWhenTheControlPlaneIsUnknown(t *testing.T) {
 func TestTheProxyRefusesToStartWithAWrongReach(t *testing.T) {
 	for _, options := range []Options{
 		{PublicOnly: true, Reach: []string{"forge.home"}},
-		{PublicOnly: true, Reach: []string{"localhost:4711"}, ControlPlane: "127.0.0.1:4711"},
-		{PublicOnly: true, ControlPlane: "127.0.0.1"},
+		{PublicOnly: true, Reach: []string{"localhost:4711"}, ControlPlane: []string{"127.0.0.1:4711"}},
+		{PublicOnly: true, ControlPlane: []string{"127.0.0.1"}},
 	} {
 		if proxy, err := New(options); err == nil {
 			proxy.Close()

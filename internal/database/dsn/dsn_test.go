@@ -1,6 +1,9 @@
 package dsn
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -37,5 +40,24 @@ func TestPostgresURLAndRedaction(t *testing.T) {
 	malformedQuery := "postgres://user@db.example.com/tsune?password=secret%ZZ"
 	if got := Redact(malformedQuery); strings.Contains(got, "secret") {
 		t.Fatalf("Redact malformed query leaked secret: %q", got)
+	}
+}
+
+func TestTheFilesOfADatabaseBehindALinkAreBesideItsTarget(t *testing.T) {
+	folder, elsewhere := t.TempDir(), t.TempDir()
+	link, middle, target := filepath.Join(folder, "jobs.db"), filepath.Join(folder, "middle.db"), filepath.Join(elsewhere, "real.db")
+	for name, to := range map[string]string{link: "middle.db", middle: target} {
+		if err := os.Symlink(to, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := Files(link)
+	for _, want := range []string{link, target, target + "-wal", target + "-shm", target + "-journal"} {
+		if !slices.Contains(files, want) {
+			t.Errorf("files = %q, missing %q", files, want)
+		}
+	}
+	if files := Files("postgres://db.example.com/tsune"); files != nil {
+		t.Errorf("files = %q for PostgreSQL, want none", files)
 	}
 }

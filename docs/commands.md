@@ -345,7 +345,7 @@ wrong, such as a `--url` that is not a URL.
 | --- | --- | --- |
 | `tsune` | Start the [terminal interface](#the-terminal-interface) | No |
 | `tsune init [directory]` | Create the default configuration in `~/.tsune`, or in the directory that you name | No |
-| `tsune start` | Start the control plane | No |
+| `tsune start` | Start the control plane, and [a runner](runners.md#the-runner-of-tsune-start) for its steps | No |
 | `tsune reload` | [Apply a change](configuration.md#apply-a-change-without-a-restart) to `config.yaml` or the factory without a restart | Yes |
 | `tsune project list` | List the connected repositories | Yes |
 | `tsune project add <repository>` | [Connect a repository](#connect-a-repository) | Yes |
@@ -375,7 +375,7 @@ wrong, such as a `--url` that is not a URL.
 | `tsune blame <file>` | Find [the job behind each line](blame.md) of a file | Yes |
 | `tsune api list` | List the [methods of the API](#look-up-the-api), with who can call each | Yes |
 | `tsune api describe <name>` | Describe a method, a service, a message or an enum of the API | Yes |
-| `tsune runner start` | Start a [runner](runners.md) | No |
+| `tsune runner start` | Start a [runner](runners.md) on its own | No |
 | `tsune runner check` | Run one step, to prove that the runner works | No |
 | `tsune runner set-token` | [Save the token of the runner](#save-the-token-of-a-runner), which it reads from stdin | No |
 | `tsune token create <name>` | Create a [token](people.md), and print it once | No |
@@ -402,7 +402,8 @@ The [step reference](step-reference.md) has the commands that run inside a step.
 | Flag | What it does |
 | --- | --- |
 | `--commands-token-file <file>` | With PostgreSQL, names [the file for the token of the commands](people.md#a-token-file-with-postgresql) |
-| `--gh-login=yes` or `no` | Says if the control plane can use [the login of the GitHub CLI](credentials.md#the-login-of-the-github-cli). Tsune keeps the answer for the next start |
+| `--gh-login=yes` or `no` | Says if Tsune can use [the login of the GitHub CLI](credentials.md#the-login-of-the-github-cli). Tsune keeps the answer for the next start |
+| `--no-runner` | Runs the control plane alone, and no steps |
 | `--role` | Runs [one part of the control plane](adr/0016-control-plane-roles.md). It needs PostgreSQL |
 
 ## Connect a repository

@@ -45,13 +45,19 @@ type Options struct {
 	Intervals controlplane.Intervals
 	// SQLite is for a test of what SQLite does, also when the tests run on
 	// PostgreSQL.
-	SQLite bool
+	SQLite  bool
+	BuiltIn BuiltIn
 }
+
+// BuiltIn is the runner in the process of the control plane.
+type BuiltIn struct{ Name, Token string }
 
 type Plane struct {
 	URL string
 	// MetricsURL is empty unless the config sets an address for the metrics.
 	MetricsURL string
+	// RunnerURL is empty unless Options.BuiltIn names a runner.
+	RunnerURL string
 	// Operator calls with an operator token of the host, which may do everything.
 	Operator *Client
 	GitHub   *fakegh.GitHub
@@ -153,6 +159,15 @@ func (p *Plane) newServer(t testing.TB, options Options) *controlplane.Server {
 	}
 	if options.Clock != nil {
 		seams = append(seams, controlplane.WithClock(options.Clock.Now))
+	}
+	if options.BuiltIn != (BuiltIn{}) {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = listener.Close() })
+		p.RunnerURL = "http://" + listener.Addr().String()
+		seams = append(seams, controlplane.WithRunner(listener, options.BuiltIn.Name, options.BuiltIn.Token))
 	}
 	server, err := controlplane.New(settings, p.Stores, loaded, Version, p.Log, seams...)
 	if err != nil {

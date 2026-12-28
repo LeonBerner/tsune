@@ -24,8 +24,7 @@ var tsuneBin string
 func TestMain(m *testing.M) {
 	sandbox.BecomeStep(os.Args)
 	if os.Getenv("TSUNE_TEST_ROLE") == "linger" {
-		time.Sleep(10 * time.Minute)
-		os.Exit(0)
+		linger(os.Getenv("TSUNE_TEST_HOLDS"))
 	}
 	porttest.Refuse()
 	offline, err := gittest.Offline()

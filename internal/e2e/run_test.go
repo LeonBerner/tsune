@@ -76,6 +76,7 @@ type options struct {
 	claude       func(output string) string
 	factory      func(t *testing.T, directory string)
 	noFactory    bool
+	oneProcess   bool
 	github       string
 	projects     string
 	config       string

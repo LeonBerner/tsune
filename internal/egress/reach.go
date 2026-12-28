@@ -51,7 +51,7 @@ func parseReach(entry string) (endpoint, error) {
 }
 
 // CheckReach looks up no name, so it finds only a control plane that the text shows.
-func CheckReach(entries []string, controlPlane string) ([]string, error) {
+func CheckReach(entries []string, controlPlane ...string) ([]string, error) {
 	made, err := newReach(Options{Reach: entries, ControlPlane: controlPlane})
 	if err != nil {
 		return nil, err
@@ -82,27 +82,28 @@ func LoopbackPorts(entries []string) ([]uint16, error) {
 type reach struct {
 	setting string
 	open    []endpoint
-	// Its zero value is no control plane.
-	controlPlane endpoint
+	// controlPlane has each address of the one control plane.
+	controlPlane []endpoint
 }
 
 func newReach(options Options) (*reach, error) {
 	made := &reach{setting: options.ReachSetting}
-	if options.ControlPlane != "" {
-		host, port, err := net.SplitHostPort(options.ControlPlane)
-		if err == nil {
-			made.controlPlane, err = newEndpoint(host, port)
+	for _, address := range options.ControlPlane {
+		if address == "" {
+			continue
 		}
+		plane, err := parseAddress(address)
 		if err != nil {
 			return nil, fmt.Errorf("the address of the control plane: %w", err)
 		}
+		made.controlPlane = append(made.controlPlane, plane)
 	}
 	for _, entry := range options.Reach {
 		each, err := parseReach(entry)
 		if err != nil {
 			return nil, err
 		}
-		if made.showsControlPlane(each) {
+		if slices.ContainsFunc(made.controlPlane, each.showsSame) {
 			return nil, fmt.Errorf("%q is the address of the control plane, which no step can reach", entry)
 		}
 		made.open = append(made.open, each)
@@ -110,15 +111,34 @@ func newReach(options Options) (*reach, error) {
 	return made, nil
 }
 
-func (r *reach) showsControlPlane(each endpoint) bool {
-	if each.port != r.controlPlane.port {
+// SameAddress looks up no name. Two host:port are the same if they show the same place to a program on
+// this machine, such as localhost:80 and [::1]:80.
+func SameAddress(one, other string) bool {
+	first, err := parseAddress(one)
+	if err != nil {
 		return false
 	}
-	if strings.TrimSuffix(each.host, ".") == strings.TrimSuffix(r.controlPlane.host, ".") {
+	second, err := parseAddress(other)
+	return err == nil && first.showsSame(second)
+}
+
+func parseAddress(address string) (endpoint, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return endpoint{}, err
+	}
+	return newEndpoint(host, port)
+}
+
+func (e endpoint) showsSame(other endpoint) bool {
+	if e.port != other.port {
+		return false
+	}
+	if strings.TrimSuffix(e.host, ".") == strings.TrimSuffix(other.host, ".") {
 		return true
 	}
-	ip, shown := shownAddress(each.host)
-	own, known := shownAddress(r.controlPlane.host)
+	ip, shown := shownAddress(e.host)
+	own, known := shownAddress(other.host)
 	return shown && known && (ip == own || onLoopback(ip) && onLoopback(own))
 }
 
@@ -183,8 +203,11 @@ func (p *Proxy) check(ctx context.Context, host, port string, ips []netip.Addr) 
 		return errUnavailable
 	}
 	named := slices.Contains(p.reach.open, asked)
-	if asked.port == p.reach.controlPlane.port && len(ips) > 0 {
-		found, err := p.isControlPlane(ctx, ips, private || named)
+	for _, plane := range p.reach.controlPlane {
+		if asked.port != plane.port || len(ips) == 0 {
+			continue
+		}
+		found, err := p.isControlPlane(ctx, plane.host, ips, private || named)
 		if err != nil {
 			return refuse(asked, "because the runner could not find out if it is the control plane")
 		}
@@ -203,8 +226,8 @@ func (p *Proxy) check(ctx context.Context, host, port string, ips []netip.Addr) 
 
 // isControlPlane counts all addresses of this machine as one, because a
 // control plane that listens on one can answer on another. Only everywhere makes
-// it look up a control plane when no address in ips is of this machine.
-func (p *Proxy) isControlPlane(ctx context.Context, ips []netip.Addr, everywhere bool) (bool, error) {
+// it look up host, one name of the control plane, when no address in ips is of this machine.
+func (p *Proxy) isControlPlane(ctx context.Context, host string, ips []netip.Addr, everywhere bool) (bool, error) {
 	own, err := p.own()
 	if err != nil {
 		return false, err
@@ -217,7 +240,6 @@ func (p *Proxy) isControlPlane(ctx context.Context, ips []netip.Addr, everywhere
 	if !everywhere && !askedHere {
 		return false, nil
 	}
-	host := p.reach.controlPlane.host
 	planes := []netip.Addr{}
 	if ip, shown := shownAddress(host); shown {
 		planes = append(planes, ip)

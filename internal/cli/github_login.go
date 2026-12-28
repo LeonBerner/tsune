@@ -22,7 +22,9 @@ const (
 	loginAnswerFile = "gh-login"
 	loginYes        = "yes"
 	loginNo         = "no"
-	maxLoginAnswer  = 1 << 10
+	// A yes for the server alone gives the login to no step, so the two answers differ in the file.
+	loginYesWithSteps = "yes-with-steps"
+	maxLoginAnswer    = 1 << 10
 )
 
 func checkLoginAnswer(answer string) error {
@@ -36,6 +38,7 @@ func checkLoginAnswer(answer string) error {
 type loginOfGitHubCLI struct {
 	options       *commandOptions
 	configPath    string
+	runsSteps     bool
 	log           io.Writer
 	prepareFolder func() error
 }
@@ -60,7 +63,7 @@ func (l loginOfGitHubCLI) withGitHubLogin(ctx context.Context, tsuneConfig confi
 	terminal, _ := l.options.stdin.(*os.File)
 	if answer == "" && hasGitHubCLI() && isTerminal(terminal) && isTerminal(l.options.stderr) && !inBackground(terminal) {
 		var err error
-		if answer, err = askForLogin(ctx, terminal, l.options.stderr); err != nil {
+		if answer, err = askForLogin(ctx, terminal, l.options.stderr, l.runsSteps); err != nil {
 			return config.Config{}, err
 		}
 		if answer != "" {
@@ -83,11 +86,15 @@ func (l loginOfGitHubCLI) withGitHubLogin(ctx context.Context, tsuneConfig confi
 }
 
 // loginAdvice is empty on a machine without gh.
-func loginAdvice(options *commandOptions) string {
+func loginAdvice(options *commandOptions, runsSteps bool) string {
 	if !hasGitHubCLI() {
 		return ""
 	}
-	return fmt.Sprintf("to use the login of the GitHub CLI, run tsune start --gh-login=yes%s", configFlag(options.configPath))
+	command := "tsune start --gh-login=yes" + configFlag(options.configPath)
+	if runsSteps {
+		return fmt.Sprintf("to let Tsune and the steps of your jobs use the login of the GitHub CLI, run %s. An earlier yes with --no-runner does not cover the steps", command)
+	}
+	return "to let the control plane use the login of the GitHub CLI, run " + command
 }
 
 func hasGitHubCLI() bool {
@@ -102,14 +109,18 @@ func inBackground(terminal *os.File) bool {
 }
 
 // askForLogin gives no answer when the person ends the input before the end of a line.
-func askForLogin(ctx context.Context, terminal *os.File, output io.Writer) (string, error) {
+func askForLogin(ctx context.Context, terminal *os.File, output io.Writer, runsSteps bool) (string, error) {
 	// What came before the question, such as a pasted line, is no answer to it.
 	if err := discardInput(terminal); err != nil {
 		return "", fmt.Errorf("empty the input of the terminal before a question: %w", err)
 	}
+	whoElse := "Agents do not get it. A runner needs its own GH_TOKEN.\n"
+	if runsSteps {
+		whoElse = "The steps of your jobs and their agents use it too, and can push with it.\n"
+	}
 	fmt.Fprint(output, "Tsune needs a GitHub token, and GH_TOKEN is not set.\n"+
 		"With your login of the GitHub CLI, the control plane can read, comment, change issues and pull requests, and merge on GitHub as you. The login can often do more.\n"+
-		"Agents do not get it. A runner needs its own GH_TOKEN.\n"+
+		whoElse+
 		"Use your login of the GitHub CLI for this folder? [y/N] ")
 	type reply struct {
 		line string
@@ -157,6 +168,9 @@ func (l loginOfGitHubCLI) keep(answer string) error {
 	if info, err := os.Lstat(path); err == nil && info.IsDir() {
 		return l.noFile(path)
 	}
+	if answer == loginYes && l.runsSteps {
+		answer = loginYesWithSteps
+	}
 	return writePrivateFile(path, temporaryFor(path), func() (string, error) { return answer, nil })
 }
 
@@ -164,7 +178,7 @@ func (l loginOfGitHubCLI) noFile(path string) error {
 	return fmt.Errorf("%s is no file, so Tsune cannot keep or read your answer about the login of the GitHub CLI; delete it, then run tsune start --gh-login=yes%s, or give no as the answer", path, configFlag(l.options.configPath))
 }
 
-// kept gives no answer for a file with another word, and for one that another user can write.
+// kept gives no answer for a yes that does not cover the steps, and for a file that another user can write.
 func (l loginOfGitHubCLI) kept() (string, error) {
 	path, err := statePath(l.configPath, loginAnswerFile)
 	if err != nil {
@@ -207,11 +221,17 @@ func (l loginOfGitHubCLI) kept() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read the answer about the login of the GitHub CLI: %w", err)
 	}
-	answer := strings.TrimSpace(string(body))
-	if answer != loginYes && answer != loginNo {
-		return "", nil
+	switch strings.TrimSpace(string(body)) {
+	case loginNo:
+		return loginNo, nil
+	case loginYesWithSteps:
+		return loginYes, nil
+	case loginYes:
+		if !l.runsSteps {
+			return loginYes, nil
+		}
 	}
-	return answer, nil
+	return "", nil
 }
 
 func othersCanWrite(info os.FileInfo) bool {

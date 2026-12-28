@@ -119,7 +119,7 @@ class RunnerProcessTests(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout.splitlines()[-3 - len(arguments):], ["start", "--config", "/data/config.yaml", *arguments])
+            self.assertEqual(result.stdout.splitlines()[-4 - len(arguments):], ["start", "--no-runner", "--config", "/data/config.yaml", *arguments])
 
     def test_the_runner_never_holds_the_proxys_secret(self):
         result = subprocess.run(

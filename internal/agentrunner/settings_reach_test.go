@@ -94,7 +94,7 @@ func TestTheProxyOfALocalRunnerFollowsItsSandbox(t *testing.T) {
 	} {
 		settings := reachSettings(controlPlane, reach...)
 		on := (&Local{config: settings}).proxyOptions(io.Discard)
-		if wanted := (egress.Options{Log: io.Discard, PublicOnly: true, Reach: reach, ReachSetting: "sandbox.reach", ControlPlane: want}); !reflect.DeepEqual(on, wanted) {
+		if wanted := (egress.Options{Log: io.Discard, PublicOnly: true, Reach: reach, ReachSetting: "sandbox.reach", ControlPlane: []string{want}}); !reflect.DeepEqual(on, wanted) {
 			t.Errorf("with the sandbox and the control plane %q: %+v, want %+v", controlPlane, on, wanted)
 		}
 		settings.Sandbox.Enabled = false

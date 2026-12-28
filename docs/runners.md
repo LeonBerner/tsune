@@ -3,8 +3,10 @@
 A runner is a daemon that takes runs from the control plane and executes their steps. Add as
 many runners as you need: on a laptop, a VM, a Docker host or a Kubernetes cluster. The control
 plane gives a job to a runner that has the job's harnesses, its labels and its
-[isolation](sandbox.md#isolation-levels). Each runner needs its own token and network access to
-the control plane. It needs no inbound route.
+[isolation](sandbox.md#isolation-levels).
+
+`tsune start` also runs [a runner of its own](#the-runner-of-tsune-start). Each other runner needs its own
+token and network access to the control plane. It needs no inbound route.
 
 A runner is one of three kinds, which its `runner.yaml` chooses:
 
@@ -17,6 +19,33 @@ A runner is one of three kinds, which its `runner.yaml` chooses:
 The [sandbox](sandbox.md) confines each step of a local runner to its own run, unless you turn it off. A local or Docker
 runner can keep [warm workspaces](warm-workspaces.md), so that runs start with the clone and
 dependencies in place.
+
+## The runner of `tsune start`
+
+With SQLite, `tsune start` runs a runner in the same process as the control plane. It has the name
+`tsune/start`, and it needs no token. Its settings are in the `runner.yaml` beside `config.yaml`, and that
+file is optional. It can be a local, Docker or Kubernetes runner, with the same settings as each other
+runner. Three things are different:
+
+- `token_file` has no use.
+- `control_plane` is not needed. If it names another control plane, `tsune start` stops with an error.
+- It uses [the keys that you exported](credentials.md#keys-that-you-exported) when `runner.yaml` does not say
+  how the agents sign in.
+
+`tsune start` stops with an error when this runner cannot work, and serves nothing. One example is a
+machine that cannot run the [sandbox](sandbox.md). Others are an error in `runner.yaml`, a key in `credentials`
+that is not set, and a `data_directory` that another runner uses. The error gives the reason. A missing coding agent gives only a warning, because you can install it later and start again.
+
+The control plane runs no steps in each of these cases:
+
+- You start it with `tsune start --no-runner`.
+- The database is PostgreSQL.
+- `--role` names one part of the control plane.
+
+Then add a runner of its own, as the next parts say. Use `--no-runner` when the runner has an OS user of its
+own, as with the [VM setup](vm-deployment.md). That keeps
+[the files and the memory of the control plane](runner-security.md#the-control-plane-and-the-steps-on-one-machine)
+away from the steps.
 
 ## Add a local runner
 
@@ -574,7 +603,7 @@ outside the home of the runner's user.
 ### The data directory
 
 When a local runner starts, it takes every run that it finds in its `data_directory` as a run that
-was [lost](#when-a-runner-is-lost). So it locks the directory while it runs, and a
+was [lost](#when-a-runner-is-lost). So a local or Docker runner locks the directory while it runs, and a
 second runner on the same directory refuses to start. `tsune runner check` can run beside a runner,
 but a runner does not start while a check runs.
 

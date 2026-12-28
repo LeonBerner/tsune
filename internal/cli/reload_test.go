@@ -74,7 +74,7 @@ github:
 	notifier := newListenNotifier()
 	startDone := make(chan int, 1)
 	go func() {
-		startDone <- Execute(ctx, []string{"start"}, strings.NewReader(""), &bytes.Buffer{}, notifier, "test")
+		startDone <- Execute(ctx, []string{"start", "--no-runner"}, strings.NewReader(""), &bytes.Buffer{}, notifier, "test")
 	}()
 
 	var boundURL string

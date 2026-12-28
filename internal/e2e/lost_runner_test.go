@@ -25,9 +25,27 @@ steps:
     run: |
       [ -e %[1]s/pid ] && exit 0
       echo $$ > %[1]s/pid.new && mv %[1]s/pid.new %[1]s/pid
-      TSUNE_TEST_ROLE=linger exec %[2]s
+      TSUNE_TEST_ROLE=linger TSUNE_TEST_HOLDS=%[1]s/held exec %[2]s
 `, output, os.Args[0]), 0o600)
 	}
+}
+
+func linger(holds string) {
+	file, err := os.Create(holds)
+	if err == nil {
+		err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	for range 600 {
+		time.Sleep(time.Second)
+		if _, err := os.Stat(holds); err != nil {
+			break
+		}
+	}
+	os.Exit(0)
 }
 
 func (c *crashable) startRunnerProcess(t *testing.T, runnerPath string) (kill func()) {

@@ -209,6 +209,7 @@ jobs:
     # docs/dev/setup.md says why the race detector leaves out the core of SQLite.
     env:
       GOFLAGS: "'-gcflags=modernc.org/...=-d=checkptr=0' '-gcflags=modernc.org/sqlite/lib=-race=false -d=checkptr=0'"
+      TSUNE_TEST_SANDBOX: required
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -255,6 +256,8 @@ jobs:
     name: macOS checks
     needs: changes
     if: needs.changes.outputs.macos != ''
+    env:
+      TSUNE_TEST_SANDBOX: required
     runs-on: macos-15
     timeout-minutes: 20
     steps:

@@ -10,7 +10,7 @@ Group=tsune
 Environment=HOME=/home/tsune
 WorkingDirectory=/home/tsune
 EnvironmentFile=-/etc/tsune/control-plane.env
-ExecStart=/usr/local/bin/tsune start
+ExecStart=/usr/local/bin/tsune start --no-runner
 Restart=on-failure
 RestartSec=5s
 

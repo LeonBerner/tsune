@@ -60,7 +60,7 @@ func TestStartSaysEachTimeThatItMakesADatabase(t *testing.T) {
 			folder := newMachine(t)
 			fakegh.Install(t, "octo")
 			database, flags := prepare(t, folder)
-			start := append([]string{"start"}, flags...)
+			start := append([]string{"start", "--no-runner"}, flags...)
 
 			first, second := mustRun(t, start...), mustRun(t, start...)
 
@@ -87,7 +87,7 @@ func TestStartSaysThatItMadeADatabaseAlsoWhenTheOldServerHoldsTheAddress(t *test
 	defer old.Close()
 	t.Setenv(config.ListenEnv, old.Addr().String())
 
-	code, output := run(t, "start")
+	code, output := run(t, "start", "--no-runner")
 
 	if code == 0 {
 		t.Errorf("code = 0, want a failure:\n%s", output)

@@ -78,6 +78,12 @@ var tokenForm = regexp.MustCompile(`^` + TokenPrefix + `[0-9a-f]{64}$`)
 
 func HasTokenForm(text string) bool { return tokenForm.MatchString(text) }
 
+// NewToken makes a token that no store knows, for a caller that checks it itself.
+func NewToken() (string, error) {
+	token, _, err := newToken()
+	return token, err
+}
+
 func newToken() (token, prefix string, err error) {
 	secret, err := randomHex(32)
 	if err != nil {

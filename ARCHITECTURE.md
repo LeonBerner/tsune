@@ -36,11 +36,13 @@ flowchart LR
 ```
 
 - **Control plane.** It stores jobs, runs, automations, users, tokens and pipelines in SQLite or
-  PostgreSQL (`DATABASE_URL`). It never runs a step. Both database engines take their schema from
+  PostgreSQL (`DATABASE_URL`). It decides, and only a runner runs a step. Both database engines take their schema from
   one migration history in `internal/database/migrations/`
   ([ADR 0004](docs/adr/0004-schema-migrations.md)).
 - **Runners.** Runners dial out to the control plane, so a runner behind a firewall needs no
-  inbound route.
+  inbound route. With SQLite, `tsune start` runs one runner in its own process. That runner also talks to the
+  control plane only through the runner protocol, at a port of its own
+  ([ADR 0038](docs/adr/0038-first-a-tool-for-one-person.md)).
 - **Web app.** Its pages are **Home**, **Jobs**, **Pipelines**, **Agents**, **Automations**,
   **Evals**, **Runners**, **Insights** and **Settings**.
 - **Terminal interface.** `tsune` with no command starts it. [`internal/tui`](internal/tui) has the screens

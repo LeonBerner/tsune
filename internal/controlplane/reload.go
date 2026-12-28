@@ -41,14 +41,27 @@ func (s *Server) Reload(ctx context.Context) (ReloadResult, error) {
 	}
 
 	restartNeeded := keepUntilRestart(prev.config, &nextConfig)
+	invalid := invalidReload
+	if s.outside.ownRunner.name != "" {
+		kept, err := nextConfig.KeepOwnPaths(prev.config, s.closedToSteps)
+		if len(kept) > 0 {
+			restartNeeded = append(restartNeeded, kept...)
+			invalid = func(err error) error {
+				return invalidReload(fmt.Errorf("%w; only a restart changes %s, so this reload keeps the old value", err, strings.Join(kept, " and ")))
+			}
+		}
+		if err != nil {
+			return ReloadResult{}, invalid(err)
+		}
+	}
 	nextFactory, err := factory.LoadFor(nextConfig.Server.FactoryFolder(), nextConfig.Server.EffectiveDefaultPipeline(), nextConfig.Repositories())
 	if err != nil {
-		return ReloadResult{}, invalidReload(fmt.Errorf("load factory: %w", err))
+		return ReloadResult{}, invalid(fmt.Errorf("load factory: %w", err))
 	}
 
 	next, err := s.states.make(ctx, nextConfig, nextFactory)
 	if err != nil {
-		return ReloadResult{}, invalidReload(err)
+		return ReloadResult{}, invalid(err)
 	}
 	changed, restarts := compare(prev, next)
 	// A poller that nothing changed runs on.

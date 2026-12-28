@@ -103,6 +103,14 @@ A script holds the token that writes while its agent runs. A later step runs wha
 the workspace, so this makes a deliberate push harder, not impossible. See
 [Which token an agent gets](docs/credentials.md#which-token-an-agent-gets).
 
+#### The control plane and the steps in one process
+
+With SQLite, `tsune start` runs the control plane and the steps as one OS user. The sandbox, which is on by
+default, keeps the steps away from the files, the memory and the address of the control plane. With
+`sandbox.enabled: false`, a step can read and change the state of the control plane, and use your logins.
+[The control plane and the steps on one machine](docs/runner-security.md#the-control-plane-and-the-steps-on-one-machine)
+says what is protected, what is open and how to separate them.
+
 #### One token for many repositories
 
 One token reaches many repositories. A prompt injection in one repository can reach any other
@@ -114,9 +122,9 @@ on the control plane.
 
 #### The login of the GitHub CLI
 
-The control plane uses the login that the GitHub CLI stored only after a yes from you. That login can often do
-more than Tsune needs. [The login of the GitHub CLI](docs/credentials.md#the-login-of-the-github-cli) says how
-to limit it.
+Tsune uses the login that the GitHub CLI stored only after a yes from you. That login can often do more than
+Tsune needs. [The login of the GitHub CLI](docs/credentials.md#the-login-of-the-github-cli) says how to limit
+it.
 
 #### Tokens for agents outside Tsune
 
@@ -152,7 +160,8 @@ take the address, also when `server.listen` is a wildcard such as `0.0.0.0`.
 Tsune does not protect the file from a program that runs as that OS user:
 
 - **A local runner with neither the sandbox nor `step_users`.** If it shares the OS user of the control
-  plane, a step can read the token. The same step can already read and change the database.
+  plane, a step can read the token. The same step can already read and change the database. So can each
+  step of `tsune start` with `sandbox.enabled: false`.
 - **A local runner with the sandbox.** A step cannot read the file when `runner.yaml` is in the same
   directory as `config.yaml`, because `state/` is then a
   [protected path](docs/sandbox.md#protected-paths). If `runner.yaml` is in another directory, add the

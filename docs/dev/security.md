@@ -88,6 +88,14 @@ a request to a host that the credential is bound to
   Without this, `gh` uses the login that a person stored. Only `StoredToken` in `internal/forge/github` reads
   that login, and only `withGitHubLogin` calls it, after a yes. Before a part of Tsune gets the login that the
   question does not name, ask again, and keep that answer under another word in `state/gh-login`.
+- `tsune start` runs a runner beside the secrets of the control plane. Its token stays in memory, so never
+  write it to a file, a log or the database. Its port serves only `mountRunnerProtocol`.
+- When `config.yaml` gets a setting that names a file with a secret or a folder that controls Tsune, add it to
+  `ownPathSettings` in `internal/config`. The sandbox of `tsune start` and `tsune reload` both use this list. A
+  reload applies no path that the start did not close, also when a link now leads to another place. It does
+  not see a link inside the factory, or a script that `private_key_command` names without an absolute path.
+  When the control plane gets another address, add it to
+  `ServerOfRunner.Addresses`. Steps are closed off from both.
 - The terminal interface takes `TSUNE_TOKEN` out of its environment before it starts, so that no program that it
   starts can get the token. Never import `lipgloss` or `bubbles`, because `lipgloss` runs `tmux` with the whole
   environment before `main`, in each command of `tsune`. Bubble Tea also runs `tmux` when a view has an image, or
@@ -193,7 +201,7 @@ the other.
 | --- | --- |
 | A runner token calls no method of a person | `TestARunnerTokenCallsNoMethodOfAPerson` in `internal/controlplane` |
 | A placeholder gets its value only at its own hosts, on every kind of runner | `TestEveryRunnerBindsTheSamePlaceholdersToTheSameHosts` in `internal/agentrunner` |
-| The steps of a local runner are in the sandbox until `runner.yaml` turns it off, and a runner that cannot run the sandbox does not start | `TestTheStepsOfALocalRunnerAreInTheSandboxUntilTheFileTurnsItOff` in `internal/runnerconfig`, `TestE2E` in `internal/e2e`, `TestARunnerThatCannotRunTheSandboxDoesNotStart` in `cmd/tsune` |
+| The steps of a local runner are in the sandbox until `runner.yaml` turns it off, also those of `tsune start`, and a runner that cannot run the sandbox does not start | `TestTheStepsOfALocalRunnerAreInTheSandboxUntilTheFileTurnsItOff` in `internal/runnerconfig`, `TestAStepOfARunnerThatSaysNothingAboutTheSandboxReachesNothingOfThePerson` in `internal/e2e`, `TestARunnerThatCannotRunTheSandboxDoesNotStart` in `cmd/tsune` |
 | The proxy of a sandboxed runner opens no private address that `sandbox.reach` does not name, and never the address in `control_plane` | `TestTheProxyOfASandboxedRunnerOpensOnlyReach` in `internal/agentrunner`, `TestReachNeverOpensTheControlPlane` in `internal/egress` |
 | The proxy is the only way out of a sandboxed step. A step itself finds no name outside of `/etc/hosts`, on macOS except that of its own machine. No step connects to the control plane or takes its port | `TestTheProxyIsTheOnlyWayOutOfASandboxedStep`, `TestTheProxyIsTheOnlyWayOutOfAStepUsersStep` and `TestTheNetworkOfAStepClosesThePortsOfAControlPlane`. For macOS also `TestASandboxedStepLooksUpNoNameWithoutTheProxy`, and only on GitHub `TestAppleNetworkReachesNoOtherMachineFromAStep` and `TestAppleNetworkListensOnNoClosedPortFromAStep`, in `internal/agentrunner`, `TestNoOpenPortOpensAClosedPort` in `internal/sandbox` |
 | On Linux, a step starts only after the runner has its ports, and a runner that cannot give a step a network of its own does not start | `TestAStepRunsOnlyAfterTheRunnerHasItsListener` and `TestTheRunnerDoesNotStartWhereAStepGetsNoNetworkOfItsOwn` in `internal/agentrunner` |
