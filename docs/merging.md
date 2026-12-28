@@ -239,6 +239,9 @@ person, whatever is there: a file, a symbolic link or a submodule. So a plain fi
 waits too. The same holds for `.github`, `.forgejo` and `.gitea`, which are above a protected
 folder. The folders above `migrations` do not count.
 
+The tripwire reads a name as a Mac does, so a name in another letter case or in another Unicode form counts as
+the same name.
+
 The tripwire reads the paths of a change, and it does not follow links. A protected path can already be
 a link on the base branch. Then a change of the file that it leads to counts only by the path of that
 file.

@@ -196,7 +196,7 @@ var protectedFolders = []protectedFolder{
 
 func protectedPathReason(name string) string {
 	clean := filepath.ToSlash(strings.TrimPrefix(name, "./"))
-	lower := strings.ToLower(clean)
+	lower := foldName(clean)
 	for _, folder := range protectedFolders {
 		if strings.HasPrefix(lower, folder.path+"/") {
 			return folder.insideFinding + clean

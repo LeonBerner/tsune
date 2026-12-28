@@ -56,13 +56,29 @@ func (g Guard) protectedSince(ctx context.Context, from string) ([]string, error
 	return append(paths, links...), nil
 }
 
-// matching has git match the patterns, as pathspecs from the repository's root. Renames are off, so a file
-// moved out of a protected folder still shows there as removed.
+// matching has git match the patterns, as pathspecs from the repository's root, and adds the names that
+// only a Mac reads as a match. A name in Allow must match as git reads it.
 func (g Guard) matching(ctx context.Context, from string, patterns ...string) ([]string, error) {
-	args := []string{"--no-renames", "--name-only", "-z", from, g.Head, "--"}
-	for _, pattern := range patterns {
-		args = append(args, ":(top,glob,icase)"+pattern)
+	pathspecs := make([]string, len(patterns))
+	for i, pattern := range patterns {
+		pathspecs[i] = ":(top,glob,icase)" + pattern
 	}
+	found, err := g.changedPaths(ctx, from, pathspecs...)
+	if err != nil {
+		return nil, err
+	}
+	all, err := g.changedPaths(ctx, from, ":(top)")
+	if err != nil {
+		return nil, err
+	}
+	folded, err := foldedMatches(all, patterns)
+	return append(found, folded...), err
+}
+
+// changedPaths leaves out what the policy allows. Renames are off, so a file moved out of a protected folder
+// still shows there as removed.
+func (g Guard) changedPaths(ctx context.Context, from string, pathspecs ...string) ([]string, error) {
+	args := append([]string{"--no-renames", "--name-only", "-z", from, g.Head, "--"}, pathspecs...)
 	for _, pattern := range g.Policy.Allow {
 		args = append(args, ":(top,exclude,glob,icase)"+pattern)
 	}
