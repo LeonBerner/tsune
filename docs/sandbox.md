@@ -99,7 +99,8 @@ your SSH keys and your logins. The runner warns about this when it starts.
 ## Turn the sandbox on for a runner that ran without it
 
 The first contact of a runner sets the strongest isolation that its token can claim. So the control plane
-refuses a runner that ran without the sandbox and comes back with it.
+refuses a runner that ran without the sandbox and comes back with it. This is not so for the runner of
+`tsune start`: remove `enabled: false` and start Tsune again.
 
 1. Stop the runner.
 2. Wait 90 seconds, until the Runners page shows the runner as not responding. Then remove it there as an
@@ -130,7 +131,8 @@ that other programs keep there.
 
 ## Close a path to every step
 
-The runner protects its own files by itself. Other files need an entry, such as these:
+The runner protects its own files by itself. The runner of `tsune start` also protects the files that
+`config.yaml` names. For a runner that you start on its own, those files need an entry:
 
 - the database, when `server.database` names a file outside the `state/` folder beside `runner.yaml`
 - the private key of the GitHub App and the key of `server.tls_key`, when the control plane is on the
@@ -443,6 +445,7 @@ its own server on `::1`.
   address only through the proxy.
 - **An entry for a closed port.** The runner does not start when an entry names a loopback host with 7331 or
   the port in `control_plane`. Give the service another port.
+- **With `tsune start`.** The ports of its control plane are closed in the same way as the port in `control_plane`.
 
 ### The network of a step on Linux
 
@@ -465,8 +468,8 @@ of the step reaches that server.
   only through the proxy.
 - **Many connections.** One command has at most 256 open connections to the proxy and to the services in
   `sandbox.reach` together. The next one waits until another one closes.
-- **An entry that the runner refuses.** The runner does not start when an entry names a loopback host with a
-  port below 1024, with 7331 or with the port in `control_plane`. Give the service another port.
+- **An entry that the runner refuses.** The runner does not start when an entry names a loopback host with
+  a port below 1024 or with 7331. A port of the control plane also stops it. Give the service another port.
 
 ### What the proxy opens
 

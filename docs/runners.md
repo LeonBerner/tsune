@@ -32,9 +32,9 @@ runner. Three things are different:
 - It uses [the keys that you exported](credentials.md#keys-that-you-exported) when `runner.yaml` does not say
   how the agents sign in.
 
-`tsune start` stops with an error when this runner cannot work, and serves nothing. Examples are an error in
-`runner.yaml`, a key in `credentials` that is not set, and a `data_directory` that another runner uses. The error
-gives the reason. A missing coding agent gives only a warning, because you can install it later and start again.
+`tsune start` stops with an error when this runner cannot work, and serves nothing. One example is a
+machine that cannot run the [sandbox](sandbox.md). Others are an error in `runner.yaml`, a key in `credentials`
+that is not set, and a `data_directory` that another runner uses. The error gives the reason. A missing coding agent gives only a warning, because you can install it later and start again.
 
 The control plane runs no steps in each of these cases:
 

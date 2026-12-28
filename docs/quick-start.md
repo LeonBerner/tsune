@@ -7,7 +7,7 @@ To build from source instead, see [Set up and contribute](dev/setup.md). To run 
 instead, see [Docker](docker.md).
 
 Tsune runs each step in a [sandbox](sandbox.md), which keeps the agents out of your home folder. If your
-machine cannot run the sandbox, `tsune start` stops and says why.
+machine cannot run the sandbox, `tsune start` stops and says what to do.
 
 You need these:
 
@@ -43,19 +43,9 @@ curl -fsSL https://raw.githubusercontent.com/LeonBerner/tsune/main/install.sh | 
    ```
 
    `tsune init` writes the files in [What `tsune init` writes](#what-tsune-init-writes).
-2. Run `claude setup-token` to make a token for Claude Code. The built-in agents use Claude Code, and a step
-   in the sandbox does not find your login. Then put this in `~/.tsune/runner.yaml` in place of `credentials: []`:
-
-   ```yaml
-   credentials:
-     - name: CLAUDE_CODE_OAUTH_TOKEN
-       hosts: [api.anthropic.com]
-   ```
-
-   If all your agents use Codex or Pi, leave this step out. The runner copies their logins into each run.
-3. If you want a history of the files, run `git init` in `~/.tsune`, and commit them. Each later
+2. If you want a history of the files, run `git init` in `~/.tsune`, and commit them. Each later
    command finds `~/.tsune` by itself, whatever directory you are in.
-4. Create an operator token and print it. You use it to sign in to the web app, and as `$TOKEN`
+3. Create an operator token and print it. You use it to sign in to the web app, and as `$TOKEN`
    in the shell.
 
    ```sh
@@ -63,7 +53,25 @@ curl -fsSL https://raw.githubusercontent.com/LeonBerner/tsune/main/install.sh | 
    echo "$TOKEN"
    ```
 
-5. Start Tsune. It names the harnesses that it found on `PATH`, and then its URL, `http://127.0.0.1:7331`.
+4. Give Claude Code a token, unless all your agents use Codex or Pi. A step in the sandbox does not find your
+   login of Claude Code. Tsune copies only the logins of Codex and Pi into each run.
+
+   Put this in `~/.tsune/runner.yaml` in place of `credentials: []`:
+
+   ```yaml
+   credentials:
+     - name: CLAUDE_CODE_OAUTH_TOKEN
+       hosts: [api.anthropic.com]
+   ```
+
+   Then run `claude setup-token`, and export the token that it prints:
+
+   ```sh
+   export CLAUDE_CODE_OAUTH_TOKEN=<the token>
+   ```
+
+5. Start Tsune in the same terminal. It names the harnesses that it found on `PATH`, and then its URL,
+   `http://127.0.0.1:7331`.
 
    ```sh
    GH_TOKEN=$(gh auth token) tsune start
@@ -106,7 +114,9 @@ To stop Tsune, press Ctrl+C. It ends the steps that run, and the next start runs
 - **GitHub.** Without `GH_TOKEN`, it asks once if it can use
   [the login of the GitHub CLI](credentials.md#the-login-of-the-github-cli).
 - **Agents.** It uses `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` when you exported
-  it, and prints one line for [each key](credentials.md#keys-that-you-exported).
+  it, and prints one line for [each key](credentials.md#keys-that-you-exported). With no key, it says how to
+  make one.
+- **The sandbox.** It runs each step in the [sandbox](sandbox.md).
 - **Repositories.** It tells you to add a repository to `github.repositories` in `~/.tsune/config.yaml`, and
   then to run `tsune reload`.
 

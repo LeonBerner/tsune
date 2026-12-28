@@ -93,14 +93,26 @@ of your logins of Codex and Pi, and Claude Code needs a token.
    tsune init --repo owner/name --handle "$(gh api user --jq .login)" --login
    ```
 
-2. Print a token, and start Tsune.
+2. For Claude Code, which the built-in agents use, put this in `~/.tsune/runner.yaml` in place of
+   `credentials: []`:
+
+   ```yaml
+   credentials:
+     - name: CLAUDE_CODE_OAUTH_TOKEN
+       hosts: [api.anthropic.com]
+   ```
+
+   Then run `claude setup-token`, and export the token that it prints with
+   `export CLAUDE_CODE_OAUTH_TOKEN=<the token>`.
+
+3. In the same terminal, print a token to sign in, and start Tsune.
 
    ```sh
    tsune token create "$USER"
    GH_TOKEN=$(gh auth token) tsune start
    ```
 
-3. Open `http://127.0.0.1:7331`, sign in with the token, and select **New job**.
+4. Open `http://127.0.0.1:7331`, sign in with the token of step 3, and select **New job**.
 
 The [quick start](docs/quick-start.md) explains each step. It also says what `tsune init` writes,
 how to use API keys, and what to set up for a team.

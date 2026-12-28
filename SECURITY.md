@@ -105,8 +105,9 @@ the workspace, so this makes a deliberate push harder, not impossible. See
 
 #### The control plane and the steps in one process
 
-With SQLite, `tsune start` runs the control plane and the steps as one OS user. The sandbox is off by default.
-Then a step can read and change the state of the control plane, and use your logins.
+With SQLite, `tsune start` runs the control plane and the steps as one OS user. The sandbox, which is on by
+default, keeps the steps away from the files, the memory and the address of the control plane. With
+`sandbox.enabled: false`, a step can read and change the state of the control plane, and use your logins.
 [The control plane and the steps on one machine](docs/runner-security.md#the-control-plane-and-the-steps-on-one-machine)
 says what is protected, what is open and how to separate them.
 
@@ -165,8 +166,8 @@ take the address, also when `server.listen` is a wildcard such as `0.0.0.0`.
 Tsune does not protect the file from a program that runs as that OS user:
 
 - **A local runner with neither the sandbox nor `step_users`.** If it shares the OS user of the control
-  plane, a step can read the token. The same step can already read and change the database. This is the
-  default of `tsune start` with SQLite.
+  plane, a step can read the token. The same step can already read and change the database. So can each
+  step of `tsune start` with `sandbox.enabled: false`.
 - **A local runner with the sandbox.** A step cannot read the file when `runner.yaml` is in the same
   directory as `config.yaml`, because `state/` is then a
   [protected path](docs/sandbox.md#protected-paths). If `runner.yaml` is in another directory, add the

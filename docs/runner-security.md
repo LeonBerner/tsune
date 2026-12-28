@@ -74,25 +74,25 @@ memory. These protections are always on:
 
 What else a step can reach depends on the sandbox:
 
-| | The sandbox is off, which is the default | The sandbox is on |
+| | With the sandbox, which is the default | With `sandbox.enabled: false` |
 | --- | --- | --- |
-| The files of the control plane: `state/`, the settings, the database, the keys of the GitHub App and TLS | A step can read and change them | Closed to each step, wherever `config.yaml` puts them |
-| The address of the control plane | A step can connect, and it can take a token from the files | The proxy refuses each address of it. On macOS, the direct way is closed too. On Linux, a step can connect without the proxy, but it finds no token |
-| The memory of the process | A step runs as the same OS user, so it can read the memory where the operating system lets it | A step cannot read it |
-| The login of the GitHub CLI and your other logins | A step can use them itself, also after a no to Tsune | Closed, but see the gaps of [the local sandbox](#the-local-sandbox) |
+| The files of the control plane: `state/`, the settings, the database, the keys of the GitHub App and TLS | Closed to each step, wherever `config.yaml` puts them | A step can read and change them |
+| The addresses of the control plane | Closed to each step, and `sandbox.reach` cannot open them. [Limits](sandbox.md#limits) has the gaps | A step can connect, and it can take a token from the files |
+| The memory of the process | A step cannot read it | A step runs as the same OS user, so it can read the memory where the operating system lets it |
+| The login of the GitHub CLI and your other logins | Closed, but see the gaps of [the local sandbox](#the-local-sandbox) | A step can use them itself, also after a no to Tsune |
 
 So without the sandbox, treat each step as a program that you run yourself. To keep the steps away from the
 control plane, do one of these things:
 
-- Turn on the [sandbox](sandbox.md).
+- Remove `sandbox.enabled: false` from `runner.yaml`.
 - Use a [Docker runner](runners.md#add-a-docker-runner) in `runner.yaml`.
 - Start the control plane with `--no-runner`, and run the runner as another OS user.
 
 Do not run `tsune start` as root without `--no-runner`, unless you set `step_users`. Its steps then run as root
 too.
 
-On macOS, a step can also read the environment that `gh` or the command in `private_key_command` starts with,
-while that program runs. The first holds the GitHub token of Tsune. The second holds each variable of the
+On macOS, a step in the sandbox can also read the environment that `gh` or the command in
+`private_key_command` starts with, while that program runs. The first holds the GitHub token of Tsune. The second holds each variable of the
 control plane.
 
 One process also means that one crash ends both parts. The next start
@@ -138,7 +138,7 @@ The sandbox has these gaps:
 - **Data that leaves.** A step can send whatever it can read to any public host. The proxy refuses only
   private addresses.
 - **Network on macOS.** A step reaches a service that starts on this machine after the step, except on 7331
-  and the port in `control_plane`. It can also reach a service that the list of macOS leaves out. The services
+  and the ports of the control plane. It can also reach a service that the list of macOS leaves out. The services
   of macOS that check certificates run outside of the sandbox and can load a certificate from another machine.
   Other machines can reach a server that a step starts on all addresses. [Limits](sandbox.md#limits) gives
   each gap with its remedy.
