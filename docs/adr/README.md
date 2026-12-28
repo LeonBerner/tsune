@@ -8,9 +8,11 @@ A number that is missing in the list belongs to a record that ended. Git has its
 
 1. Write a new record. Name it `NNNN-short-title.md` with the number after the highest one that ever
    existed. Never use a number again.
+   `git log --diff-filter=D --name-only --format= -- docs/adr` lists the deleted records.
 2. Correct each part of an older record that the new decision changes.
-3. If the decision of an older record ended, move each reason and rule that still holds to the new record.
-   Then delete the older record, and correct each link to it.
+3. If the decision of an older record ended, move what still holds to the new record. That is each reason,
+   each option that lost and each rule that still holds. Then delete the older record, and correct each link
+   to it.
 4. Add the new record to the list below.
 
 ## Correct a record

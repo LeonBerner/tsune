@@ -49,12 +49,14 @@ Both streams close while the tab is hidden. A browser allows six HTTP/1.1 connec
 host across all its tabs. `tsune start` serves HTTP/1.1 on localhost, so hidden tabs must
 not hold connections.
 
-The job, board, inbox, run output and dashboard queries do not poll. The queries that still poll are those
-that a job change tells nothing ([ADR 0006](0006-server-state-in-query-cache.md)).
+The board, inbox, run output and dashboard queries do not poll. The queries that still poll are those that a
+job change tells nothing. A queued job is one of them, because its wait depends on the runners
+([ADR 0006](0006-server-state-in-query-cache.md)).
 
 ## Consequences
 
-- A change reaches an open page in under a second, and an idle page sends no requests.
+- A change reaches an open page in under a second. An idle page asks again only for what no stream announces,
+  such as the runners.
 - A parent's page shows a child's steps from the child's runs. Those steps move when the
   child's run enters the queue, starts or ends, not with each line of the child's output.
 - The terminal interface follows jobs over the same streams.

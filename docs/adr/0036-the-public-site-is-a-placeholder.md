@@ -57,8 +57,9 @@ Some checks are stricter than the rule, because a program can then decide them:
 - **The guides leave the site, and so does their search.** They stay in `docs/`, and people read them on
   GitHub. The web app, the control plane, the runner and `scripts/setup-vm.sh` link to them there.
 - **Starlight and the packages of the guides leave with them.**
-- **The site shares no file with the web app.** It has the colours of the new look, which the app does not
-  have yet.
+- **The site shares no file with the web app.** It shares no components and no styles, because a dense app and a
+  public page change for different reasons. It also has the colours of the new look, which the app does not have
+  yet.
 - **The page needs no install command.**
 
 ## Alternatives
@@ -86,5 +87,5 @@ Some checks are stricter than the rule, because a program can then decide them:
 - A link to a guide on GitHub shows the guide of `main`, as the site did.
 - The guides have no search of their own until they come back. GitHub can search the files.
 - The old code of the site is in the history, up to commit `c46b7510`. It is the start for the guides in
-  #793. Record 0030, which that commit still has, says
-  how the site drew the guides and searched them.
+  #793, and that change needs a new record. Record 0030, which that commit still has, says how the site drew the
+  guides and searched them.

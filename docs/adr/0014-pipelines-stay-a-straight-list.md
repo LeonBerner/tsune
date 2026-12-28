@@ -26,7 +26,7 @@ Tsune already has conditions, loops and fan-out. None of them sit in the list of
   `merge-gate.sh` skips the merge gate when there are no commits or the review was not
   accepted. `revise.sh` runs no agent unless the review's verdict is `revision_needed`.
 - **Conditions in the control plane.** `tsune merge` hands the pull request to the control
-  plane. The control plane merges it only when `github.auto_merge` is on, the merge gate
+  plane. The control plane merges it only when `auto_merge` of the project is on, the merge gate
   approved it and its checks passed.
 - **A person at a gate.** A `gate:` step pauses the job. Approve resumes it from a checkpoint, Send back runs
   steps again with a comment, and Deny cancels it.

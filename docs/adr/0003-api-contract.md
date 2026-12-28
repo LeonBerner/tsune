@@ -73,5 +73,6 @@ Define the API in protobuf and serve it with Connect.
 
 - A renamed field in a `.proto` file fails the web build, and the error names the field.
 - A change to the API is a change to `api/tsune/v1` first, then `just generate`.
-- A new action is one method in a `.proto` file. The web app, the commands and the terminal interface all
-  call it, so no way in has an action of its own.
+- A new action is one method in a `.proto` file. The web app, the terminal interface and commands such as
+  `tsune job` and `tsune project` call it. `tsune token`, `user`, `invite` and `admin` are the exception:
+  they open the database ([ADR 0038](0038-first-a-tool-for-one-person.md)).

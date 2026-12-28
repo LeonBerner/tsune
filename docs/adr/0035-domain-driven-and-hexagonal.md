@@ -1,7 +1,8 @@
 # 0035: Domain-driven design and hexagonal architecture are the core principles
 
 *   **Status:** Accepted. The code follows a part of the rules.
-    [What the code does not follow yet](#what-the-code-does-not-follow-yet) lists the rest
+    [What the code does not follow yet](#what-the-code-does-not-follow-yet) lists the rest. It is open whether
+    the code moves further
 *   **Date:** 2026-12-24
 *   **Epic:** [#727](https://github.com/LeonBerner/tsune/issues/727)
 
@@ -121,7 +122,8 @@ These building blocks stand alone today, and `internal/archtest` checks it:
 | `internal/metrics` | Is the port through which a module records a metric |
 | `internal/egress`, `internal/sandbox` | Keep a step away from the network and the files of the machine |
 
-These must become building blocks too, and do not stand alone yet:
+The decision also named these as building blocks. They do not stand alone today, and it is open whether they
+move, as it is for the modules of [ADR 0032](0032-modules-around-one-job-core.md):
 
 | What it does | Where the code is |
 | --- | --- |
@@ -188,7 +190,9 @@ These must become building blocks too, and do not stand alone yet:
 
 ### What the code does not follow yet
 
-- **The modules.** None of them is a folder ([ADR 0032](0032-modules-around-one-job-core.md)).
+- **The modules.** None of them is a folder, and it is open whether the code moves
+  ([ADR 0032](0032-modules-around-one-job-core.md)).
+- **Rule 9, for the second table.** Those parts do not stand alone, and it is open whether they move.
 - **The owner of three tables.** The jobs store has `source_cursors` and `tracker_label_names`, and the factory
   has `automations`.
 - **Rule 2.** `jobs.Decide` returns the event bodies of `api/events/v1`, and it uses the report, the budget and

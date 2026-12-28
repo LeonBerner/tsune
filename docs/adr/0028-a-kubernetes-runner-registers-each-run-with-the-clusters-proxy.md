@@ -24,10 +24,12 @@ Kubernetes held its token. Any Pod that reached the proxy could also use every k
 
 - **The runner registers each run with the proxy** before its Job starts. It registers a random password,
   and each credential with a random placeholder, its hosts and its value. The run's forge token and the
-  token of its agents, which can only read, go with their values. So does the token of each repository that
-  the run reads. A token that the run came without is the Secret's `GH_TOKEN`, and a key in `credentials` is
-  one of the Secret's keys. The proxy mounts both and the runner names them, so the runner still never reads
-  the Secret.
+  token of each repository that the run reads go with their values. So does the second token for its agents,
+  which can only read, if the control plane gave one. Without it, the agents keep the token that writes.
+
+  A token that the run came without is the Secret's `GH_TOKEN`, and a key in `credentials` is one of the
+  Secret's keys. The proxy mounts both and the runner names them, so the runner still never reads the
+  Secret.
 - **Only the runner registers.** The proxy takes registrations on `127.0.0.1:3129` in its own Pod,
   which the runner reaches with `kubectl exec deploy/tsune-egress -- tsune kubernetes register`.
   A step reaches only port 3128.

@@ -40,10 +40,12 @@ People start their agents there. Before this decision, two things did not work i
   `config.yaml`. An admin does it in Settings for a project added in the web app, as with the
   project cap. Nothing that a job reads can choose or change it.
 - **A home repository is a project, and has no home repository itself.** A project has at most
-  one, so what a run can reach is one step away and never a chain. `config.CheckHomes` is the one
+  one, so what a run can reach is one step away and never a chain. `factory.CheckHomes` is the one
   check. It runs when `config.yaml` loads, when it reloads and when Settings changes.
-- **Other repositories are read-only.** A run can get clones of other repositories, with tokens
-  that can only read them. It writes to its own repository and nothing else.
+- **Other repositories are read-only.** A run can get clones of other repositories, and it writes to its own
+  repository and nothing else. With a GitHub App, the tokens for the clones can only read. Without an app,
+  and on Forgejo, Tsune cannot narrow the token of the bot
+  ([Credentials](../credentials.md#the-home-repositorys-token)).
 - **A step can choose its linked jobs at run time.** A `trigger:` step can read them from a file
   that an earlier step wrote. The pipeline still says which pipelines they can use and how many
   there can be. The control plane accepts only the parent's own repository and the projects that

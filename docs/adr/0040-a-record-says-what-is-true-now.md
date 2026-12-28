@@ -25,12 +25,12 @@ Tsune has no users yet ([ADR 0002](0002-no-backward-compatibility.md)), so its d
   keeps both, as long as they are true. If a reason no longer holds, the record says what holds now.
 - **A new decision gets a new record.** An edit describes a decision that somebody made. It never makes one.
   If the new decision changes a part of an older record, the same pull request corrects that part.
-- **A record whose decision ended is deleted.** First move each reason and each rule that still holds to the
-  record that replaces it. Then correct each link to the deleted record.
+- **A record whose decision ended is deleted.** First move each reason, each option that lost and each
+  rule that still holds to the record that replaces it. Then correct each link to the deleted record.
 - **A number is never used again.** A new record takes the number after the highest one that ever existed. The
   gaps in the list are the deleted records.
-- **Git has the history.** `git log --follow` shows how a record changed, and `git log --diff-filter=D -- docs/adr`
-  lists the deleted ones.
+- **Git has the history.** `git log --follow` shows how a record changed. This lists the deleted ones:
+  `git log --diff-filter=D --name-only --format= -- docs/adr`.
 - **A record says what the code does not do yet.** If a part of a decision is not built, the record says so in
   plain words.
 

@@ -1,6 +1,7 @@
 # 0032: Modules around one job core
 
-*   **Status:** Accepted. The rules hold, and nobody moved the code into the modules of the table.
+*   **Status:** Accepted. The rules still count, and the code breaks them in two places. Nobody moved
+    the code into the modules of the table.
     It is open whether that move is still a goal
 *   **Date:** 2026-12-23
 *   **Epic:** [#671](https://github.com/LeonBerner/tsune/issues/671)
@@ -38,9 +39,9 @@ life of a job.
 
 ### What the code has today
 
-The modules of the table do not exist, and the rules below hold for the packages of today. `internal/` has
-about 50 folders, and they have the names of before, such as `engine`, `controlplane` and `sources`. On
-2026-12-25, after the second measurement, the parts of
+The modules of the table do not exist. The rules below still count for the packages of today, and the code
+[breaks them in two places](#rules). `internal/` has about 50 folders, and they have the names of before,
+such as `engine`, `controlplane` and `sources`. On 2026-12-25, after the second measurement, the parts of
 [#727](https://github.com/LeonBerner/tsune/issues/727) that only move code were closed as not planned. These
 parts happened:
 
@@ -87,9 +88,13 @@ measurement. It does not name the packages of the terminal interface yet, so the
 
 `internal/archtest` checks the imports of the packages of today, with no list of exceptions. It checks rule
 1, rule 4 and the direction from the core to its adapters. It cannot check the order of rule 2, because
-`workflow`, `dispatch` and a part of `shipping` are one package, `internal/engine`. One call goes up today:
-the jobs store asks `internal/ship` whether a job waits for its checks. The core also uses one
-feature: the engine makes its spans with `internal/traces` ([ADR 0035](0035-domain-driven-and-hexagonal.md)).
+`workflow`, `dispatch` and a part of `shipping` are one package, `internal/engine`.
+
+The code breaks the rules in two places:
+
+- **Rule 2.** The jobs store asks `internal/ship` whether a job waits for its checks.
+- **Rule 3.** The engine makes its spans with the feature `internal/traces`
+  ([ADR 0035](0035-domain-driven-and-hexagonal.md)).
 
 ### Why `workflow` is on top
 

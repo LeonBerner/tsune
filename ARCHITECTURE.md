@@ -13,7 +13,7 @@ TypeScript client generated from the public API contract in `api/tsune/v1`
 Domain-driven design and hexagonal architecture are the core principles
 ([ADR 0035](docs/adr/0035-domain-driven-and-hexagonal.md)). Each module owns its words, its rules and
 its data. The core says what it needs in ports, and HTTP, databases, forges and runners are adapters
-around it. The code moves to this design in steps, and the record says what does not follow it yet.
+around it. The code follows a part of this design, and the record says which part it does not follow.
 
 ## The parts
 

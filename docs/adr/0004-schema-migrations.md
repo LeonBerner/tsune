@@ -35,10 +35,11 @@ history for both engines.
   after. It keeps the number of the last version that it replaced, so a database that
   those versions built opens unchanged. A fresh database gets the same schema in one step.
   Each later change adds one version.
-- **Old and new databases.** A database at an older version has no upgrade path: delete
-  it and start fresh ([ADR 0002](0002-no-backward-compatibility.md)). `Open` refuses a
-  database whose version is past the newest migration that it has. A newer Tsune made that
-  database, and this build does not know its schema. Tsune never migrates down.
+- **Old and new databases.** A database at version 32 or later gets the migrations that it lacks. One from
+  before version 32 has no upgrade path: delete it and start fresh
+  ([ADR 0002](0002-no-backward-compatibility.md)). `Open` refuses a database whose version is past the
+  newest migration that it has. A newer Tsune made that database, and this build does not know its schema.
+  Tsune never migrates down.
 - **Adding a change.** Add `NNNNN_name.sql` to both folders, with `-- +goose Up`.
   Write no `Down` section: Tsune never migrates down.
 
