@@ -256,6 +256,8 @@ jobs:
     name: macOS checks
     needs: changes
     if: needs.changes.outputs.macos != ''
+    env:
+      TSUNE_TEST_SANDBOX: required
     runs-on: macos-15
     timeout-minutes: 20
     steps:
