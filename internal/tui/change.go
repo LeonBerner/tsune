@@ -287,7 +287,7 @@ var submoduleLine = regexp.MustCompile(`^[-+]Subproject commit [0-9a-f]{40,64}(-
 func aboutType(file *tsunev1.FileChange) string {
 	switch {
 	case jobwords.IsLink(file) && jobwords.LinkTarget(file) != "":
-		return " Its line says where it leads."
+		return " Its new line says where it leads."
 	case jobwords.IsSubmodule(file):
 		return " Its files are not in this change."
 	}

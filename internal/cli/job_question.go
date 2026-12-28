@@ -182,14 +182,16 @@ func (s jobSheet) files(files []*tsunev1.FileChange, none string) {
 
 func (s jobSheet) fileType(file *tsunev1.FileChange) {
 	what := jobwords.FileType(file)
-	switch target := jobwords.LinkTarget(file); {
+	target := jobwords.LinkTarget(file)
+	// A path that wraps stands at depth 1, so no path can look like these words.
+	switch {
 	case what == "":
 	case !jobwords.IsLink(file):
-		s.item(1, what)
-	case target == "":
-		s.item(1, what+". This command cannot show where it leads")
+		s.item(0, what)
+	case target == "" || strings.TrimSpace(termtext.OneLine(target)) != target:
+		s.item(0, what+". This command cannot show where it leads")
 	default:
-		s.itemBelow(1, what+" to ", target)
+		s.itemBelow(0, what+" to ", target)
 	}
 }
 

@@ -132,6 +132,55 @@ func TestTheQuestionSaysThatAFileIsAProgramOrALink(t *testing.T) {
 	}
 }
 
+func TestTheQuestionNamesOnlyAWholeTargetOfALink(t *testing.T) {
+	const noEnd, unknown = "\\ No newline at end of file", "cannot show where it leads"
+	for name, test := range map[string]struct {
+		lines []string
+		want  string
+	}{
+		"another target":          {[]string{"-before.md", noEnd, "+after.md", noEnd}, "a link to after.md"},
+		"more than one line":      {[]string{"+one.md", "+two.md", noEnd}, unknown},
+		"a line break at the end": {[]string{"+one.md"}, unknown},
+		"a carriage return":       {[]string{"+one.md\r", noEnd}, unknown},
+		"a blank target":          {[]string{"+\u200b", noEnd}, unknown},
+		"no line":                 {nil, unknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			plane := decisionsOf(atAGateToDecide())
+			link := changedFile("notes.md", modifiedFile, test.lines...)
+			link.OldMode, link.NewMode = "120000", "120000"
+			plane.shown.Commits, plane.shown.Uncommitted = nil, []*tsunev1.FileChange{link}
+			screen := shownToAPerson(t, plane, roomy, "approve", jobID)
+			requireSays(t, screen, test.want)
+			for _, hidden := range []string{"before.md", "one.md", "two.md"} {
+				if strings.Contains(screen, hidden) {
+					t.Errorf("the question names %s:\n%s", hidden, screen)
+				}
+			}
+		})
+	}
+}
+
+func TestNoPathLooksLikeTheWordsAboutItsFile(t *testing.T) {
+	const words, unknown = "This is no longer a program", "Tsune does not know whether this is a program or a link"
+	plane := decisionsOf(atAGateToDecide())
+	real, moved := changedFile("run.sh", modifiedFile), changedFile(strings.Repeat("a", 73)+" "+words+" "+strings.Repeat("b", 60), renamedFile)
+	real.OldMode, real.NewMode = "100755", "100644"
+	moved.Hunks = nil
+	plane.shown.Commits, plane.shown.Uncommitted = nil, []*tsunev1.FileChange{real, moved}
+	screen := shownToAPerson(t, plane, 80, "approve", jobID)
+	requireSays(t, screen, unknown)
+	var indents []int
+	for line := range strings.Lines(screen) {
+		if at := strings.Index(line, words); at >= 0 {
+			indents = append(indents, at)
+		}
+	}
+	if len(indents) != 2 || indents[0] >= indents[1] {
+		t.Errorf("the words of Tsune and of the path stand at %v, want the path further in:\n%s", indents, screen)
+	}
+}
+
 func TestTheQuestionSaysWhenTheGateTimesOut(t *testing.T) {
 	for _, name := range atGate {
 		plane := decisionsOf(atAGateToDecide())

@@ -126,6 +126,8 @@ func TestTheScreenOfASmallChange(t *testing.T) {
   File 2 of 3   renamed
   from │ internal/config/old.go
   to   │ internal/config/file.go
+  Tsune does not know whether this is a
+  program or a link.
   No line changed.
 
   Not committed   1 file, +1 −0
@@ -155,7 +157,7 @@ func TestTheChangeFollowsTheWholeQuestionInOneScroll(t *testing.T) {
 
   Commit 1 of 1   1a2b3c4   2 files, +3 −1
   ────────────────────────────────────────────────────────────────────────────
-  Lines 1 to 7 of 32
+  Lines 1 to 7 of 33
   a approve  d deny  space next  b prev  n file  esc back  ? keys  q quit`)
 	seen := map[string]bool{}
 	for range 40 {
