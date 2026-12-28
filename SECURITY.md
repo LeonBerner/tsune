@@ -18,10 +18,10 @@ and the disclosure after they understand the report.
 
 ## Supported versions
 
-Tsune is under active development. Only the latest release and the latest commit on `main`
-receive security fixes. The Go version in `go.mod` is the minimum supported toolchain. The
-minimum versions of dependencies and of the toolchain may increase when a security fix requires
-it.
+Tsune is under active development, and no release exists yet. The latest commit on `main` receives security
+fixes. After the first release, the latest release receives them too. The Go version in `go.mod` is the
+minimum supported toolchain. The minimum versions of dependencies and of the toolchain may increase
+when a security fix requires it.
 
 ## Trust model
 
@@ -36,11 +36,11 @@ something, the part below says so. Two parts have pages of their own:
 | Who | Can | Cannot |
 | --- | --- | --- |
 | Admin | Everything a member can, plus settings, projects, tokens, the team, runners, evals and deleting jobs | Take runs |
-| Member | Everything a viewer can, plus cancel jobs. In a repository their own forge account may write to: start, rerun and reply to jobs, decide gates, merge held pull requests and save automations | Change settings, tokens or the team. Have Tsune write where they may not |
+| Member | Everything a viewer can, plus cancel jobs. In a repository their own forge account may write to: start, rerun and reply to jobs, decide gates, allow held pushes and save automations | Change settings, tokens or the team. Have Tsune write where they may not |
 | Viewer | In a repository their own forge account may read: read its jobs, with their prompts, output, events and saved patches, and its insights and automations. Also runners and pipelines | Start, stop or decide anything. Read settings, tokens or the team. Read what is of another repository |
 | Runner token | Take runs it matches and report on the runs it holds | Anything a person can do |
 | Forge access token | Read the repositories that it names on their forge, while its owner may read them there. It is for [an agent outside Tsune](docs/other-agents.md) | Anything else |
-| Anyone who can write on a tracker or forge | Write issue text, comments and files that a step's agent reads | Start a job or reply to one, unless they are a team member who may write to the repository or, on Linear, in `linear.allowed_users` |
+| Anyone who can write on a tracker or forge | Write issue text, comments and files that a step's agent reads | Start a job or reply to one, unless they are a team member who may write to the repository or, on Linear, in `linear.allowed_users`. An app in `github_issues.allowed_apps` can start a job too |
 
 ### Access through the forge
 
@@ -71,11 +71,15 @@ The placeholders work for one run, as
 | Local with neither | A placeholder, but a step runs as the runner's own user, so it can read the runner's files and process. The runner warns at start | The same |
 | Kubernetes | Kept from steps | Kept, when in `credentials`. A step can read what is in `env` |
 
+On macOS, the sandbox has a gap here. A step can read the environment that most programs of the same user started with, so
+a key there is not kept from it. Name a file with `file:` in `credentials` in place of an exported key.
+[Environments on macOS](docs/runner-security.md#the-local-sandbox) says more.
+
 #### What a step can still use
 
 A step can still use what it cannot read. While its run lasts, a step can spend on the model key.
 It can also do whatever its forge token allows, whatever the factory and Tsune's merge rules say.
-It cannot take the credential away and use it later or elsewhere. The proxy hides a value that a
+The proxy gives it no credential to take away and use later or elsewhere. The proxy hides a value that a
 host sends back, but only where the value appears as it is, not where the host encodes it.
 
 Limit what each credential allows:
@@ -103,6 +107,15 @@ A script holds the token that writes while its agent runs. A later step runs wha
 the workspace, so this makes a deliberate push harder, not impossible. See
 [Which token an agent gets](docs/credentials.md#which-token-an-agent-gets).
 
+#### The control plane and the steps in one process
+
+With SQLite, `tsune start` runs the control plane and the steps as one OS user. The sandbox, which is on by
+default, keeps the steps away from the files, the memory and the address of the control plane. On macOS, a step can still
+read the environment of the programs that Tsune starts, such as `gh`. With
+`sandbox.enabled: false`, a step can read and change the state of the control plane, and use your logins.
+[The control plane and the steps on one machine](docs/runner-security.md#the-control-plane-and-the-steps-on-one-machine)
+says what is protected, what is open and how to separate them.
+
 #### One token for many repositories
 
 One token reaches many repositories. A prompt injection in one repository can reach any other
@@ -114,9 +127,9 @@ on the control plane.
 
 #### The login of the GitHub CLI
 
-The control plane uses the login that the GitHub CLI stored only after a yes from you. That login can often do
-more than Tsune needs. [The login of the GitHub CLI](docs/credentials.md#the-login-of-the-github-cli) says how
-to limit it.
+Tsune uses the login that the GitHub CLI stored only after a yes from you. That login can often do more than
+Tsune needs. [The login of the GitHub CLI](docs/credentials.md#the-login-of-the-github-cli) says how to limit
+it.
 
 #### Tokens for agents outside Tsune
 
@@ -152,7 +165,8 @@ take the address, also when `server.listen` is a wildcard such as `0.0.0.0`.
 Tsune does not protect the file from a program that runs as that OS user:
 
 - **A local runner with neither the sandbox nor `step_users`.** If it shares the OS user of the control
-  plane, a step can read the token. The same step can already read and change the database.
+  plane, a step can read the token. The same step can already read and change the database. So can each
+  step of `tsune start` with `sandbox.enabled: false`.
 - **A local runner with the sandbox.** A step cannot read the file when `runner.yaml` is in the same
   directory as `config.yaml`, because `state/` is then a
   [protected path](docs/sandbox.md#protected-paths). If `runner.yaml` is in another directory, add the
@@ -219,8 +233,10 @@ neither the sandbox nor `step_users`, a step can do anything that the runner's O
 
 With the sandbox on, the runner's proxy refuses private addresses, also the one in
 `control_plane`. The proxy is the only way out of a step. A step can neither connect to the port of
-the control plane on this machine nor take it. But it can send what it reads to any public host.
-[What the proxy opens](docs/sandbox.md#what-the-proxy-opens) gives the rules.
+the control plane on this machine nor take it. Both rules have exceptions on macOS, in
+[the limits of the sandbox](docs/sandbox.md#limits) and
+[the ports on macOS](docs/sandbox.md#the-ports-of-this-machine-on-macos). A step can also send what it reads to any public
+host. [What the proxy opens](docs/sandbox.md#what-the-proxy-opens) gives the rules.
 
 [Runner security](docs/runner-security.md) says what each kind of runner stops, and lists its gaps,
 such as an open network and a shared kernel. It also says which runner to use for repositories that
@@ -281,11 +297,14 @@ approved.
 
 ### The control plane on a network
 
-The control plane may face the internet. Tsune supports these three deployments:
+For one person, `tsune start` keeps the control plane on `127.0.0.1` of the machine that it runs on. No other machine
+reaches it until you change `server.listen` or put [something in front of it](docs/remote-access.md).
+
+The control plane may face the internet. For a server, Tsune supports these three deployments:
 
 - The [VM deploy](docs/vm-deployment.md) keeps it on `127.0.0.1`, and you reach it over SSH.
 - [One container](docs/docker.md) publishes it on the host's `127.0.0.1` only.
-- [Kubernetes](docs/local-factory/continuous-deployment.md) reaches it through an authenticated
+- [Kubernetes](docs/gke-releases.md) reaches it through an authenticated
   port-forward.
 
 Publish the one container more widely only behind HTTPS, with a public `server.public_url`. With a
@@ -326,7 +345,7 @@ current browser.
   address. Trust no address that an agent step can connect from
   ([Trust only your proxy](docs/remote-access.md#trust-only-your-proxy)).
 
-A public control plane is as exposed as any sign-in page, so run the latest release.
+A public control plane is as exposed as any sign-in page, so keep it up to date.
 
 #### Linear
 
@@ -343,11 +362,8 @@ checks that signature against the public key built into the binary, before it do
 archive. Then it checks the archive's SHA-256 against `checksums.txt`. It refuses a release older
 than the running one, unless you pass `--allow-downgrade`.
 
-Tsune does not check these things:
+Tsune does not check these two things:
 
-- **Old releases.** v0.2.0 and earlier came out before signing. Their `checksums.txt` has no
-  signature, and their `tsune update` does not check one, so check your first update from them by
-  hand.
 - **The install script.** `install.sh` checks the archive's SHA-256 against `checksums.txt`, but
   not the signature. When the GitHub CLI is signed in, it also checks that this repository's
   release workflow built the archive. Without the GitHub CLI, `install.sh` skips that check and
@@ -359,8 +375,8 @@ Tsune does not check these things:
 ## Local data
 
 Tsune reads its settings only from `~/.tsune`, or from the directory of the file that `--config` names.
-It never reads the directory that you are in, so a cloned repository cannot say what Tsune runs. `tsune start`
-and `tsune init` make `~/.tsune` with mode `0700`.
+It never reads the directory that you are in, so a cloned repository cannot say what Tsune runs. `tsune start`,
+`tsune init` and `tsune runner set-token` make `~/.tsune` with mode `0700`.
 
 Tsune keeps its state in `state/` in that directory. It holds the job database, the run history, the
 runner token and [the token for the commands](#the-token-for-the-commands). Protect it, and keep it out

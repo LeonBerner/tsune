@@ -64,7 +64,7 @@ func (at gatedJobs) pause(t *testing.T, job, gate string) (run string) {
 		t.Fatalf("run = %+v, want one of job %s", taken, job)
 	}
 	at.runner.Complete(t, taken.RunID, runnerv1.Completion{
-		State: string(runs.Waiting), GateStep: gate, Checkpoint: &runnerv1.Checkpoint{FailedStep: gate, HeadSHA: "1111111", Patch: []byte("p")},
+		State: string(runs.Waiting), GateStep: gate, Checkpoint: planetest.Saved(gate, "1111111", "p"),
 	})
 	at.WaitForState(t, job, tsunev1.JobState_JOB_STATE_WAITING)
 	return taken.RunID

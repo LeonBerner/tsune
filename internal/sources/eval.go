@@ -99,7 +99,7 @@ func (i *Intake) StartEval(ctx context.Context, request EvalRequest) ([]EvalPair
 		}
 		base := changes[id].FirstBaseSHA
 		if base == "" {
-			return nil, fmt.Errorf("%w: job %s has no commit it started from, because none of its runs got as far as a checkout", ErrInvalidEval, id)
+			return nil, fmt.Errorf("%w: job %s has no commit it started from, because no run of it ended with a checkout that has its base branch", ErrInvalidEval, id)
 		}
 		body := i.Store.Request(ctx, original)
 		for trial := 1; trial <= trials; trial++ {

@@ -76,8 +76,8 @@ A local runner uses the sandbox without any setting. If the machine cannot run i
    profiles do not nest.
 5. Run `tsune runner check`. If the check fails, read
    [The startup check](#the-startup-check).
-6. Run `tsune runner start`. The Runners page shows the runner as `local (seatbelt)` on macOS and
-   as `local (bubblewrap)` on Linux.
+6. Run `tsune start`, or `tsune runner start` for a runner on its own. The Runners page shows the runner as
+   `local (seatbelt)` on macOS and as `local (bubblewrap)` on Linux.
 
 ## Run steps without the sandbox
 
@@ -99,7 +99,8 @@ your SSH keys and your logins. The runner warns about this when it starts.
 ## Turn the sandbox on for a runner that ran without it
 
 The first contact of a runner sets the strongest isolation that its token can claim. So the control plane
-refuses a runner that ran without the sandbox and comes back with it.
+refuses a runner that ran without the sandbox and comes back with it. This is not so for the runner of
+`tsune start`: remove `enabled: false` and start Tsune again.
 
 1. Stop the runner.
 2. Wait 90 seconds, until the Runners page shows the runner as not responding. Then remove it there as an
@@ -130,7 +131,8 @@ that other programs keep there.
 
 ## Close a path to every step
 
-The runner protects its own files by itself. Other files need an entry, such as these:
+The runner protects its own files by itself. The runner of `tsune start` also protects the files that
+`config.yaml` names. For a runner that you start on its own, those files need an entry:
 
 - the database, when `server.database` names a file outside the `state/` folder beside `runner.yaml`
 - the private key of the GitHub App and the key of `server.tls_key`, when the control plane is on the
@@ -149,7 +151,8 @@ The runner protects its own files by itself. Other files need an entry, such as 
 ## Let steps reach a private address
 
 With the sandbox on, the runner's proxy refuses each address that is not public, such as `localhost`
-or a machine on your network. The proxy is also the only way out of a step. A refused step gets a
+or a machine on your network. The proxy is also the only way out of a step, apart from
+[the services of macOS](#the-ports-of-this-machine-on-macos). A refused step gets a
 message like this one, and the runner's log has it too:
 
 ```text
@@ -312,14 +315,16 @@ The runner reads each path in `sandbox.read`, `sandbox.write` and `sandbox.deny`
 - A relative path is read from the directory of `runner.yaml`.
 - A path does not have to exist when the runner starts. On Linux, a step sees it only if it exists
   when the step starts.
-- The runner resolves symlinks when it loads the file, so on macOS `/tmp` becomes `/private/tmp`.
+- The runner resolves the symlinks in `read` and `write` when it loads the file, so on macOS `/tmp` becomes
+  `/private/tmp`. A path in `deny` keeps its links, because a step could change one.
 
 ### What a sandboxed step can read
 
 - the system. On macOS, that is `/bin`, `/sbin`, `/usr`, `/System`, `/Library`, `/opt`,
   `/private/etc`, `/private/var/db` and `/dev`. On Linux, it is `/usr`, `/bin`, `/sbin`, the `/lib`
   directories, `/etc` and `/opt`.
-- the file that `/etc/resolv.conf` links to, so that DNS works
+- the file that `/etc/resolv.conf` links to. A step still has no DNS, because
+  [the proxy looks up names](#what-a-sandboxed-step-can-reach)
 - every directory on its `PATH`, and the install directory of each program linked from one. The
   exception is a directory that contains your home directory, the run or a
   [protected path](#protected-paths), or that is in a protected path.
@@ -345,6 +350,10 @@ later agent what to do.
   on Linux of Docker, containerd and Podman under `/run`. This holds even when `sandbox.read` or
   `sandbox.write` covers them. A step that reached one could start a container outside the
   sandbox.
+
+On macOS, the sandbox does not hide the items in your keychain, such as a login of `gh`. A step can also read the
+environment of most other programs of the same user, and the metadata of any path.
+[Runner security](runner-security.md#the-local-sandbox) has these gaps.
 
 ### Protected paths
 
@@ -395,7 +404,8 @@ folder in `sandbox.write`, such as `~/work/cache` in place of `~/work`. You can 
 ### What a sandboxed step can reach
 
 - **Other machines**: only through the runner's proxy, which
-  [refuses private addresses](#what-the-proxy-opens).
+  [refuses private addresses](#what-the-proxy-opens). The services of macOS can make
+  [a connection of their own](#the-ports-of-this-machine-on-macos).
 - **This machine on macOS**: the [free ports](#the-ports-of-this-machine-on-macos).
 - **This machine on Linux**: only the ports that `sandbox.reach` names. A step has
   [a network of its own](#the-network-of-a-step-on-linux).
@@ -443,6 +453,7 @@ its own server on `::1`.
   address only through the proxy.
 - **An entry for a closed port.** The runner does not start when an entry names a loopback host with 7331 or
   the port in `control_plane`. Give the service another port.
+- **With `tsune start`.** The ports of its control plane are closed in the same way as the port in `control_plane`.
 
 ### The network of a step on Linux
 
@@ -465,8 +476,8 @@ of the step reaches that server.
   only through the proxy.
 - **Many connections.** One command has at most 256 open connections to the proxy and to the services in
   `sandbox.reach` together. The next one waits until another one closes.
-- **An entry that the runner refuses.** The runner does not start when an entry names a loopback host with a
-  port below 1024, with 7331 or with the port in `control_plane`. Give the service another port.
+- **An entry that the runner refuses.** The runner does not start when an entry names a loopback host with
+  a port below 1024 or with 7331. A port of the control plane also stops it. Give the service another port.
 
 ### What the proxy opens
 
@@ -542,8 +553,8 @@ an agent's own sandbox could not run inside it anyway, because Seatbelt profiles
 
 ### The startup check
 
-`tsune runner check` and `tsune runner start` run a trivial command in the sandbox before they
-take any work. If the command fails, the runner refuses to start and gives the reason. It never runs
+`tsune start`, `tsune runner start` and `tsune runner check` run a trivial command in the sandbox before they
+take any work. If the command fails, they stop and give the reason. The runner never runs
 steps without the sandbox instead.
 
 | Host | The check fails when |
@@ -625,9 +636,12 @@ runner that gives the level, or lower the pipeline's `isolation:`.
   tools fail. Name a narrower folder in `sandbox.write`, such as `~/.local/share/my-tool`.
 - **Subvolumes of btrfs**: the sandbox possibly does not protect a path in a subvolume that a step can read
   as a whole. Name a narrower folder in `sandbox.read`.
-- **A factory in another place**: the runner does not read `config.yaml`, so it does not know
-  `server.factory`. It also does not follow the links in the factory or deeper in `~/.tsune`. Keep these
-  folders out of `sandbox.write`, and add a secret one to `sandbox.deny`.
+- **A factory in another place**: a runner that starts on its own does not read `config.yaml`, so it does not
+  know `server.factory`. Each runner, also the one of `tsune start`, does not follow the links in the factory or
+  deeper in `~/.tsune`. Keep these folders out of `sandbox.write`, and add a secret one to `sandbox.deny`.
+- **A link to the factory that you move**: the runner of `tsune start` checks at its start that no step can write
+  into the factory. `tsune reload` refuses a link that now leads to another place. But `tsune eval start` and the
+  page with the changes of the factory read the new place at once. Do not move this link into `sandbox.write`.
 - **A link that starts `tsune` on Linux**: the runner knows the program, but not the link that started it. Keep
   the folder of the link out of `sandbox.write`.
 - **What the tests do not run on Linux**: they run the protected paths and the SSH agent in a real sandbox. For

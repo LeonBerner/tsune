@@ -56,7 +56,7 @@ func (i *Intake) Fork(ctx context.Context, request ForkRequest, by string) (reco
 		return record.Job{}, false, err
 	}
 	if base == "" {
-		return record.Job{}, false, fmt.Errorf("%w: no run of it ended with a checkout yet, so Tsune does not know the commit that it started from", ErrCannotFork)
+		return record.Job{}, false, fmt.Errorf("%w: no run of it ended with a checkout that has its base branch, so Tsune does not know the commit that it started from", ErrCannotFork)
 	}
 	options := contract.MergeAgentOptions(original.AgentOptions, contract.TrimAgentOptions(request.AgentOptions))
 	if err := contract.ValidateAgentOptions(options); err != nil {

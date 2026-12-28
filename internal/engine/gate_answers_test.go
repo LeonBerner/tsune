@@ -358,28 +358,20 @@ func TestASendBackStartsNoJobsOfATriggerStepAgain(t *testing.T) {
 	answersAre(t, e, job, engine.Answers{ApprovalRefused: changedAt("g1", "g1") + putBack})
 }
 
-func TestNewCommitsAfterAnApprovalAskForARunFromTheStart(t *testing.T) {
-	const noSuchStep, fromTheStart = "nowhere", "Run the job again from its first step, without its saved change."
+func TestNewCommitsAfterAnApprovalAskForItAgain(t *testing.T) {
+	const noSuchStep = "nowhere"
 	e, job := waitingAt(t, gated(bothGates), "g1")
-	pushed := func(commit string) {
-		fakeForge(e).SetCommit(job.Repo, commit, nil)
-		fakeForge(e).SetBranch(job.Repo, job.Branch(), commit)
-	}
 	runAgainFrom := func(step string) error {
 		_, err := e.Signal(t.Context(), job.ID, orchestrator.Rerun{By: "alice", FromStep: step})
 		return err
 	}
-	pushed("before")
 	approve(t, e, job)
 	queueRuns(t, e)
-	pushed("after")
-	refusedAtTheClaim(t, e, job, "Commits were pushed to "+job.Branch()+" after its gate was approved, so the approval no longer counts. Run the job again to have the new commits approved.")
+	branchAt(e, job, foreign)
+	refusedAtTheClaim(t, e, job, "The branch has commits that this gate did not show."+rerunKeeps("g1"))
 
-	if got := answersOf(t, e, job); got.RerunFrom != "" {
-		t.Errorf("the job runs again from %q, but its text says %q", got.RerunFrom, lastMessage(t, e, job.ID))
-	}
-	if err := runAgainFrom(noSuchStep); err == nil || !strings.HasSuffix(err.Error(), fromTheStart) {
-		t.Errorf("err = %v, want it to end with %q", err, fromTheStart)
+	if err := runAgainFrom(noSuchStep); err == nil || !strings.HasSuffix(err.Error(), rerunKeeps("g1")) {
+		t.Errorf("err = %v, want it to end with %q", err, rerunKeeps("g1"))
 	}
 
 	if err := runAgainFrom(""); err != nil {

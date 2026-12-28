@@ -183,8 +183,13 @@ A gate shows the jobs that the trigger steps after it start, and those steps sta
 itself. A trigger step takes the newest plan of the last gate before it, so a rerun or a retry follows the
 same rule. A run that pauses again always comes after an older plan, and a run that does not wait keeps none.
 
-A gate's approval covers the head that the person saw. `Assign` refuses the next run when the branch
-moved after it.
+An approval counts only for the commits that the gate showed. The checkpoint is the reference, and the forge gives
+only the commit to compare. `gateShowed` is the one home of this rule. `Engine.Signal` asks it at the approval, and
+`runRequest` before each run with a gate before its first step. `Engine.Complete` compares the commit at the end of a
+run with the head of the branch, and not of the pull request.
+
+If `runRequest` refuses, the job gets `Gate.Outdated`. `Answers.RerunFrom` is then the first gate, because no
+other gate is before it. A rerun clears the flag.
 
 ## The outbox
 

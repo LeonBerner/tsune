@@ -19,7 +19,9 @@ directory that you are in, so a cloned repository cannot say what Tsune runs. Bo
    `config.yaml` that exists alone.
 3. If you want a history of the files, put the directory in git, together with the factory.
 4. If you named a directory, read [Use another directory](#use-another-directory).
-5. To keep state off the checkout, set `database` or `data_directory` to another place, such as
+5. In `runner.yaml`, name each key that your agents use, as [What `tsune init` writes](#what-tsune-init-writes)
+   says.
+6. To keep state off the checkout, set `database` or `data_directory` to another place, such as
    `/var/lib/tsune`.
 
 Do not put a secret in `config.yaml` or `runner.yaml`. Tokens come from the environment or from a
@@ -38,11 +40,11 @@ To keep the directory where it is, name its files in each command:
 
 To use the directory as `~/.tsune` instead:
 
-1. Stop the control plane and the runner.
+1. Stop Tsune, and each runner that you started on its own from this directory.
 2. If `~/.tsune` exists, give it another name.
 3. Run `mv <directory> ~/.tsune`.
 4. In `config.yaml` and `runner.yaml`, correct each absolute path that names the old directory.
-5. Start the control plane and the runner without `--config`.
+5. Start Tsune, and each of those runners, without `--config`.
 
 ## Apply a change without a restart
 
@@ -79,6 +81,38 @@ operator token.
 
 If the changed files do not load, or `config.yaml` refuses them, the web app says why in place of
 the buttons. It shows the error that `tsune reload` would show.
+
+## What `tsune init` writes
+
+`tsune start` needs none of these files. `tsune init` writes them to `~/.tsune`, or to the directory that you name:
+
+```text
+.gitignore           the rule that hides state/
+config.yaml          the control plane
+runner.yaml          the runner that starts the steps
+```
+
+The default pipeline, its agents, its prompts and its scripts are built into the `tsune` program, so
+an update of Tsune updates them too. `tsune setup show` lists them. To change one, or to add a
+pipeline of your own, make a `factory/` directory, as [Factory](factory.md#change-a-built-in-file)
+says.
+
+`tsune init` also creates `state/`, with a token for a runner that you start on its own with `tsune runner start`.
+If you named a directory, pass its `config.yaml` to each command with `--config`.
+
+| Flag | What it does |
+| --- | --- |
+| `--repo <owner/name>` | Adds a repository to `github.repositories`. You can give it more than once |
+| `--handle <login>` | Sets `github.handle`, the [account](#the-account) that Tsune works as |
+| `--login` | Sets `credentials: []` and `login: true` in `runner.yaml`, so that each run gets a copy of your Codex and Pi logins. See [Login mode](credentials.md#login-mode) |
+| `--listen <host:port>`, `--public-url <url>` | Set `server.listen` and `server.public_url` |
+
+The new `runner.yaml` differs from the defaults in two settings:
+
+- **`credentials`** names `ANTHROPIC_API_KEY`. `tsune start` stops if that key is not set. For the token of
+  `claude setup-token`, write `CLAUDE_CODE_OAUTH_TOKEN` there instead. With `credentials` or `login: true` in the
+  file, Tsune does not use [the keys that you exported](credentials.md#keys-that-you-exported) by itself.
+- **`slots`** is 2, so two runs can go at once. The default is 1.
 
 ## Files and paths
 
@@ -117,15 +151,11 @@ looks like one of yours, the command stops and changes nothing there. Tsune take
 in these cases:
 
 - Its `.gitignore` has no line `*`, has a line that starts with `!`, or is a link.
-- It has no `.gitignore` or an empty one, and it holds files but no `runner.token`, `commands.token` or
-  `control-plane.json`.
+- It has no `.gitignore` or an empty one, and it holds files but no `runner.token`, `commands.token`,
+  `control-plane.json` or `gh-login`.
 
 Then choose another folder for the configuration. If the folder holds only the state of Tsune, make
 `state/.gitignore` a file with only the line `*`.
-
-A pipeline can inherit from another pipeline with `extends: <pipeline>`. It can set its own
-`harness` and `model`, for the whole pipeline or for one step, and copy no agent or script.
-[Pipelines](pipelines.md#extends) describes `extends`.
 
 ## Control plane: config.yaml
 
@@ -240,7 +270,7 @@ Each entry of `forges` is one code host. [Forgejo](forgejo.md) describes the set
 | `api_url` | URL | `https://<host>/api/v1` | The forge's API root |
 | `token_env` | variable name | none, required | The environment variable that holds the bot's access token |
 | `review_bots` | list of logins | none | As `github.review_bots`, for this forge |
-| `issues` | block | off | Start jobs from labelled issues. Its keys are like those of `github_issues`, and `repositories` must be a subset of the forge's own |
+| `issues` | block | off | Start jobs from labelled issues. Its keys are those of `github_issues` without `allowed_apps`, and `repositories` must be a subset of the forge's own |
 
 ### Intake settings
 
@@ -326,6 +356,18 @@ leaves it as it was:
 - `telemetry.otlp_endpoint`
 - `telemetry.metrics_listen`
 
+With [the runner of `tsune start`](runners.md#the-runner-of-tsune-start), a reload also does not apply these
+changes. That runner closes the paths of the control plane to its steps once, at the start:
+
+- a `server.factory` that names another folder
+- a `github.app` whose `private_key_file` names another file, or whose `private_key_command` has a new absolute
+  path. No other change in that `github.app` applies either, and `github.handle` keeps its old value too.
+  A new key in the same file and any other new `private_key_command` still apply.
+
+If `server.factory` or a path in `private_key_command` is a link that now leads to another place, the reload
+fails and changes nothing. An update of the program that the command names can move such a link too. Restart
+Tsune to use the new place.
+
 A change to one of the [environment variables](#environment-variables) of the control plane process
 also needs a restart.
 
@@ -335,9 +377,9 @@ also needs a restart.
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `control_plane` | HTTP or HTTPS URL | `http://127.0.0.1:7331` | The control plane's address. See [which hosts work](runners.md#the-address-of-the-control-plane) |
+| `control_plane` | HTTP or HTTPS URL | `http://127.0.0.1:7331` | The control plane's address. The [runner of `tsune start`](runners.md#the-runner-of-tsune-start) does not need it. See [which hosts work](runners.md#the-address-of-the-control-plane) |
 | `token_file` | path | `state/runner.token` | A file that holds this runner's token. `tsune init` writes the token there. Outside `state/`, git shows the file unless a `.gitignore` hides it |
-| `data_directory` | path | `state/runner` | The workspaces and activity, which the runner removes after each run. Each local runner needs a directory of its own, and refuses to start on one that another runner uses |
+| `data_directory` | path | `state/runner` | The workspaces and activity, which the runner removes after each run. Each local or Docker runner needs a directory of its own, and refuses to start on one that another runner uses |
 | `slots` | integer, more than zero | `1` | How many runs at once |
 | `labels` | list of labels | none | The labels that this runner advertises, such as `macos` or `gpu`. See [Targeting hosts with labels](runners.md#target-hosts-with-labels) |
 | `credentials` | list | none | Keys that the runner keeps from its steps, each with a `name`, the `hosts` that can receive it and an optional `file`. Steps see a placeholder. On Kubernetes, each names a key of the Secret and has no `file`. See [Keep keys out of steps](credentials.md#keep-keys-out-of-steps) |
@@ -349,7 +391,7 @@ also needs a restart.
 | `sandbox.read` | list of paths | none | More paths that sandboxed steps can read. It accepts `~` and paths relative to `runner.yaml`. A [protected path](sandbox.md#protected-paths) stays closed, and the runner prints a warning |
 | `sandbox.write` | list of paths | none | More paths that sandboxed steps can read and write. Every run shares them. A path that contains a [protected path](sandbox.md#protected-paths) or is in one is an error. So is one around or in [the factory or the `tsune` program](sandbox.md#paths-that-a-step-can-read-but-not-write) |
 | `sandbox.deny` | list of paths | none | More [protected paths](sandbox.md#protected-paths), which no sandboxed step can read or write. The runner protects its own files without an entry. It prints a warning for a path that does not exist |
-| `sandbox.reach` | list of `host:port` | none | The private addresses that the runner's proxy opens to sandboxed steps, such as `[forge.home:3000, localhost:11434]`. Each entry opens one host at one port. An entry for the address in `control_plane` is an error. An entry for `localhost` also opens that port directly, on macOS only over IPv4. An entry for `localhost` with 7331 or the port in `control_plane` is an error. On Linux, so is one with a port below 1024. See [Let steps reach a private address](sandbox.md#let-steps-reach-a-private-address) |
+| `sandbox.reach` | list of `host:port` | none | The private addresses that the runner's proxy opens to sandboxed steps, such as `[forge.home:3000, localhost:11434]`. Each entry opens one host at one port. An entry for an address of the control plane is an error. An entry for `localhost` also opens that port directly, on macOS only over IPv4. An entry for `localhost` with 7331 or a port of the control plane is an error. On Linux, so is one with a port below 1024. See [Let steps reach a private address](sandbox.md#let-steps-reach-a-private-address) |
 | `step_users` | list of OS users | none, which runs steps as the runner's own user | The OS users that a local runner starts steps as, such as `[tsune-step-1, tsune-step-2]`. See [Step users](#step-users) |
 | `warm_workspaces` | boolean | `false`, for the storage it takes | Keep each project's [warm workspace](warm-workspaces.md), so that the project's runs start from a copy of what its setup left. It is in `data_directory/warm/`. Not allowed with `kubernetes` |
 | `docker.*` | block | none | Make this a hardened Docker container runner. See [Docker settings](#docker-settings) |
@@ -358,7 +400,8 @@ also needs a restart.
 A runner can have `docker` or `kubernetes`, not both.
 
 A runner with no `credentials`, no `env` and no `login` starts, and warns that its agents have no way to
-sign in. Tsune uses no key that you only exported.
+sign in. Only `tsune start` uses [a key that you exported](credentials.md#keys-that-you-exported).
+`tsune runner start` uses no key that `runner.yaml` does not name.
 
 ### Docker settings
 
@@ -419,8 +462,9 @@ is in `server.trusted_proxies`, they read `X-Forwarded-For` from the right. They
 entry that is in the list, and count the request as the first entry that is not.
 
 Anything that connects from a trusted address can name any address. Do not list an address that
-code you do not trust connects from. Agent steps in the same container or on the same machine are
-such code ([Trust only your proxy](remote-access.md#trust-only-your-proxy)).
+code you do not trust connects from. Agent steps in the same container are such code, and so are steps without the
+sandbox on the same machine. On macOS, a step in the sandbox can possibly connect from loopback too
+([Trust only your proxy](remote-access.md#trust-only-your-proxy)).
 
 - The control plane warns at start about an entry that holds an address of its own machine,
   loopback included.
@@ -594,7 +638,7 @@ queued runs do not start. Their jobs say what to do.
 
 ### How a command finds the control plane
 
-The [terminal interface](commands.md#the-terminal-interface) and each command with `--url` read no setting
+The [terminal interface](terminal.md) and each command with `--url` read no setting
 and no database to reach the control plane. Each one takes the first value that it finds:
 
 | Value | Order |
@@ -620,7 +664,8 @@ one from `tsune token create`.
 Three cases need care:
 
 - If two control planes start from one folder, a command finds only the last one that started. Give each
-  one a folder of its own.
+  one a folder of its own. With SQLite, a second `tsune start` stops and says that Tsune already runs there,
+  because the runner of the first one uses `state/runner`.
 - If two machines or containers share the folder, the address in it can belong to the other one. Give
   the address and a token there.
 - If the file system does not support locks, such as some network file systems, a command finds no

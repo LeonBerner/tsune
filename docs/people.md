@@ -74,6 +74,7 @@ In a pod, with the files of `deploy/kubernetes/control-plane`:
    ```yaml
    args:
      - start
+     - --no-runner
      - --config=/var/lib/tsune/config.yaml
      - --commands-token-file=/var/lib/tsune/state/commands.token
    ```
@@ -211,7 +212,8 @@ it in the web app, or the owner of the token that they used to do it. A token ma
 
 With SQLite, `tsune start` makes one full operator token with the name `local-commands`. It writes the
 token to `state/commands.token` beside `config.yaml`, and only your OS user can read the file.
-`tsune reload`, `tsune blame` and `tsune eval` use it when you give no token. It belongs to no one, and
+The [terminal interface](terminal.md) and each command that calls the control plane, such as `tsune job` and
+`tsune reload`, use it when you give no token. It belongs to no one, and
 it works until you revoke it.
 
 Each start checks the file:
@@ -292,7 +294,8 @@ who started the job:
   the pull request opens all the same and the step's log says why. Tsune never asks them for a
   review.
 - **Commits:** `tsune push` adds `Co-authored-by: ana <5+ana@users.noreply.github.com>` to the
-  job's commits that are not on `origin` yet, so those commits get new IDs.
+  job's commits that are not on `origin` yet, so those commits get new IDs. Behind a [gate](gates.md#new-commits-on-the-branch), it adds nothing, because a person
+  approved the commits as they are.
 
 `tsune push` never uses the person's own email address. It never changes a commit that was pushed
 already, a merge, or a commit that someone else made. When a commit that it would change is signed,

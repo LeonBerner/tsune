@@ -127,7 +127,7 @@ func (e *Engine) readWarm(ctx context.Context, forges forge.Forges, repo string)
 	if err != nil {
 		return nil, fmt.Errorf("read the default branch of %s: %w", ref, err)
 	}
-	commit, blobs, err := host.Blobs(ctx, ref, access.DefaultBranch, []string{setupPath})
+	commit, blobs, err := host.Blobs(ctx, ref, branchRefs+access.DefaultBranch, []string{setupPath})
 	if err != nil {
 		return nil, fmt.Errorf("look for %s on %s: %w", setupPath, access.DefaultBranch, err)
 	}

@@ -41,6 +41,9 @@ type PushOptions struct {
 	// email the job's own commits have.
 	Starter   Starter
 	Committer string
+	// ApprovedGate is the first gate before the step, or empty. A person approved the
+	// commits as they are, so Push then changes none and adds none.
+	ApprovedGate string
 }
 
 const maxReason = 500
@@ -54,7 +57,7 @@ func (err *PushRejectedError) Error() string {
 // A push that is held or fails is an error, so the step and the job fail with
 // it. Push first saves the change as a patch against the base branch, so the
 // work survives the workspace. When the job's branch moved during the run, Push
-// rebases the job's work once and pushes again. With no work beyond the base
+// rebases the job's work once and pushes again, but not behind a gate. With no work beyond the base
 // branch it changes nothing and returns a NoWorkError.
 func Push(ctx context.Context, options PushOptions) error {
 	log := options.Log
@@ -80,7 +83,7 @@ func Push(ctx context.Context, options PushOptions) error {
 		}
 		return fmt.Errorf("pushed nothing, because the work could not be found: %w", err)
 	}
-	if options.Starter.Known() {
+	if options.Starter.Known() && options.ApprovedGate == "" {
 		// Work is never held back for want of a credit.
 		if head, err = creditStarter(ctx, options, head, log); err != nil {
 			fmt.Fprintf(log, "tsune: the commits do not name who started the job: %v\n", err)
@@ -90,6 +93,10 @@ func Push(ctx context.Context, options PushOptions) error {
 		return err
 	}
 	rejected, moved := send(ctx, options, head, log)
+	if moved && options.ApprovedGate != "" {
+		keepPatch(ctx, options, base, head, log)
+		return fmt.Errorf("pushed nothing, because the branch has commits that gate %q did not show. Run the job again from step %[1]q to keep its change", options.ApprovedGate)
+	}
 	if moved {
 		if rebased, err := rebaseOntoMoved(ctx, options, head, log); err != nil {
 			fmt.Fprintf(log, "tsune: the job's work was not rebased: %v\n", err)

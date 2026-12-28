@@ -67,7 +67,9 @@ type Workspace struct {
 	Control   string
 	// Repository is the one of the job, where git gets what the workspace does
 	// not have.
-	Repository  string
+	Repository string
+	// Branch is the one of the job.
+	Branch      string
 	Environment []string
 	SecretNames []string
 	// A step that could change these paths could stand in for tsune merge or the
@@ -112,7 +114,7 @@ func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 		}
 		paths[index] = canonical
 	}
-	workspace := Workspace{Directory: paths[0], Control: paths[1], Repository: request.Repository, SecretNames: slices.Concat(forgeauth.TokenVariables, []string{forgeauth.AgentTokenEnv}, options.SecretNames)}
+	workspace := Workspace{Directory: paths[0], Control: paths[1], Repository: request.Repository, Branch: request.Branch, SecretNames: slices.Concat(forgeauth.TokenVariables, []string{forgeauth.AgentTokenEnv}, options.SecretNames)}
 	for index := range request.Read {
 		workspace.SecretNames = append(workspace.SecretNames, forgeauth.ReadTokenVariable(index))
 	}
@@ -536,7 +538,7 @@ func stepOverrideEnvironment(base []string, step runnerv1.Step) []string {
 	own := append(contract.AgentOptionEnvironment(step.AgentOptions),
 		contract.Variable{Name: "TRACEPARENT", Value: step.TraceParent},
 		// Set by runStep, never inherited.
-		contract.Variable{Name: contract.BudgetEnv})
+		contract.Variable{Name: contract.BudgetEnv}, contract.Variable{Name: contract.ApprovedGateEnv})
 	env := make([]string, 0, len(base)+len(own))
 	for _, entry := range base {
 		name, _, _ := strings.Cut(entry, "=")
@@ -557,6 +559,16 @@ func stepOverrideEnvironment(base []string, step runnerv1.Step) []string {
 func agentStep(run string) bool {
 	words := strings.Fields(run)
 	return len(words) == 3 && words[0] == "tsune" && words[1] == "agent"
+}
+
+// firstGateBefore is empty when no gate is before the step.
+func firstGateBefore(steps []runnerv1.Step, name string) string {
+	for _, step := range steps[:max(0, stepIndex(steps, name))] {
+		if step.Gate != nil {
+			return step.Name
+		}
+	}
+	return ""
 }
 
 func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Step, budget *runnerv1.Budget, merges bool, workspace Workspace, dataDirectory string, log *eventLog, remaining time.Duration, stderr io.Writer) (Result, *runnerv1.Ship, error) {
@@ -598,6 +610,9 @@ func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Ste
 	// pushes. A later step's push may hold another, so it is checked again.
 	if request.PushAllowedBy != "" && step.Name == request.ResumeFromStep {
 		environment = append(environment, contract.PushAllowedByEnv+"="+request.PushAllowedBy)
+	}
+	if gate := firstGateBefore(request.Steps, step.Name); gate != "" {
+		environment = append(environment, contract.ApprovedGateEnv+"="+gate)
 	}
 	args := []string{"sh", "-e", "-c", step.Run}
 	var handover *handoff

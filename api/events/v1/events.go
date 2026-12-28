@@ -208,9 +208,6 @@ type Approved struct {
 	Step     string `json:"step,omitempty"`
 	Reason   string `json:"reason,omitempty"`
 	NextStep string `json:"next_step,omitempty"`
-	// Head is the commit the job's branch had on the forge, which is what the
-	// approval covers. It is empty when the branch was not there.
-	Head string `json:"head,omitempty"`
 }
 
 type Denied struct {

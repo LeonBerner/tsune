@@ -3,8 +3,10 @@
 A runner is a daemon that takes runs from the control plane and executes their steps. Add as
 many runners as you need: on a laptop, a VM, a Docker host or a Kubernetes cluster. The control
 plane gives a job to a runner that has the job's harnesses, its labels and its
-[isolation](sandbox.md#isolation-levels). Each runner needs its own token and network access to
-the control plane. It needs no inbound route.
+[isolation](sandbox.md#isolation-levels).
+
+`tsune start` also runs [a runner of its own](#the-runner-of-tsune-start). Each other runner needs its own
+token and network access to the control plane. It needs no inbound route.
 
 A runner is one of three kinds, which its `runner.yaml` chooses:
 
@@ -17,6 +19,33 @@ A runner is one of three kinds, which its `runner.yaml` chooses:
 The [sandbox](sandbox.md) confines each step of a local runner to its own run, unless you turn it off. A local or Docker
 runner can keep [warm workspaces](warm-workspaces.md), so that runs start with the clone and
 dependencies in place.
+
+## The runner of `tsune start`
+
+With SQLite, `tsune start` runs a runner in the same process as the control plane. It has the name
+`tsune/start`, and it needs no token. Its settings are in the `runner.yaml` beside `config.yaml`, and that
+file is optional. It can be a local, Docker or Kubernetes runner, with the same settings as each other
+runner. Three things are different:
+
+- `token_file` has no use.
+- `control_plane` is not needed. If it names another control plane, `tsune start` stops with an error.
+- It uses [the keys that you exported](credentials.md#keys-that-you-exported) when `runner.yaml` does not say
+  how the agents sign in.
+
+`tsune start` stops with an error when this runner cannot work, and serves nothing. One example is a
+machine that cannot run the [sandbox](sandbox.md). Others are an error in `runner.yaml`, a key in `credentials`
+that is not set, and a `data_directory` that another runner uses. The error gives the reason. A missing coding agent gives only a warning, because you can install it later and start again.
+
+The control plane runs no steps in each of these cases:
+
+- You start it with `tsune start --no-runner`.
+- The database is PostgreSQL.
+- `--role` names one part of the control plane.
+
+Then add a runner of its own, as the next parts say. Use `--no-runner` when the runner has an OS user of its
+own, as with the [VM setup](vm-deployment.md). That keeps
+[the files and the memory of the control plane](runner-security.md#the-control-plane-and-the-steps-on-one-machine)
+away from the steps.
 
 ## Add a local runner
 
@@ -70,8 +99,13 @@ dependencies in place.
 On Linux, start the runner with `deploy/systemd/tsune-runner.service`, so that the steps of a
 runner that crashed stop with it.
 
-Run a local runner under a dedicated OS account. You can also run the control plane and a runner
-in [one container](docker.md).
+Run a runner that you start on its own under a dedicated OS account. On your own machine,
+you can choose to run `tsune start` as yourself. The sandbox then closes your files to a step, but on macOS it has more
+gaps. It does not hide the items in your keychain, and your login of `gh` can be there. A step can also read the
+environment of most of your other programs, and can reach some services of the machine.
+[The local sandbox](runner-security.md#the-local-sandbox) lists each gap.
+
+You can also run the control plane and a runner in [one container](docker.md).
 
 ## Add a Docker runner
 
@@ -237,7 +271,7 @@ them to `allowed_hosts` and run `tsune kubernetes install` again.
 control plane image.
 
 1. If the control plane has a `server.public_url`, change `control_plane` in `resources.yaml`, as in
-   [Give the runner an address that works](local-factory/continuous-deployment.md#give-the-runner-an-address-that-works).
+   [Give the runner an address that works](gke-releases.md#give-the-runner-an-address-that-works).
 2. Apply the overlay.
 3. Create the Secret `tsune-github` in the namespace `tsune-system`. Its key `GH_TOKEN` has the token of the
    control plane, which does not start without this Secret.
@@ -536,8 +570,9 @@ A step gets only these variables from the runner:
 - a placeholder for its forge token and for each entry in
   [`credentials`](credentials.md#keep-keys-out-of-steps)
 
-Nothing else from the runner's environment reaches a step. The runner refuses to start when a
-variable in `env` or `credentials` is unset.
+Tsune passes nothing else from the runner's environment to a step. On macOS, a step can still read
+[the environment of most other programs](runner-security.md#the-local-sandbox) of the same user. The runner refuses to
+start when a variable in `env` or `credentials` is unset.
 
 The runner serves a proxy on `127.0.0.1` that puts the real values in. It sets `HTTPS_PROXY`, an
 empty `NO_PROXY`, and the variables that tools read certificates from: `SSL_CERT_FILE`,
@@ -545,7 +580,8 @@ empty `NO_PROXY`, and the variables that tools read certificates from: `SSL_CERT
 proxy or extra certificates, set those variables for the runner. Its own proxy then uses them.
 
 With the [sandbox](sandbox.md) on, more tools go through the proxy, and it
-[refuses private addresses](sandbox.md#what-the-proxy-opens). It is also the only way out of a step. The runner
+[refuses private addresses](sandbox.md#what-the-proxy-opens). It is also the only way out of a
+step, apart from [the services of macOS](sandbox.md#the-ports-of-this-machine-on-macos). The runner
 then also sets these variables:
 
 - `HTTP_PROXY`, for plain HTTP
@@ -574,7 +610,7 @@ outside the home of the runner's user.
 ### The data directory
 
 When a local runner starts, it takes every run that it finds in its `data_directory` as a run that
-was [lost](#when-a-runner-is-lost). So it locks the directory while it runs, and a
+was [lost](#when-a-runner-is-lost). So a local or Docker runner locks the directory while it runs, and a
 second runner on the same directory refuses to start. `tsune runner check` can run beside a runner,
 but a runner does not start while a check runs.
 
@@ -646,8 +682,9 @@ Before each run, the runner checks that the Secret exists, and asks only for its
 ### When a runner is lost
 
 A run has a lease of 10 minutes, which the runner renews every 30 seconds. If a runner dies and
-does not come back, the lease expires. The control plane marks the run interrupted, and the job
-starts again from the first step on any runner. The old steps can then overlap with the new run.
+does not come back, the lease expires. The control plane marks the run interrupted. The job
+then starts again from the first step on any runner, as the `runner_lost` [retry policy](pipelines.md#retries)
+says. The old steps can then overlap with the new run.
 Git rejects the push from whichever falls behind, and the work that was not pushed is lost.
 
 A local runner that starts again does not wait for the lease. Before it takes a run, it looks in

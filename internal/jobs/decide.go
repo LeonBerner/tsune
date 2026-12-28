@@ -10,6 +10,10 @@ import (
 	"github.com/LeonBerner/tsune/internal/runs"
 )
 
+const unshownCommits = "The branch has commits that no gate showed, so Tsune does not merge it. Read it, and merge it on the forge."
+
+const endUnknown = "Tsune does not know at which commit this run ended, so it does not merge the pull request. This can happen when the checkout step gets no base branch. Read the pull request, and merge it on the forge."
+
 const PatchSaved = "The change is saved as a patch: download it from the job page and apply it with git am."
 
 // Decide returns an *IllegalError for an event the job cannot take in its
@@ -187,7 +191,6 @@ func transition(job Job, event Event, now time.Time) (Job, []Effect, error) {
 			return illegal(ErrNoGateChange)
 		}
 		next := job.newTurn().decideGate(event.By, now, Approved, event.Reason).resume(event.NextStep, event.CheckpointRun)
-		next.Gate.Head = event.Head
 		next.State = Working
 		next.UpdatedAt = now
 		effects := []Effect{Note{By: event.By, Comment: Comment{Body: approval(job.Gate, event.Reason)}}}
@@ -607,6 +610,13 @@ func outcome(job Job, e RunEnded, now time.Time) change {
 	}
 	if c.state == Failed && e.PatchSaved {
 		c.message = Sentence(c.message) + " " + PatchSaved
+	}
+	if c.state == PRReady && e.UnshownCommits {
+		why := unshownCommits
+		if e.EndUnknown {
+			why = endUnknown
+		}
+		c.message = Sentence(c.message) + " " + why
 	}
 	if e.Handover != nil {
 		// An eval job is never merged, so nothing waits on its checks to merge it. PR

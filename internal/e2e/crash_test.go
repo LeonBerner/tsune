@@ -30,6 +30,7 @@ type crashable struct {
 	configPath  string
 	role        string
 	flags       []string
+	runsSteps   bool
 	process     *exec.Cmd
 	runnerToken string
 	exited      chan struct{}
@@ -54,7 +55,10 @@ func startProcess(t *testing.T, chosen options) *crashable {
 func (found outside) startPlaneProcess(t *testing.T, chosen options) *crashable {
 	t.Helper()
 	address := freeAddress(t)
-	c := &crashable{configPath: found.writeConfig(t, chosen, address)}
+	c := &crashable{configPath: found.writeConfig(t, chosen, address), runsSteps: chosen.oneProcess}
+	if chosen.oneProcess && found.runner != "" {
+		writeFile(t, filepath.Join(found.root, "runner.yaml"), "data_directory: runner-data\n"+found.runner, 0o600)
+	}
 	path := filepath.Join(found.root, "jobs.db")
 	db, err := database.Open(path)
 	if err != nil {
@@ -81,6 +85,9 @@ func (c *crashable) start(t *testing.T) {
 	args := []string{"--config", c.configPath, "start"}
 	if c.role != "" {
 		args = append(args, "--role="+c.role)
+	}
+	if !c.runsSteps {
+		args = append(args, "--no-runner")
 	}
 	args = append(args, c.flags...)
 	c.process = exec.Command(filepath.Join(tsuneBin, "tsune"), args...)

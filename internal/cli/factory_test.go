@@ -133,7 +133,7 @@ func TestStartAndCheckNeedNoFactoryFolder(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 		defer cancel()
 		stderr := &cancelOnListen{cancel: cancel}
-		if exitCode := Execute(ctx, []string{"start"}, strings.NewReader(""), &bytes.Buffer{}, stderr, "test"); exitCode != 0 || strings.Contains(stderr.body.String(), "factory file") {
+		if exitCode := Execute(ctx, []string{"start", "--no-runner"}, strings.NewReader(""), &bytes.Buffer{}, stderr, "test"); exitCode != 0 || strings.Contains(stderr.body.String(), "factory file") {
 			t.Errorf("%s, start exits %d, stderr = %q; want a start with no warning about factory files", when, exitCode, stderr.body.String())
 		}
 	}

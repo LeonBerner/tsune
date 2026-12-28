@@ -74,3 +74,13 @@ func TestAMergeAtAnotherHeadThanTheQueuedOneIsNotTsunes(t *testing.T) {
 		t.Fatalf("look = %+v, %v; want settled, for the merge to count as the forge's", look, err)
 	}
 }
+
+func TestAPullRequestWithAnotherHeadInTheQueueIsLeftOpen(t *testing.T) {
+	pull, on := queuedPull(t)
+	pull.PR.Queued, pull.PR.HeadSHA = true, "pushed"
+	now := time.Now()
+	look, err := LookOnce(t.Context(), on, Watch{Since: now, Head: "head", Queued: "head"}, now)
+	if err != nil || look.Outcome != LeftOpen || len(pull.Merged) != 0 {
+		t.Fatalf("look = %+v, %v, merges %q; want left open with no merge sent", look, err, pull.Merged)
+	}
+}

@@ -194,3 +194,22 @@ func TestAnEvalJobReadsTheCommitItsOriginalReadAndAMergeGateRunNone(t *testing.T
 		}
 	}
 }
+
+func TestTheHomeAndTheSetupComeFromTheDefaultBranchAndNotFromATag(t *testing.T) {
+	e := newEngine(t)
+	fake := withHome(e)
+	guarded(t, e)
+	onMain(fake, "owner/repo", "main-commit", map[string]string{setupPath: warmSetup})
+	for repo, commit := range map[string]string{"owner/home": laterHome, "owner/repo": "tagged"} {
+		fake.SetCommit(repo, commit, map[string]string{setupPath: warmSetup})
+		fake.SetTag(repo, "main", commit)
+	}
+	queueRuns(t, e)
+	run, err := e.Assign(t.Context(), "runner-1", warmHello)
+	if err != nil || run == nil || run.Warm == nil {
+		t.Fatalf("run = %+v, err = %v", run, err)
+	}
+	if home := homeOfRun(t, e, run.RunID).SHA; home != homeCommit || run.Warm.Commit != "main-commit" {
+		t.Errorf("the home is at %s and the setup at %s", home, run.Warm.Commit)
+	}
+}

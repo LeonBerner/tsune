@@ -22,9 +22,6 @@ func TestAJobSentBackWorksOnItsOwnChangeWithAFreshTurn(t *testing.T) {
 	if job.Gate.Decision != SentBack || job.Gate.DecidedBy != "ana" || job.Gate.Reason != "Use the helper." || job.Gate.WaitingSince != nil {
 		t.Fatalf("gate = %+v, want it sent back by ana", job.Gate)
 	}
-	if _, approved := job.ApprovedHead(); approved {
-		t.Fatal("a job that was sent back counts as approved")
-	}
 
 	job, _ = decide(t, job, RunStarted{Run: "run_2"}, now)
 	job, effects := decide(t, job, RunEnded{Run: "run_2", Status: runs.Waiting, Ending: Ending{Gate: &Pause{Step: "approve", Message: "Ship it?"}}}, now)

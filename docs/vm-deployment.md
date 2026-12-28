@@ -148,12 +148,17 @@ Then `ssh -N tsune` opens the tunnel.
 2. Run `systemctl status tsune-control-plane tsune-runner`. It shows both services as active.
 3. To follow the runner as it works, run `journalctl -u tsune-runner -f`. For the control plane,
    run `journalctl -u tsune-control-plane -f`.
-4. Select New job, pick a repository and give it a small prompt, such as adding a section to the
-   README. The job page shows each step as it runs.
+4. Select New job, pick a repository and give it a small prompt, such as "Add a sentence to the README". The job page
+   shows each step as it runs. You can also start the job on the VM:
+
+   ```sh
+   su -P - tsune -c 'tsune job start --repo owner/name "Add a sentence to the README"'
+   ```
+
 5. Wait for the pull request at the end of the job. If the project's `auto_merge` is on, the pull
    request merges when its checks pass. Otherwise it waits for a person.
 
-If the job fails, the job page shows which step failed and why.
+If the job fails, the job page and `tsune job show <job>` say which step failed and why.
 
 ## Apply a configuration change
 
@@ -172,11 +177,17 @@ If the job fails, the job page shows which step failed and why.
 
 ## Add a runner on another machine
 
-1. On the control plane, set `listen` to a private address.
+**Warning:** With the address below, the control plane listens on each network of the VM. First let a firewall open port
+`7331` only to the private network of the runner.
+
+1. On the control plane, set `server.listen` to `0.0.0.0:7331`.
+   With one private address there, Tsune does not listen on `127.0.0.1`. The SSH tunnel, `tsune reload` and
+   the runner of this VM need that.
 2. If you do not set `public_url`, also set `auth.allow_token_only_public: true`. To put HTTPS in
    front instead, read [Reach Tsune from another device](remote-access.md).
-3. Create a token for the runner with `tsune token create <name> --runner`.
-4. On the other machine, set `control_plane` and `token_file` in `runner.yaml`, and save the token with
+3. As root, run `systemctl restart tsune-control-plane`.
+4. Create a token for the runner with `tsune token create <name> --runner`.
+5. On the other machine, set `control_plane` and `token_file` in `runner.yaml`, and save the token with
    `tsune runner set-token`. If you set `public_url`, use its name or an IP address, because
    [another name gets 421](runners.md#the-address-of-the-control-plane).
    [Runners](runners.md) describes the other settings.
@@ -223,7 +234,14 @@ another account gets no terminal of root.
 
 ## Update Claude Code and Codex
 
-1. As root, download and run the setup script again, as in [Install with the script](#install-with-the-script).
+1. As root, run the installers again:
+
+   ```sh
+   env -u SUDO_USER HOME=/opt/tsune-agents bash -o pipefail -c 'umask 022 && curl -fsSL https://claude.ai/install.sh | bash'
+   env HOME=/opt/tsune-agents bash -o pipefail -c 'umask 022 && curl -fsSL https://chatgpt.com/codex/install.sh | sh'
+   ```
+
+   If you use only one of them, run only its line.
 
 Claude Code and Codex do not update themselves, because the runner's user cannot write where they
 are installed.
@@ -246,7 +264,27 @@ are installed.
    install -o root -g root -m 0755 ./tsune /usr/local/bin/tsune
    ```
 
-3. When no job is `running`, restart both services. Check that `tsune version` prints the new version
+3. Install the systemd units of the same release. Keep a copy of the old units for a roll back:
+
+   ```sh
+   (
+     set -e
+     version=v1.2.3 # the release that you installed
+     units=$(mktemp -d)
+     for unit in tsune-control-plane.service tsune-runner.service; do
+       curl -fsSLo "$units/$unit" "https://raw.githubusercontent.com/LeonBerner/tsune/$version/deploy/systemd/$unit"
+     done
+     for unit in tsune-control-plane.service tsune-runner.service; do
+       cp -p "/etc/systemd/system/$unit" "/etc/systemd/system/$unit.previous"
+       install -m 0644 "$units/$unit" /etc/systemd/system/
+     done
+     systemctl daemon-reload
+   )
+   ```
+
+   For a binary that you built, install the units in `deploy/systemd` of its source instead. If you changed a
+   unit, add your changes again.
+4. When no job is `running`, restart both services. Check that `tsune version` prints the new version
    and that the control plane answers:
 
    ```sh
@@ -257,21 +295,28 @@ are installed.
 
 ### Upgrade a build from source
 
-1. Pull, build and restart both services:
+1. Pull, build, install the systemd units and restart both services. If you changed a unit, add your changes
+   again before the restart:
 
    ```sh
    cd /usr/local/src/tsune && git pull --ff-only
    (cd web && npm ci && npm run build)
    go build -tags webapp -o /usr/local/bin/tsune ./cmd/tsune
+   install -m 0644 deploy/systemd/tsune-control-plane.service deploy/systemd/tsune-runner.service /etc/systemd/system/
+   systemctl daemon-reload
    systemctl restart tsune-control-plane tsune-runner
    ```
 
 ### Roll back
 
-1. Install the previous binary, and restart both services:
+1. Install the previous binary and the previous units, and restart both services:
 
    ```sh
    install -o root -g root -m 0755 /usr/local/bin/tsune.previous /usr/local/bin/tsune
+   for unit in tsune-control-plane.service tsune-runner.service; do
+     install -m 0644 "/etc/systemd/system/$unit.previous" "/etc/systemd/system/$unit"
+   done
+   systemctl daemon-reload
    systemctl restart tsune-control-plane tsune-runner
    ```
 
@@ -306,8 +351,8 @@ agent's reach.
 
 ### What the setup script does
 
-The script installs Tsune, Git and the GitHub CLI. It installs Claude Code and Codex for the
-`tsune-runner` user. It runs `tsune init` as the `tsune` user, which writes to
+The script installs Tsune, Git and the GitHub CLI. It installs Claude Code and Codex as
+root in `/opt/tsune-agents`, where `tsune-runner` can run them. It runs `tsune init` as the `tsune` user, which writes to
 `/home/tsune/.tsune`. It moves `runner.yaml` and the runner's token to `/home/tsune-runner/.tsune`.
 Then it installs the hardened systemd services, which read those directories.
 

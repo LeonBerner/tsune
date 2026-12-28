@@ -98,7 +98,7 @@ control_plane_command() {
 		as_tsune+=(-u "$name")
 	done
 	as_tsune+=(/usr/local/sbin/tsune)
-	start=("${as_tsune[@]}" start --config "$data/config.yaml" "$@")
+	start=("${as_tsune[@]}" start --no-runner --config "$data/config.yaml" "$@")
 }
 
 # The runner runs without TSUNE_PROXY_SECRET. Only the control plane checks

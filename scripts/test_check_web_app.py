@@ -19,6 +19,9 @@ BUILDS = {
     "docs/vm-deployment.md": 2,
     "scripts/release.sh": 1,
 }
+# Each page with a quick build that needs no Node.js, and so has no web app.
+WITHOUT_WEB_APP = {"README.md", "docs/quick-start.md"}
+NO_WEB_APP = "This build has no web app"
 BUILD = re.compile(r"go build (?:[^\n]*\\\n)?[^\n]*\./cmd/tsune")
 
 
@@ -37,7 +40,15 @@ class BuildTest(unittest.TestCase):
             cwd=REPO_ROOT, check=True, capture_output=True, text=True,
         ).stdout.split()
         not_for_people = {".github/workflows/ci.yml", "docs/dev/setup.md"}
-        self.assertEqual(set(listed) - not_for_people, set(BUILDS))
+        self.assertEqual(set(listed) - not_for_people, set(BUILDS) | WITHOUT_WEB_APP)
+
+    def test_a_page_with_a_build_without_the_web_app_says_so(self):
+        for name in sorted(WITHOUT_WEB_APP):
+            page = (REPO_ROOT / name).read_text(encoding="utf-8")
+            for section in re.split(r"^## ", page, flags=re.MULTILINE):
+                for build in BUILD.finditer(section):
+                    with self.subTest(file=name, build=build.group()):
+                        self.assertIn(NO_WEB_APP, section[build.end():])
 
 
 @unittest.skipUnless(shutil.which("go"), "needs go to build tsune")

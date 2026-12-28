@@ -270,6 +270,9 @@ shows each one:
 
 The guard keeps the base that it got before the first push.
 
+Behind a gate, `tsune push` does none of these steps and names no co-author. The push fails, and the message names the
+step to run the job again from. [New commits on the branch](gates.md#new-commits-on-the-branch) says what to do.
+
 The commits of other people stay on the branch as they are. The push fails as above in each of these
 cases, and the patch then holds the job's work as it was before the rebase:
 

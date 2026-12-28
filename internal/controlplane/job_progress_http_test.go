@@ -224,7 +224,7 @@ func withItsSpecGateLater(pipeline factory.Pipeline) factory.Pipeline {
 }
 
 func stoppedAt(step, state string, steps ...string) runnerv1.Completion {
-	completion := runnerv1.Completion{State: state, Checkpoint: &runnerv1.Checkpoint{FailedStep: step, HeadSHA: "1111111", Patch: []byte("patch")}}
+	completion := runnerv1.Completion{State: state, Checkpoint: planetest.Saved(step, "1111111", "patch")}
 	if state == string(runs.Waiting) {
 		completion.GateStep = step
 	} else {

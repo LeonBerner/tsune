@@ -118,8 +118,8 @@ comment on a public issue names no pull request of a repository that is not publ
 
 ## Approvals
 
-An approval covers what was there. A gate's approval keeps the commit that the job's branch had,
-and a push before the next run starts cancels the approval. A label covers the issue's title and
+An approval covers what was there. A gate's approval counts only for the
+[commits that the gate showed](gates.md#new-commits-on-the-branch). A label covers the issue's title and
 description as they were when the label went on.
 
 ## People and accounts
@@ -165,7 +165,8 @@ Tokens belong to people. A token belongs to the person that Tsune showed its sec
 
 - When someone disables that person, Tsune revokes their tokens and ends their sessions.
 - A role change revokes any token that the new role could not hold.
-- Only admins make tokens.
+- Only an admin makes tokens through Tsune. Whoever can run `tsune token create` on the machine of the control plane can
+  make one too.
 - Tsune stores tokens as hashes.
 - You can scope a token (`read` or `run`), make it expire, and revoke it with
   `tsune token revoke`.

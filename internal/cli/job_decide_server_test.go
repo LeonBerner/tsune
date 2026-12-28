@@ -64,7 +64,7 @@ func (at decidedPlane) pause(t *testing.T, job, gate string) (run string) {
 	t.Helper()
 	taken := at.runner.Next(t)
 	at.runner.Complete(t, taken.RunID, runnerv1.Completion{
-		State: string(runs.Waiting), GateStep: gate, Checkpoint: &runnerv1.Checkpoint{FailedStep: gate, HeadSHA: judgedCommit, Patch: []byte(patchOfTheGate)},
+		State: string(runs.Waiting), GateStep: gate, Checkpoint: planetest.Saved(gate, judgedCommit, patchOfTheGate),
 	})
 	at.WaitForState(t, job, stateWaiting)
 	return taken.RunID
@@ -126,7 +126,7 @@ func (at decidedPlane) hold(t *testing.T, job, finding string) {
 	t.Helper()
 	at.runner.Complete(t, at.runner.Next(t).RunID, runnerv1.Completion{
 		State: string(runs.Failed), Error: "step publish: exit 1", FailedStep: "publish", PushHeld: &runnerv1.PushHeld{Findings: []string{finding}},
-		Checkpoint: &runnerv1.Checkpoint{FailedStep: "publish", HeadSHA: "1111111", Patch: []byte(finding)},
+		Checkpoint: planetest.Saved("publish", "1111111", finding),
 	})
 	at.WaitForState(t, job, stateFailed)
 }
@@ -178,7 +178,7 @@ func TestAPushThatIsNoLongerHeldIsRefusedWithTheStateOfTheJobOnARealControlPlane
 			got, screen := at.whileAsked(t, func() {
 				planetest.Must(t, at.Operator.Jobs.RerunJob, test.again(job, held))
 				at.runner.Complete(t, at.runner.Next(t).RunID, runnerv1.Completion{
-					State: string(runs.Failed), Error: "exit 1", FailedStep: test.fails, Checkpoint: &runnerv1.Checkpoint{FailedStep: test.fails, HeadSHA: "2222222", Patch: []byte("p")},
+					State: string(runs.Failed), Error: "exit 1", FailedStep: test.fails, Checkpoint: planetest.Saved(test.fails, "2222222", "p"),
 				})
 				at.WaitForState(t, job, stateFailed)
 			}, "rerun", job, "--allow-held-push")
@@ -196,10 +196,10 @@ func TestAPersonWithoutTheRightDecidesNothingOnARealControlPlane(t *testing.T) {
 	github.SetPermission(planetest.Repository, "2", forge.PermissionRead)
 	runner := plane.NewRunner(t, "runner-1")
 	open := startIn(t, plane, planetest.Repository)
-	pausesWith(t, runner, runnerv1.Checkpoint{HeadSHA: judgedCommit, Patch: []byte(patchOfTheGate)})
+	pausesWith(t, runner, *planetest.Saved("approve", judgedCommit, patchOfTheGate))
 	plane.WaitForState(t, open.Id, stateWaiting)
 	hidden := startIn(t, plane, hiddenRepository)
-	pausesWith(t, runner, runnerv1.Checkpoint{HeadSHA: judgedCommit, Patch: []byte(patchOfTheGate)})
+	pausesWith(t, runner, *planetest.Saved("approve", judgedCommit, patchOfTheGate))
 	plane.WaitForState(t, hidden.Id, stateWaiting)
 	member := plane.TokenOf(t, plane.NewTeam(t).Member, identity.ScopeRun)
 

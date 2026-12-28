@@ -111,7 +111,7 @@ func TestAPipelineWithNoCheckoutCannotResumeFromItsFirstStep(t *testing.T) {
 	runner := p.NewRunner(t, "runner-1")
 	runner.Complete(t, runner.Next(t).RunID, runnerv1.Completion{
 		State: string(runs.Failed), Error: "step review: exit 1", FailedStep: "review",
-		Checkpoint: &runnerv1.Checkpoint{FailedStep: "review", HeadSHA: "1111111", Patch: []byte("p")},
+		Checkpoint: planetest.Saved("review", "1111111", "p"),
 	})
 	rerun := func(step string) error {
 		_, err := planetest.Call(t, p.Operator.Jobs.RerunJob, &tsunev1.RerunJobRequest{JobId: job.Id, FromStep: step})
@@ -132,7 +132,7 @@ func TestRerunWhileWaitingReturnsConflict(t *testing.T) {
 	)})
 	job := p.StartJob(t, planetest.NewJob("waiting-rerun"))
 	runner := p.NewRunner(t, "runner-1")
-	runner.Complete(t, runner.Next(t).RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: "approve", Checkpoint: &runnerv1.Checkpoint{FailedStep: "approve", HeadSHA: "1111111"}})
+	runner.Complete(t, runner.Next(t).RunID, runnerv1.Completion{State: string(runs.Waiting), GateStep: "approve", Checkpoint: planetest.Saved("approve", "1111111", "")})
 	if state := p.Job(t, job.Id).Job.State; state != tsunev1.JobState_JOB_STATE_WAITING {
 		t.Fatalf("state = %v, want waiting", state)
 	}

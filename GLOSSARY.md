@@ -1,6 +1,6 @@
 # Glossary
 
-Tsune runs coding agents on a team's own machines. Work comes in as jobs, each job runs a
+Tsune runs coding agents on your own machines, for one person or a team. Work comes in as jobs, each job runs a
 pipeline of steps on a runner, and the result is usually a pull request.
 
 Use these words in code, docs, the UI and issues. Each term has one meaning. The `_Avoid_` line
@@ -39,7 +39,7 @@ _Avoid_: approval step, checkpoint
 
 **Job source**:
 Where a job came from: the web app, the run API, an automation, a trigger, an issue tracker,
-or an eval.
+or an eval. A job from a command counts as one from the run API, `api`.
 _Avoid_: channel
 
 **Eval**:
@@ -228,8 +228,8 @@ _Avoid_: guideline, best practice
 
 **Server**:
 The one Tsune program on a machine. It has two parts, which talk only through the runner protocol.
-The control plane decides, and a runner runs steps. Today a person starts each part with its own
-command. A client, such as a command or the web app, reaches the server at its address.
+The control plane decides, and a runner runs steps. `tsune start` starts both, and a machine can also run
+only one of them. A client, such as a command or the web app, reaches the server at its address.
 _Avoid_: node, instance
 
 **Server ID**:

@@ -34,12 +34,12 @@ func Check(ctx context.Context, executor sdk.Executor, runnerConfig Settings, re
 	// A runner that starts now would take the check for a lost run, so it must
 	// wait for the check. One that already runs looked for lost runs when it
 	// started, and the check can go beside it.
-	if recoverer, ok := executor.(lostRunRecoverer); ok {
-		lock, err := recoverer.Lock()
+	if _, ok := executor.(lostRunRecoverer); ok {
+		lock, err := runnerConfig.Lock()
 		switch {
 		case err == nil:
 			defer lock.Close()
-		case !errors.Is(err, errDataDirectoryInUse):
+		case !errors.Is(err, ErrDataDirectoryInUse):
 			return err
 		}
 	}

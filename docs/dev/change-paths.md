@@ -120,6 +120,9 @@ Three places show only some of the options. Decide if the new one belongs there:
    [the one list](../configuration.md#settings-that-need-a-restart).
 4. Use it. `internal/controlplane` builds the modules and gives them their settings.
 
+If the setting names a file or a folder that a step must not change, add it to `ownPathSettings` in
+`internal/config/own_paths.go`. Do this also for a setting that a reload can change.
+
 For a runner, a rule for what a step may hold goes in `completeSteps` of `internal/agentrunner/settings.go`. If
 the rule changes a field in place, clone that field in `copied`, in the same file.
 

@@ -33,8 +33,8 @@ type Options struct {
 	Reach []string
 	// ReachSetting is the setting that a refusal names, which fills Reach.
 	ReachSetting string
-	// ControlPlane is the host:port that Reach never opens.
-	ControlPlane string
+	// ControlPlane has each host:port of the control plane, which Reach never opens.
+	ControlPlane []string
 	Held         map[string]func() (string, error)
 }
 
@@ -73,7 +73,7 @@ func New(options Options) (*Proxy, error) {
 		return nil, err
 	}
 	var opens *reach
-	if len(options.Reach) > 0 || options.ReachSetting != "" || options.ControlPlane != "" {
+	if len(options.Reach) > 0 || options.ReachSetting != "" || len(options.ControlPlane) > 0 {
 		if opens, err = newReach(options); err != nil {
 			return nil, err
 		}

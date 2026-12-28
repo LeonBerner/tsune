@@ -400,6 +400,16 @@ func TestARestoreRefusesAChangeThatIsNotTheSavedOne(t *testing.T) {
 				}
 			}
 		}, "b.txt"},
+		"an uncommitted file that the gate does not show": {func(checkpoint *runnerv1.Checkpoint) {
+			before, file, _ := bytes.Cut(checkpoint.Worktree, []byte("diff --git a/c.txt b/c.txt\n"))
+			_, hunk, _ := bytes.Cut(file, []byte("--- /dev/null\n"))
+			checkpoint.Worktree = slices.Concat(before, []byte("--- /dev/null\n"), hunk)
+			for _, file := range contract.ReadCheckpoint(checkpoint).Uncommitted {
+				if file.Path == "c.txt" {
+					t.Fatal("the gate shows c.txt, and this case needs a form that it does not show")
+				}
+			}
+		}, "c.txt"},
 		"no tree": {func(checkpoint *runnerv1.Checkpoint) { checkpoint.Tree = "" }, otherVersion},
 		"a mail": {func(checkpoint *runnerv1.Checkpoint) {
 			start, rest, _ := bytes.Cut(checkpoint.Patch, []byte("\n"))

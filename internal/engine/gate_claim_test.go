@@ -69,7 +69,10 @@ func toJudge(t *testing.T, db *database.DB, p gateShape) (*engine.Engine, record
 			run = startsAt(t, e, run.Steps[stepOf(run, step.Name)+1].Name)
 		}
 	}
-	opened(t, e, run)
+	branchAt(e, job, pull.PR.HeadSHA)
+	completion := succeed(runnerv1.OutcomeNoChange, "Opened a pull request.")
+	completion.Change = changeEndedAt(t, pull.PR.HeadSHA)
+	complete(t, e, run.RunID, completion)
 	if got := reloaded(t, e, job); got.State != jobs.Working || got.MergeGateHead == "" {
 		t.Fatalf("job = %+v, want it to need a merge gate run", got)
 	}

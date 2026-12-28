@@ -70,7 +70,6 @@ type Job struct {
 	PrReadThrough       sql.NullString
 	ReviewRetries       int64
 	ActsFor             string
-	GateHead            string
 	MergeGateAt         sql.NullString
 	GateAgreed          int64
 	GateTooLoose        int64

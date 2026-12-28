@@ -244,12 +244,13 @@ func (q *Queries) FinishRun(ctx context.Context, arg FinishRunParams) (int64, er
 }
 
 const getCheckpoint = `-- name: GetCheckpoint :one
-SELECT failed_step, head_sha, base_ref, base_sha, patch, worktree, tree, control_files, start, allowed_secrets FROM run_checkpoints WHERE run = ?1
+SELECT failed_step, head_sha, branch_head, base_ref, base_sha, patch, worktree, tree, control_files, start, allowed_secrets FROM run_checkpoints WHERE run = ?1
 `
 
 type GetCheckpointRow struct {
 	FailedStep     string
 	HeadSha        string
+	BranchHead     string
 	BaseRef        string
 	BaseSha        string
 	Patch          []byte
@@ -266,6 +267,7 @@ func (q *Queries) GetCheckpoint(ctx context.Context, run string) (GetCheckpointR
 	err := row.Scan(
 		&i.FailedStep,
 		&i.HeadSha,
+		&i.BranchHead,
 		&i.BaseRef,
 		&i.BaseSha,
 		&i.Patch,
@@ -566,14 +568,15 @@ func (q *Queries) GetRunJob(ctx context.Context, id string) (string, error) {
 }
 
 const insertCheckpoint = `-- name: InsertCheckpoint :exec
-INSERT INTO run_checkpoints(run, failed_step, head_sha, base_ref, base_sha, patch, worktree, tree, control_files, start, allowed_secrets)
-VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+INSERT INTO run_checkpoints(run, failed_step, head_sha, branch_head, base_ref, base_sha, patch, worktree, tree, control_files, start, allowed_secrets)
+VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
 `
 
 type InsertCheckpointParams struct {
 	Run            string
 	FailedStep     string
 	HeadSha        string
+	BranchHead     string
 	BaseRef        string
 	BaseSha        string
 	Patch          []byte
@@ -589,6 +592,7 @@ func (q *Queries) InsertCheckpoint(ctx context.Context, arg InsertCheckpointPara
 		arg.Run,
 		arg.FailedStep,
 		arg.HeadSha,
+		arg.BranchHead,
 		arg.BaseRef,
 		arg.BaseSha,
 		arg.Patch,

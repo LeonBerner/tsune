@@ -347,6 +347,30 @@ func TestAJobStoppedWhileChecksAreFetchedIsNotMergedOrUpdated(t *testing.T) {
 	}
 }
 
+type forgeWithUnreadRules struct{ *forgetest.Forge }
+
+func (forgeWithUnreadRules) RequiredChecks(context.Context, forge.RepoRef, int) ([]forge.RequiredCheck, error) {
+	return nil, forge.Classify(forge.Transient, errors.New("HTTP 502"))
+}
+
+func TestAPullRequestWaitsWhenTheForgeDoesNotNameItsRequiredChecks(t *testing.T) {
+	e, pull, job := handedOver(t, true, &runnerv1.Ship{Verdict: runnerv1.ReviewAccepted})
+	pull.Checks = []forge.Check{{Name: "test", State: forge.CheckPass}}
+	answers := fakeForge(e)
+	setForges(e, forge.Forges{forge.GitHubHost: forgeWithUnreadRules{answers}})
+	if _, err := e.Advance(t.Context(), job.ID); err == nil {
+		t.Error("the look ended with no error")
+	}
+	if got := jobOf(t, e, job.ID); got.State != jobs.PRReady || got.Shipping == "" || len(pull.Merged) != 0 {
+		t.Fatalf("job = %+v, merged %v, want it to wait", got, pull.Merged)
+	}
+	setForges(e, answers.Forges())
+	checkPRs(t, e)
+	if got := jobOf(t, e, job.ID); got.State != jobs.Done || len(pull.Merged) != 1 {
+		t.Fatalf("job = %+v, merged %v, want it merged", got, pull.Merged)
+	}
+}
+
 func TestATransientMergeFailureKeepsShippingAndRetries(t *testing.T) {
 	e, pull, job := handedOver(t, true, &runnerv1.Ship{Verdict: runnerv1.ReviewAccepted, Head: "sha1"})
 	pull.Checks = []forge.Check{{Name: "test", State: forge.CheckPass}}

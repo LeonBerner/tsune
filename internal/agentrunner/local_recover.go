@@ -9,44 +9,19 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"syscall"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/runner"
 )
 
 const (
-	runnerLockFile = "runner.lock"
-	lostRunError   = "the runner restarted and lost this run"
+	lostRunError = "the runner restarted and lost this run"
 	// maxLostReports is how many lost runs are reported at once, within the
 	// 16 messages of a stream the control plane answers at a time.
 	maxLostReports = 8
 )
 
-var errDataDirectoryInUse = errors.New("another local runner, or tsune runner check, is using it")
-
-// Every run found in the data directory at start counts as lost, so two runners
-// that share one would stop each other's runs.
-func (l *Local) Lock() (io.Closer, error) {
-	directory := l.config.DataDirectory
-	if err := os.MkdirAll(directory, 0o700); err != nil {
-		return nil, fmt.Errorf("data_directory: %w", err)
-	}
-	file, err := os.OpenFile(filepath.Join(directory, runnerLockFile), os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("data_directory: %w", err)
-	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = file.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			err = errDataDirectoryInUse
-		}
-		return nil, fmt.Errorf("data_directory: lock %s: %w", directory, err)
-	}
-	return file, nil
-}
-
-// RecoverLost must run under Lock, before the runner takes a run.
+// RecoverLost must run under the lock of the data directory, before the runner takes a run.
 func (l *Local) RecoverLost(ctx context.Context, report func(context.Context, runnerv1.Completion) error, log io.Writer) {
 	lines := &lineLog{out: log}
 	lost, err := runIDsIn(filepath.Join(l.config.DataDirectory, "runs"))

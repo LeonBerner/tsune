@@ -60,6 +60,11 @@ func startInBackground(t *testing.T, configPath string) *runningStart {
 
 func startWith(t *testing.T, flags ...string) *runningStart {
 	t.Helper()
+	return startWithRunner(t, append([]string{"--no-runner"}, flags...)...)
+}
+
+func startWithRunner(t *testing.T, flags ...string) *runningStart {
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	s := &runningStart{stop: cancel, done: make(chan int, 1), log: newListenNotifier()}
 	go func() {
@@ -355,7 +360,7 @@ func TestAServerOnAWildcardDoesNotStartWhenAnotherProgramHasTheLoopbackAddress(t
 			log := newListenNotifier()
 			done := make(chan int, 1)
 			go func() {
-				done <- Execute(ctx, []string{"start", "--config=" + configPath}, strings.NewReader(""), io.Discard, log, "test")
+				done <- Execute(ctx, []string{"start", "--no-runner", "--config=" + configPath}, strings.NewReader(""), io.Discard, log, "test")
 			}()
 
 			select {
@@ -415,10 +420,10 @@ func TestAStartOrAStopLeavesTheAddressOfAnotherLiveServer(t *testing.T) {
 	clearServerVariables(t)
 	fakegh.Install(t, "tsune-bot")
 	configPath := writeStartConfig(t)
-	first := startInBackground(t, configPath)
+	first := startWith(t, "--no-runner", "--config="+configPath)
 
 	t.Setenv(config.ListenEnv, strings.TrimPrefix(first.url, "http://"))
-	if code, output := run(t, "start", "--config="+configPath); code == 0 || !strings.Contains(output, "address already in use") {
+	if code, output := run(t, "start", "--no-runner", "--config="+configPath); code == 0 || !strings.Contains(output, "address already in use") {
 		t.Fatalf("code = %d, output = %q; want the port in use", code, output)
 	}
 	t.Setenv(config.ListenEnv, "127.0.0.1:0")
@@ -426,7 +431,7 @@ func TestAStartOrAStopLeavesTheAddressOfAnotherLiveServer(t *testing.T) {
 		t.Errorf("code = %d, output = %q; want the first server after a start that failed", code, output)
 	}
 
-	second := startInBackground(t, configPath)
+	second := startWith(t, "--no-runner", "--config="+configPath)
 	first.wait(t)
 	if code, output := runLocalReload(t, configPath, "--url="+second.url); code != 0 {
 		t.Errorf("code = %d, output = %q; want the second server after the first one stopped", code, output)
@@ -458,7 +463,7 @@ func TestServerWithAChildHelper(t *testing.T) {
 	if configPath == "" {
 		return
 	}
-	Execute(t.Context(), []string{"start", "--config=" + configPath}, strings.NewReader(""), io.Discard, &childOnListen{}, "test")
+	Execute(t.Context(), []string{"start", "--no-runner", "--config=" + configPath}, strings.NewReader(""), io.Discard, &childOnListen{}, "test")
 }
 
 func TestAfterACrashAProgramAtTheOldPortGetsNothing(t *testing.T) {
@@ -608,7 +613,7 @@ func TestAWrongCertificateStopsTheStartBeforeAnyAddressIsPublished(t *testing.T)
 	configPath := writeStartConfigOn(t, "127.0.0.1:0", "tls_cert: "+broken, "tls_key: "+broken)
 	var stderr bytes.Buffer
 
-	code := Execute(t.Context(), []string{"start", "--config=" + configPath}, strings.NewReader(""), io.Discard, &stderr, "test")
+	code := Execute(t.Context(), []string{"start", "--no-runner", "--config=" + configPath}, strings.NewReader(""), io.Discard, &stderr, "test")
 
 	if code == 0 || !strings.Contains(stderr.String(), "server.tls_cert") || strings.Contains(stderr.String(), "listening on") {
 		t.Errorf("code = %d, stderr = %q; want the wrong certificate named and no address", code, stderr.String())

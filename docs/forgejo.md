@@ -66,9 +66,7 @@ the bot is an admin.
 1. Name the repository with its host:
 
    ```sh
-   curl -sS -X POST http://127.0.0.1:7331/api/tsune.v1.JobService/CreateJob \
-     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-     -d '{"key":"fix-1","repository":"git.example.com/team/app","prompt":"Fix the toast position"}'
+   tsune job start --repo git.example.com/team/app "Fix the toast position"
    ```
 
 ### 5. Take work from issues (optional)
@@ -125,8 +123,8 @@ repository, a person's teams decide, and only someone in a team can see who is i
 3. Add the bot to each team that you chose. Forgejo lists that team's members next to the people
    who write code.
 
-The bot gets what that team may do, which is never admin. Settings → Projects refuses a repository
-that has such a team without the bot, and names the team. **Integrations → GitHub** warns about such
+The bot gets what that team may do, which is never admin. `tsune project add` and Settings → Projects refuse a
+repository that has such a team without the bot, and name the team. **Integrations → GitHub** warns about such
 a repository in `config.yaml`.
 
 ## Reference
@@ -149,7 +147,7 @@ Each entry of `forges` has these keys:
 | `host` | The server's host name, with a port if it uses one. Not `github.com`, which the `github` section sets. Each host appears once |
 | `kind` | `forgejo` |
 | `handle` | The bot account's login. The token must belong to it |
-| `repositories` | Repositories on this server, as `owner/name`. Tsune stores them as `host/owner/name`. You can also add them on Settings → Projects |
+| `repositories` | Repositories on this server, as `owner/name`. Tsune stores them as `host/owner/name`. You can also add them with `tsune project add host/owner/name` or on Settings → Projects |
 | `review_bots` | The logins of the review bots on this server whose findings on a job's pull request start a fix run. None by default. See [Review comments and commands](pr-steward.md#review-comments) |
 | `api_url` | The API root. Defaults to `https://<host>/api/v1`. Tsune follows no redirect to another address, so give the final one, such as the one with `https` |
 | `token_env` | The environment variable that holds the bot's access token. Required, and must not be empty |
@@ -268,4 +266,4 @@ Tsune asks Forgejo what a person's linked account may do
   `https://<host>/owner/name`.
 - **Forgejo has no bot accounts.** When Tsune counts people's reviews, it leaves out only the bot's
   own reviews.
-- **Not yet supported:** sign-in to the dashboard with Forgejo, and webhooks. Tsune polls.
+- **Not yet supported:** sign-in to the web app with Forgejo, and webhooks. Tsune polls.

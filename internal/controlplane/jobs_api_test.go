@@ -247,7 +247,7 @@ func TestGetJobReturnsTheWholeJobPage(t *testing.T) {
 		Tokens:     &tokens,
 		Cost:       &cost,
 		Report:     &runnerv1.Report{Outcome: "failed", Summary: "Could not publish", FailedStep: "publish"},
-		Checkpoint: &runnerv1.Checkpoint{FailedStep: "publish", HeadSHA: "111", Patch: []byte("p")},
+		Checkpoint: planetest.Saved("publish", "111", "p"),
 		Route: &runnerv1.Route{
 			Playbook: "bug-fix", PlaybookTitle: "Bug fix", Reason: "The handler returned 500.",
 			Principles: []runnerv1.RoutePrinciple{{Name: "fix-root-causes", Title: "Fix root causes"}},

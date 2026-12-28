@@ -116,3 +116,44 @@ test -f job.txt
 		t.Fatalf("res2 = %+v", res2)
 	}
 }
+
+func TestOnlyTheBaseBranchOfTheJobCountsAsItsBase(t *testing.T) {
+	bare := seedRemote(t, "", twoCommitsOnMain)
+	runTestShell(t, t.TempDir(), "git clone --quiet '"+bare+"' . && git push --quiet origin HEAD~1:refs/heads/release")
+	for name, test := range map[string]struct{ fetch, base string }{
+		"the checkout gets it":         {" && git fetch --quiet origin +refs/heads/release:refs/remotes/origin/release", originBranches + "release"},
+		"the checkout does not get it": {" && git update-ref -d refs/remotes/origin/release", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			request := stepsRequest(gateRepository{checkout: checkoutScript(bare) + test.fetch}.steps(bare, "echo work > work.txt\n"+commitAll)...)
+			request.BaseBranch = "release"
+			done, _ := runWithForge(t, request, bare)
+			if done.State != StateWaiting || done.Checkpoint == nil {
+				t.Fatalf("done = %+v", done)
+			}
+			if got := done.Checkpoint.BaseRef; got != test.base {
+				t.Errorf("the base is %q, want %q", got, test.base)
+			}
+			if done.Checkpoint.BaseSHA == "" {
+				t.Error("the checkpoint says that it lists each commit")
+			}
+		})
+	}
+}
+
+func TestACheckpointNamesNoCommitItBuildsOnWhenItListsEachOne(t *testing.T) {
+	bare := seedRemote(t, "", "")
+	work := "git switch --quiet --orphan own\necho own > own.txt\n" + commitAll
+	if saved := (gateRepository{work: work}).saved(t, bare, ""); saved.HeadSHA == "" || saved.BaseSHA != "" {
+		t.Fatalf("the checkpoint of %q builds on %q, want no commit", saved.HeadSHA, saved.BaseSHA)
+	}
+}
+
+func TestACheckoutOfOnlyTheJobsBranchCanAddTheDefaultBranchOfTheForge(t *testing.T) {
+	bare := seedRemote(t, "", "")
+	runTestShell(t, bare, "git branch develop main && git branch tsune/j_1 main && git symbolic-ref HEAD refs/heads/develop")
+	checkout := `git clone --quiet --single-branch --branch tsune/j_1 "$REMOTE" . && git fetch --quiet origin "+refs/heads/develop:refs/remotes/origin/develop" && git remote set-head origin --auto`
+	if saved := (gateRepository{checkout: strings.ReplaceAll(checkout, "$REMOTE", "file://"+bare)}).saved(t, bare, ""); saved.BaseRef != originHead {
+		t.Fatalf("the base is %q, want the default branch of the forge", saved.BaseRef)
+	}
+}

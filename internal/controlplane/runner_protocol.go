@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -52,8 +53,23 @@ func (s *Server) mountRunnerProtocol(mux *http.ServeMux) {
 	timedCall(runnerv1.RefreshTokenProcedure, connect.NewUnaryHandler(runnerv1.RefreshTokenProcedure, s.runners.refreshToken, options...))
 }
 
+// ownRunner is the runner in this process. Its zero value is none.
+type ownRunner struct {
+	listener    net.Listener
+	name, token string
+}
+
+// forgetOwnRunner lets a start with other settings claim more than the start before it.
+func (s *Server) forgetOwnRunner(ctx context.Context) error {
+	if s.outside.ownRunner.name == "" {
+		return nil
+	}
+	return s.fleet.Forget(ctx, s.outside.ownRunner.name)
+}
+
 type runnerProtocol struct {
 	auth     authenticator
+	own      ownRunner
 	engine   *engine.Engine
 	store    *jobstore.Store
 	fleet    *fleet.Store
@@ -65,6 +81,9 @@ type runnerProtocol struct {
 }
 
 type runnerKey struct{}
+
+// ownAddressKey marks a call at the address of the runner in this process. Its token counts only there.
+type ownAddressKey struct{}
 
 type runnerCaller struct{ name, token string }
 
@@ -91,6 +110,9 @@ func (s *Server) requireRunner(next http.Handler) http.Handler {
 }
 
 func (p *runnerProtocol) authenticateRunner(ctx context.Context, token string) (string, int, error) {
+	if onOwnAddress, _ := ctx.Value(ownAddressKey{}).(bool); onOwnAddress && sameSecret(token, p.own.token) {
+		return p.own.name, 0, nil
+	}
 	auth, status, err := p.auth.authenticateToken(ctx, token)
 	if err == nil {
 		status, err = requireTokenRole(auth.Name, auth.Role, identity.RoleRunner)

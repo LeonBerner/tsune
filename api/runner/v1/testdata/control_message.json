@@ -102,6 +102,7 @@
     "checkpoint": {
       "failed_step": "review",
       "head_sha": "1111111111111111111111111111111111111111",
+      "branch_head": "2222222222222222222222222222222222222222",
       "base_ref": "origin/main",
       "base_sha": "2222222222222222222222222222222222222222",
       "patch": "ZGlmZiAtLWdpdCBhL3ggYi94Cg==",

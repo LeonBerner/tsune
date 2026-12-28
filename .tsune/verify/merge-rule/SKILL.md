@@ -18,6 +18,7 @@ covers:
   - internal/ship/starter.go#creditStarter
   - internal/ship/rerun.go
   - internal/engine/merge_gate.go
+  - internal/engine/shown_commits.go#Engine.branchIsAt
   - internal/engine/engine.go#Engine.Complete
   - internal/engine/engine.go#Engine.autoMerges
   - internal/engine/pulls.go
@@ -124,6 +125,7 @@ new commits (`rebaseOntoMoved`):
 - They can be plain commits of the job's own, on top of the branch that the run fetched last. Then
   `tsune push` rebases them onto the person's commit, checks the new head and pushes it once more.
   The next merge gate run judges that head too.
+- Behind a gate, `tsune push` never rebases, so the push fails and the run with it.
 - Otherwise, or on a conflict, the push fails and the run with it. A fix run that made a merge
   commit of the base branch is such a case. A branch that moved in the workspace after the check of
   the push guard is another one.
@@ -200,6 +202,8 @@ The search leaves out these cases:
 - whether the person that the job acts for can still write. `guardedPull` asks this before a merge, a
   branch update and a rerun of a check (`access_test.go` checks the merge). It never asks who pushed
   a commit.
+- a run behind a gate. Its merge gate run judges only the commit where that run ended. If the job's
+  branch is not at that commit, `Complete` starts none (`approval_commits_test.go` checks this)
 - a pull request that a person merges or closes, which ends the watch
 - a custom base branch, which changes only messages
 

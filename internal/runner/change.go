@@ -22,22 +22,26 @@ func captureChange(workspace Workspace, baseBranch, baseSHA string) *runnerv1.Ch
 	defer closeGit()
 	base := baseSHA
 	if base == "" {
-		found, err := resolveCheckpointBase(ctx, git, baseBranch)
+		found, err := resolveCheckpointBase(ctx, git, baseBranch, "")
 		if err != nil || found == "" {
 			return nil
 		}
 		base = found
 	}
+	head, err := git.output(ctx, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil {
+		return nil
+	}
 	fork, err := resolveCheckpointBaseSHA(ctx, git, base)
 	if err != nil || runnerv1.ValidateBaseSHA(fork) != nil {
 		return nil
 	}
-	numstat, err := git.outputLimited(ctx, maxNumstatBytes, "diff", "--numstat", "--ignore-submodules=none", "--no-renames", "--no-ext-diff", "--no-textconv", fork, "HEAD", "--")
+	numstat, err := git.outputLimited(ctx, maxNumstatBytes, "diff", "--numstat", "--ignore-submodules=none", "--no-renames", "--no-ext-diff", "--no-textconv", fork, head, "--")
 	if err != nil {
 		return nil
 	}
 	change := countNumstat(numstat)
-	change.BaseSHA = fork
+	change.BaseSHA, change.HeadSHA = fork, head
 	return &change
 }
 

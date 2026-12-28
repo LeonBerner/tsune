@@ -19,7 +19,9 @@ around it. The code moves to this design in steps, and the record says what does
 
 ```mermaid
 flowchart LR
-    Assign[Web app, Run API] --> Intake
+    Assign[Terminal, commands, web app] --> API[Run API]
+    API --> Intake
+    API -->|decision at a gate| Engine
     Schedule[Automations & issue trackers] --> Intake
     Intake --> Store[(SQLite or PostgreSQL)]
     Store --> Engine[Job engine & PR Steward]
@@ -36,11 +38,15 @@ flowchart LR
 ```
 
 - **Control plane.** It stores jobs, runs, automations, users, tokens and pipelines in SQLite or
-  PostgreSQL (`DATABASE_URL`). It never runs a step. Both database engines take their schema from
+  PostgreSQL (`DATABASE_URL`). It decides, and only a runner runs a step. Both database engines take their schema from
   one migration history in `internal/database/migrations/`
   ([ADR 0004](docs/adr/0004-schema-migrations.md)).
 - **Runners.** Runners dial out to the control plane, so a runner behind a firewall needs no
-  inbound route.
+  inbound route. With SQLite, `tsune start` runs one runner in its own process. That runner also talks to the
+  control plane only through the runner protocol, at a port of its own
+  ([ADR 0038](docs/adr/0038-first-a-tool-for-one-person.md)).
+- **Commands.** `tsune job`, `project`, `watch`, `reload`, `blame` and `eval` call the public API, and can print JSON.
+  `tsune token`, `user`, `invite` and `admin` open the database, and `tsune setup` reads the factory files.
 - **Web app.** Its pages are **Home**, **Jobs**, **Pipelines**, **Agents**, **Automations**,
   **Evals**, **Runners**, **Insights** and **Settings**.
 - **Terminal interface.** `tsune` with no command starts it. [`internal/tui`](internal/tui) has the screens
@@ -65,7 +71,7 @@ A job passes through six stages. Each stage has one owner.
 
 ### Intake
 
-Every job starts through `sources.Intake`. A request comes from the web app, the
+Every job starts through `sources.Intake`. A request comes from a command, the web app, the
 [run API](docs/run-api.md), an automation, a linked trigger, an
 [issue tracker](docs/trackers.md) or an eval. Each request has a source key, so a request that
 comes twice starts one job.

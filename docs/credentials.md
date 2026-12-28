@@ -1,7 +1,8 @@
 # Credentials
 
 A credential is an environment variable that a tool already reads, such as `ANTHROPIC_API_KEY`.
-Credentials live on runners, and the control plane never holds a credential that a step uses.
+Credentials live on runners. The control plane never gets them from a runner that you start on its own. With
+`tsune start`, one process is the control plane and the runner, so it holds the credentials of the steps too.
 `runner.yaml` gives a credential to steps in one of two ways:
 
 - **`credentials`** keeps the value with the runner, and steps hold a placeholder. Use it for a key
@@ -13,9 +14,12 @@ Credentials live on runners, and the control plane never holds a credential that
 
 Every step of every pipeline on a runner gets that runner's credentials. Run pipelines that need
 different credentials on different runners. On a Kubernetes runner, `credentials` and `env` both
-name keys of one Secret, as [What steps can use](runners.md#add-a-kubernetes-runner) describes.
+name keys of one Secret, as [Add a Kubernetes runner](runners.md#add-a-kubernetes-runner) describes.
 
 ## Keep keys out of steps
+
+**Warning:** On macOS, name a file with `file` in place of an exported variable. A step in the sandbox can read the
+[environment of most other programs](runner-security.md#the-local-sandbox) of the same user.
 
 1. In `runner.yaml`, add an entry under `credentials` for each key, with the hosts that can
    receive it:
@@ -37,6 +41,26 @@ name keys of one Secret, as [What steps can use](runners.md#add-a-kubernetes-run
    start.
 
 [Credential settings](#credential-settings) describes each key.
+
+## Keys that you exported
+
+`tsune start` uses a key of a coding agent that is in its environment, with no `runner.yaml`:
+
+| Variable | The only hosts that get the key |
+| --- | --- |
+| `CLAUDE_CODE_OAUTH_TOKEN` | `api.anthropic.com` |
+| `ANTHROPIC_API_KEY` | `api.anthropic.com` |
+| `OPENAI_API_KEY` | `api.openai.com`, `chatgpt.com` |
+
+It works as an entry in `credentials`, so steps hold a placeholder. The warning about macOS in
+[Keep keys out of steps](#keep-keys-out-of-steps) holds here too. Each start prints one line for each key.
+Tsune does not use an exported key in these cases:
+
+- `runner.yaml` has `credentials`. An empty list, `credentials: []`, turns the exported keys off.
+- `runner.yaml` has `login: true`.
+- `env` in `runner.yaml` names the variable. Then each step gets the key itself.
+- The runner is a Kubernetes runner.
+- You start the runner on its own, with `tsune runner start`.
 
 ## Create the Claude token
 
@@ -142,18 +166,21 @@ use the login of the GitHub CLI (`gh`)? It calls `gh` only after a yes. Enter al
 before the question is no answer.
 
 **Warning:** With the login, the control plane reads, comments, changes issues and pull requests, and merges on
-GitHub as you. The login can often do more, such as write to each repository that you can write to. To limit
-this, export a fine-grained token as `GH_TOKEN`, or set up a [GitHub App](github-app.md).
+GitHub as you. The steps of your jobs and their agents use the login too, and can push with it. The login can
+often do more, such as write to each repository that you can write to. To limit this, export a fine-grained
+token as `GH_TOKEN`, or set up a [GitHub App](github-app.md).
 
-Tsune keeps the answer in `state/gh-login`, for that folder only. To change it, or to answer without a
-terminal, start with `--gh-login=yes` or `--gh-login=no`. The answer does not count when another user owns the file
-or its folder, or can write to one of them. Then `tsune start` says so and asks again.
+Tsune keeps the answer in `state/gh-login`, for that folder only. To change it, or to answer without a terminal,
+start with `--gh-login=yes` or `--gh-login=no`. A yes with `--no-runner` is only for the control plane, so it
+does not cover a later start that also runs steps. The answer does not count when another user owns the file or
+its folder, or can write to one of them. Then `tsune start` says so and asks again.
 
 Tsune reads the login once, with `gh auth token`, and keeps it in memory. After you sign in to `gh` again or
 sign out, start Tsune again. A `GH_TOKEN` in the environment wins over the login.
 
-Only the control plane uses the login. Agents do not get it. `tsune runner start` and `tsune runner check` never
-use it, so give a runner its own token. For the same login, start it like this:
+The login itself stays in the memory of Tsune, and a step holds a placeholder for it. With `--no-runner`, only
+the control plane uses the login. `tsune runner start` and `tsune runner check` never use it, so give such a
+runner its own token. For the same login, start it like this:
 
 ```sh
 GH_TOKEN=$(gh auth token) tsune runner start
@@ -166,11 +193,11 @@ GH_TOKEN=$(gh auth token) tsune runner start
 With a [GitHub App](github-app.md), each run gets its own token for its repository, which lasts an
 hour. The token scopes below then do not apply.
 
-Without an app, steps use the runner's `GH_TOKEN`, so `gh` and `git` can clone, push and open pull
-requests. On a local, Docker or Kubernetes runner, steps hold a placeholder for it. Use a token
-limited to the repositories that the bot works on.
+Without an app, steps use the runner's `GH_TOKEN`, or the login of the GitHub CLI after a yes. So `gh`
+and `git` can clone, push and open pull requests. On a local, Docker or Kubernetes runner, steps hold a
+placeholder for it. Use a token limited to the repositories that the bot works on.
 
-`tsune runner check` and `tsune runner start` check a classic token's scopes and print a warning
+`tsune start`, `tsune runner start` and `tsune runner check` check a classic token's scopes and print a warning
 in these cases:
 
 | The classic token | The warning |
@@ -218,6 +245,7 @@ home repository with. `git` gets each token only for its own repository.
 | [Forgejo](forgejo.md) | The bot's own token | Where the bot can. If no job works in the home repository, give the bot read access only |
 
 Local, Docker and Kubernetes runners keep both tokens from steps, with a placeholder for each.
+[What the proxy does not stop](#what-the-proxy-does-not-stop) has the exceptions.
 
 A run of a job in a home repository can read
 [the projects that name it](home-repository.md#the-projects-of-a-home-repository), and the same
@@ -241,7 +269,8 @@ tunnels every other connection without reading it. The forge token works the sam
 bound to the forge's hosts, so it needs no entry.
 
 - With the sandbox on, the proxy [refuses a private address](sandbox.md#what-the-proxy-opens) that
-  neither a credential nor `sandbox.reach` names. A step has no other way out.
+  neither a credential nor `sandbox.reach` names. A step has no other way out, apart from
+  [the services of macOS](sandbox.md#the-ports-of-this-machine-on-macos).
 - A request that carries a placeholder to a bound host of another credential gets a 403. The
   runner's log names the host.
 - The value goes into headers, a Basic password, and query parameters whose name ends in `key` or
@@ -307,7 +336,7 @@ The `agy` row comes from its documentation, because no login run here used `agy`
   spend limits, and limit what the token allows.
 - **A step that can read the runner can read the credentials.** That is a local runner with neither
   the [sandbox](sandbox.md) nor [`step_users`](sandbox.md#run-steps-as-another-user). On macOS,
-  prefer `file` to an exported variable, because a step can read the environment of the program
+  prefer `file` to an exported variable, because a step can often read the environment of the program
   that started the runner. See [The local sandbox](runner-security.md#the-local-sandbox).
 - **A login is not a credential.** [Login mode](#login-mode) gives steps the login itself.
 

@@ -1,10 +1,12 @@
 package forgetest
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha1"
 	"fmt"
 	"maps"
+	"strings"
 
 	"github.com/LeonBerner/tsune/internal/forge"
 )
@@ -15,10 +17,22 @@ func (f *Forge) SetCommit(repo, commit string, files map[string]string) {
 	f.trees[ref(repo).String()+" "+commit] = maps.Clone(files)
 }
 
+// SetBranch removes the branch when commit is empty.
 func (f *Forge) SetBranch(repo, branch, commit string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if commit == "" {
+		delete(f.heads, ref(repo).String()+" "+branch)
+		return
+	}
 	f.heads[ref(repo).String()+" "+branch] = commit
+}
+
+// SetTag sets a tag on object, the commit or the file that it names.
+func (f *Forge) SetTag(repo, tag, object string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tags[ref(repo).String()+" "+tag] = object
 }
 
 func (f *Forge) BranchExists(ctx context.Context, repo forge.RepoRef, name string) (bool, error) {
@@ -31,11 +45,16 @@ func (f *Forge) BranchExists(ctx context.Context, repo forge.RepoRef, name strin
 	return ok, nil
 }
 
-func (f *Forge) tree(repo forge.RepoRef, at string) (string, map[string]string, error) {
-	commit, ok := f.heads[repo.String()+" "+at]
-	if !ok {
-		commit = at
+// Git reads a short name as a tag before it reads it as a branch.
+func (f *Forge) resolve(repo forge.RepoRef, at string) string {
+	if branch, full := strings.CutPrefix(at, "refs/heads/"); full {
+		return f.heads[repo.String()+" "+branch]
 	}
+	return cmp.Or(f.tags[repo.String()+" "+at], f.heads[repo.String()+" "+at], at)
+}
+
+func (f *Forge) tree(repo forge.RepoRef, at string) (string, map[string]string, error) {
+	commit := f.resolve(repo, at)
 	files, ok := f.trees[repo.String()+" "+commit]
 	if !ok {
 		return "", nil, notFound("commit " + at + " of " + repo.String())
