@@ -116,6 +116,17 @@ func TestEachWayOutOfAnUnknownBaseBranchWorks(t *testing.T) {
 		}
 		goesOn(t, e, job, "spec")
 	})
+	t.Run("a job that names its base branch", func(t *testing.T) {
+		e, _ := jobWithGates(t, gated(bothGates))
+		job := newJob(t, e, record.NewJob{Title: "Release", BaseBranch: "release/1.2"})
+		first, second := startsAt(t, e, ""), startsAt(t, e, "")
+		for _, run := range []*runnerv1.RunRequest{first, second} {
+			if run.JobID == job.ID {
+				waitsWithoutBase(t, e, job, run, "g1")
+			}
+		}
+		refused(t, e, job, "release/1.2")
+	})
 	t.Run("a denied gate", func(t *testing.T) {
 		e, job := jobWithGates(t, gated(bothGates))
 		waitsWithoutBase(t, e, job, startsAt(t, e, ""), "g1")

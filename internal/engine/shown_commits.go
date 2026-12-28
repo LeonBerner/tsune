@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
@@ -13,8 +14,16 @@ import (
 
 const (
 	notShown = "The branch has commits that this gate did not show."
-	noBase   = "This gate cannot show all commits of the work, because the checkout step got no base branch to compare with. Change checkout so that it also fetches the base branch of the job. If the job names none, fetch the default branch of the forge, and run git remote set-head origin --auto. If the forge has no default branch, or if that is the branch of this job, push a first commit to main and make main the default branch."
+	baseDocs = " The commands are in https://github.com/LeonBerner/tsune/blob/main/docs/gates.md#new-commits-on-the-branch"
 )
+
+func noBase(job record.Job) string {
+	fetch := "the default branch, and run git remote set-head origin --auto"
+	if job.BaseBranch != "" {
+		fetch = "the branch " + job.BaseBranch
+	}
+	return "This gate cannot show all commits, because checkout got no base branch. Let checkout also fetch " + fetch + "."
+}
 
 // baseUnknown says that the checkout left no base branch, so the saved work lists only the commits after the checkout.
 func baseUnknown(saved *runnerv1.Checkpoint) bool { return saved.HeadSHA != "" && saved.BaseRef == "" }
@@ -68,11 +77,10 @@ func (e *Engine) approvalRefusal(ctx context.Context, claim record.Claim, part f
 	if now, err := e.JobFactory(ctx, claim.Job); err == nil {
 		judged.pipeline, _ = now.Pipeline(claim.Job.Agent)
 	}
-	reason := notShown
 	if baseUnknown(saved) {
-		reason = noBase
+		return jobs.Ending{ApprovalOutdated: true, Refused: noBase(claim.Job) + " " + judged.wayToRerun() + baseDocs}
 	}
-	return jobs.Ending{ApprovalOutdated: true, Refused: reason + " " + judged.wayToRerun()}
+	return jobs.Ending{ApprovalOutdated: true, Refused: notShown + " " + judged.wayToRerun()}
 }
 
 func hasGate(steps []jobs.Step) bool {
@@ -105,11 +113,11 @@ func (j judgedJob) unshownCommits() error {
 
 // unknownBase names only ways that start with the checkout, because this saved work never shows more.
 func (j judgedJob) unknownBase(to string) error {
+	way := "Then send the job back."
 	if to == "" {
-		return refused(StateForbids, "%s Then set send_back_to on the gate and send the job back. Or deny the gate, and run the job again from its first step.", small(noBase))
+		way = "Then set send_back_to on the gate and send the job back. Or deny the gate, and run the job again from its first step."
+	} else if gate := firstGateBefore(stepList(j.part()), to); gate != "" {
+		way += fmt.Sprintf(" Tsune stops it, and you can run it again from step %q.", gate)
 	}
-	if gate := firstGateBefore(stepList(j.part()), to); gate != "" {
-		return refused(StateForbids, "%s Then send the job back. Tsune stops it, and you can run it again from step %q.", small(noBase), gate)
-	}
-	return refused(StateForbids, "%s Then send the job back.", small(noBase))
+	return refused(StateForbids, "%s %s%s", small(noBase(j.job)), way, baseDocs)
 }
