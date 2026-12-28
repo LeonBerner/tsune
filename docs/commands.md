@@ -269,7 +269,8 @@ $ tsune job events 5be2 --after 1
 | `--after` | Only the events after the one with this `seq`. The default is 0, which gives the whole log |
 | `--follow` | Print new events until the job is in the group `needs-person`, `failed` or `ended`. Then exit with 0 |
 
-- `body` is JSON in a string, and its fields depend on `type`. With `jq`, read it with `.body | fromjson`.
+- `body` is JSON in a string. [Job events](job-events.md) has the types and the fields of each one. With `jq`, read it with
+  `.body | fromjson`.
 - With `--follow`, a job that Tsune does not work on now gives its events and ends at once. The exit code does not say how the job
   stands. For that, use [`tsune job wait`](#wait-for-a-job).
 - If the connection is lost, the command says so on stderr and tries again. No event is missing, and none comes twice.
@@ -458,17 +459,35 @@ If the answer of the control plane gets lost, the error names the change that is
 
 ## From start to result
 
-This script starts a job, asks at each gate, and prints the address of the pull request. It needs `bash`, `curl` and
-`jq`. Put your own check in place of `./may-go-on`. It reads the job and the change of the gate, two JSON objects, from
-stdin. The job goes on only if it exits with 0.
+This script starts a job, asks a check of yours at each gate, and prints the address of the pull request. It needs
+`bash`, `curl` and `jq`.
 
-`curl` does not find the control plane by itself. So first set `TSUNE_URL` to the address that `tsune start` prints, and
-`TSUNE_TOKEN` to a [token](people.md).
+1. Add the pipeline `ask-first`, as [Write your first pipeline](pipelines.md#write-your-first-pipeline) says. It has a gate.
+2. Set `TSUNE_URL` to the address that `tsune start` prints, and `TSUNE_TOKEN` to a [token](people.md).
+   `curl` does not find them by itself.
+3. Save the check as `may-go-on`. It reads the job and the change of the gate, two JSON objects, from stdin. The job
+   goes on only if it exits with 0.
+
+   This one says yes only when each changed file is in `docs/`, and the work starts from the newest commit of the base
+   branch:
+
+   ```sh
+   #!/bin/sh
+   jq -es '.[1] | .start == null and ([.. | objects | .path, .oldPath | values] | length > 0 and all(startswith("docs/")))' > /dev/null
+   ```
+
+4. Save the script below as `start-to-result.sh` in the same folder.
+5. Make both files executable, and start a job:
+
+   ```sh
+   chmod +x may-go-on start-to-result.sh
+   ./start-to-result.sh owner/name "Correct the spelling in docs/"
+   ```
 
 ```bash
 #!/bin/bash
 : "${TSUNE_URL:?}" "${TSUNE_TOKEN:?}"
-started=$(tsune job start --repo acme/shop --pipeline with-spec --json -- "$1") || exit
+started=$(tsune job start --repo "$1" --pipeline ask-first --json -- "$2") || exit
 job=$(jq -r .job.id <<< "$started")
 
 while true; do
@@ -575,7 +594,7 @@ A command with `--json` in the table above uses these exit codes, also when you 
 | 0 | | The command did its work |
 | 1 | `failed` | The command failed for another reason, such as a fault in the control plane, an answer that it could not write or a program that is not installed. For `tsune setup`, the factory does not load |
 | 2 | `usage` | The use is wrong: an unknown command or flag, a bad value, a `--config` that is empty or names a directory, or one that the command needs and that names no file. For `tsune setup`, `tsune reload` and `tsune eval start`, also a `config.yaml` that is not valid. For `tsune reload` and `tsune eval start`, also a factory that does not load. Correct it before you try again |
-| 3 | `not_found` | The thing that you named does not exist, or you cannot read it |
+| 3 | `not_found` | The thing that you named does not exist, or you cannot read it. For `--repo` of `tsune job start`, the code is 2 |
 | 4 | `refused` | The state does not allow it now. Look at the state again before you decide |
 | 5 | `unreachable`, `unavailable` | There is no answer now. A later try can work |
 | 6 | `not_allowed` | There is no token, the control plane refuses the token, or its owner does not have the right. Or a proxy in front of the control plane needs a sign-in |
