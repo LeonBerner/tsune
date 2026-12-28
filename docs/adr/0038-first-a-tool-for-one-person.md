@@ -52,6 +52,9 @@ owner and not in this repository, so the findings here are a summary:
   credential, on loopback too. A person can change a default.
 - **Layers.** The defaults live in the program, with one built-in pipeline. The folder of the
   person holds only their changes, and only that folder can replace a built-in file.
+  [ADR 0041](0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md) keeps this for the pipeline and its guardrails.
+  It takes our skills out of the program, and lets a repository bring agents, skills and steps for one part of a
+  pipeline. These files of a repository cannot name a program or a command to run.
 - **No hosted service.** Tsune has no server of ours, no account, no relay and no telemetry.
 - **More machines later.** Runners on other machines work today. Later each machine runs the same
   server, and one server has the main role for work that needs one owner. Five rules keep this possible:
@@ -69,6 +72,8 @@ owner and not in this repository, so the findings here are a summary:
 
 - The report of the state to a terminal, with a status protocol.
 - The agent skill of [ADR 0037](0037-no-mcp-server.md).
+- The agents, skills and steps of a repository, and a program without our skills
+  ([ADR 0041](0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md)).
 - One server on each of several machines, with a main role.
 - The record that names the stable surface.
 - A part of two of the five rules. The commands for tokens, people and maintenance open the database, and do not

@@ -1,0 +1,229 @@
+# 0041: The pipeline is Tsune's, and the agents are yours
+
+*   **Status:** Accepted. None of it is built.
+    [What does not exist yet](#what-does-not-exist-yet) compares it with the program of today
+*   **Date:** 2026-12-28
+*   **Epic:** [#1054](https://github.com/LeonBerner/tsune/issues/1054)
+
+## Context
+
+Tsune fetches the code, runs the checks, opens the pull request, rates the risk and merges. These steps are the
+guardrails, so no agent can choose them. How an agent works on the change between them is the choice of the person
+who uses Tsune.
+
+The program has our opinion about that work built in. The `core` skill, with its playbooks and principles, is in the
+binary, and the built-in `implement` agent must follow it. A person can add a skill, but cannot remove ours, because
+the factory folder cannot remove a built-in file. If an agent names a playbook that is not ours in its route, the
+route is not valid.
+
+A repository has no safe place for agents of its own. An agent can write to the repository that it works on, and
+[ADR 0038](0038-first-a-tool-for-one-person.md) found that a file from a repository must not say what runs. So Tsune
+reads no pipeline, agent or script from there.
+
+## Decision
+
+Tsune owns the pipeline. The person who runs Tsune owns the agents and the skills. A repository can bring its own for
+one part of the pipeline, the **work part**. A pipeline with no work part takes nothing from a repository.
+
+| Who | What they decide |
+| --- | --- |
+| The program | The built-in pipeline, the scripts and the rules for a run without a person. It holds no skill, and no code names one |
+| The person, in `~/.tsune` | Everything that a file can decide: which pipelines exist, their steps, gates and limits, and the agents and skills for all repositories |
+| The repository, in `.tsune/` | Its own agents and skills, and the steps of the work part, only for the jobs of that repository |
+
+### Work without a definition
+
+If nobody defines an agent or a skill, a plain agent does the job. It gets the request, the rules of a run without
+a person and the instructions of the repository, such as `AGENTS.md`. So Tsune works from the request to the pull
+request with no setup.
+
+The agents that write the pull request and rate the risk stay in the program, because the pipeline cannot end without
+them. Their instructions become short and neutral, and a person can replace them.
+
+Our own way of working becomes a template: a folder in this repository that is not in the program. A person copies it
+into `~/.tsune` with one command, and then owns the copy. A test checks that the template loads.
+
+The route goes away, because it reports on playbooks that the program no longer knows. The screenshots, which are in
+the same file today, get a file of their own.
+
+### Two levels with one layout
+
+`~/.tsune` and the `.tsune/` of a repository have the same three folders: `agents/`, `skills/` and `pipelines/`. This
+is the layout that Claude Code has with `~/.claude` and `.claude/`, so many people know it. The
+other files that Tsune reads in the `.tsune/` of a repository, such as `checks.yaml` and `merge-policy.md`, stay as
+they are.
+
+- The level `factory/` in `~/.tsune` goes away. If `~/.tsune/factory` still has files and `server.factory` is not
+  set, Tsune does not start, and names the folder. A warning is not enough. A strict merge policy in that folder would
+  stop counting, and changes could then merge that a person wanted to see.
+- A person who keeps `config.yaml` in a home repository keeps `factory/` there, and sets `server.factory: factory`.
+  The skills of a home work as before.
+- The project overlays in `factory/projects/` go away, because the repository itself is now the place for its own
+  instructions. This has a cost: a person has no instructions of their own for a repository where they cannot write.
+
+### A repository fills only the work part
+
+A pipeline names its work part with `work:`, a list of steps that follow each other. The built-in pipeline has
+`work: [implement]`. In a repository, `pipelines/<name>.yaml` gives the steps that take the place of the whole list in
+the pipeline `<name>` of the person. A repository with only `agents/` or `skills/` keeps the steps of the person, and
+these steps use its files.
+
+A repository cannot define a pipeline. If it could, the repository of somebody else would say which steps run on the machine
+and whether anything checks the result. This way, a person always knows which pipelines exist, because their own files
+have them all.
+
+These rules keep the guardrails out of reach:
+
+- **Only agent steps.** Each step in `work:` is an `agent:` step before the merge gate run. If the list has a step with
+  `run:`, a gate or a trigger, the factory does not load. So a repository can never remove `check`, a gate or a review
+  script.
+- **No step joins by itself.** A pipeline with `extends:` inherits the list and can set its own. A step that it inserts
+  is not in the list. So `review` and `revise` of the recipe `cross-model-review` stay with the person.
+- **A send back stays in the work part.** If a gate sends a job back to a step that the repository replaced, the job
+  goes back to the first step of the repository.
+
+A list of what is allowed says what a repository can write. Each other key is an error, so a new key of a pipeline is
+closed to repositories until somebody opens it.
+
+| In the repository | Allowed | Not allowed, and why |
+| --- | --- | --- |
+| `pipelines/<name>.yaml` | `steps`, at most 10 | A new pipeline, or a choice of the pipeline that a job uses. The person decides both |
+| A step | `name`, `agent`, `skills`, `harness`, `model`, `effort` and `advisor` | `run:`, a gate or a trigger, because a repository could then run a command of its own, or change where a job stops and what it starts. `budget` and timeouts, because a repository cannot raise a limit |
+| The name of a step | Any that is not the name of a step outside the work part | The name of a step outside it, because a repository cannot change that step |
+| An agent file | The options of an agent and its prompt | `command:` and `harness: acp`, because `command:` names a program to run, and `harness: acp` needs it |
+
+### Which definition wins
+
+If both levels have an agent or a skill of one name, the steps of the work part use the one of the repository. All
+other steps use the one of the person, or of the program. The repository knows its own code best, but it must not
+change a step that checks it.
+
+Claude Code has two rules: a project wins for [agents](https://code.claude.com/docs/en/sub-agents), and the person wins
+for [skills](https://code.claude.com/docs/en/skills). One rule for both is easier to know.
+
+Both versions of a name can be in one run. So the run carries the files of the repository in a folder of their own,
+`repository/`, beside those of the person. Only a step of the work part looks there, and it looks there first.
+
+For a step with an agent of the repository, the first of these places that sets an option wins:
+
+1. the options that a person gave when they started the job
+2. the step
+3. the agent file of the repository
+4. the top of the pipeline of the person
+
+For other agents, the top of the pipeline wins over the agent file, as today. With an agent of the repository it does
+not, because a default for all agents of the person would replace the choice that the repository made for its own.
+
+### A step names its skills
+
+A step has `skills:`, and its agent gets the full text of the `SKILL.md` of each of these skills in its instructions
+from the start. It gets no other skill of the two levels. An agent opens the other files of a skill when it needs
+them. Claude Code also puts the full text of a skill in the instructions, for `skills:` of an agent.
+
+Today an agent gets a list of all skills, and opens those that fit. A list alone did not work: in the one run that
+[#231](https://github.com/LeonBerner/tsune/pull/231) measured, the model opened no skill.
+
+- **Size.** The `SKILL.md` texts of one step are at most 64 KiB together. The instructions are one argument of the
+  command for Claude Code, Pi and `agy`. Linux limits one argument to 32 pages, which is usually 128 KiB
+  ([execve](https://man7.org/linux/man-pages/man2/execve.2.html)).
+- **What a run carries.** A run carries only the skills that its pipeline names, but all agents of the person. A script
+  can start an agent by a name that nobody can find before the script runs. An agent that no step starts does nothing.
+
+This is a choice of instructions and not a wall. Three limits stay:
+
+- An agent can read each file in the clone of the repository, also a skill that no step names.
+- An agent can find the files of a skill that another step of the same run names.
+- Claude Code itself can load the skills of the person's own login, if the sandbox is off or `login.copy` has them.
+
+### Only the default branch counts
+
+Tsune reads the `.tsune/` of a repository at the tip of its default branch. It never reads the version in the change of
+a job, because an agent could then write its own instructions. This holds also for a job with another base branch. The
+merge policy and the warm workspace follow the same rule today.
+
+A pull request that changes a file in `.tsune/` never merges without a person. That person is the control over what a
+repository tells the agents.
+
+### When Tsune reads the files of a repository
+
+A job keeps the files that it read, apart from the files of the person, for as long as the job exists. So the steps of
+a job do not change while a person reviews it. Tsune reads the files again only when the job starts again from its
+first step, because the work is then new. In the code, this is each time that `runAgain` in `internal/jobs` gets no step.
+
+| Case | Files of the repository |
+| --- | --- |
+| A new job, also a linked job and a forked job | Read |
+| "Run again" from the first step | Read again |
+| A reply to a job that ended | Read again |
+| A comment of a person on the pull request, such as `/tsune fix` or `/tsune retry` | Read again |
+| A reply during a run, if no later run of the job would read it | Read again, because the job starts from its first step |
+| A reply at a gate, or during a run that a later run follows | Kept |
+| "Run again" from a later step, a retry, an approval, a send back or the merge gate run | Kept |
+| A fix run that PR Steward starts, for a check or for a bot | Kept |
+| A run of an eval job | Those of the job that it replays, so that only the candidate factory differs |
+
+The files of the person follow the rule of today. Each new run takes the present ones, and an eval job takes those of
+its candidate.
+
+### The limits hold for the work part as a whole
+
+In each run, all work steps of a repository together get at most what the work steps of the person have together. This
+holds for the budget and for `timeout`. If each step got the full limit again, ten steps could spend ten times as much.
+
+- If one work step of the person has no limit of a kind, the work part has no limit of that kind. The limits of the
+  pipeline, the job and the day still hold.
+- Each work step of a repository gets the longest `idle_timeout` of the person's work steps, or the default of 15
+  minutes. This limit finds an agent that hangs, so the steps do not share it.
+
+### Files that do not work
+
+| Case | What Tsune does |
+| --- | --- |
+| A file of the repository is broken, or the forge refuses to give it | The job fails, with the name of the file and the reason. A job that went on without the file would do other work than the repository asks for |
+| The forge does not answer | The job tries again for 10 minutes, and says why it waits. Then it fails |
+| A file is for a pipeline that the person does not have, or for one with no work part | The file does not count, and the output of the job says so |
+
+The last case is not an error, because a team can have files in its repository for several people. If the job failed,
+each of them would have to add pipelines that they do not use.
+
+### What does not exist yet
+
+All of this decision is a plan. The program of today differs in these points:
+
+| Point | Today |
+| --- | --- |
+| Skills in the program | `skills/embed.go` puts the `core` skill in the binary, and the `implement` and `review` agents read it |
+| The route | The agent writes `route.json`, and the pull request and the job page show it. The same file lists the screenshots |
+| The template | It does not exist |
+| The folder of the person | It is `~/.tsune/factory`, and it can have project overlays in `projects/` |
+| `work:` and `skills:` in a pipeline | The loader refuses both keys |
+| The skills of an agent | Each agent gets a list with the name, the description and the path of all skills |
+| Agents, skills and pipelines in `.tsune/` | Tsune does not read them |
+| Changes to `.tsune/` | The [tripwire](../merging.md#tripwire-paths) covers `merge-policy.md`, `setup.yaml`, `checks.yaml` and `verify/`, and no other file there. The default push guard holds a change of any file there |
+
+## Alternatives
+
+- **Let a repository define whole pipelines.** The repository of somebody else would then decide which steps run and
+  whether anything checks the result.
+- **List what a repository cannot do.** Each new key of a pipeline would be open until somebody thought of it.
+- **Let the person win for skills, as Claude Code does.** Agents and skills would then have two opposite rules.
+- **Read the base branch of the job.** The [repository checks](../checks.md#repository-checks) do this. But a base branch
+  can be a feature branch that nobody reviewed, and it would then choose the instructions of an agent.
+- **Give an agent only a list of skills.** It costs fewer tokens, but the model of #231 opened none of them.
+- **Give each work step the full limit.** This is simpler, but the repository would then choose how many times the
+  person pays it.
+- **Warn about an old `factory/` folder.** Nobody has to read a warning, and the merge policy would be gone.
+
+## Consequences
+
+- **A repository of somebody else can steer an agent on the machine.** `AGENTS.md` can do this today. The sandbox, the
+  guardrails and the token that only reads stay. A repository can choose a model that costs more, and the budgets of the
+  person hold.
+- **The plain agent can do worse work than ours.** A person who wants the behaviour of today copies the template.
+- **A job needs the forge before it starts.** Tsune cannot fetch the code without the forge either.
+- **The control plane reads the agents of a repository**, and not the runner. It must know the harness of each agent
+  before it gives a run to a runner.
+- **The change comes before the first release of Tsune.** Tsune has no users yet, so there is no migration
+  ([ADR 0002](0002-no-backward-compatibility.md)).
+- [ADR 0038](0038-first-a-tool-for-one-person.md) keeps its layers, and a repository becomes a third one for the work part.
+  [ADR 0020](0020-skills-one-router-and-formal-checks.md) keeps its router, which moves to the template.
