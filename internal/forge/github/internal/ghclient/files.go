@@ -24,8 +24,8 @@ func (c *Client) graphql(ctx context.Context, repository, operation, query strin
 	return decode(operation, data, target)
 }
 
-// query returns the data and the errors of the answer also with an error,
-// because GitHub can answer one part of a query and refuse another.
+// query also returns what GitHub sent when it returns an error. GitHub can answer
+// one part of a query and refuse another.
 func (c *Client) query(ctx context.Context, repository, operation, query string, fields []string) (json.RawMessage, []queryError, error) {
 	if err := validRepository(repository); err != nil {
 		return nil, nil, err

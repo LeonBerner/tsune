@@ -40,6 +40,7 @@ func TestEntriesRefusesEachOtherAnswerWithAnError(t *testing.T) {
 	const found = `{"repository":{"object":{"oid":"c0","p0":null,"p1":null}}}`
 	for name, each := range map[string]struct{ data, errors, kind string }{
 		"a mix":                     {found, missingP1 + `,{"type":"SERVICE_UNAVAILABLE","path":["repository","object","p0"]}`, ""},
+		"a mix of refusals":         {found, `{"type":"FORBIDDEN","path":["repository","object","p1"]},{"path":["repository"]}`, ""},
 		"an error with no type":     {found, `{"path":["repository","object","p1"]}`, ""},
 		"another type":              {found, `{"type":"FORBIDDEN","path":["repository","object","p1"]}`, "FORBIDDEN"},
 		"a path not asked for":      {found, `{"type":"NOT_FOUND","path":["repository","object","p2"]}`, ""},

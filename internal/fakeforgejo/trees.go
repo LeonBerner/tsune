@@ -48,41 +48,15 @@ func (s *Server) getTree(w http.ResponseWriter, r *http.Request, repo *Repo) {
 	})
 }
 
-func (s *Server) getBlobs(w http.ResponseWriter, r *http.Request, repo *Repo) {
-	if s.NoBlobList {
-		writeError(w, http.StatusNotFound, "The target couldn't be found.")
-		return
-	}
-	shas := strings.Split(r.URL.Query().Get("shas"), ",")
-	blobs := []map[string]any{}
-	for _, sha := range shas[:min(len(shas), s.pageSize())] {
-		blob, err := s.blob(repo, sha)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		blobs = append(blobs, blob)
-	}
-	writeJSON(w, http.StatusOK, blobs)
-}
-
 func (s *Server) getBlob(w http.ResponseWriter, r *http.Request, repo *Repo) {
-	blob, err := s.blob(repo, r.PathValue("sha"))
+	content, err := repo.gitBytes("cat-file", "blob", r.PathValue("sha"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
-	}
-	writeJSON(w, http.StatusOK, blob)
-}
-
-func (s *Server) blob(repo *Repo, sha string) (map[string]any, error) {
-	content, err := repo.gitBytes("cat-file", "blob", sha)
-	if err != nil {
-		return nil, err
 	}
 	size := len(content)
 	if s.MaxBlobSize > 0 && size > s.MaxBlobSize {
 		content = nil
 	}
-	return map[string]any{"sha": sha, "size": size, "encoding": "base64", "content": append([]byte{}, content...)}, nil
+	writeJSON(w, http.StatusOK, map[string]any{"sha": r.PathValue("sha"), "size": size, "encoding": "base64", "content": append([]byte{}, content...)})
 }

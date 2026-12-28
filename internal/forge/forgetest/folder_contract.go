@@ -200,7 +200,7 @@ func folderLimits(t *testing.T, h FolderHost) {
 	repo.write(files)
 	repo.push("main")
 	h.SetRemote(repo.remote)
-	for folder, says := range map[string]string{"many": `"many" has more than 500 files`, "large": `"large" have more than 4 MiB`, "one": `"one/file" has 1048577 bytes`} {
+	for folder, says := range map[string]string{"many": `"many" has more than 100 files`, "large": `"large" have more than 4 MiB`, "one": `"one/file" has 1048577 bytes`} {
 		if _, files, err := h.Forge().Folder(t.Context(), h.Repo(), "refs/heads/main", folder); !forge.IsPermanent(err) || !strings.Contains(err.Error(), says) || files != nil {
 			t.Errorf("Folder(%s) gave %d files and %v, want an error with %s", folder, len(files), err, says)
 		}

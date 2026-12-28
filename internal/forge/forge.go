@@ -119,7 +119,8 @@ type Forge interface {
 	// the folder or on the way to it, is a Permanent error. So is a folder over
 	// MaxFolderFiles, MaxFolderFileBytes or MaxFolderBytes, and a list that the
 	// forge cuts off. IsTransient tells a forge that gives no answer from one
-	// that refuses.
+	// that refuses. One read can take more than MaxFolderFiles calls, so ctx must
+	// have a deadline.
 	Folder(ctx context.Context, repo RepoRef, ref, path string) (commit string, files map[string][]byte, err error)
 	// StepToken mints a short-lived token for one repository, for a run's
 	// steps, which can do what scope says. A forge that cannot narrow its token

@@ -2,6 +2,7 @@ package forgejo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -11,11 +12,21 @@ import (
 	"github.com/LeonBerner/tsune/internal/forge"
 )
 
-// maxBlobQuery keeps the address of a request under the 2,083 characters that
-// Forgejo's documentation names.
-const maxBlobQuery = 40
-
 func (f *Forge) Folder(ctx context.Context, repo forge.RepoRef, ref, path string) (string, map[string][]byte, error) {
+	commit, files, err := f.folder(ctx, repo, ref, path)
+	switch {
+	case err == nil:
+		return commit, files, nil
+	case forge.KindOf(err) != "" || forge.IsTransient(err):
+		return "", nil, err
+	case errors.Is(err, errLongAnswer):
+		return "", nil, forge.Classify(forge.Permanent, err)
+	}
+	// What is left is an answer that is not Forgejo's, such as the page of a proxy.
+	return "", nil, forge.Classify(forge.Transient, err)
+}
+
+func (f *Forge) folder(ctx context.Context, repo forge.RepoRef, ref, path string) (string, map[string][]byte, error) {
 	folders, err := forge.FoldersTo(path)
 	if err != nil {
 		return "", nil, err
@@ -81,7 +92,7 @@ func (c *client) eachEntry(ctx context.Context, repo forge.RepoRef, tree string,
 			Total int               `json:"total_count"`
 		}
 		query := url.Values{"recursive": {strconv.FormatBool(recursive)}, "page": {strconv.Itoa(page)}}
-		if err := c.do(ctx, http.MethodGet, repoPath(repo)+"/git/trees/"+url.PathEscape(tree), query, nil, &found); err != nil {
+		if err := c.gitObject(ctx, repoPath(repo)+"/git/trees/"+url.PathEscape(tree), query, &found); err != nil {
 			return err
 		}
 		if found.SHA != tree {
@@ -103,47 +114,28 @@ func (c *client) eachEntry(ctx context.Context, repo forge.RepoRef, tree string,
 	return forge.Classify(forge.Permanent, fmt.Errorf("the tree %s: %w", tree, errLongList))
 }
 
-type blobAnswer struct {
-	SHA string `json:"sha"`
-	// Forgejo sends base64, and nothing for a file over its own limit.
-	Content []byte `json:"content"`
-}
-
 func (c *client) blobs(ctx context.Context, repo forge.RepoRef, blobs []forge.TreeEntry) (map[string][]byte, error) {
 	read := map[string][]byte{}
-	for len(blobs) > 0 {
-		var ids []string
-		for _, blob := range blobs[:min(len(blobs), maxBlobQuery)] {
-			ids = append(ids, blob.ID)
+	for _, blob := range blobs {
+		var found struct {
+			// Forgejo sends base64, and nothing for a file over its own limit.
+			Content []byte `json:"content"`
 		}
-		var found []blobAnswer
-		err := c.do(ctx, http.MethodGet, repoPath(repo)+"/git/blobs", url.Values{"shas": {strings.Join(ids, ",")}}, nil, &found)
-		if forge.IsNotFound(err) {
-			// Forgejo v11 has only the route for one blob.
-			return read, c.eachBlob(ctx, repo, blobs, read)
-		}
-		if err != nil {
+		if err := c.gitObject(ctx, repoPath(repo)+"/git/blobs/"+url.PathEscape(blob.ID), nil, &found); err != nil {
 			return nil, err
 		}
-		// A server sends at most its MAX_RESPONSE_ITEMS, and does not say so.
-		if len(found) == 0 || len(found) > len(ids) {
-			return nil, forge.Classify(forge.Permanent, fmt.Errorf("asked Forgejo for %d files and got %d", len(ids), len(found)))
-		}
-		for _, blob := range found {
-			read[blob.SHA] = blob.Content
-		}
-		blobs = blobs[len(found):]
+		read[blob.ID] = found.Content
 	}
 	return read, nil
 }
 
-func (c *client) eachBlob(ctx context.Context, repo forge.RepoRef, blobs []forge.TreeEntry, read map[string][]byte) error {
-	for _, blob := range blobs {
-		var found blobAnswer
-		if err := c.do(ctx, http.MethodGet, repoPath(repo)+"/git/blobs/"+url.PathEscape(blob.ID), nil, nil, &found); err != nil {
-			return err
-		}
-		read[blob.ID] = found.Content
+// gitObject reads what is at an ID that Forgejo gave. Forgejo then answers 400
+// for each failure of its own, such as a time limit of git.
+func (c *client) gitObject(ctx context.Context, path string, query url.Values, out any) error {
+	err := c.do(ctx, http.MethodGet, path, query, nil, out)
+	var failure *apiError
+	if errors.As(err, &failure) && failure.Status == http.StatusBadRequest {
+		return forge.Classify(forge.Transient, failure)
 	}
-	return nil
+	return err
 }

@@ -88,6 +88,25 @@ var ReadCode = map[string]string{"contents": "read"}
 
 const cacheMargin = 10 * time.Minute
 
+// ErrRefused is in each error with which GitHub says no, and not in one that
+// can go away without a change by a person.
+var ErrRefused = errors.New("GitHub refuses the App")
+
+type refusal struct{ error }
+
+func (refusal) Is(target error) bool { return target == ErrRefused }
+
+// GitHub also answers 403 for its rate limits.
+func refuses(status int, message string) bool {
+	switch status {
+	case http.StatusNotFound, http.StatusUnprocessableEntity:
+		return true
+	case http.StatusForbidden:
+		return !strings.Contains(strings.ToLower(message), "rate limit")
+	}
+	return false
+}
+
 func New(id int64, key *rsa.PrivateKey) *App {
 	return &App{id: id, key: key, baseURL: defaultBaseURL, client: &http.Client{Timeout: requestTimeout}, now: time.Now, installations: map[string]int64{}, cached: map[string]token{}}
 }
@@ -225,7 +244,7 @@ func (a *App) installation(ctx context.Context, repository string) (int64, error
 	}
 	status, err := a.call(ctx, http.MethodGet, "/repos/"+repository+"/installation", nil, &reply)
 	if status == http.StatusNotFound {
-		return 0, fmt.Errorf("the GitHub App is not installed on %s", repository)
+		return 0, refusal{fmt.Errorf("the GitHub App is not installed on %s", repository)}
 	}
 	if err != nil {
 		return 0, fmt.Errorf("find the GitHub App's installation on %s: %w", repository, err)
@@ -334,7 +353,11 @@ func (a *App) request(ctx context.Context, method, path, token string, body, rep
 		if failure.Message == "" {
 			failure.Message = http.StatusText(response.StatusCode)
 		}
-		return response.StatusCode, fmt.Errorf("GitHub replied %d: %s", response.StatusCode, failure.Message)
+		err := fmt.Errorf("GitHub replied %d: %s", response.StatusCode, failure.Message)
+		if refuses(response.StatusCode, failure.Message) {
+			err = refusal{err}
+		}
+		return response.StatusCode, err
 	}
 	if err := json.Unmarshal(data, reply); err != nil {
 		return response.StatusCode, fmt.Errorf("read GitHub's reply: %w", err)

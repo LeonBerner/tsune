@@ -7,14 +7,12 @@ import (
 
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/forge/github/internal/ghclient"
+	"github.com/LeonBerner/tsune/internal/githubapp"
 )
 
 // One byte of a file can take six in JSON, so a query of maxQueryBytes stays
 // under the 8 MiB that ghclient reads.
-const (
-	maxQueryFiles = 100
-	maxQueryBytes = 1 << 20
-)
+const maxQueryBytes = 1 << 20
 
 func (f *Forge) Folder(ctx context.Context, repo forge.RepoRef, ref, path string) (string, map[string][]byte, error) {
 	folders, err := forge.FoldersTo(path)
@@ -67,7 +65,7 @@ func (f *Forge) contents(ctx context.Context, repo forge.RepoRef, blobs []forge.
 	for len(blobs) > 0 {
 		var ids []string
 		var size int64
-		for _, blob := range blobs[:min(len(blobs), maxQueryFiles)] {
+		for _, blob := range blobs {
 			if size += blob.Size; size > maxQueryBytes && len(ids) > 0 {
 				break
 			}
@@ -92,10 +90,11 @@ func (f *Forge) contents(ctx context.Context, repo forge.RepoRef, blobs []forge.
 }
 
 // classifyRead takes an error for no answer, unless GitHub says that it refuses.
+// It looks for a refusal first, because classify takes an App without access for a
+// login that failed. A word in the name of a repository can have the same effect.
 func classifyRead(err error) error {
-	classified := classify(err)
-	if forge.KindOf(classified) != "" {
-		return classified
+	if errors.Is(err, githubapp.ErrRefused) {
+		return forge.Classify(forge.Permanent, err)
 	}
 	var failure *ghclient.Error
 	if errors.As(err, &failure) {
@@ -105,6 +104,9 @@ func classifyRead(err error) error {
 		case "FORBIDDEN", "INSUFFICIENT_SCOPES":
 			return forge.Classify(forge.Permanent, err)
 		}
+	}
+	if classified := classify(err); forge.KindOf(classified) != "" {
+		return classified
 	}
 	return forge.Classify(forge.Transient, err)
 }

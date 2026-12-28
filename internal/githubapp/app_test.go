@@ -1,12 +1,14 @@
 package githubapp
 
 import (
+	"cmp"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,6 +33,7 @@ type fakeGitHub struct {
 	lookups       atomic.Int32
 	tokenRequests []map[string]any
 	tokenStatus   int
+	tokenMessage  string
 }
 
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +72,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.tokenRequests = append(f.tokenRequests, body)
 		if f.tokenStatus != 0 {
 			w.WriteHeader(f.tokenStatus)
-			_, _ = w.Write([]byte(`{"message":"Resource not accessible by integration"}`))
+			_ = json.NewEncoder(w).Encode(map[string]string{"message": cmp.Or(f.tokenMessage, "Resource not accessible by integration")})
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
@@ -144,6 +147,31 @@ func TestTokenNamesAMissingInstallation(t *testing.T) {
 	app, _ := newApp(t)
 	if _, err := app.Token(t.Context(), "owner/elsewhere", Permissions); err == nil || !strings.Contains(err.Error(), "not installed on owner/elsewhere") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestARefusalOfGitHubIsNotAFailureToAnswer(t *testing.T) {
+	app, fake := newApp(t)
+	if _, err := app.Token(t.Context(), "owner/elsewhere", Permissions); !errors.Is(err, ErrRefused) {
+		t.Errorf("no installation: err = %v, want a refusal", err)
+	}
+	for _, each := range []struct {
+		status  int
+		message string
+		refused bool
+	}{
+		{http.StatusForbidden, "This installation has been suspended", true},
+		{http.StatusNotFound, "Not Found", true},
+		{http.StatusUnprocessableEntity, "There is at least one repository that does not exist", true},
+		{http.StatusForbidden, "You have exceeded a secondary rate limit", false},
+		{http.StatusTooManyRequests, "API rate limit exceeded", false},
+		{http.StatusUnauthorized, "'Expiration time' claim is too far in the future", false},
+		{http.StatusBadGateway, "Bad Gateway", false},
+	} {
+		fake.tokenStatus, fake.tokenMessage = each.status, each.message
+		if _, err := app.Token(t.Context(), "owner/repo", Permissions); err == nil || errors.Is(err, ErrRefused) != each.refused {
+			t.Errorf("%d %s: err = %v, want a refusal: %v", each.status, each.message, err, each.refused)
+		}
 	}
 }
 

@@ -10,9 +10,9 @@ import (
 )
 
 // The two sizes are those that a factory folder can have. MaxFolderFiles bounds
-// the calls to the forge, because some files take a call of their own.
+// the calls to the forge, because a file can take a call of its own.
 const (
-	MaxFolderFiles     = 500
+	MaxFolderFiles     = 100
 	MaxFolderFileBytes = 1 << 20
 	MaxFolderBytes     = 4 << 20
 )
