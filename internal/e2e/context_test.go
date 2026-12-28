@@ -3,24 +3,46 @@ package e2e
 import (
 	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
 	"github.com/LeonBerner/tsune/api/tsune/v1/tsunev1connect"
-	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/jobs"
 )
 
-func TestARunsContextTokensReachInsights(t *testing.T) {
-	s := start(t)
+func addPlaybooks(t *testing.T, directory string) {
+	t.Helper()
+	template := filepath.Join("..", "..", "templates", "playbooks")
+	if err := filepath.WalkDir(template, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		body, err := os.ReadFile(path)
+		if err == nil {
+			writeFile(t, filepath.Join(directory, strings.TrimPrefix(path, template)), string(body), 0o600)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAJobWithThePlaybooksFollowsTheCoreSkillAndInsightsCountsItsTokens(t *testing.T) {
+	s := startWith(t, options{claude: claudeScript, factory: addPlaybooks})
 	created := s.createPromptJob(t, "linear:ENG-1", "default", "Add a thing")
 	s.waitForState(t, created.Id, jobs.Done)
 
-	router, err := fs.ReadFile(factory.Shipped(), "skills/core/SKILL.md")
-	if err != nil {
-		t.Fatal(err)
+	router := builtInText(t, "skills/core/SKILL.md")
+	if args := s.read(t, "args"); !strings.Contains(args, router) || !strings.Contains(args, "follow the core skill") {
+		t.Errorf("the agent did not get the core skill:\n%s", args)
+	}
+	if playbook := s.read(t, "skills/core/playbooks/feature.md"); strings.TrimSpace(playbook) != builtInText(t, "skills/core/playbooks/feature.md") {
+		t.Errorf("the agent can open this playbook:\n%s", playbook)
 	}
 	page, err := s.jobClient().GetJob(t.Context(), withToken(connect.NewRequest(&tsunev1.GetJobRequest{JobId: created.Id}), s.token))
 	if err != nil {
