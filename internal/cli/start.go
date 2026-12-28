@@ -20,6 +20,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/fleet"
 	"github.com/LeonBerner/tsune/internal/identity"
 	jobstore "github.com/LeonBerner/tsune/internal/jobs/store"
+	"github.com/LeonBerner/tsune/internal/platform/termtext"
 	"github.com/spf13/cobra"
 )
 
@@ -63,11 +64,12 @@ func start(ctx context.Context, options *commandOptions, flags startFlags) error
 		if tokenFile, err = checkTokenFile(tsuneConfig, flags.tokenFile); err != nil {
 			return err
 		}
+		tsuneConfig = tsuneConfig.WithPlaces(factory.Place{Setting: "--" + tokenFileFlag, Path: tokenFile, Private: true})
 	}
 	folder := tsuneConfig.Server.FactoryFolder()
 	loaded, err := factory.LoadFor(folder, tsuneConfig.Server.EffectiveDefaultPipeline(), tsuneConfig.Repositories())
 	if err != nil {
-		return fmt.Errorf("load factory:\n%s\nRun tsune setup check%s to check a fix without starting", factory.WithoutDirectory(err, folder.Path), configFlag(options.configPath))
+		return fmt.Errorf("load factory:\n%s\nRun tsune setup check%s to check a fix without starting", factory.ProblemText(err, folder.Path), configFlag(options.configPath))
 	}
 	log := newTimestampWriter(options.stderr, time.Now)
 	steps := runsSteps(role, tsuneConfig, flags)
@@ -148,6 +150,9 @@ func (s *startedServer) open(ctx context.Context, db *database.DB) error {
 	runners := fleet.New(db, store)
 	s.people, s.saved = identity.New(db, runners), factory.NewStore(db, store)
 	fmt.Fprintf(s.log, "tsune: %s\n", s.factory.Folder.Summary())
+	if warning := s.factory.Folder.Warning(); warning != "" {
+		fmt.Fprintf(s.log, "tsune: warning: %s\n", termtext.VisibleControls(warning))
+	}
 	fmt.Fprintf(s.log, "tsune: works on GitHub as %s, %s\n", s.config.GitHub.Handle, whatNamesTheAccount(s.config.GitHub))
 	var outside []controlplane.Option
 	if s.runner != nil {

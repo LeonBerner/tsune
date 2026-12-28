@@ -130,7 +130,8 @@ With the sandbox on, a step cannot do these things, apart from the gaps below an
 - read your home directory, apart from the home directories on its `PATH` and the paths that you allow
 - use the SSH agent of the runner, unless `sandbox.write` has [a folder around its socket](sandbox.md#limits) on Linux
 - reach container engines
-- write `factory/` beside the settings file, or the `tsune` program
+- write or make a [file of the factory](factory.md), such as one in `agents/` or `skills/`, beside the settings file, or
+  write the `tsune` program
 - on macOS, reach another Unix socket outside its run and its `sandbox.write` paths
 - open a connection of its own to another machine without the runner's proxy
 - connect to the port of the control plane on this machine, or take that port
@@ -166,7 +167,7 @@ The sandbox has these gaps:
   already exists elsewhere stays open. [Limits](sandbox.md#limits) gives this gap, and those on Linux with
   their remedies.
 - **Files of the control plane in other places.** The runner of `tsune start` protects them. A runner that
-  starts on its own does not read `config.yaml`. For it, name a database, a key of a GitHub App or a TLS key
+  starts on its own does not protect what `config.yaml` names. For it, name a database, a key of a GitHub App or a TLS key
   outside `state/` in [`sandbox.deny`](sandbox.md#close-a-path-to-every-step). Keep its `server.factory` elsewhere
   out of `sandbox.write`.
 - **A script for the key of the GitHub App.** The runner of `tsune start` keeps steps from a change to a script in

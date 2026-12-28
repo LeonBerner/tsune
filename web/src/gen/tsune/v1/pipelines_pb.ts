@@ -275,7 +275,7 @@ export type StepDefinition = Message<"tsune.v1.StepDefinition"> & {
   trigger?: PipelineTrigger | undefined;
 
   /**
-   * scripts are the files from factory/scripts/ that run names, in the order it
+   * scripts are the files of scripts/ in the factory that run names, in the order it
    * first names them.
    *
    * @generated from field: repeated tsune.v1.StepScript scripts = 5;
@@ -599,7 +599,7 @@ export const FactoryFileChangeKindSchema: GenEnum<FactoryFileChangeKind> = /*@__
 
 /**
  * PipelineService is the factory's pipelines: the steps a job runs, in order,
- * and how they are set up. Pipelines come from files in factory/pipelines/, so
+ * and how they are set up. Pipelines come from files in pipelines/ of the factory, so
  * the service reads them and reloads them after an edit.
  *
  * @generated from service tsune.v1.PipelineService

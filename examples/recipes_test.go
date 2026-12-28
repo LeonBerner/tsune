@@ -40,7 +40,7 @@ func TestEachRecipeLoadsInAnEmptyFolderAsTheGuideInstallsIt(t *testing.T) {
 				t.Fatalf("%v: %s\n%s", err, output, install)
 			}
 
-			loaded := loadAsSetupCheck(t, filepath.Join(directory, "factory"), recipe.pipeline)
+			loaded := loadAsSetupCheck(t, directory, recipe.pipeline)
 			if !slices.Equal(loaded.Folder.Adds, recipe.files) || len(loaded.Folder.Replaces) != 0 {
 				t.Errorf("the folder adds %v and replaces %v, want it to add only %v", loaded.Folder.Adds, loaded.Folder.Replaces, recipe.files)
 			}
@@ -81,7 +81,7 @@ func TestEachPipelineThatAGuideGivesAFileNameLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	named := regexp.MustCompile("(?s)```yaml\n *# (?:factory/)?(pipelines/[\\w-]+\\.yaml)\n(.*?)\n *```")
+	named := regexp.MustCompile("(?s)```yaml\n *# (pipelines/[\\w-]+\\.yaml)\n(.*?)\n *```")
 	count := 0
 	for _, guide := range guides {
 		name := filepath.Base(guide)

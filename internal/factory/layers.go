@@ -1,7 +1,6 @@
 package factory
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -23,19 +22,14 @@ const (
 
 var ErrFolderMissing = errors.New("does not exist")
 
-// Folder is the factory folder. NamedBy is the setting or the flag with which a
-// person named it, and is empty for the default folder, which can be missing.
-type Folder struct {
-	Path    string
-	NamedBy string
-}
-
 // FolderFiles is what the factory folder changes, with sorted paths.
 type FolderFiles struct {
 	Path     string
 	Exists   bool
 	Replaces []string
 	Adds     []string
+	// Unknown are the names at the top that neither the loader nor a setting knows.
+	Unknown []string
 }
 
 // Layers are the files in effect, also when they do not parse.
@@ -55,11 +49,14 @@ func ReadLayers(builtIn fs.FS, folder Folder) (Layers, error) {
 	if err != nil {
 		return Layers{}, err
 	}
+	if err := folder.check(); err != nil {
+		return Layers{}, err
+	}
 	read, err := readFolder(folder)
 	if err != nil {
 		return Layers{}, err
 	}
-	layers := Layers{Sources: map[string]string{}, Origins: map[string]Origin{}, Folder: FolderFiles{Path: folder.Path, Exists: read.exists}, builtIn: map[string]string{}, unread: read.unread}
+	layers := Layers{Sources: map[string]string{}, Origins: map[string]Origin{}, Folder: FolderFiles{Path: folder.Path, Exists: read.exists, Unknown: read.unknown}, builtIn: map[string]string{}, unread: read.unread}
 	all := maps.Clone(read.files)
 	inFolder := map[string]bool{}
 	for path := range read.files {
@@ -133,6 +130,7 @@ type folderRead struct {
 	size      int
 	// unread are the paths of files and folders that have a problem.
 	unread   []string
+	unknown  []string
 	problems []error
 }
 
@@ -151,9 +149,16 @@ func readFolder(folder Folder) (*folderRead, error) {
 		if leftOut(name) || leftOutAtTop(name) {
 			continue
 		}
-		index := slices.IndexFunc(sourceKinds, func(kind sourceKind) bool { return name == cmp.Or(kind.file, kind.directory) })
+		index := slices.IndexFunc(sourceKinds, func(kind sourceKind) bool { return name == kind.name() })
 		if index < 0 {
-			read.problem(name, fmt.Errorf("%s: nothing reads this name: the factory folder holds only %s", name, topLevel()))
+			switch known := strings.ToLower(name); {
+			case !folder.Shared:
+				read.problem(name, fmt.Errorf("%s: nothing reads this name: the factory folder holds only %s", name, topLevel()))
+			case slices.Contains(TopNames(), known):
+				read.problem(name, fmt.Errorf("%s: nothing reads this name, which differs from %s only in case: rename or remove it", name, known))
+			case !folder.names(name):
+				read.unknown = append(read.unknown, name)
+			}
 			continue
 		}
 		switch kind := sourceKinds[index]; {
@@ -171,16 +176,6 @@ func readFolder(folder Folder) (*folderRead, error) {
 	return read, nil
 }
 
-func (f Folder) missing() error {
-	switch {
-	case f.NamedBy == "":
-		return nil
-	case strings.HasPrefix(f.NamedBy, "--"):
-		return fmt.Errorf("%s: the factory folder %s %w", f.NamedBy, f.Path, ErrFolderMissing)
-	}
-	return fmt.Errorf("%s: the factory folder %s %w: correct the path or create the folder, or remove %s from the configuration to use the default folder", f.NamedBy, f.Path, ErrFolderMissing, f.NamedBy)
-}
-
 // leftOut are the names that people and their tools keep beside factory files.
 func leftOut(relative string) bool {
 	base := path.Base(relative)
@@ -191,11 +186,11 @@ func leftOut(relative string) bool {
 	return base == "README.md" && kind != skillsKind
 }
 
-// leftOutAtTop are the names of a repository that nobody writes by mistake for
-// a name that Tsune reads.
+// leftOutAtTop are the names of a repository or of a disk that nobody writes by
+// mistake for a name that Tsune reads.
 func leftOutAtTop(name string) bool {
 	name = strings.ToLower(name)
-	if slices.Contains([]string{"codeowners", "agents.md", "claude.md"}, name) {
+	if slices.Contains([]string{"codeowners", "agents.md", "claude.md", "lost+found"}, name) {
 		return true
 	}
 	stem, _, _ := strings.Cut(name, ".")
@@ -227,8 +222,7 @@ func hides(unread []string, relative string) bool {
 func (r *folderRead) problem(relative string, err error) {
 	r.unread = append(r.unread, relative)
 	if text := err.Error(); strings.Contains(text, "\n") {
-		// A newline in a file name could forge a line of a log or of a check.
-		err = errors.New(strings.ReplaceAll(text, "\n", `\n`))
+		err = errors.New(inOneLine(text))
 	}
 	r.problems = append(r.problems, err)
 }

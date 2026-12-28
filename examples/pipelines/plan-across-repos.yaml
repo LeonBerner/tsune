@@ -5,9 +5,9 @@
 # pipeline opens none: a change to the home's own files is one of the linked
 # jobs.
 #
-# Copy this file to factory/pipelines/plan-across-repos.yaml and copy
+# Copy this file to ~/.tsune/pipelines/plan-across-repos.yaml and copy
 # examples/pipelines/agents/plan-across-repos.md to
-# factory/agents/plan-across-repos.md, then run `tsune reload`.
+# ~/.tsune/agents/plan-across-repos.md, then run `tsune reload`.
 # docs/home-repository.md says how to set up the home and start work there.
 description: In a home repository, plan a change across its projects, wait for a person to approve the jobs, then start one linked job in each repository the change touches.
 timeout: 60m

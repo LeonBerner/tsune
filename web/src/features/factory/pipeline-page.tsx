@@ -120,7 +120,7 @@ function PipelineSkeleton() {
 
 function NoSuchPipeline({ name }: { name: string }) {
   return <EmptyState title={`No pipeline is called ${name}`} action={<TextLink href="#/pipelines">All pipelines</TextLink>}>
-    <p>The factory has no <Code>factory/pipelines/{name}.yaml</Code>. It may have been renamed or removed since the link was made.</p>
+    <p>The factory has no <Code>pipelines/{name}.yaml</Code>. It may have been renamed or removed since the link was made.</p>
   </EmptyState>;
 }
 

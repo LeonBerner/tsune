@@ -113,6 +113,11 @@ The files that say how work is done: pipelines, agents, prompts, scripts, skills
 They are the built-in files, with the files of the factory directory over them.
 _Avoid_: config, playbooks
 
+**Factory directory**:
+The directory with the factory files of a person. It is the directory of `config.yaml`, normally `~/.tsune`, or the one
+that `server.factory` names. In commands and their output it is also called the folder.
+_Avoid_: overlay
+
 **Built-in file**:
 A factory file that the `tsune` program holds. It is in effect until a file in the factory directory
 replaces it.

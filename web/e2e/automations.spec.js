@@ -57,7 +57,7 @@ test("an automation from a file says where it lives from the keyboard, and has n
   await expect(row.getByRole("button", { name: "Delete weekly-deps" })).toHaveCount(0);
   const badge = row.locator('[data-source="file"]');
   await focusTo(page, badge);
-  await expect(page.getByRole("tooltip")).toContainText("factory/automations/");
+  await expect(page.getByRole("tooltip")).toContainText("automations/");
   await expect(page.getByRole("tooltip")).toContainText("Change it there");
 
   const saved = page.locator('tr[data-automation="docs-sync"]');

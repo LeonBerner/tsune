@@ -217,7 +217,6 @@ The program of today differs from the decision in these points. A row goes when 
 | --- | --- |
 | Skills in the program | `skills/embed.go` puts the `core` skill in the binary, and the built-in `review` agent follows it. No step of the built-in pipeline names it |
 | The template | `templates/playbooks/` has only the `implement` and `publish` agents and the pipeline. The `core` skill and the `review` and `revise` agents are still in the program |
-| The folder of the person | It is `~/.tsune/factory` |
 | `work:` in a pipeline | The loader refuses the key |
 | Agents, skills and pipelines in `.tsune/` | Tsune does not read them. The store can keep them with a job |
 

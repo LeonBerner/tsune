@@ -471,7 +471,7 @@ type StepDefinition struct {
 	// trigger is the job the step starts. It is unset for a step that is not a
 	// trigger.
 	Trigger *PipelineTrigger `protobuf:"bytes,4,opt,name=trigger,proto3" json:"trigger,omitempty"`
-	// scripts are the files from factory/scripts/ that run names, in the order it
+	// scripts are the files of scripts/ in the factory that run names, in the order it
 	// first names them.
 	Scripts []*StepScript `protobuf:"bytes,5,rep,name=scripts,proto3" json:"scripts,omitempty"`
 	// timeout is how long the step may take. It is unset when the step sets none.

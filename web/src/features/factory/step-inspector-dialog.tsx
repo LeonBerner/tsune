@@ -24,7 +24,7 @@ function StepAgent({ stepAgent, fileAgent }: { stepAgent: AgentRef; fileAgent: A
   const overridden = agentOverridden(stepAgent, fileAgent);
   return <section data-step-agent={stepAgent.name} className="flex min-w-0 flex-col gap-4 border-t border-border-subtle pt-4">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <Code>factory/agents/{stepAgent.name}.md</Code>
+      <Code>agents/{stepAgent.name}.md</Code>
       <AgentBadge agent={stepAgent} />
       {overridden && <Badge>Overridden</Badge>}
       {overridden && fileAgent && <span className="text-sm text-text-secondary">File default: {harnessLabel(harnesses, fileAgent.options?.harness)} {fileAgent.options?.model ? <Code>{fileAgent.options.model}</Code> : "default model"}{agentOptions(fileAgent.options).map(option => `, ${option}`)}</span>}
@@ -80,7 +80,7 @@ export function StepInspectorDialog({ pipeline, step, index, agentsByName }: { p
       {step.gate && <GateBlocks gate={step.gate} />}
       {step.trigger && <TriggerBlocks trigger={step.trigger} />}
       {step.run && <Block title={kind === stepKinds.agent ? "Invocation" : "Command"}><Lines>{step.run}</Lines></Block>}
-      {step.scripts.map(script => <Block key={script.path} title={<Code>factory/{script.path}</Code>}><Lines>{script.content.replace(/\n$/, "")}</Lines></Block>)}
+      {step.scripts.map(script => <Block key={script.path} title={<Code>{script.path}</Code>}><Lines>{script.content.replace(/\n$/, "")}</Lines></Block>)}
       {agents.map(stepAgent => <StepAgent key={agentKey(stepAgent)} stepAgent={stepAgent} fileAgent={agentsByName.get(stepAgent.name)} />)}
       {empty && <p className="text-sm text-text-secondary">This step has no command or script to show.</p>}
     </div>

@@ -271,7 +271,7 @@ a step user runs.
 1. Set `isolation:` in the pipeline to the least level that its jobs may run under:
 
    ```yaml
-   # factory/pipelines/untrusted.yaml
+   # pipelines/untrusted.yaml
    description: Work on issues that anyone can open.
    extends: default
    isolation: gvisor
@@ -363,7 +363,8 @@ A **protected path** is a file or a folder that no sandboxed step can read or wr
 - its settings file, and `config.yaml` and `state/` beside it, also when they do not exist yet
 - `token_file`, and each `file` in `credentials`
 - `data_directory`, except the folder of the step's own run
-- the folder `~/.tsune`, and what a link directly in it leads to. Only a linked `factory` can still be read
+- the folder `~/.tsune`, and what a link directly in it leads to. A step can still read what a link leads to
+  if its name is `factory` or that of a [factory file or folder](factory.md), such as `skills`
 - each path in `sandbox.deny`
 
 The runner looks for these links when it starts. If you add one, restart the runner.
@@ -392,14 +393,16 @@ when `sandbox.write` has a folder around it. [Limits](#limits) has the exception
 Some files decide what Tsune does. The runner does not start when `sandbox.write` names one of these paths, a
 folder around it, or a path in it:
 
-- `factory/` beside the settings file, and `~/.tsune/factory`
+- each [file and folder of the factory](factory.md), such as `agents/` and `prices.yaml`, beside the settings file and
+  in `~/.tsune`. This is so also when it does not exist yet
+- `factory/` in the same two places, because `server.factory` can name it
 - the `tsune` program that runs
 
 A step can read them. The exception is a path in a protected folder, such as `~/.tsune`.
 
 If the runner does not start after an update, look at the two paths in the message. Then name a narrower
-folder in `sandbox.write`, such as `~/work/cache` in place of `~/work`. You can also move `factory/` or
-`tsune` out of the folder.
+folder in `sandbox.write`, such as `~/work/cache` in place of `~/work`. You can also move `tsune` out of
+the folder.
 
 ### What a sandboxed step can reach
 
@@ -636,8 +639,8 @@ runner that gives the level, or lower the pipeline's `isolation:`.
   tools fail. Name a narrower folder in `sandbox.write`, such as `~/.local/share/my-tool`.
 - **Subvolumes of btrfs**: the sandbox possibly does not protect a path in a subvolume that a step can read
   as a whole. Name a narrower folder in `sandbox.read`.
-- **A factory in another place**: a runner that starts on its own does not read `config.yaml`, so it does not
-  know `server.factory`. Each runner, also the one of `tsune start`, does not follow the links in the factory or
+- **A factory in another place**: a runner that starts on its own does not close the folder that `server.factory`
+  names. Each runner, also the one of `tsune start`, does not follow the links in the factory or
   deeper in `~/.tsune`. Keep these folders out of `sandbox.write`, and add a secret one to `sandbox.deny`.
 - **A link to the factory that you move**: the runner of `tsune start` checks at its start that no step can write
   into the factory. `tsune reload` refuses a link that now leads to another place. But `tsune eval start` and the

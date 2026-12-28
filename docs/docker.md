@@ -208,7 +208,7 @@ names. The runner never gets `TSUNE_PROXY_SECRET`, and `TSUNE_RUNNER_ENV` cannot
 
 | User | UID | Runs | Can read |
 | --- | --- | --- | --- |
-| `tsune` | 7331 | The control plane, and `docker exec tsune tsune ...` | `/data`: the configuration, the factory, the database and every token |
+| `tsune` | 7331 | The control plane, and `docker exec tsune tsune ...` | `/data`: the configuration with the [factory files](factory.md) beside it, the database and every token |
 | `root` | 0 | The runner | Everything, including its token in `/data` |
 | `tsune-step-1` to `tsune-step-N`, one for each slot | 2001 to 2000+N | The steps of one run at a time, and every agent that they start | Its own run, the system and the programs on its `PATH` |
 
@@ -269,7 +269,7 @@ A step cannot:
 - read `/data`, so it cannot read the configuration, the database or any token, the runner's
   token included
 - read the environment of the runner or the control plane, or signal either of them
-- change the factory in `/data`, from which every later run gets its files
+- change the factory files in `/data`, which every later run gets
 - read or change another run that goes at the same time, its private `TMPDIR` included
 - read the environment of another run, or signal or trace its processes
 

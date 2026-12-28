@@ -61,8 +61,11 @@ on the issue, and the job plans again with your answer.
 
 ## Protect a factory kept in the home
 
-`factory/` and `config.yaml` can live in the home too, so that one repository holds everything
-shared. Then whoever can merge into the home can change what every job runs. A merged change to a
+`config.yaml` and a `factory/` folder can live in the home too, so that one repository holds everything
+shared. Set `server.factory: factory` in that `config.yaml`. Without it, Tsune takes the `agents/` and `skills/`
+at the top of the home for [factory files](factory.md).
+
+Whoever can merge into the home can then change what every job runs. A merged change to a
 pipeline, script or agent reaches every project once someone runs `tsune reload`. A change to the
 home's `AGENTS.md` or skills reaches every agent at its next run. The merge gate's tripwire makes a
 person review workflow files and agent settings, but not the factory.
@@ -76,7 +79,7 @@ person review workflow files and agent settings, but not the factory.
    on the control plane's disk, over the built-in files.
 
 A factory in a repository of its own avoids all of this, at the cost of one more repository to
-keep. Set `server.factory` to a folder of that repository, such as `factory/`. The factory does not
+keep. Set `server.factory` to a folder of that repository. The factory does not
 load with [another file](factory.md#names-that-stop-the-load) in it, such as a `docs/` folder.
 
 ## Reference

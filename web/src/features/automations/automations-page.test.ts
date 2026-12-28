@@ -152,14 +152,14 @@ test("Automations page lists file and UI automations, creates/edits/deletes, and
   await eventually(() => expect(wires(deleteAutomation)).toStrictEqual([{ name: "manual-codex-audit" }]));
 });
 
-test("Automations empty state offers New automation and documents factory/automations/", async () => {
+test("Automations empty state offers New automation and documents automations/", async () => {
   visit("#/automations");
   serve({});
   await render(React.createElement(AutomationsPage, { runners: [] }));
   await eventually(() => expect(document.querySelector('[data-slot="empty-state"]')).toBeTruthy());
   const text = query('[data-slot="empty-state"]').textContent;
   expect(text).toMatch(/No automations yet/);
-  expect(text).toMatch(/factory\/automations\//);
+  expect(text).toMatch(/automations\//);
   expect(document.querySelector("tr[data-automation]")).toBe(null);
 });
 

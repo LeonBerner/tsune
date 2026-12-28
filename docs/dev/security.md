@@ -95,7 +95,9 @@ a request to a host that the credential is bound to
 - `tsune start` runs a runner beside the secrets of the control plane. Its token stays in memory, so never
   write it to a file, a log or the database. Its port serves only `mountRunnerProtocol`.
 - When `config.yaml` gets a setting that names a file with a secret or a folder that controls Tsune, add it to
-  `ownPathSettings` in `internal/config`. The sandbox of `tsune start` and `tsune reload` both use this list. A
+  `ownPathSettings` in `internal/config`. If it can hold a secret or a database, also add it as a private place to
+  `FactoryFolder` or `ownPlaces` there. A path of `runner.yaml` goes in `placesOfRunner` in `internal/cli`. The loader
+  then refuses it in a folder of the factory. The sandbox of `tsune start` and `tsune reload` both use this list. A
   reload applies no path that the start did not close, also when a link now leads to another place. It does
   not see a link inside the factory, or a script that `private_key_command` names without an absolute path.
   When the control plane gets another address, add it to
@@ -215,7 +217,9 @@ the other.
 | A sandboxed step reads and writes no protected path, and a runner that would let a step move one does not start | `TestSandboxReadOpensNoProtectedPath` and `TestARunnerDoesNotStartWhenAStepCouldMoveAProtectedPath` in `internal/agentrunner`, `TestAStepReadsNeitherTheSettingsNorTheStateBesideThem` in `internal/cli` |
 | Each new setting of a local runner is protected or holds no secret file | `TestEachSettingOfALocalRunnerIsProtectedOrHoldsNoSecretFile` in `internal/agentrunner` |
 | No call gives a protected path or a container engine a second name | `TestNoCopyOfAFolderHoldsAProtectedPath` and `TestNoCallGivesAContainerEngineAnotherName` in `internal/agentrunner`, on macOS |
-| No step can write the factory beside the settings, or the program that runs | `TestRunnerStartRefusesToLetAStepWriteTheFactory` and `TestRunnerStartRefusesToLetAStepWriteTsune` in `internal/cli` |
+| No step can write or make a factory file beside the settings or in `~/.tsune`, or write the program that runs | `TestRunnerStartRefusesToLetAStepWriteTheFactory`, `TestNoRunnerStartsWhenAStepCouldWriteOrMakeAFactoryFileBesideItsSettings`, `TestAStepReadsAFolderOfThePersonThatIsALinkAndWritesNone` and `TestRunnerStartRefusesToLetAStepWriteTsune` in `internal/cli`, `TestNoStepMakesAFactoryFileInTheFolderOfTsune` in `internal/agentrunner` |
+| No setting puts a secret, a database or a run where the loader of the factory reads | `TestNoSettingPutsASecretOrARunWhereTheLoaderReads` and `TestNoSettingPutsASecretOrARunIntoAFolderThatServerFactoryNames` in `internal/cli` |
+| An old `factory/` folder with files stops the start and each reload | `TestAnOldFactoryFolderWithFilesStopsTheStart` in `internal/cli`, `TestAnOldFactoryFolderStopsAReloadUntilTheSettingsNameIt` in `internal/controlplane` |
 | No step uses the SSH agent or takes its place | `TestSandboxWriteGivesNoStepTheSSHAgent` in `internal/agentrunner` |
 | The list of those hosts holds no other host | `TestATokenGoesOnlyToTheHostsOfItsForge` and `TestTheCredentialsOfARunNameTheirHostsAndNoOther` in `internal/runner`, `TestTheRunsTokensReachNoContainerOfThePod` in `internal/kuberunner` |
 | A run that has no token for a repository starts no step | `TestNoRunnerStartsARunThatCannotReadARepository` in `internal/agentrunner` |
@@ -291,6 +295,8 @@ when you change `internal/sandbox`, `internal/egress` or a connector:
   `internal/agentrunner`.
 - `Sandbox.Unwritable` has the paths that a step can read but not write. A command that knows
   `server.factory` adds it there. A new file that decides what Tsune does belongs in this list.
+- When the loader gets a new name at the top of the factory, add it to `factoryNames` in `internal/agentrunner`
+  too. That package cannot import the loader.
 - Give the sandbox a protected path as the person wrote it. It resolves the links itself, because a step
   that can change a link on the way can move the path.
 - A path goes to the launcher as one argument or parameter, never as a part of a rule.

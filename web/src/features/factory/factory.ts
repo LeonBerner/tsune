@@ -6,8 +6,8 @@ import { formatCount, formatMillis, formatPercent, formatUSD, type ModelStats, t
 
 export const factoryDays = 30;
 
-const pipelineFile = (name: string) => `factory/pipelines/${name}.yaml`;
-const agentFile = (name: string) => `factory/agents/${name}.md`;
+const pipelineFile = (name: string) => `pipelines/${name}.yaml`;
+const agentFile = (name: string) => `agents/${name}.md`;
 
 export type PipelineFigures = { jobs: string; successRate: string; costPerJob: string; medianRun: string };
 

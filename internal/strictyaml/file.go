@@ -10,7 +10,10 @@ import (
 	"strings"
 )
 
-const maxFileBytes = 1 << 20
+const (
+	maxFileBytes = 1 << 20
+	maxLinks     = 255
+)
 
 func DecodeFile(path string, target any) error {
 	body, err := readFile(path)
@@ -100,8 +103,11 @@ func expandHome(path string) (string, error) {
 	return path, nil
 }
 
-// Followed also resolves the folders above a path that does not exist yet.
-func Followed(path string) string {
+// Followed is path with its links resolved, as far as it exists. It also follows a link to a path that does not
+// exist yet.
+func Followed(path string) string { return followed(path, maxLinks) }
+
+func followed(path string, linksLeft int) string {
 	if target, err := filepath.EvalSymlinks(path); err == nil {
 		return target
 	}
@@ -109,5 +115,13 @@ func Followed(path string) string {
 	if folder == path {
 		return path
 	}
-	return filepath.Join(Followed(folder), filepath.Base(path))
+	folder = followed(folder, linksLeft)
+	target, err := os.Readlink(path)
+	switch {
+	case err != nil || linksLeft == 0:
+		return filepath.Join(folder, filepath.Base(path))
+	case filepath.IsAbs(target):
+		return followed(target, linksLeft-1)
+	}
+	return followed(filepath.Join(folder, target), linksLeft-1)
 }

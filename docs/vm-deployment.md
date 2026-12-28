@@ -162,7 +162,7 @@ If the job fails, the job page and `tsune job show <job>` say which step failed 
 
 ## Apply a configuration change
 
-1. Edit `config.yaml` or the files under `factory/` as the `tsune` user.
+1. Edit `config.yaml` or the [factory files](factory.md) beside it, such as those in `agents/`, as the `tsune` user.
 2. Reload the control plane:
 
    ```sh
@@ -323,7 +323,7 @@ are installed.
 ## Back up
 
 1. Back up `/home/tsune/.tsune/state/jobs.db` with a consistent SQLite copy.
-2. Back up your factory directory.
+2. Back up `config.yaml`, and the [factory files](factory.md) beside it.
 
 If you put the copy into a new `state/` folder, also write the line `*` in `state/.gitignore`. Without that
 file, Tsune takes the folder for one of yours and stops.

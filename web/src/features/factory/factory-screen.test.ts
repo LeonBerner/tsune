@@ -97,7 +97,7 @@ test("a pipeline's page shows its file, figures, steps with their kind and agent
   await mount(pipeline("default"), "pipelines-detail");
   await eventually(() => expect(document.querySelector("[data-step]")).toBeTruthy());
   expect(query("h1").textContent).toBe("default");
-  expect(query("[data-pipeline-file]").textContent).toBe("factory/pipelines/default.yaml");
+  expect(query("[data-pipeline-file]").textContent).toBe("pipelines/default.yaml");
   expect(queryAll("[data-pipeline-badges] [data-slot=badge]").map(badge => badge.textContent)).toStrictEqual(["Default", "1h timeout"]);
   const start = query<HTMLAnchorElement>('[data-page="pipeline"] header a');
   expect([start.textContent, start.getAttribute("href")]).toStrictEqual(["Start a job with it", "#/new?pipeline=default"]);
@@ -166,7 +166,7 @@ test("a step opens in a dialog that holds focus, shows the step as selected, clo
   expect(namedBy("aria-describedby").textContent).toMatch(/Shell step in neon/);
   expect(checkout.getAttribute("aria-expanded")).toBe("true");
   expect(checkout.dataset.selected, "the step whose dialog is open is selected").toBe("true");
-  expect(openDialog().textContent).toMatch(/factory\/scripts\/checkout\.sh/);
+  expect(openDialog().textContent).toMatch(/scripts\/checkout\.sh/);
   expect(openDialog().textContent).toMatch(/Timeout5m/);
   expect(openDialog().querySelector("input, textarea"), "nothing here edits the factory").toBe(null);
 
@@ -182,7 +182,7 @@ test("the dialog of an agent step shows its overridden harness, front matter and
   await click(step("implement"));
   await eventually(() => expect(dialog()).toBeTruthy());
   const agent = query("[data-step-agent=implement]", openDialog());
-  expect(agent.textContent).toMatch(/factory\/agents\/implement\.md/);
+  expect(agent.textContent).toMatch(/agents\/implement\.md/);
   expect(agent.textContent).toMatch(/Overridden/);
   expect(agent.textContent).toMatch(/File default: Claude Code opus/);
   expect(agent.textContent).toMatch(/harness: claude\s*model: opus/);
@@ -233,14 +233,14 @@ test("Agents is a table of each agent's harness, model, the steps that use it, a
     ["triage", "Codex", "Harness default", "No step", "None yet", "None yet"],
   ]);
   expect(queryAll("[data-agent-row=review] [data-used-by=revise] a").map(link => link.getAttribute("href")), "a pipeline that uses it opens its page").toStrictEqual(["#/pipelines/reviewed"]);
-  expect(query("[data-agent-row=implement] th").getAttribute("title")).toBe("factory/agents/implement.md");
+  expect(query("[data-agent-row=implement] th").getAttribute("title")).toBe("agents/implement.md");
 });
 
 test("with nothing in the factory each page says what belongs there, and offers no figure", async () => {
   await mount(pipelines(), "no-factory");
   await eventually(() => expect(document.querySelector("[data-slot=empty-state]")).toBeTruthy());
   expect(query("[data-slot=empty-state] h2").textContent).toBe("No pipelines yet");
-  expect(query("[data-slot=empty-state]").textContent).toMatch(/factory\/pipelines\/.*tsune reload/);
+  expect(query("[data-slot=empty-state]").textContent).toMatch(/pipelines\/.*tsune reload/);
   await mount(agents(), "no-factory");
   await eventually(() => expect(query("[data-slot=empty-state] h2").textContent).toBe("No agents yet"));
   expect(document.querySelector("[data-hairline]")).toBe(null);

@@ -54,7 +54,7 @@ flowchart LR
 - **Public site.** `site/` holds a static page, apart from the binary and the web app
   ([ADR 0036](docs/adr/0036-the-public-site-is-a-placeholder.md)). GitHub Pages serves it at
   <https://tsune.dev/>.
-- **Live changes.** Edits to `config.yaml` or `factory/` apply live with `tsune reload`.
+- **Live changes.** Edits to `config.yaml` or the factory files beside it apply live with `tsune reload`.
 
 ## A job's life
 

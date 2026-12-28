@@ -45,7 +45,12 @@ var ownPathSettings = []struct {
 	},
 	{
 		"server.factory",
-		func(c Config) OwnPaths { return OwnPaths{Unwritable: named(c.Server.Factory)} },
+		func(c Config) OwnPaths {
+			if c.Server.Factory == "" {
+				return OwnPaths{}
+			}
+			return OwnPaths{Unwritable: c.Server.FactoryFolder().Paths()}
+		},
 		func(next *Config, running Config) {
 			next.Server.Factory, next.Server.factoryNamed = running.Server.Factory, running.Server.factoryNamed
 		},

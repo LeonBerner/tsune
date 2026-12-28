@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/LeonBerner/tsune/internal/agentrunner"
 	"github.com/LeonBerner/tsune/internal/config"
+	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/platform/termtext"
 	"github.com/LeonBerner/tsune/internal/runnerconfig"
 	"github.com/LeonBerner/tsune/internal/strictyaml"
@@ -38,7 +40,51 @@ func loadConfig(options *commandOptions) (config.Config, error) {
 	if err != nil {
 		return config.Config{}, wrongUse(err)
 	}
-	return loaded, nil
+	return loaded.WithPlaces(placesBeside(loaded.Path())...), nil
+}
+
+// placesBeside knows no path of a runner.yaml that does not load, because a server that runs no steps starts
+// beside it.
+func placesBeside(configPath string) []factory.Place {
+	folder := filepath.Dir(configPath)
+	path := filepath.Join(folder, runnerFile)
+	places := []factory.Place{{Path: filepath.Join(folder, configFile)}, {Path: path}}
+	settings, err := runnerconfig.LoadOptional(path)
+	if err != nil {
+		return places
+	}
+	return append(places, placesOfRunner(settings, folder)...)
+}
+
+func placesOfRunner(settings agentrunner.Settings, folder string) []factory.Place {
+	places := []factory.Place{
+		{Setting: "data_directory", Path: settings.DataDirectory, Private: true},
+		{Setting: "token_file", Path: settings.TokenFile, Private: true},
+	}
+	for _, credential := range settings.Credentials {
+		places = append(places, factory.Place{Setting: "the file of " + credential.Name + " in credentials", Path: credential.File, Private: true})
+	}
+	if settings.Kubernetes != nil {
+		places = append(places, factory.Place{Setting: "kubernetes.kubeconfig", Path: settings.Kubernetes.Kubeconfig, Private: true})
+	}
+	for _, path := range slices.Concat(settings.Sandbox.Read, settings.Sandbox.Write, settings.Sandbox.Deny) {
+		// The paths are still as written when the sandbox is off.
+		if absolute, err := strictyaml.Path(path, folder); err == nil {
+			places = append(places, factory.Place{Setting: "sandbox", Path: absolute})
+		}
+	}
+	return places
+}
+
+// checkRunnerPlaces reads config.yaml only to find the factory folder, so a file that does not load leaves the
+// default folder.
+func checkRunnerPlaces(settings agentrunner.Settings, folder string) error {
+	inEffect := factory.Folder{Path: folder, Shared: true}
+	if server, err := config.LoadOptional(filepath.Join(folder, configFile)); err == nil {
+		inEffect = server.Server.FactoryFolder()
+	}
+	inEffect.Places = placesOfRunner(settings, folder)
+	return inEffect.CheckPlaces()
 }
 
 func loadRunnerConfig(options *commandOptions) (agentrunner.Settings, error) {
@@ -59,12 +105,17 @@ func readRunnerSettings(stderr io.Writer, path string, load func(path string) (a
 	if err != nil {
 		return agentrunner.Settings{}, err
 	}
+	folder := filepath.Dir(path)
+	if err := checkRunnerPlaces(settings, folder); err != nil {
+		return agentrunner.Settings{}, wrongUse(err)
+	}
 	if settings.Sandbox.Enabled {
 		warnAboutMissingDeny(stderr, settings.Sandbox.Deny)
 	}
-	folder := filepath.Dir(path)
 	settings.Sandbox.Deny = append(settings.Sandbox.Deny, path, filepath.Join(folder, configFile), filepath.Join(folder, config.StateDir))
-	settings.Sandbox.Unwritable = append(settings.Sandbox.Unwritable, filepath.Join(folder, config.FactoryDir))
+	for _, name := range append(factory.TopNames(), factory.OldFolder) {
+		settings.Sandbox.Unwritable = append(settings.Sandbox.Unwritable, filepath.Join(folder, name))
+	}
 	return settings, nil
 }
 

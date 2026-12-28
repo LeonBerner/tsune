@@ -68,9 +68,9 @@ test("View diff shows each file's diff from the live factory, or that it is too 
   const dialog = query('[role="dialog"]');
   expect(query("h2", dialog).textContent).toBe("Factory changes");
   expect(queryAll("[data-factory-file]", dialog).map(file => [query("h3", file).textContent, file.querySelector("pre")?.textContent ?? query("p", file).textContent])).toStrictEqual([
-    ["factory/agents/review.mdAdded", "--- live/agents/review.md\n+++ candidate/agents/review.md\n@@ -0,0 +1 @@\n+Review it.\n"],
-    ["factory/prompts/plan.mdChanged", promptDiff],
-    ["factory/skills/huge/SKILL.mdChanged", "This diff is too large to show here. Compare the file in the factory directory."],
+    ["agents/review.mdAdded", "--- live/agents/review.md\n+++ candidate/agents/review.md\n@@ -0,0 +1 @@\n+Review it.\n"],
+    ["prompts/plan.mdChanged", promptDiff],
+    ["skills/huge/SKILL.mdChanged", "This diff is too large to show here. Compare the file in the factory directory."],
   ]);
 });
 

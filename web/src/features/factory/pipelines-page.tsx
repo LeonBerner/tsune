@@ -67,7 +67,7 @@ function PipelinesSkeleton() {
 
 function NoPipelines() {
   return <EmptyState title="No pipelines yet">
-    <p>A pipeline is a YAML file that lists a job’s steps. Add one under <Code>factory/pipelines/</Code>, then run <Code>tsune reload</Code>.</p>
+    <p>A pipeline is a YAML file that lists a job’s steps. Add one to <Code>pipelines/</Code> in the factory directory, then run <Code>tsune reload</Code>.</p>
   </EmptyState>;
 }
 
@@ -81,7 +81,7 @@ export function PipelinesPage({ role = UserRole.ADMIN }: { role?: UserRole }) {
   return <FactoryPage
     page="pipelines"
     title="Pipelines"
-    sub={<p>The steps a job runs. To change one, edit its file in <Code>factory/pipelines/</Code> and run <Code>tsune reload</Code>. Copy a built-in one there first with <Code>tsune setup eject</Code>. Figures cover the last {factoryDays} days.</p>}
+    sub={<p>The steps a job runs. To change one, edit its file in <Code>pipelines/</Code> in the factory directory and run <Code>tsune reload</Code>. Copy a built-in one there first with <Code>tsune setup eject</Code>. Figures cover the last {factoryDays} days.</p>}
   >
     <FactoryChanges role={role} />
     {error && <ErrorBanner message={error} onRetry={retry} retrying={retrying} />}

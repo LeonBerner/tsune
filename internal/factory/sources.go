@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -32,6 +33,8 @@ type sourceKind struct {
 }
 
 func (k sourceKind) named() bool { return k.label != "" }
+
+func (k sourceKind) name() string { return cmp.Or(k.file, k.directory) }
 
 func (k sourceKind) holds(file string) bool {
 	if k.nested {

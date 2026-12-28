@@ -10,8 +10,8 @@ again.
 
 1. Apply `deploy/kubernetes/control-plane-gke` once.
 2. Create the Secrets that [Runners](runners.md#run-the-runner-in-the-cluster) lists.
-3. Put `config.yaml` on the state volume. If you changed or added factory files, put the factory
-   directory there too.
+3. Put `config.yaml` on the state volume. If you changed or added factory files, put them
+   [beside it](factory.md), such as in `agents/` and `prompts/`.
 4. In `config.yaml`, set `listen` to a Pod address, such as `0.0.0.0:7341`.
 5. Also set `auth.allow_token_only_public: true`, or set `server.public_url`. A Pod address is not
    loopback, so without one of them the control plane refuses to start.
@@ -27,6 +27,9 @@ again.
    driver: pd.csi.storage.gke.io
    deletionPolicy: Retain
    ```
+
+The start log has a [warning](factory.md#names-beside-configyaml) about `home` and `deployments`. You can ignore it,
+because the image and `deploy.py` make these two folders.
 
 ### Give the runner an address that works
 

@@ -65,7 +65,13 @@ func Eject(builtIn fs.FS, folder Folder, name string) (string, error) {
 	if _, known := kindOf(name); !found || !known {
 		return "", fmt.Errorf("%w %q", ErrNotBuiltIn, name)
 	}
+	if err := folder.check(); err != nil {
+		return "", err
+	}
 	if _, err := os.Lstat(folder.Path); errors.Is(err, fs.ErrNotExist) {
+		if folder.Shared {
+			return "", fmt.Errorf("open the factory folder: %w", err)
+		}
 		if err := folder.missing(); err != nil {
 			return "", err
 		}

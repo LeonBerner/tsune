@@ -312,7 +312,7 @@ A label names something that a host has, such as `macos`, `gpu`, `vpc` or `k8s`.
 
 2. Restart the runner. If the runner already registered, an admin must first let it register
    again, as [Labels and isolation](#labels-and-isolation) says.
-3. Name the labels in `runs_on:` in a pipeline in `factory/pipelines/*.yaml`. A job request in the
+3. Name the labels in `runs_on:` in a pipeline in `~/.tsune/pipelines/`. A job request in the
    API and an automation's front matter can also set `runs_on`.
 
 A runner takes a job only when it advertises every label in the job's `runs_on` list. A job with

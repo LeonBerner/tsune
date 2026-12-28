@@ -30,7 +30,7 @@ func (a pipelineAPI) GetFactoryChanges(context.Context, *connect.Request[tsunev1
 	folder := st.config.Server.FactoryFolder()
 	onDisk, err := factory.ReadLayers(factory.Shipped(), folder)
 	if err != nil {
-		response.Problem = strings.ToValidUTF8(strings.ReplaceAll(factory.WithoutDirectory(err, folder.Path), filepath.Dir(folder.Path)+string(filepath.Separator), ""), "\uFFFD")
+		response.Problem = problemOnPage(err, folder)
 		return connect.NewResponse(response), nil
 	}
 	if response.Files = factoryFileChanges(live.Sources, onDisk.Sources); len(response.Files) == 0 {
@@ -47,6 +47,12 @@ func (a pipelineAPI) GetFactoryChanges(context.Context, *connect.Request[tsunev1
 	response.Candidate = candidate.Hash
 	response.Pipelines = factory.Touched(live, candidate.Factory)
 	return connect.NewResponse(response), nil
+}
+
+// problemOnPage names no folder of the host.
+func problemOnPage(err error, folder factory.Folder) string {
+	text := strings.ReplaceAll(factory.WithoutDirectory(err, folder.Path), filepath.Dir(folder.Path)+string(filepath.Separator), "")
+	return strings.ToValidUTF8(text, "\uFFFD")
 }
 
 func factoryFileChanges(live, candidate map[string]string) []*tsunev1.FactoryFileChange {

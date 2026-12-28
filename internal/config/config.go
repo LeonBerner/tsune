@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +22,6 @@ const (
 	defaultRunTimeout = 60 * time.Minute
 	StateDir          = "state"
 	defaultDatabase   = StateDir + "/jobs.db"
-	FactoryDir        = "factory"
 
 	DefaultStewardRetries          = 2
 	DefaultRetentionDays           = 30
@@ -52,6 +52,7 @@ type Server struct {
 	queueTimeout            time.Duration
 	configDir               string
 	factoryNamed            bool
+	places                  []factory.Place
 }
 
 func (s Server) EffectiveDefaultPipeline() string {
@@ -62,10 +63,15 @@ func (s Server) EffectiveDefaultPipeline() string {
 }
 
 func (s Server) FactoryFolder() factory.Folder {
-	if !s.factoryNamed {
-		return factory.Folder{Path: s.Factory}
+	folder := factory.Folder{Path: s.Factory, Shared: !s.factoryNamed, Places: slices.Clone(s.places)}
+	if s.factoryNamed {
+		folder.NamedBy = "server.factory"
 	}
-	return factory.Folder{Path: s.Factory, NamedBy: "server.factory"}
+	for _, file := range dsn.Files(s.Database) {
+		folder.Places = append(folder.Places, factory.Place{Setting: "server.database", Path: file, Private: true})
+	}
+	folder.Places = append(folder.Places, factory.Place{Setting: "server.tls_cert", Path: s.TLSCert}, factory.Place{Setting: "server.tls_key", Path: s.TLSKey, Private: true})
+	return folder
 }
 
 func (s Server) RunDeadline() time.Duration { return s.runTimeout }
@@ -320,6 +326,7 @@ type Config struct {
 	Projects     map[string]factory.ProjectSettings `yaml:"projects"`
 	path         string
 	optional     bool
+	others       []factory.Place
 }
 
 func (c Config) Path() string { return c.path }
@@ -336,7 +343,25 @@ func (c Config) LoadAgain() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return next.WithGitHubCLI(c.GitHub.cliToken), nil
+	return next.WithGitHubCLI(c.GitHub.cliToken).WithPlaces(c.others...), nil
+}
+
+// WithPlaces adds the paths that something other than config.yaml names, such as runner.yaml.
+func (c Config) WithPlaces(places ...factory.Place) Config {
+	c.others = append(slices.Clone(c.others), places...)
+	c.Server.places = append(slices.Clone(c.Server.places), places...)
+	return c
+}
+
+func (c Config) ownPlaces() []factory.Place {
+	places := []factory.Place{{Path: c.path}, {Path: filepath.Join(c.Server.configDir, StateDir)}}
+	if app := c.GitHub.App; app != nil {
+		places = append(places, factory.Place{Setting: "github.app.private_key_file", Path: app.PrivateKeyFile, Private: true})
+		for _, word := range absolute(app.PrivateKeyCommand) {
+			places = append(places, factory.Place{Setting: "github.app.private_key_command", Path: word})
+		}
+	}
+	return places
 }
 
 func load(path string, optional bool) (Config, error) {
@@ -393,6 +418,7 @@ func load(path string, optional bool) (Config, error) {
 	if tsuneConfig.Telemetry, err = checkTelemetry(tsuneConfig.Telemetry, tsuneConfig.Server.Listen, os.Getenv); err != nil {
 		return Config{}, err
 	}
+	tsuneConfig.Server.places = tsuneConfig.ownPlaces()
 	return tsuneConfig, nil
 }
 
@@ -452,7 +478,7 @@ func applyServerDefaults(server Server, getenv func(string) string) (Server, err
 	}
 	server.factoryNamed = server.Factory != ""
 	if !server.factoryNamed {
-		server.Factory = FactoryDir
+		server.Factory = "."
 	}
 	for _, path := range []*string{&server.Database, &server.Factory, &server.TLSCert, &server.TLSKey} {
 		if *path == "" {

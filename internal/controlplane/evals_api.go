@@ -95,9 +95,10 @@ func (a evalAPI) candidateOnDisk(request *tsunev1.StartEvalRequest) (map[string]
 	if state.config.Path() == "" {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the control plane was not started from a configuration file, so it has no factory directory to try"))
 	}
-	onDisk, err := factory.ReadLayers(factory.Shipped(), state.config.Server.FactoryFolder())
+	folder := state.config.Server.FactoryFolder()
+	onDisk, err := factory.ReadLayers(factory.Shipped(), folder)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the factory directory cannot be read: %w", err))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the factory directory cannot be read: "+problemOnPage(err, folder)))
 	}
 	if maps.Equal(onDisk.Sources, state.live.Factory.Sources) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the factory directory has not changed since the control plane loaded it"))

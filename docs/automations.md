@@ -2,11 +2,11 @@
 
 An automation starts a job with a fixed prompt, on a schedule or when someone runs it. You can
 create an automation on the Automations page of the web app, which stores it in the control
-plane database. You can also check it into the factory, as `factory/automations/<name>.md`.
+plane database. You can also write it as a [factory file](factory.md), `automations/<name>.md`.
 
 ## Add an automation to the factory
 
-1. Write the file `factory/automations/<name>.md`:
+1. Write the file `~/.tsune/automations/<name>.md`:
 
    ```markdown
    ---
