@@ -1,14 +1,23 @@
 # Architecture decisions
 
 Each record says what Tsune decided and why. Read the records before you change the structure
-of Tsune. Records 0001 to 0038 use the old name of Tsune, as [0039](0039-the-product-is-tsune.md)
-says.
+of Tsune. A record says what is true now, and [0040](0040-a-record-says-what-is-true-now.md) says why.
+A number that is missing in the list belongs to a record that ended. Git has its text.
 
-## Change a decision
+## Make a new decision
 
-1. Write a new record that supersedes the old one. Name it `NNNN-short-title.md` with the next
-   number.
-2. Mark the old record superseded. Do not edit or delete the old record in any other way.
+1. Write a new record. Name it `NNNN-short-title.md` with the number after the highest one that ever
+   existed. Never use a number again.
+2. Correct each part of an older record that the new decision changes.
+3. If the decision of an older record ended, move each reason and rule that still holds to the new record.
+   Then delete the older record, and correct each link to it.
+4. Add the new record to the list below.
+
+## Correct a record
+
+1. If your change makes a sentence of a record wrong, correct the sentence in the same pull request.
+2. Keep the reasons and the options that lost, as long as they are true.
+3. If the row in the list below is no longer true, correct it too.
 
 ## Records
 
@@ -52,4 +61,5 @@ says.
 | [0036](0036-the-public-site-is-a-placeholder.md) | The public site is one page that holds the place of the new landing page, and the guides are on GitHub until they come back in the new look |
 | [0037](0037-no-mcp-server.md) | Tsune has no MCP server, because it cost more to maintain and, for a developer tool, more to use: the run API replaces it now, and a CLI with `--json` and an agent skill are the plan and do not exist yet |
 | [0038](0038-first-a-tool-for-one-person.md) | Tsune is first a tool for one person on one machine, with a terminal interface and commands as the main interfaces: it gives parts to build with, keeps the defaults in the program, runs steps in a sandbox by default, has no hosted service, and keeps more machines possible with five rules. The first version builds this, and most of it does not exist yet |
-| [0039](0039-the-product-is-tsune.md) | The product is Tsune, and one change renames it everywhere with no alias: records 0001 to 0038 keep the old name, and the versions start again at `0.1.0` |
+| [0039](0039-the-product-is-tsune.md) | The product is Tsune, and one change renames it everywhere with no alias. The versions start again at `0.1.0` |
+| [0040](0040-a-record-says-what-is-true-now.md) | A record says what is true now: a change corrects the records that it makes wrong, a record whose decision ended is deleted, and a number is never used again |
