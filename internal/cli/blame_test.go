@@ -136,7 +136,6 @@ j_1
   Started by:   ana on 2026-12-01
   Pipeline:     default
   Agents:       claude opus, codex
-  Route:        Fix a bug: The upload fails.
   Cost:         $1.50
   Request:
     Retry the upload.
@@ -160,6 +159,9 @@ func TestBlamePrintsJSONForTheLinesAsked(t *testing.T) {
 	code, out, errOut := clone.blame(plane, "--json", "-L", "2,3", "--repo", "git.example.com/team/app")
 	if code != 0 {
 		t.Fatalf("exit = %d: %s", code, errOut)
+	}
+	if strings.Contains(out, "bugfix") {
+		t.Errorf("the JSON names a playbook:\n%s", out)
 	}
 	var got struct {
 		Repository string

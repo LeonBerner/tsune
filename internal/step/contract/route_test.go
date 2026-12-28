@@ -1,10 +1,7 @@
 package contract
 
 import (
-	"errors"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -15,20 +12,11 @@ import (
 	"github.com/LeonBerner/tsune/skills"
 )
 
-func routeIn(t *testing.T, body string) string {
-	t.Helper()
-	directory := t.TempDir()
-	if err := os.WriteFile(filepath.Join(directory, RouteFile), []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return directory
-}
-
 func jsonList(item string, n int) string {
 	return "[" + strings.TrimSuffix(strings.Repeat(item+",", n), ",") + "]"
 }
 
-func TestReadRouteTakesOnlyAWellFormedRoute(t *testing.T) {
+func TestParseRouteTakesOnlyAWellFormedRoute(t *testing.T) {
 	for _, test := range []struct {
 		name, body string
 		want       Route
@@ -65,10 +53,10 @@ func TestReadRouteTakesOnlyAWellFormedRoute(t *testing.T) {
 		{name: "file too big", body: `{"playbook":"bug-fix","reason":"r"}` + strings.Repeat(" ", 64<<10), wantErr: "route.json is larger than 64 KiB"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := ReadRoute(routeIn(t, test.body))
+			got, err := ParseRoute([]byte(test.body))
 			if test.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), test.wantErr) {
-					t.Fatalf("ReadRoute = %+v, %v, want an error that says %q", got, err, test.wantErr)
+					t.Fatalf("ParseRoute = %+v, %v, want an error that says %q", got, err, test.wantErr)
 				}
 				return
 			}
@@ -76,15 +64,9 @@ func TestReadRouteTakesOnlyAWellFormedRoute(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got.Playbook != test.want.Playbook || got.Reason != test.want.Reason || !slices.Equal(got.Principles, test.want.Principles) || !slices.Equal(got.Checks, test.want.Checks) {
-				t.Fatalf("ReadRoute = %+v, want %+v", got, test.want)
+				t.Fatalf("ParseRoute = %+v, want %+v", got, test.want)
 			}
 		})
-	}
-}
-
-func TestReadRouteWithoutAFileIsErrNoRoute(t *testing.T) {
-	if _, err := ReadRoute(t.TempDir()); !errors.Is(err, ErrNoRoute) {
-		t.Fatalf("ReadRoute = %v, want ErrNoRoute", err)
 	}
 }
 

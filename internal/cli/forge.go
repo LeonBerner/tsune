@@ -365,11 +365,10 @@ func newPRCommand(options *commandOptions) *cobra.Command {
 			"request into that base, the command updates its title and body instead. So a second run never opens a second one. " +
 			"The command leaves a pull request from the same branch into another base as it is. Only the pull request in " +
 			"$TSUNE_PR, which the job recorded, is the job's whatever its base is now, and the command sets its base again.\n\n" +
-			"When the agent wrote $TSUNE_DIR/route.json, the body ends with that route: the playbook that the agent followed, " +
-			"why, the principles that changed a decision and the checks it ran. When $TSUNE_DIR/" + contract.ScreenshotsFile +
-			" lists screens, the command first force-pushes their screenshots in $TSUNE_DIR/" + contract.ScreenshotsDir + "/ to the ref " +
-			ship.ScreenshotsRef("$TSUNE_JOB_ID") + ". A Screenshots section before the route then shows each screen in light and dark, before and after.\n\n" +
-			"When $TSUNE_ISSUE names the job's issue and the body does not close it yet, a line before them links it. The " +
+			"When $TSUNE_DIR/" + contract.ScreenshotsFile + " lists screens, the command first force-pushes their screenshots in " +
+			"$TSUNE_DIR/" + contract.ScreenshotsDir + "/ to the ref " + ship.ScreenshotsRef("$TSUNE_JOB_ID") + ". A Screenshots " +
+			"section then shows each screen in light and dark, before and after.\n\n" +
+			"When $TSUNE_ISSUE names the job's issue and the body does not close it yet, a line before that section links it. The " +
 			"line is Closes #12, or Fixes ENG-123 for a tracker's issue, so the issue closes when the pull request merges. " +
 			"Into a base that is not the default branch, the forge ignores a closing keyword. So an issue on the forge gets " +
 			"Part of #12 instead. When $TSUNE_PART_OF names the issue that the job's work is one part of, the line is Part of " +
@@ -377,8 +376,8 @@ func newPRCommand(options *commandOptions) *cobra.Command {
 			"A line then names the job, and links it when $TSUNE_JOB_URL is set. When $TSUNE_STARTED_BY names who started " +
 			"the job, the line says so too, and the command assigns a pull request that it opens to them. When " +
 			"$TSUNE_PARENT_JOB_URL links the job that started a linked job, the body's last line links it.\n\n" +
-			"An eval job is the only job that starts from a fixed commit ($TSUNE_BASE_SHA). It gets no screenshots, " +
-			"no route and no line that names the job, so a review or a merge gate that reads its pull request cannot tell " +
+			"An eval job is the only job that starts from a fixed commit ($TSUNE_BASE_SHA). It gets no screenshots " +
+			"and no line that names the job, so a review or a merge gate that reads its pull request cannot tell " +
 			"which factory made the change.",
 		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
@@ -402,16 +401,14 @@ func newPRCommand(options *commandOptions) *cobra.Command {
 			// Only an eval job starts from a fixed commit. Its pull request keeps the
 			// eval blind: nothing in it says how the agent worked, or which job it is.
 			if os.Getenv(contract.BaseSHAEnv) == "" {
-				control := os.Getenv(contract.DirectoryEnv)
 				body = ship.AddScreenshots(command.Context(), body, ship.ScreenshotOptions{
 					Git:     git.Run,
 					Folder:  func(directory string) ship.Git { return runner.FolderGit(directory).Run },
 					Log:     options.stderr,
-					Control: control,
+					Control: os.Getenv(contract.DirectoryEnv),
 					JobID:   os.Getenv(contract.JobIDEnv),
 					URL:     func(commit, file string) string { return host.RawURL(repo, commit, file) },
 				})
-				body = ship.AddRoute(body, control)
 				body = ship.AddJob(body, starter, os.Getenv(contract.JobIDEnv), os.Getenv(contract.JobURLEnv))
 			}
 			body = ship.AddParentJob(body, os.Getenv(contract.ParentJobIDEnv), os.Getenv(contract.ParentJobURLEnv))

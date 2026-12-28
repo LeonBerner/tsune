@@ -216,7 +216,7 @@ The program of today differs from the decision in these points. A row goes when 
 | Point | Today |
 | --- | --- |
 | Skills in the program | `skills/embed.go` puts the `core` skill in the binary, and the `implement` and `review` agents follow it |
-| The route | The agent writes `route.json`, and the pull request and the job page show it |
+| The route | No built-in agent writes one, and the pull request does not show it. The runner still reads `route.json`, and the job page and the API still show it |
 | The template | It does not exist |
 | The folder of the person | It is `~/.tsune/factory` |
 | `work:` in a pipeline | The loader refuses the key |

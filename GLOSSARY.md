@@ -190,8 +190,8 @@ _Avoid_: context budget, prompt size
 
 **Route**:
 What an agent says about how it did its step, in `route.json`. It names the playbook that the
-agent followed and why, the principles that changed a decision, and the checks it ran. The
-pull request shows it. The job page shows it on the run, beside each of the run's agent steps.
+agent followed and why, the principles that changed a decision, and the checks it ran. The job page
+shows it on the run, beside each of the run's agent steps. No built-in agent writes one.
 _Avoid_: trace, plan
 
 **Plan**:

@@ -191,8 +191,8 @@ An eval job is a normal job with source `eval` that reaches nothing outside Tsun
 - It starts no linked job, so its gates show none. It sends no `notify.webhook` post and tells no tracker.
 
 It does push its branch, and its pipeline can open a pull request. `tsune pr open` leaves the
-route and the screenshots out of that pull request. A review or merge gate that reads it cannot
-tell which factory made the change. When the eval job ends, Tsune comments on that pull request to
+screenshots and the line that names the job out of that pull request. A review or merge gate that reads it
+cannot tell which factory made the change. When the eval job ends, Tsune comments on that pull request to
 say why, closes it and deletes its branch. If a person closed the pull request first, Tsune still
 deletes its branch. An eval leaves nothing open, and the change stays on the eval job's page.
 

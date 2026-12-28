@@ -1,6 +1,6 @@
 ---
 name: core
-description: Use at the start of any task that changes, reviews or explains code. Picks the playbook for the kind of work, names the principles that apply, and sets how to back claims, record choices and report.
+description: Use at the start of any task that changes, reviews or explains code. Picks the playbook for the kind of work, names the principles that apply, and sets how to back claims and record choices.
 ---
 
 # Core
@@ -12,7 +12,6 @@ Read this file first. Open another file only when this one sends you to it.
 | You start a task | [Pick a playbook](#pick-a-playbook), then the playbook it names |
 | The task asks you to review a change, not to make one | [Review mode](#review-mode) |
 | A trigger in [Principles](#principles) fires | That principle's file |
-| You finish | [Report](#report) |
 
 ## Pick a playbook
 
@@ -108,14 +107,3 @@ never a reason to block.
 - Comment only what the code cannot say: why it is this way, a limit it has, or a reason not to
   change it. Never restate what the next line does, narrate your steps or say what you changed.
   The commit message says what changed.
-
-## Report
-
-When you finish, report:
-
-- the playbook you followed and, in one sentence, why it fit the work
-- each principle that changed a decision
-- each check you ran, as its command.
-
-Your environment says where the report goes. In review mode, report your findings and the facts
-that you tested instead.
