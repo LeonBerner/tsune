@@ -72,8 +72,7 @@ func (f agentFiles) agent(name string) (agent contract.Agent, ofRepository bool,
 		if agent.Program != "" {
 			return contract.Agent{}, false, fmt.Errorf("%s: a repository cannot set command:, because it would name a program to run", file)
 		}
-		// The control plane already put the options of this file into those of the step, so a model that is missing
-		// there was dropped with its harness.
+		// The control plane already put the options of this file into the step, so a missing model is no mistake.
 		if options.Harness != "" {
 			agent.AgentOptions = contract.AgentOptions{Harness: agent.Harness}
 		}

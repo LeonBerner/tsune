@@ -301,6 +301,8 @@ file name. Nothing that a step writes can stand in for `tsune`. Under the
 
 A run can also carry agents and skills of the repository, in `$TSUNE_DIR/repository/`. No job uses this yet. Only the
 work steps look there. Another step can list the folder, but nothing that Tsune gives it names the folder.
+A step of a repository can also name a skill of yours that none of your steps names. Each run of the job then carries
+that skill, also the merge gate run.
 
 ### Live output from an agent
 

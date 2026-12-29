@@ -384,8 +384,8 @@ A step with `run` can have `skills`, the names of its [skills](agents-and-skills
 in order. The runner gives them to the step as `TSUNE_SKILLS`, with a space between them. A step with no
 `skills` gets no such variable, not even one from the runner's own environment.
 
-The `files` of the run have only the skills that the pipeline of the person or a work step names. The step that names one can belong to
-another run of the job, such as the merge gate run.
+The `files` of the run have only the skills that the pipeline of the person or a work step names. The step
+that names one can belong to another run of the job, such as the merge gate run.
 
 The runner runs nothing for a trigger step. It reports what the step asks for in the completion's
 `triggers`.
