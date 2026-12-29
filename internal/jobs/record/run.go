@@ -34,7 +34,6 @@ type Run struct {
 	Tokens          *int64
 	Cost            *float64
 	Report          *runnerv1.Report
-	Route           *runnerv1.Route
 	Stages          []runnerv1.StageResult
 	Patch           bool
 	Checkpoint      bool
@@ -75,7 +74,6 @@ type Completion struct {
 	FailedStep string
 	Checkpoint *runnerv1.Checkpoint
 	Change     *runnerv1.Change
-	Route      *runnerv1.Route
 	Reviews    []runnerv1.Review
 	Holdout    *runnerv1.Holdout
 	// GatePlan is kept only if the run waits at a gate.

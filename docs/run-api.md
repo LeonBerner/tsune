@@ -272,7 +272,6 @@ each line, so the answer says which job a line came from.
       },
       "request": "Retry a failed upload three times before the job fails.",
       "agents": [{"name": "implementer", "options": {"harness": "claude", "model": "opus"}}],
-      "route": {"playbook": "bug-fix", "playbookTitle": "Bug fix", "reason": "The upload fails on a slow line."},
       "costUsd": 1.92,
       "url": "https://tsune.example.com/#/jobs/j_cc205867de0efc0e"
     }

@@ -173,7 +173,7 @@ func TestPROpenLinksTheJobsIssue(t *testing.T) {
 	}
 }
 
-func TestPROpenShowsTheScreenshotsAndNoRoute(t *testing.T) {
+func TestPROpenShowsTheScreenshots(t *testing.T) {
 	github := fakegh.Install(t, "tsune-bot")
 	root := t.TempDir()
 	origin, workspace, control := filepath.Join(root, "origin.git"), filepath.Join(root, "workspace"), filepath.Join(root, "control")
@@ -189,8 +189,7 @@ func TestPROpenShowsTheScreenshotsAndNoRoute(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(control, "screenshots"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{"route.json": `{"playbook":"frontend","reason":"The board needs a retry count."}`,
-		"screenshots.json": `{"screens":[{"name":"Jobs board","light":"jobs-light.png","dark":"jobs-dark.png"}]}`, "screenshots/jobs-light.png": "\x89PNG\r\n\x1a\nlight", "screenshots/jobs-dark.png": "\x89PNG\r\n\x1a\ndark"}
+	files := map[string]string{"screenshots.json": `{"screens":[{"name":"Jobs board","light":"jobs-light.png","dark":"jobs-dark.png"}]}`, "screenshots/jobs-light.png": "\x89PNG\r\n\x1a\nlight", "screenshots/jobs-dark.png": "\x89PNG\r\n\x1a\ndark"}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(control, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)

@@ -188,17 +188,11 @@ agent works, `prompts/rules.md`, the text of the step's skills and the agent fil
 run's context tokens are its agents' added up.
 _Avoid_: context budget, prompt size
 
-**Route**:
-What an agent says about how it did its step, in `route.json`. It names the playbook that the
-agent followed and why, the principles that changed a decision, and the checks it ran. The job page
-shows it on the run, beside each of the run's agent steps. No built-in agent writes one.
-_Avoid_: trace, plan
-
 **Plan**:
 `plan.md` in the control directory: a job's change cut into numbered pieces, `T1`, `T2` and on,
 in build order. Each piece is small enough to review in a few minutes. A plan step writes it before
 `implement`, which builds one commit per piece, so a person can review the pull request commit by
-commit. A plan says what to build, and a route says how the agent did the work.
+commit.
 _Avoid_: spec, task list
 
 **Transcript**:

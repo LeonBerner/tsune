@@ -248,11 +248,6 @@ func TestGetJobReturnsTheWholeJobPage(t *testing.T) {
 		Cost:       &cost,
 		Report:     &runnerv1.Report{Outcome: "failed", Summary: "Could not publish", FailedStep: "publish"},
 		Checkpoint: planetest.Saved("publish", "111", "p"),
-		Route: &runnerv1.Route{
-			Playbook: "bug-fix", PlaybookTitle: "Bug fix", Reason: "The handler returned 500.",
-			Principles: []runnerv1.RoutePrinciple{{Name: "fix-root-causes", Title: "Fix root causes"}},
-			Checks:     []string{"go test ./..."},
-		},
 		Stages: []runnerv1.StageResult{
 			{Name: "checkout", Kind: "step", State: "succeeded", DurationMillis: 1000},
 			{Name: "work", Kind: "step", State: "succeeded", DurationMillis: 4000, Tokens: &tokens, Cost: &cost, Agents: []runnerv1.Agent{{Name: "coder", ReportedOptions: runnerv1.ReportedOptions{Harness: "codex", Model: "gpt-5-codex"}, Repeats: []runnerv1.ToolRepeat{{Name: "command_execution", Count: 4, Failed: true}}}}},
@@ -284,14 +279,6 @@ func TestGetJobReturnsTheWholeJobPage(t *testing.T) {
 	}
 	if len(detail.Progress) != 3 || detail.Progress[2].State != tsunev1.StepState_STEP_STATE_FAILED || detail.Progress[2].Error != "rejected" {
 		t.Fatalf("progress = %v", detail.Progress)
-	}
-	wantRoute := &tsunev1.RunRoute{
-		Playbook: "bug-fix", PlaybookTitle: "Bug fix", Reason: "The handler returned 500.",
-		Principles: []*tsunev1.RoutePrinciple{{Name: "fix-root-causes", Title: "Fix root causes"}},
-		Checks:     []string{"go test ./..."},
-	}
-	if !proto.Equal(got.Route, wantRoute) {
-		t.Fatalf("route = %v, want %v", got.Route, wantRoute)
 	}
 	if work := got.Steps[1]; work.GetTokens() != 900 || work.GetCostUsd() != 0.25 || len(work.Agents) != 1 || work.Agents[0].Name != "coder" || work.Agents[0].Options.GetHarness() != "codex" || work.Agents[0].Options.GetModel() != "gpt-5-codex" {
 		t.Fatalf("work step = %v", work)

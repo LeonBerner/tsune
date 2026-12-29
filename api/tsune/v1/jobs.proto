@@ -750,14 +750,13 @@ message JobPullRequest {
 // ran. The commit can hold work of a person too, because people can push to a
 // job's pull request.
 message FoundJob {
+  reserved 4;
+  reserved "route";
   Job job = 1;
   // request is the text of the request that started the job, cut to 4096 bytes.
   string request = 2;
   // agents are the agents that the job's runs report, each once.
   repeated AgentRef agents = 3;
-  // route is the last route that a run of the job reported. It is unset when no
-  // run reported one.
-  RunRoute route = 4;
   // cost_usd is what every run's agents cost in US dollars. It is unset when no
   // run reported a cost.
   optional double cost_usd = 5;
@@ -1084,6 +1083,8 @@ message HistoryEntry {
 // Run is one go at a job's pipeline on a runner. A rerun, and the carrying on
 // after an approved gate, are runs of their own.
 message Run {
+  reserved 17;
+  reserved "route";
   string id = 1;
   RunState state = 2;
   // harness is the agent harness the run used.
@@ -1125,42 +1126,11 @@ message Run {
   // request that the runs before it left. The run checked out this head and
   // judged it.
   string head_sha = 16;
-  // route is how the run's agent said it did its work, from the route.json it
-  // left. It belongs to the run, not to one step. It is unset when the run
-  // left none, or did not end.
-  RunRoute route = 17;
   // home_repository is the project's home repository, which the run got a
   // read-only clone of. It is empty when it got none.
   string home_repository = 18;
   // home_sha is the commit of home_repository the run got.
   string home_sha = 19;
-}
-
-// RunRoute is the route.json a run's agent left. It names the core skill's
-// playbook that the agent followed and why. It also names the principles that
-// changed a decision, and the checks that the agent ran. The screens it changed are in the pull request. A route.json that is
-// not valid leaves only invalid.
-message RunRoute {
-  // playbook names the playbook, as its file in skills/core/playbooks does.
-  string playbook = 1;
-  string playbook_title = 2;
-  // reason says why the playbook fit the job.
-  string reason = 3;
-  // principles are the principles that changed a decision, in the agent's
-  // order.
-  repeated RoutePrinciple principles = 4;
-  // checks are the commands the agent ran to check its work.
-  repeated string checks = 5;
-  // invalid says why route.json is not valid. It is empty when it is.
-  string invalid = 6;
-}
-
-// RoutePrinciple is one of the core skill's principles.
-message RoutePrinciple {
-  // name names the principle, as its file in skills/core/references/principles
-  // does.
-  string name = 1;
-  string title = 2;
 }
 
 // RunReport is what a run said about its work when it ended.

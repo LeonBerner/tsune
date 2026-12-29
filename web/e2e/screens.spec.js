@@ -22,7 +22,6 @@ export const screens = [
   { name: "job-gate-no-repository", hash: "#/jobs/j_gate", scenario: "gate-no-repository", themes },
   { name: "job-review", hash: "#/jobs/j_review", themes },
   { name: "job-done", hash: "#/jobs/j_done", themes },
-  { name: "job-done-route", hash: "#/jobs/j_done", click: "implement", tab: "Route", shows: "[data-route]", themes },
   { name: "job-failed", hash: "#/jobs/j_failed", themes },
   { name: "push-held-home", hash: "#/home", scenario: "push-held", themes },
   { name: "push-held-job", hash: "#/jobs/j_held", scenario: "push-held", themes },

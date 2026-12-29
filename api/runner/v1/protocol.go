@@ -49,9 +49,6 @@ type Completion struct {
 	// Change is what the job's branch held beyond the commit it started from
 	// when the run ended. It is nil when the workspace had no git repository.
 	Change *Change `json:"change,omitempty"`
-	// Route is the route.json the run's agent left, whatever way the run ended.
-	// It is nil when the run left none.
-	Route *Route `json:"route,omitempty"`
 	// CheckCause is why the failed check the run was sent to fix failed, as
 	// its agent said in check-cause.json, when that ended the run. It is nil
 	// for any other end.

@@ -290,7 +290,7 @@ const fileName = `[A-Za-z0-9][A-Za-z0-9_.-]*`
 
 // FilePath is the form of a factory file a run carries. It is a file in
 // agents/, prompts/ or scripts/, or a file at any depth in one skill's folder
-// under skills/, such as skills/core/playbooks/bug-fix.md.
+// under skills/, such as skills/money/references/rounding.md.
 var FilePath = regexp.MustCompile(`^((agents|prompts|scripts)/` + fileName + `|skills/` + fileName + `(/` + fileName + `)+)$`)
 
 // ValidRunID reports whether value has the form run_ and 24 hex characters.

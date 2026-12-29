@@ -151,18 +151,6 @@ func removeControlFile(directory, name string) {
 	}
 }
 
-func runRoute(control string) *runnerv1.Route {
-	body, err := readControlBytes(control, contract.RouteFile, runnerv1.MaxControlFileBytes)
-	if err != nil {
-		return &runnerv1.Route{Invalid: err.Error()}
-	}
-	if body == nil {
-		return nil
-	}
-	route := contract.ReportRoute(body)
-	return &route
-}
-
 func runHoldout(control string) *runnerv1.Holdout {
 	body, err := readControlBytes(control, contract.HoldoutFile, runnerv1.MaxControlFileBytes)
 	if err != nil || body == nil {

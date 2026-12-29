@@ -420,8 +420,6 @@ A job reads as runs, then steps, then what the picked step did.
   runs and the step panel. On a phone the decision therefore leads the page.
 - **The pick.** Until a person picks a step, the panel shows the step that runs, that waits on a
   person, or that stopped the latest run. A tab that the step does not have shows its log.
-- **The route.** The route belongs to the run and not to a step. The tab says so, and every agent
-  step of the run shows the same route.
 - **A gate before a trigger step.** When the step reads a file, the gate lists every job that an
   approval starts, with its whole prompt, before **Approve**.
 - **The change at a gate.** A diff has no hue, because a hue is a state. An added line has the hover

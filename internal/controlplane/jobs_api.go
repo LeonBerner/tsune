@@ -508,7 +508,6 @@ func runMessage(run record.Run) *tsunev1.Run {
 	if report := run.Report; report != nil {
 		message.Report = &tsunev1.RunReport{Outcome: report.Outcome, Summary: report.Summary, FailedStep: report.FailedStep}
 	}
-	message.Route = routeMessage(run.Route)
 	for _, stage := range run.Stages {
 		message.Steps = append(message.Steps, &tsunev1.StepResult{
 			Name:          stage.Name,
@@ -534,17 +533,6 @@ func stepProgress(steps []engine.StepState) []*tsunev1.StepProgress {
 		progress = append(progress, &tsunev1.StepProgress{Name: step.Name, State: stepState(step.State), StartedAt: timestamp(step.StartedAt), Duration: millis(step.DurationMillis), Error: step.Error, RunId: step.RunID})
 	}
 	return progress
-}
-
-func routeMessage(route *runnerv1.Route) *tsunev1.RunRoute {
-	if route == nil {
-		return nil
-	}
-	message := &tsunev1.RunRoute{Playbook: route.Playbook, PlaybookTitle: route.PlaybookTitle, Reason: route.Reason, Checks: route.Checks, Invalid: route.Invalid}
-	for _, principle := range route.Principles {
-		message.Principles = append(message.Principles, &tsunev1.RoutePrinciple{Name: principle.Name, Title: principle.Title})
-	}
-	return message
 }
 
 // The runner's report is untrusted.

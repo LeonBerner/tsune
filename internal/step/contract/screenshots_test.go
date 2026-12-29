@@ -53,7 +53,7 @@ func TestReadScreensTakesOneObjectWithTheListOfScreens(t *testing.T) {
 		{name: "not JSON", body: `screens: []`, wantErr: "screenshots.json is not valid JSON"},
 		{name: "empty", body: ``, wantErr: "screenshots.json is not valid JSON"},
 		{name: "a bare list", body: `[]`, wantErr: "screenshots.json is not valid JSON"},
-		{name: "unknown field", body: `{"screens":[],"playbook":"frontend"}`, wantErr: `unknown field "playbook"`},
+		{name: "unknown field", body: `{"screens":[],"title":"Jobs"}`, wantErr: `unknown field "title"`},
 		{name: "two objects", body: `{"screens":[]} {"screens":[]}`, wantErr: "screenshots.json must hold one JSON object"},
 		{name: "file too big", body: `{"screens":[]}` + strings.Repeat(" ", 64<<10), wantErr: "screenshots.json is larger than 64 KiB"},
 	} {

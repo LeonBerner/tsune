@@ -129,11 +129,6 @@ func (v jobViews) foundJob(ctx context.Context, record record.Job) (*tsunev1.Fou
 		CostUsd: figures.Cost,
 		Url:     v.engine.JobURL(record.ID),
 	}
-	for _, run := range history {
-		if run.Route != nil && run.Route.Invalid == "" {
-			found.Route = routeMessage(run.Route)
-		}
-	}
 	return found, nil
 }
 

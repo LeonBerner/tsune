@@ -212,7 +212,7 @@ const listQueuedRuns = `-- name: ListQueuedRuns :many
 SELECT id, job_id, kind, reviewer, harness, runner, status, tokens, cost, report, started_at, ended_at,
   CAST(CASE WHEN EXISTS(SELECT 1 FROM run_patches WHERE run_patches.run = runs.id) THEN 1 ELSE 0 END AS BIGINT) AS has_patch,
   CAST(CASE WHEN EXISTS(SELECT 1 FROM run_checkpoints WHERE run_checkpoints.run = runs.id) THEN 1 ELSE 0 END AS BIGINT) AS has_checkpoint,
-  failed_step, resume_from_step, checkpoint_run_id, cancel_requested_at, factory_snapshot, head_sha, queued_at, queue_timeout_at, route, home_repo, home_sha, steps
+  failed_step, resume_from_step, checkpoint_run_id, cancel_requested_at, factory_snapshot, head_sha, queued_at, queue_timeout_at, home_repo, home_sha, steps
 FROM runs
 WHERE status = $1 AND kind = 'agent' AND harness IN (SELECT jsonb_array_elements_text(CAST(CAST($2 AS TEXT) AS JSONB)))
 ORDER BY seq ASC, id ASC LIMIT CAST($4 AS BIGINT) OFFSET CAST($3 AS BIGINT)
@@ -260,7 +260,6 @@ func (q *Queries) ListQueuedRuns(ctx context.Context, arg ListQueuedRunsParams) 
 			&i.HeadSha,
 			&i.QueuedAt,
 			&i.QueueTimeoutAt,
-			&i.Route,
 			&i.HomeRepo,
 			&i.HomeSha,
 			&i.Steps,

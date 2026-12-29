@@ -23,7 +23,7 @@ What shipped:
   skills work in any harness.
 - **The router.** The `core` skill, with eight playbooks and nine principles (#226, #227, #239).
   The implement agent also wrote its route to `route.json`, and the pull request showed it. #1060
-  removed both.
+  and #1061 removed the route.
 - **Formal checks.** `tsune verify` runs the checks under `.tsune/verify/` that a change
   touches, and `tsune merge` holds the pull request when one fails or drifted (#240). Four
   checks of Tsune's own core came first (#243, #244, #245, #246).
@@ -41,7 +41,6 @@ nobody built that yet. This record describes the program of today. After the cha
 | Part of this record | After ADR 0041 is built |
 | --- | --- |
 | The `core` skill with its playbooks and principles, and its two modes | They hold, in a template that a person can copy. The `tsune` program has no skill |
-| `route.json`, which the runner still reads, and the closed sets of names in `internal/step/contract/route.go` | They go away |
 | The merge gate and publish stay outside the router | This holds |
 | The verify step is opt-in, and how Tsune checks `jobs.Decide` and its concurrent parts | This holds |
 | The measurement of #207 | It measures the template |
@@ -65,10 +64,8 @@ costs each session a line of context in the harness, and the agent reaches a pri
 through the router (#226). The router's index has one line per principle, which names its
 trigger.
 
-`contract.ParseRoute` takes principle and playbook names from closed sets in `internal/step/contract/route.go`.
-`TestRouteNamesMatchTheCoreSkill` holds those sets to the files under `skills/core`. A new
-principle goes in only when the eval in #207 shows it helps. It adds its file, its line in the
-router and its name in `route.go` in one change.
+Until #1061, the program had a fixed list of the playbooks and the principles, to check the route. A new principle goes
+in only when the eval in #207 shows it helps. It adds its file and its line in the router in one change.
 
 ### 2. The verify step is opt-in, in the recipe `formal-verify`
 
@@ -146,9 +143,7 @@ fix (#239). Tsune measured both, with one run each.
 
 ## Consequences
 
-- A change to the playbooks or the principles touches the files under `skills/core` and the
-  closed sets in `internal/step/contract/route.go` together. A playbook that a team adds to its own factory
-  shows as not valid in the route until Tsune ships it.
+- The files under `skills/core` are the only list of the playbooks and the principles.
 - `skills` is a data-only package that `internal/factory` can import, like `examples`. A file in the factory of
   a person replaces the built-in one.
 - With `formal-verify`, every change to code that a check covers goes to a person. The change

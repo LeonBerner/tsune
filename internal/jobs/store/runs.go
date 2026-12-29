@@ -51,12 +51,6 @@ func toRun(row sqlitedb.GetRunRow) (record.Run, error) {
 			return record.Run{}, fmt.Errorf("decode stored report: %w", err)
 		}
 	}
-	if row.Route.Valid {
-		run.Route = &runnerv1.Route{}
-		if err := json.Unmarshal([]byte(row.Route.String), run.Route); err != nil {
-			return record.Run{}, fmt.Errorf("decode stored route: %w", err)
-		}
-	}
 	var err error
 	if run.Steps, err = decodeSteps(row.Steps); err != nil {
 		return record.Run{}, err

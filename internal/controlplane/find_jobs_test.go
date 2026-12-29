@@ -36,7 +36,6 @@ func TestFindJobsByCommitNamesTheJobAndWhyItRan(t *testing.T) {
 		State:  string(runs.Succeeded),
 		Report: &runnerv1.Report{Outcome: runnerv1.OutcomePRReady, Summary: "Opened PR #7."},
 		Cost:   &cost,
-		Route:  &runnerv1.Route{Playbook: "bugfix", PlaybookTitle: "Fix a bug", Reason: "The upload fails."},
 		Stages: []runnerv1.StageResult{
 			{Name: "build", State: string(runs.Succeeded), Agents: []runnerv1.Agent{builder, {Name: "reviewer", ReportedOptions: runnerv1.ReportedOptions{Harness: "codex"}}}},
 			{Name: "fix", State: string(runs.Succeeded), Agents: []runnerv1.Agent{builder}},
@@ -69,7 +68,7 @@ func TestFindJobsByCommitNamesTheJobAndWhyItRan(t *testing.T) {
 		t.Fatalf("jobs = %v, want %s once", found.Jobs, id)
 	}
 	job := found.Jobs[0]
-	if job.Job.Id != id || job.Job.CreatedBy != planetest.OperatorName || job.Url != "https://tsune.example.com/#/jobs/"+id || job.GetCostUsd() != cost || job.Route.GetPlaybook() != "bugfix" {
+	if job.Job.Id != id || job.Job.CreatedBy != planetest.OperatorName || job.Url != "https://tsune.example.com/#/jobs/"+id || job.GetCostUsd() != cost {
 		t.Errorf("job = %v", job)
 	}
 	if len(job.Request) != foundRequestSize || !strings.HasPrefix(job.Request, "Retry the upload. ") {

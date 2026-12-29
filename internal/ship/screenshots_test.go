@@ -187,9 +187,8 @@ func TestScreenshotsThatCannotBeShownSayWhy(t *testing.T) {
 
 func TestABodyWithoutScreensStaysAsItIs(t *testing.T) {
 	for name, file := range map[string][2]string{
-		"no file":              {},
-		"no screens":           {contract.ScreenshotsFile, `{"screens":[]}`},
-		"screens in the route": {contract.RouteFile, `{"playbook":"frontend","reason":"r","screens":[{"name":"Jobs","light":"jobs-light.png","dark":"jobs-dark.png"}]}`},
+		"no file":    {},
+		"no screens": {contract.ScreenshotsFile, `{"screens":[]}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			control := t.TempDir()

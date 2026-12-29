@@ -188,15 +188,7 @@ var completion = Completion{
 	Warm:        WarmBuilt,
 	Triggers:    []TriggerRequest{{Step: "docs", Pipeline: "docs", Vars: map[string]string{"topic": "api"}, Jobs: []LinkedJob{{Repo: "acme/storefront", Title: "Show the currency", Prompt: "Show the currency next to each price.", Pipeline: "default", Vars: map[string]string{"topic": "api"}, OnPR: []LinkedJob{{Repo: "acme/mobile", Prompt: "Read the currency."}}, OnMerge: []LinkedJob{{Repo: "acme/docs", Prompt: "Document the currency."}}}}}},
 	Change:      &Change{BaseSHA: "5555555555555555555555555555555555555555", Files: 3, Additions: 40, Deletions: 7, HeadSHA: "1111111111111111111111111111111111111111"},
-	Route: &Route{
-		Playbook:      "bug-fix",
-		PlaybookTitle: "Bug fix",
-		Reason:        "The handler returned 500 for an unknown ID.",
-		Principles:    []RoutePrinciple{{Name: "fix-root-causes", Title: "Fix root causes"}},
-		Checks:        []string{"go test ./internal/webhooks/..."},
-		Invalid:       "route.json has no reason",
-	},
-	CheckCause: &CheckCause{Cause: CauseFlaky, Evidence: "TestDial timed out on main too.", Paths: []string{"net/dial_test.go"}},
+	CheckCause:  &CheckCause{Cause: CauseFlaky, Evidence: "TestDial timed out on main too.", Paths: []string{"net/dial_test.go"}},
 	Reviews: []Review{{
 		Step:    "review",
 		Head:    "6666666666666666666666666666666666666666",

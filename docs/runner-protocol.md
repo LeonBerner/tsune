@@ -119,7 +119,6 @@ field.
 | `gate_step`, `checkpoint` | A `waiting` run sends the gate that paused it and the checkpoint that the job goes on from. With no checkpoint, or at a step that is not a gate of the pipeline, the run fails |
 | `stages` | `stages` holds one `StageResult` for each step of the run, in order and named after the step. A step that never ran is `skipped` |
 | `failed_step` | `failed_step` names the step that failed or timed out |
-| `route` | See [Route](#route) |
 | `check_cause` | See [Check cause](#check-cause) |
 | `reviews` | See [Reviews](#reviews) |
 | `holdout` | See [Held-out tests](#held-out-tests) |
@@ -174,16 +173,6 @@ A gate shows these diffs. The next run applies the same diffs, and makes each co
 `Object`. It then compares the IDs with the names of the commits, `head_sha` and `tree`. It runs no
 step when one differs, or when a commit has no `Object` or the checkpoint no `tree`. A runner in
 another language must do the same.
-
-#### Route
-
-`route` is what the run's agent left in `$TSUNE_DIR/route.json`. The runner reads it once the
-run's steps end, whatever way the run ended. It holds the playbook and each principle by name
-and title, the reason and the checks. When the file is not valid, `invalid` alone says why. A run
-that left no file sends no `route`.
-
-The control plane refuses a completion whose route names no playbook and gives no reason, or does
-both. It also refuses a route larger than 64 KiB.
 
 #### Check cause
 

@@ -47,7 +47,6 @@ func (p *blamePlane) FindJobsByCommit(_ context.Context, request *connect.Reques
 				Job:     &tsunev1.Job{Id: "j_1", Title: "Retry the \x1b[2Jupload", CreatedBy: "ana", Pipeline: "default", CreatedAt: timestamppb.New(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))},
 				Request: "Retry the upload.\n\x1b]0;title\x07It fails on a slow line.",
 				Agents:  []*tsunev1.AgentRef{{Name: "builder", Options: &tsunev1.AgentOptions{Harness: new("claude"), Model: new("opus")}}, {Name: "fixer", Options: &tsunev1.AgentOptions{Harness: new("claude"), Model: new("opus")}}, {Name: "reviewer", Options: &tsunev1.AgentOptions{Harness: new("codex")}}},
-				Route:   &tsunev1.RunRoute{Playbook: "bugfix", PlaybookTitle: "Fix a bug", Reason: "The upload fails."},
 				CostUsd: &cost,
 				Url:     "https://tsune.example.com/#/jobs/j_1",
 			}}
@@ -159,9 +158,6 @@ func TestBlamePrintsJSONForTheLinesAsked(t *testing.T) {
 	code, out, errOut := clone.blame(plane, "--json", "-L", "2,3", "--repo", "git.example.com/team/app")
 	if code != 0 {
 		t.Fatalf("exit = %d: %s", code, errOut)
-	}
-	if strings.Contains(out, "bugfix") {
-		t.Errorf("the JSON names a playbook:\n%s", out)
 	}
 	var got struct {
 		Repository string
