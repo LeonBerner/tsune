@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 )
@@ -115,5 +116,42 @@ func TestAnErrorListsAtMost20Problems(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestEachStepOfARepositoryGetsTheLongestTimeoutOfThePerson(t *testing.T) {
+	for _, test := range []struct {
+		name, one, two string
+		each, together time.Duration
+		fitsInOneHour  bool
+	}{
+		{"two steps of 40 minutes", ", timeout: 40m", ", timeout: 40m", 40 * time.Minute, 80 * time.Minute, true},
+		{"the first step is the longest", ", timeout: 50m", ", timeout: 10m", 50 * time.Minute, time.Hour, true},
+		{"the last step is the longest", ", timeout: 10m", ", timeout: 50m", 50 * time.Minute, time.Hour, true},
+		{"one step has no timeout", ", timeout: 40m", "", 0, 0, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			person := mustFromSources(t, map[string]string{
+				"agents/work.md": workAgent,
+				ownPipeline: "description: Build.\ntimeout: 3h\nwork: [one, two]\nsteps:\n  - {name: checkout, run: checkout.sh, timeout: 5m}\n" +
+					"  - {name: one, agent: work" + test.one + "}\n  - {name: two, agent: work" + test.two + "}\n",
+			})
+			own, _ := person.Pipeline("default")
+			if fits := own.FitsInAToken("default", time.Hour, time.Hour) == nil; fits != test.fitsInOneHour {
+				t.Fatalf("the pipeline of the person fits = %v, want %v", fits, test.fitsInOneHour)
+			}
+			job := mustTake(t, person, "default", map[string]string{ownPipeline: stepsOf("{name: first, agent: work}", "{name: second, agent: work}", "{name: third, agent: work}")})
+			for _, name := range job.Pipeline.Work {
+				if got := time.Duration(stepNamed(t, job.Pipeline, name).TimeoutMillis) * time.Millisecond; got != test.each {
+					t.Errorf("step %s has a timeout of %s, want %s", name, got, test.each)
+				}
+			}
+			if job.Limits.Timeout != test.together {
+				t.Errorf("the steps have %s together, want %s", job.Limits.Timeout, test.together)
+			}
+			if err := job.Pipeline.FitsInAToken("default", time.Hour, time.Hour); (err == nil) != test.fitsInOneHour {
+				t.Errorf("the pipeline of the job fits = %v, want %v: %v", err == nil, test.fitsInOneHour, err)
+			}
+		})
 	}
 }
