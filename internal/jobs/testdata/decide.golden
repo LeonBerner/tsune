@@ -1584,9 +1584,9 @@ working (no answer about its repository files) | repository files unanswered | -
     set UnansweredSince = nil
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append repository_files.unanswered by tsune {"from":"working","to":"failed","reason":"The forge did not answer."}
-    do  post "The forge did not answer. Tsune tried again for 2h. Run the job again later."
+    do  post "The forge did not answer. The first try was 2h ago. Run the job again later."
     do  notify failed
-    do  tell failed "The forge did not answer. Tsune tried again for 2h. Run the job again later."
+    do  tell failed "The forge did not answer. The first try was 2h ago. Run the job again later."
 
 ## waiting
 waiting | run started | illegal: the job is not working

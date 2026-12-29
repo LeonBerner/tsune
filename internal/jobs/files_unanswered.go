@@ -21,8 +21,8 @@ func filesUnanswered(job Job, e FilesUnanswered, now time.Time) (Job, []Effect) 
 		job.UnansweredSince, job.UpdatedAt = &now, now
 		return job, nil
 	}
-	waited := formatDuration(now.Sub(*job.UnansweredSince))
-	message := fmt.Sprintf("%s Tsune tried again for %s. Run the job again later.", Sentence(e.Reason), waited)
+	passed := formatDuration(now.Sub(*job.UnansweredSince))
+	message := fmt.Sprintf("%s The first try was %s ago. Run the job again later.", Sentence(e.Reason), passed)
 	next, effects := move(job, change{state: Failed, message: message}, now, false)
 	return next, withNotice(next, effects)
 }

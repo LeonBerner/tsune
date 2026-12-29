@@ -43,7 +43,7 @@ func TestAJobWaitsTenMinutesForTheFilesOfItsRepository(t *testing.T) {
 			t.Errorf("after %s: job = %+v, effects = %v, err = %v, want no change", after, next, effects, err)
 		}
 	}
-	for after, waited := range map[time.Duration]string{10 * time.Minute: "10m", 11*time.Minute + 20*time.Second: "11m20s"} {
+	for after, waited := range map[time.Duration]string{10 * time.Minute: "10m", 11*time.Minute + 20*time.Second: "11m20s", time.Hour + 2*time.Minute: "1h2m"} {
 		next, effects, err := Decide(job, FilesUnanswered{Reason: tooManyRequests}, now.Add(after))
 		if err != nil {
 			t.Fatal(err)
@@ -53,7 +53,7 @@ func TestAJobWaitsTenMinutesForTheFilesOfItsRepository(t *testing.T) {
 		}
 		logged := Append{Actor: Actor, Body: eventsv1.FilesUnanswered{Move: eventsv1.Move{From: "working", To: "failed"}, Reason: tooManyRequests}}
 		message := lastPost(effects)
-		if !reflect.DeepEqual(effects[0], logged) || !strings.HasPrefix(message, tooManyRequests+". ") || !strings.Contains(message, " "+waited+".") {
+		if !reflect.DeepEqual(effects[0], logged) || !strings.HasPrefix(message, tooManyRequests+". ") || !strings.Contains(message, "The first try was "+waited+" ago.") {
 			t.Errorf("after %s the effects are %v, want the reason of the last try and %s", after, effects, waited)
 		}
 		if !reflect.DeepEqual(effects[len(effects)-2:], []Effect{Notify{NotifyFailed}, Tell{Milestone: MilestoneFailed, Text: message}}) {

@@ -106,7 +106,7 @@ func TestAJobFailsAfterTenMinutesWithNoAnswer(t *testing.T) {
 				later(e, betweenTries)
 			}
 			isSilent(fake, err)
-			stopsSaying(t, e, job, "owner/repo", reason+".", "10m")
+			stopsSaying(t, e, job, "owner/repo", reason+".", "The first try was 10m ago.")
 			leaksNothing(t, strings.Join(messages(t, e, job.ID), "\n"))
 
 			fake.OnRead = nil
