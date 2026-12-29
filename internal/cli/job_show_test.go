@@ -163,7 +163,7 @@ func TestShowSendsNobodyToTheOutputOfAJobWithNoRun(t *testing.T) {
 
 	page.Runs = nil
 	text := requireAnswer(t, planeWith(page).run(t, "show", jobID))
-	wantAll(t, text, "Next          Correct what the reason names. Then run the job again\n")
+	wantAll(t, text, "Next          Read the reason, and correct what you can. Then run the job again\n")
 	if strings.Contains(text, output) {
 		t.Errorf("the job has no output, and show says\n%s", text)
 	}
