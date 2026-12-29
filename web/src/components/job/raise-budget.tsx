@@ -59,6 +59,7 @@ function RaiseBudgetDialog({ job, over, fromStep, onStarted }: { job: Job; over:
 
 export function RaiseBudgetButton({ job, over, fromStep = "", primary = false }: { job: Job; over: OverBudget; fromStep?: string; primary?: boolean }) {
   const [open, setOpen] = useState(false);
+  if (over.scope === "work") return null;
   if (isDaily(over)) return <p className="text-sm text-pretty text-text-secondary" data-daily-budget>{dailyLine(over)}</p>;
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild>
