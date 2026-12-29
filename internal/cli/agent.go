@@ -21,7 +21,8 @@ func newAgentCommand(options *commandOptions) *cobra.Command {
 	return &cobra.Command{
 		Use:   "agent <name>",
 		Short: "Run one of the factory's agents inside a step",
-		Long: "Run the agent in $TSUNE_DIR/agents/<name>.md on the job's prompt.\n\n" +
+		Long: "Run the agent in $TSUNE_DIR/agents/<name>.md on the job's prompt. " +
+			"If the system cannot give a program so long a prompt, the agent does not start.\n\n" +
 			"The agent's system prompt holds these parts, in this order:\n" +
 			"  - where the agent works\n" +
 			"  - when the project has a home repository: where its clone is, to read its AGENTS.md first, and the paths of its docs\n" +
@@ -31,6 +32,8 @@ func newAgentCommand(options *commandOptions) *cobra.Command {
 			"  - each skill in the home repository, with its description and the path of its SKILL.md\n" +
 			"  - the agent file's prompt\n" +
 			"A skill that the step names wins over the home's skill of the same name. The command leaves out a broken skill in the home, with a warning.\n\n" +
+			"With " + contract.RepositoryWorkEnv + ", the command looks for the agent and for each skill in $TSUNE_DIR/" + contract.RepositoryFolder + "/ first. " +
+			"The runner sets it only in a work step of a job that uses the files of its repository. An agent from there cannot set command:.\n\n" +
 			contract.AgentOptionVariables("and") + ", when set, override the " + contract.AgentOptionNames("and") + " from the agent file. " +
 			"A Claude Code agent runs through claude-agent-acp, its Agent Client Protocol adapter, when that is on PATH and the agent file sets no command.\n\n" +
 			"Progress prints as readable lines. The command records the tokens and cost that the agent reports. " +
@@ -38,7 +41,8 @@ func newAgentCommand(options *commandOptions) *cobra.Command {
 			"The command also records an estimate of the agent's context, at four bytes a token. " +
 			"The estimate counts the system prompt, and the CLAUDE.md and AGENTS.md of the workspace and the home repository.\n\n" +
 			"If the step goes past TSUNE_BUDGET, the command stops the agent when its harness reports what it spent. " +
-			"An agent does not start when a budget only in dollars could not hold it, because its harness reports no cost and TSUNE_PRICES has no price for its model.\n\n" +
+			"An agent does not start when a budget only in dollars could not hold it, because its harness reports no cost and TSUNE_PRICES has no price for its model. " +
+			"If the agent or the step comes from the repository, this holds also when the budget has tokens beside the dollars.\n\n" +
 			"The command exits with the agent's exit code. " +
 			"It exits with 75 when the harness's usage limit stopped the agent, so the job waits for the limit to reset and resumes at this step.\n\n" +
 			"When the step has " + forgeauth.AgentTokenEnv + ", the agent gets that token, which only reads, in place of the step's forge token. " +
@@ -90,19 +94,13 @@ func useAgentToken() error {
 }
 
 func agentTurn(control, name string, warn io.Writer) (system, task string, agent harness.Agent, err error) {
-	body, err := os.ReadFile(filepath.Join(control, "agents", name+".md"))
+	files := agentFilesOf(control)
+	settings, ofRepository, err := files.agent(name)
 	if err != nil {
-		return "", "", harness.Agent{}, fmt.Errorf("agent %s is not in the factory's agents/: %w", name, err)
-	}
-	settings, err := contract.ParseAgent(name, string(body))
-	if err != nil {
-		return "", "", harness.Agent{}, fmt.Errorf("agents/%s.md: %w", name, err)
-	}
-	settings, err = settings.WithOptions(contract.AgentOptionsFrom(os.Getenv))
-	if err != nil {
-		return "", "", harness.Agent{}, fmt.Errorf("agents/%s.md with %s applied: %w", name, contract.AgentOptionVariables("and"), err)
+		return "", "", harness.Agent{}, err
 	}
 	agent.Agent = settings
+	agent.DollarsMustHold = ofRepository || os.Getenv(contract.RepositoryWorkEnv) == contract.RepositoryGivesStep
 	if agent.Prices, err = contract.ParsePrices(os.Getenv(contract.PricesEnv)); err != nil {
 		return "", "", harness.Agent{}, err
 	}
@@ -133,7 +131,7 @@ func agentTurn(control, name string, warn io.Writer) (system, task string, agent
 		parts = append(parts, strings.TrimSpace(string(rules)))
 	}
 	named := strings.Fields(os.Getenv(contract.SkillsEnv))
-	skills, err := skillsPrompt(control, named)
+	skills, err := files.skillsPrompt(named)
 	if err != nil {
 		return "", "", harness.Agent{}, err
 	}
@@ -164,22 +162,6 @@ func contextTokens(system string, files []string) int64 {
 		size += info.Size()
 	}
 	return size / 4
-}
-
-func skillsPrompt(control string, names []string) (string, error) {
-	if len(names) == 0 {
-		return "", nil
-	}
-	parts := []string{"The skills of your step. Read each one before you start, and follow it. A path in a skill starts at the folder of the skill."}
-	for _, name := range names {
-		folder := filepath.Join(control, "skills", name)
-		body, err := os.ReadFile(filepath.Join(folder, "SKILL.md"))
-		if err != nil {
-			return "", fmt.Errorf("skill %s, which the step names, is not in the run: %w", name, err)
-		}
-		parts = append(parts, fmt.Sprintf("<skill name=%q folder=%q>\n%s\n</skill>", name, folder, strings.TrimSpace(string(body))))
-	}
-	return strings.Join(parts, "\n\n"), nil
 }
 
 // Codex, Pi and agy load no skills of their own, so every harness gets this list.

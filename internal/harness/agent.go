@@ -18,6 +18,9 @@ type Agent struct {
 	// No agent file sets Prices or Budget: tsune agent takes them from the run.
 	Prices []runnerv1.Price
 	Budget *runnerv1.Budget
+	// DollarsMustHold says that the agent or its step comes from a repository. Then a cap in tokens beside the
+	// dollars does not let an agent start whose cost nobody knows.
+	DollarsMustHold bool
 }
 
 func (a Agent) Run(ctx context.Context, system, prompt string, contextTokens int64, stdout, stderr io.Writer, usagePath string, lookPath func(string) (string, error)) (int, error) {

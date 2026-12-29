@@ -549,8 +549,16 @@ func maskResult(result *runnerv1.Completion, secrets []string) {
 	}
 }
 
-func stepOverrideEnvironment(base []string, step runnerv1.Step) []string {
+func stepOverrideEnvironment(base []string, step runnerv1.Step, work *runnerv1.RepositoryWork) []string {
+	repository := ""
+	if work.HasStep(step.Name) {
+		repository = contract.RepositoryGivesFiles
+		if work.OwnSteps {
+			repository = contract.RepositoryGivesStep
+		}
+	}
 	own := append(contract.AgentOptionEnvironment(step.AgentOptions),
+		contract.Variable{Name: contract.RepositoryWorkEnv, Value: repository},
 		contract.Variable{Name: contract.SkillsEnv, Value: strings.Join(step.Skills, " ")},
 		contract.Variable{Name: "TRACEPARENT", Value: step.TraceParent},
 		// Set by runStep, never inherited.
@@ -608,7 +616,7 @@ func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Ste
 	if err := log.stepStarted(step.Name); err != nil {
 		return Result{}, nil, err
 	}
-	environment, err := withBudget(stepOverrideEnvironment(workspace.Environment, step), budget)
+	environment, err := withBudget(stepOverrideEnvironment(workspace.Environment, step, request.RepositoryWork), budget)
 	if err != nil {
 		return Result{}, nil, err
 	}

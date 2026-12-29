@@ -10,7 +10,7 @@ import (
 )
 
 func (a Agent) unpriced(spec spec) string {
-	if a.Budget == nil || a.Budget.USD == nil || a.Budget.Tokens != nil || !spec.noCost {
+	if a.Budget == nil || a.Budget.USD == nil || a.Budget.Tokens != nil && !a.DollarsMustHold || !spec.noCost {
 		return ""
 	}
 	if _, ok := priceOf(a.Prices, a.Model); ok && a.Model != "" {
@@ -20,7 +20,11 @@ func (a Agent) unpriced(spec spec) string {
 	if model == "" {
 		model = "the model it leaves to " + contract.HarnessTitle(a.Harness)
 	}
-	return fmt.Sprintf("%s reports no cost and prices.yaml has no price for %s, so a budget in dollars cannot hold this agent. Add one, or set budget.tokens.", contract.HarnessTitle(a.Harness), model)
+	remedy := "Add one, or set budget.tokens."
+	if a.DollarsMustHold {
+		remedy = "Add one. The agent or the step comes from the repository, so budget.tokens is not enough."
+	}
+	return fmt.Sprintf("%s reports no cost and prices.yaml has no price for %s, so a budget in dollars cannot hold this agent. %s", contract.HarnessTitle(a.Harness), model, remedy)
 }
 
 type budgetWatch struct {
