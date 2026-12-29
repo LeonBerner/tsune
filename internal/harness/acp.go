@@ -670,11 +670,12 @@ func (l *acpLog) usage(sent bool) *Usage {
 		if usage.Tokens == 0 {
 			usage.Tokens = t.Input + t.Output + t.CachedRead + t.CachedWrite
 		}
-		usage.Input, usage.Output = tokens(t.Input+t.CachedRead+t.CachedWrite), tokens(t.Output)
-		usage.CachedInput = tokens(t.CachedRead)
+		if input := t.Input + t.CachedRead + t.CachedWrite; input+t.Output > 0 {
+			usage.Input, usage.Output, usage.CachedInput = tokens(input), tokens(t.Output), tokens(t.CachedRead)
+		}
 	}
 	if l.cost != nil {
-		usage.Cost = *l.cost
+		usage.addCost(*l.cost)
 	}
 	return l.calls.into(usage)
 }

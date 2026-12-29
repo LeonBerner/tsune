@@ -302,7 +302,7 @@ recorded usage look the same either way.
 - **Cost.** The step records the tokens that the agent reports, and the cost when it reports
   one. When it reports no cost, the last line of the log ends `cost unknown`. The step then gets
   a price from [`prices.yaml`](budgets.md#prices) when the file has the model. With no price, the
-  job page and Insights show the cost as not reported, never as $0.
+  job page and Insights show the cost as not reported, never as $0. The same holds for tokens at a cost of 0.
 - **Stopping.** A step that is cancelled or times out asks the agent to cancel its turn. Tsune
   stops the process five seconds later if it still runs.
 - **Overrides.** A pipeline, a step or a job can switch an `acp` agent to another harness, which
