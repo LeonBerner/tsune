@@ -327,6 +327,8 @@ What happens when something is wrong:
 - **A forge that does not answer**, or that got too many requests, makes the job wait. The forge has 2 minutes to send
   all files. Tsune tries again 30 seconds after each try, and `tsune job show` says until when. If no try works for
   10 minutes, the job fails. Run it again later.
+- **A login that GitHub does not take**, or a missing token, makes the job wait in the same way. The token of a GitHub App
+  that just ran out gives the same error, and then the next try helps. If the job fails, check the login of Tsune.
 - **A forge that refuses** fails the job at once. Give Tsune access to the repository first.
 
 Some files stop each job of the repository, although no step uses them. This holds for a pipeline with `work: []` too,
@@ -361,7 +363,7 @@ The factory does not load if the list breaks one of these rules. The error names
 
 These rules keep your checks, gates and scripts out of the reach of a repository.
 [ADR 0041](adr/0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md#a-repository-fills-only-the-work-part) has the
-reasons, and says what does not exist yet.
+reasons.
 
 ## Extends
 
