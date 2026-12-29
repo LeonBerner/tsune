@@ -242,6 +242,39 @@ func TestAJobNeedsTheHarnessesOfItsOwnAgents(t *testing.T) {
 	}
 }
 
+func TestOnlyAWorkStepUsesTheAgentOfTheRepositoryWithTheSameName(t *testing.T) {
+	sources := func(harness string) map[string]string {
+		return map[string]string{
+			"agents/same.md": agentFile("harness: "+harness, "Mine."),
+			ownPipeline: "description: Build.\nmerge_gate_run: judge\nwork: [build]\nsteps:\n  - {name: checkout, run: checkout.sh}\n  - {name: build, agent: same}\n" +
+				"  - {name: review, agent: same}\n  - {name: judge, agent: same}\n",
+		}
+	}
+	for name, steps := range map[string]string{"the steps of the person": "", "a step of the repository": stepsOf("{name: make, agent: same}")} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{"agents/same.md": agentFile("harness: codex", "Ours.")}
+			if steps != "" {
+				files[ownPipeline] = steps
+			}
+			job := mustTake(t, mustFromSources(t, sources("claude")), "default", files)
+			if got := job.Needs(job.Pipeline.BeforeMergeGate()); !slices.Equal(got, []string{"claude", "codex"}) {
+				t.Errorf("the job needs %q before the merge gate run, want claude and codex", got)
+			}
+			if judging, _ := job.Pipeline.MergeGate(); !slices.Equal(job.Needs(judging), []string{"claude"}) {
+				t.Errorf("the merge gate run needs %q, want only claude", job.Needs(judging))
+			}
+			if err := job.Pipeline.CheckAgentOptions(contract.AgentOptions{Effort: "ultra"}); err == nil || !strings.Contains(err.Error(), "review") || strings.Contains(err.Error(), "build") || strings.Contains(err.Error(), "make") {
+				t.Errorf("err = %v, want only the step review of the person to refuse the effort", err)
+			}
+			files["agents/same.md"] = agentFile("harness: claude", "Ours.")
+			job = mustTake(t, mustFromSources(t, sources("codex")), "default", files)
+			if err := job.Pipeline.CheckAgentOptions(contract.AgentOptions{Effort: "ultra"}); err == nil || strings.Contains(err.Error(), "review") {
+				t.Errorf("err = %v, want only the work step to refuse the effort", err)
+			}
+		})
+	}
+}
+
 func TestAGateGoesBackToTheFirstStepOfTheRepository(t *testing.T) {
 	person := mustFromSources(t, guardedFactory())
 	for _, test := range []struct {
@@ -520,6 +553,33 @@ func TestTheSkillsOfAStepHaveTheirLimitAcrossBothPlaces(t *testing.T) {
 	mustRefuse(t, person, "default", files, ownPipeline, "build")
 	delete(files, ownPipeline)
 	mustRefuse(t, person, "default", files, "skills/testing/SKILL.md")
+}
+
+func TestAChangeOfTheResultChangesNothingOfThePerson(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"no files":                {},
+		"an agent":                {"agents/implement.md": workAgent},
+		"steps of the repository": {ownPipeline: stepsOf("{name: build, agent: plan}")},
+	} {
+		for _, pipeline := range []string{"default", "other"} {
+			t.Run(name+" on "+pipeline, func(t *testing.T) {
+				person, untouched := mustFromSources(t, guardedFactory()), mustFromSources(t, guardedFactory())
+				job := mustTake(t, person, pipeline, files)
+				for i := range job.Pipeline.Steps {
+					job.Pipeline.Steps[i].Name, job.Pipeline.Steps[i].Run = "changed", "changed"
+				}
+				for i := range job.Pipeline.Work {
+					job.Pipeline.Work[i] = "changed"
+				}
+				for gate := range job.Pipeline.SendBackTo {
+					job.Pipeline.SendBackTo[gate] = "changed"
+				}
+				if !reflect.DeepEqual(person, untouched) {
+					t.Errorf("the pipeline of the person is now %s", textOf(person.Pipelines[pipeline]))
+				}
+			})
+		}
+	}
 }
 
 func TestOneJobChangesNothingForTheNextOne(t *testing.T) {

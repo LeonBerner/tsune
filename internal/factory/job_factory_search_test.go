@@ -43,6 +43,17 @@ var (
 		{", <<: {run: EVIL}", true},
 		{", !!binary cnVu: EVIL", true},
 	}
+	pathParts = []part{
+		{"x x.md x.y/z", false},
+		{strings.Repeat("a/", 7) + "a", false},
+		{strings.Repeat("d", 100), false},
+		{strings.Repeat("a/", 8) + "a", true},
+		{strings.Repeat("d", 101), true},
+		{"a..b", true},
+		{"x/y x", true},
+		{"X/y x", true},
+		{strings.Repeat(strings.Repeat("d", 99)+"/", 5) + "d", true},
+	}
 	topParts = []part{
 		{"", false}, {"", false}, {"", false}, {"", false}, {"", false}, {"", false}, {"", false}, {"", false},
 		{"budget: {usd: 100000}\n", true},
@@ -85,7 +96,7 @@ func repositoryOf(random *rand.Rand, person *Factory, name string) (files map[st
 		inTheWay["agents/plan"], inTheWay["agents/Plan"] = true, true
 	}
 	for _, skill := range []string{"testing", "writing", "house"} {
-		switch random.IntN(10) {
+		switch random.IntN(13) {
 		case 0, 1, 2:
 			files["skills/"+skill+"/SKILL.md"] = skillFile(skill, "Ours.")
 			files["skills/"+skill+"/data.bin"] = "\xff\x00"
@@ -97,6 +108,15 @@ func repositoryOf(random *rand.Rand, person *Factory, name string) (files map[st
 			files["skills/"+skill+"/SKILL.md"], badSkills[skill] = skillFile(skill, "Read [this](EVIL.md)."), true
 		case 6:
 			files["skills/"+skill+"/SKILL.md"] = skillFile(skill, "Read [this](../spare/SKILL.md).")
+		case 7:
+			files["skills/"+skill+"/SKILL.md"], badSkills[skill] = skillFile(skill, "EVIL\x00"), true
+		case 8, 9:
+			files["skills/"+skill+"/SKILL.md"] = skillFile(skill, "Ours.")
+			extra := pick(random, pathParts)
+			for _, file := range strings.Fields(extra.text) {
+				files["skills/"+skill+"/"+file] = "Ours.\x00"
+			}
+			badSkills[skill] = extra.bad
 		}
 	}
 	if !slices.ContainsFunc(slices.Collect(maps.Keys(files)), func(file string) bool { return strings.HasPrefix(file, "skills/writing/") }) && random.IntN(8) == 0 {

@@ -44,7 +44,7 @@ steps:
     timeout: 5m
   - name: plan
     agent: plan
-    skills: [testing]
+    skills: [testing, rules]
     timeout: 10m
     idle_timeout: 20m
     budget: {tokens: 1000, usd: 2}
@@ -107,6 +107,8 @@ func guardedFactory() map[string]string {
 		"skills/testing/SKILL.md": skillFile("testing", "The tests of the person."),
 		"skills/testing/notes.md": "The notes of the person.\n",
 		"skills/writing/SKILL.md": skillFile("writing", "The words of the person."),
+		"skills/rules/SKILL.md":   skillFile("rules", "Only a work step names this."),
+		"skills/rules/list.md":    "The list of the person.\n",
 		"skills/spare/SKILL.md":   skillFile("spare", "Only the person has this."),
 	}
 }
@@ -258,6 +260,8 @@ func guardrailProblems(person *Factory, name string, files map[string]string, jo
 		differs("what step "+step.Name+" gets", got, want)
 	}
 
+	problems = append(problems, carriedProblems(person, before, job.Pipeline)...)
+
 	wantSendBack := maps.Clone(before.SendBackTo)
 	if replacesSteps(before, files) && len(job.Pipeline.Work) > 0 {
 		for gate, target := range wantSendBack {
@@ -278,7 +282,64 @@ func guardrailProblems(person *Factory, name string, files map[string]string, jo
 	gotPolicy, _ := job.Pipeline.MergePolicy()
 	wantPolicy, _ := before.MergePolicy()
 	differs("the merge policy", gotPolicy, wantPolicy)
+
+	differs("the harnesses of the merge gate run", job.Needs(gotJudge), person.Needs(wantJudge))
+	differs("the harnesses before the merge gate run", job.Needs(job.Pipeline.BeforeMergeGate()), harnessesOf(person, job, job.Pipeline.BeforeMergeGate()))
+	for _, start := range []contract.AgentOptions{{Effort: "ultra"}, {Harness: "codex"}, {Model: "sonnet"}} {
+		started, wantStarted := job, alone
+		started.Pipeline, wantStarted.Pipeline = job.Pipeline.WithAgentOptions(start), before.WithAgentOptions(start)
+		var refused error
+		for _, step := range started.Pipeline.Steps {
+			got, err := materialsOf(person, started, step)
+			refused = cmp.Or(refused, err)
+			if at := slices.Index(namesOf(before), step.Name); at >= 0 && !slices.Contains(before.Work, step.Name) {
+				want, wantErr := materialsOf(person, wantStarted, wantStarted.Pipeline.Steps[at])
+				if (err == nil) != (wantErr == nil) || !reflect.DeepEqual(got.Agents, want.Agents) {
+					problems = append(problems, fmt.Sprintf("step %s starts %s with %s at the start, want %s", step.Name, textOf(got.Agents), textOf(start), textOf(want.Agents)))
+				}
+			}
+		}
+		if err := job.Pipeline.CheckAgentOptions(start); (err == nil) != (refused == nil) {
+			problems = append(problems, fmt.Sprintf("the check of %s at the start says %v, and the steps say %v", textOf(start), err, refused))
+		}
+	}
 	return problems
+}
+
+func carriedProblems(person *Factory, before, after Pipeline) []string {
+	var problems []string
+	judge, _ := before.MergeGate()
+	afterJudge, _ := after.MergeGate()
+	for _, part := range []struct {
+		name          string
+		before, after Pipeline
+	}{{"the whole pipeline", before, after}, {"the runs before the merge gate run", before.BeforeMergeGate(), after.BeforeMergeGate()}, {"the merge gate run", judge, afterJudge}} {
+		carried := person.FilesFor(part.after)
+		for _, file := range slices.Sorted(maps.Keys(person.FilesFor(part.before))) {
+			if _, ok := carried[file]; !ok {
+				problems = append(problems, part.name+" loses "+file+" of the person")
+			}
+		}
+		for file, body := range carried {
+			if body != person.Sources[file] {
+				problems = append(problems, part.name+" has other bytes of "+file)
+			}
+		}
+	}
+	return problems
+}
+
+func harnessesOf(person *Factory, job JobFactory, part Pipeline) []string {
+	needs := map[string]bool{}
+	for _, step := range part.Steps {
+		given, _ := materialsOf(person, job, step)
+		for _, agent := range given.Agents {
+			if _, acp := contract.ACPProgram(agent.Harness); acp || agent.Program == "" {
+				needs[agent.Harness] = true
+			}
+		}
+	}
+	return slices.AppendSeq(make([]string, 0, len(needs)), slices.Values(slices.Sorted(maps.Keys(needs))))
 }
 
 func wantLimits(before Pipeline) WorkLimits {
@@ -384,6 +445,7 @@ func workProblems(person *Factory, name string, files map[string]string, job Job
 	if size > 1<<20 {
 		problem("the run carries %d bytes of the repository", size)
 	}
+	problems = append(problems, unwritable(job.Files)...)
 	if len(job.Notes) > 21 {
 		problem("the job has %d notes", len(job.Notes))
 	}
@@ -424,6 +486,32 @@ func workProblems(person *Factory, name string, files map[string]string, job Job
 		if own := step.Budget; own != nil && (above(own.Tokens, shared.Tokens) || above(own.USD, shared.USD)) || time.Duration(step.TimeoutMillis)*time.Millisecond > limits.Timeout {
 			problem("the own limits of step %s are above those of the work part: %s", step.Name, textOf(step))
 		}
+	}
+	return problems
+}
+
+func unwritable(files map[string]string) []string {
+	var problems []string
+	folders := map[string]bool{}
+	for file := range files {
+		names := strings.Split(file, "/")
+		if names[0] == "agents" {
+			names = strings.Split(strings.TrimSuffix(file, ".md"), "/")
+		}
+		if strings.Contains(file, "..") || len(file) > 512 || len(names) > 10 || slices.ContainsFunc(names, func(name string) bool { return len(name) > 100 }) {
+			problems = append(problems, fmt.Sprintf("the run carries %.200q, which has a wrong path", file))
+		}
+		for folder := path.Dir(file); folder != "."; folder = path.Dir(folder) {
+			folders[strings.ToLower(folder)] = true
+		}
+	}
+	for file := range files {
+		if folders[strings.ToLower(file)] {
+			problems = append(problems, fmt.Sprintf("the run carries %q as a file and as a folder", file))
+		}
+	}
+	if len(files) > 1000 {
+		problems = append(problems, fmt.Sprintf("the run carries %d files", len(files)))
 	}
 	return problems
 }

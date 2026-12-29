@@ -138,6 +138,44 @@ func TestCheckoutIsNoWorkStepAlsoWithNoMergeGateRun(t *testing.T) {
 	}
 }
 
+func TestAWorkPartThatAGateGoesBackToDoesNotStartThePipeline(t *testing.T) {
+	const both = "  - {name: plan, agent: work}\n  - {name: implement, agent: work}\n"
+	const checkout, end = "  - {name: checkout, run: checkout.sh}\n", "  - {name: end, run: end.sh}\n"
+	for _, test := range []struct {
+		name, work, steps string
+		refused           bool
+	}{
+		{"the gate goes back to the last agent step before it", "[plan, implement]", both + "  - {name: ask, gate: Go on?}\n" + end, true},
+		{"the gate names a step of the work part", "[plan, implement]", both + "  - {name: look, agent: work}\n  - {name: ask, gate: {message: Go on?, send_back_to: implement}}\n" + end, true},
+		{"only the second gate goes back into it", "[plan, implement]", both + "  - {name: look, run: look.sh}\n  - {name: first, gate: {message: Go on?, send_back_to: look}}\n  - {name: ask, gate: {message: Go on?, send_back_to: implement}}\n" + end, true},
+		{"the checkout comes first", "[plan, implement]", checkout + both + "  - {name: ask, gate: Go on?}\n" + end, false},
+		{"the first step is outside the work part", "[implement]", both + "  - {name: ask, gate: Go on?}\n" + end, false},
+		{"the gate goes back to a step after the work part", "[plan, implement]", both + "  - {name: look, agent: work}\n  - {name: ask, gate: Go on?}\n" + end, false},
+		{"the gate goes back to a step after the checkout", "[plan]", "  - {name: plan, agent: work}\n" + checkout + "  - {name: implement, agent: work}\n  - {name: ask, gate: Go on?}\n" + end, false},
+		{"the gate has no way back, because a job started", "[plan, implement]", both + "  - {name: start, trigger: other}\n  - {name: ask, gate: Go on?}\n" + end, false},
+		{"no gate", "[plan, implement]", both + end, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sources := withWork("", "")
+			sources["pipelines/base.yaml"] = "description: Build.\nwork: " + test.work + "\nsteps:\n" + strings.ReplaceAll(test.steps, "Go on?", `"Go on?"`)
+			sources["pipelines/child.yaml"] = "extends: base\ntimeout: 1h\n"
+			_, err := FromSources(sources)
+			if !test.refused {
+				if err != nil {
+					t.Fatalf("the factory does not load: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("the factory loaded")
+			}
+			if text := err.Error(); !strings.Contains(text, "base") || !strings.Contains(text, "ask") || !strings.Contains(text, "plan") && !strings.Contains(text, "implement") {
+				t.Errorf("err = %v, want it to name the pipeline, the gate and the step", err)
+			}
+		})
+	}
+}
+
 func TestAPipelineWithNoCheckoutHasNoPanicInItsMergeGate(t *testing.T) {
 	defer func() {
 		if problem := recover(); problem != nil {

@@ -92,3 +92,33 @@ func TestVeryLargeLimitsOfThePersonDoNotBecomeNone(t *testing.T) {
 		t.Errorf("limits = %s, want the largest ones", textOf(job.Limits))
 	}
 }
+
+func TestTheSumOfVeryManyDollarsStaysANumber(t *testing.T) {
+	const most = ", agent: work, budget: {tokens: 5, usd: 1.7e308}}\n"
+	person := mustFromSources(t, map[string]string{
+		"agents/work.md": workAgent,
+		ownPipeline:      "description: Build.\nwork: [one, two, three]\nsteps:\n  - {name: one" + most + "  - {name: two" + most + "  - {name: three" + most,
+	})
+	job, err := person.WithRepositoryFiles("default", map[string]string{ownPipeline: stepsOf("{name: build, agent: work}")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	budget := job.Limits.Budget
+	if budget == nil || budget.USD == nil || budget.Tokens == nil || *budget.Tokens != 15 {
+		t.Fatalf("the budget is %v, want tokens and dollars", budget)
+	}
+	if err := budget.Validate(); err != nil || *budget.USD < 1.7e308 {
+		t.Errorf("the steps have %v dollars together, want a number that is not below one step: %v", *budget.USD, err)
+	}
+}
+
+func TestAJobTakesAtMost4MebibytesFromItsRepository(t *testing.T) {
+	const file = "skills/house/logo.png"
+	person := mustFromSources(t, guardedFactory())
+	files := map[string]string{"skills/house/SKILL.md": skillFile("house", "Ours.")}
+	size := len(file) + len("skills/house/SKILL.md") + len(files["skills/house/SKILL.md"])
+	files[file] = strings.Repeat("x", 4<<20-size)
+	mustTake(t, person, "default", files)
+	files[file] += "x"
+	mustRefuse(t, person, "default", files, file)
+}

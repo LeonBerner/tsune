@@ -223,6 +223,8 @@ func TestAWorkStepCannotTakeANameThatBelongsToAnother(t *testing.T) {
 		{"an agent step outside the work part", guardedPipeline, []string{"build", "publish"}, "publish"},
 		{"the checkout of the person", guardedPipeline, []string{"checkout"}, "checkout"},
 		{"checkout, which the runner knows, if the person has none", cloned, []string{"checkout"}, "checkout"},
+		{"a step outside the work part that has a capital letter", strings.Replace(guardedPipeline, "name: publish", "name: Publish", 1), []string{"publish"}, "publish"},
+		{"the same with its capital letter", strings.Replace(guardedPipeline, "name: publish", "name: Publish", 1), []string{"build", "Publish"}, "Publish"},
 		{"another case of a step outside the work part", guardedPipeline, []string{"CHECK"}, "CHECK"},
 		{"another step of the repository", guardedPipeline, []string{"build", "polish", "build"}, "build"},
 		{"another step of the repository in another case", guardedPipeline, []string{"build", "Build"}, "Build"},
@@ -323,6 +325,8 @@ func TestABrokenAgentOrSkillThatTheJobUsesFailsIt(t *testing.T) {
 		{"front matter that does not end", agent, "---\nharness: claude\nSECRET\n", nil},
 		{"no prompt", agent, agentFile("harness: claude", " "), []string{"prompt"}},
 		{"nothing", agent, "", nil},
+		{"a NUL byte in the prompt", agent, agentFile("harness: claude", "Ours\x00."), nil},
+		{"a NUL byte at the end of a skill", skill, skillFile("testing", "Ours.\x00"), nil},
 		{"a file of more than 1 MiB", agent, agentFile("harness: claude", strings.Repeat("x", 1<<20)), nil},
 		{"a skill with no front matter", skill, "SECRET", nil},
 		{"a skill with no description", skill, "---\nname: testing\n---\nSECRET\n", []string{"description"}},
@@ -338,6 +342,49 @@ func TestABrokenAgentOrSkillThatTheJobUsesFailsIt(t *testing.T) {
 			mustRefuse(t, person, "default", files, append(test.wants, test.file)...)
 			files[ownPipeline] = stepsOf("{name: build, agent: implement, skills: [testing]}")
 			mustRefuse(t, person, "default", files, append(test.wants, test.file)...)
+		})
+	}
+}
+
+func TestTheFrontMatterOfASkillHasOnlyPlainKeysAndNoDeepValue(t *testing.T) {
+	const skill = "skills/testing/SKILL.md"
+	person := mustFromSources(t, guardedFactory())
+	front := func(more string) map[string]string {
+		return map[string]string{skill: "---\nname: testing\ndescription: Ours.\n" + more + "\n---\nOurs.\n"}
+	}
+	nested := func(depth int) string {
+		return "more: " + strings.Repeat("[", depth) + "x" + strings.Repeat("]", depth)
+	}
+	mustTake(t, person, "default", front("allowed-tools: [read, write]\nmore: {about: {this: skill}}"))
+	mustTake(t, person, "default", front(nested(5)))
+	for name, more := range map[string]string{
+		"a list as a key":            "? [SECRET]\n: x",
+		"a mapping as a key":         "? {SECRET: x}\n: x",
+		"an empty list as a key":     "? []\n: x",
+		"a list as a key in a value": "more: {? [SECRET] : x}",
+		"a list in 20 lists":         nested(20),
+		"a mapping in 20 mappings":   "more: " + strings.Repeat("{a: ", 20) + "x" + strings.Repeat("}", 20),
+	} {
+		t.Run(name, func(t *testing.T) {
+			mustRefuse(t, person, "default", front(more), skill, "line 4")
+		})
+	}
+}
+
+func TestAnErrorAboutAnAgentOrASkillNamesTheLineOfTheFile(t *testing.T) {
+	const agent, skill = "agents/implement.md", "skills/testing/SKILL.md"
+	person := mustFromSources(t, guardedFactory())
+	for _, test := range []struct{ name, file, body, line string }{
+		{"an unknown key of an agent", agent, "---\nharness: claude\nargs: [SECRET]\n---\nOurs.\n", "line 3"},
+		{"a key twice", agent, "---\nharness: claude\nmodel: opus\neffort: low\nmodel: SECRET\n---\nOurs.\n", "line 5"},
+		{"a value of the wrong form", agent, "---\nharness: claude\n\nmodel: [SECRET]\n---\nOurs.\n", "line 4"},
+		{"a tag in an agent", agent, "---\nharness: claude\nmodel: !!str SECRET\n---\nOurs.\n", "line 3"},
+		{"a tag in a skill", skill, "---\nname: testing\ndescription: Ours.\nmore: !!str SECRET\n---\nOurs.\n", "line 4"},
+		{"an alias in a skill", skill, "---\nname: &a testing\ndescription: *a\n---\nOurs.\n", "line 3"},
+		{"a key that is no text", skill, "---\nname: testing\ndescription: Ours.\n\n5: SECRET\n---\nOurs.\n", "line 5"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			mustRefuse(t, person, "default", map[string]string{test.file: test.body}, test.file, test.line)
 		})
 	}
 }
