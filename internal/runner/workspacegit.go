@@ -120,6 +120,10 @@ func StepProgram(name string) (program, path string, err error) {
 	if program, err = programs.Find(name); err == nil {
 		return program, programs.Path(), nil
 	}
+	var changeable *sandbox.ChangeableError
+	if errors.As(err, &changeable) && slices.Contains(writeFolders(), changeable.Folder) {
+		return "", programs.Path(), fmt.Errorf("%w, because of sandbox.write. Install %s in another folder of the PATH of the runner", err, name)
+	}
 	missing := name + " is not on the PATH of the runner"
 	if len(runFolders()) > 0 {
 		missing += ". Tsune takes no program from the home of the run"
@@ -133,7 +137,11 @@ func ownPrograms(given *sandbox.Programs) *sandbox.Programs {
 	if given != nil {
 		return given
 	}
-	return sandbox.NewPrograms(os.Getenv("PATH"), sandbox.NewChangeable(runFolders()))
+	return sandbox.NewPrograms(os.Getenv("PATH"), sandbox.NewChangeable(append(runFolders(), writeFolders()...)))
+}
+
+func writeFolders() []string {
+	return strings.FieldsFunc(os.Getenv(contract.WriteFoldersEnv), func(r rune) bool { return r == '\n' })
 }
 
 // runFolders has the home only in a step, because it is that of a person

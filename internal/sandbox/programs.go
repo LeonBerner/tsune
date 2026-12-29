@@ -35,13 +35,30 @@ type look struct {
 }
 
 func (l *look) folder(path string) string {
+	if len(l.folders) == 0 {
+		return ""
+	}
 	resolved, links, _ := Follow(path)
+	return cmp.Or(l.of(links), l.around(resolved))
+}
+
+func (l *look) of(links []string) string {
 	for _, link := range links {
 		if folder := l.around(filepath.Dir(link)); folder != "" {
 			return folder
 		}
 	}
-	return l.around(resolved)
+	return ""
+}
+
+// open resolves path like filepath.EvalSymlinks, and refuses one that a step can change.
+func (l *look) open(path string) (resolved string, ok bool) {
+	resolved, links, err := Follow(path)
+	if err != nil || len(l.folders) > 0 && cmp.Or(l.of(links), l.around(resolved)) != "" {
+		return "", false
+	}
+	_, err = os.Stat(resolved)
+	return resolved, err == nil
 }
 
 // around also compares files, because one folder can have two names, such as with a mount.
@@ -96,6 +113,9 @@ func (p *Programs) Path() string { return strings.Join(p.folders, string(os.Path
 
 // LeftOut has the folders of PATH that a step can change.
 func (p *Programs) LeftOut() []string { return slices.Clone(p.leftOut) }
+
+// Changeable has the folders that a step can change.
+func (p *Programs) Changeable() []string { return slices.Clone(p.changeable.folders) }
 
 // A ChangeableError is about a program that is there, and that a step can change.
 type ChangeableError struct{ Program, Folder string }

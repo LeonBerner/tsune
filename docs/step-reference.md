@@ -186,6 +186,7 @@ with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdou
 | `TSUNE_PRICES` | The [prices](budgets.md#prices) of the factory as JSON, or empty when it has none, for `tsune agent` |
 | `TSUNE_BUDGET` | What the step can still spend as JSON, such as `{"tokens":400000}`, for `tsune agent`. Unset when no [budget](budgets.md) caps it |
 | `TSUNE_SECRET_NAMES` | The names in the `env` list of the runner, with a comma between them. `tsune push` holds a change that carries the value of one |
+| `TSUNE_WRITE_FOLDERS` | The paths of [`sandbox.write`](sandbox.md#the-paths-in-sandboxwrite), one to a line. The commands of `tsune` that use the forge token start no program from there. Empty or unset when there is none |
 | `TSUNE_PUSH_ALLOWED_BY` | Who allowed the held push. Set only on the step that the job resumes from |
 | `TSUNE_APPROVED_GATE` | The first gate before the step. Unset when there is none. `tsune push` reads it |
 | `TSUNE_AUTO_MERGE` | `"true"` or `"false"`, from the `auto_merge` of the project when the run starts. Always `"false"` on an eval job |

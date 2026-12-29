@@ -338,6 +338,9 @@ func stepEnvironment(options WorkspaceOptions, control string) ([]string, error)
 	}
 	// After every variable a runner or a job names, so neither stands in for them.
 	environment = append(environment, contract.SecretNamesEnv+"="+strings.Join(options.SecretNames, ","))
+	if options.Programs != nil {
+		environment = append(environment, contract.WriteFoldersEnv+"="+strings.Join(options.Programs.Changeable(), "\n"))
+	}
 	if request.PushGuard != nil {
 		policy, err := json.Marshal(request.PushGuard)
 		if err != nil {
@@ -622,7 +625,7 @@ func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Ste
 				return Result{}, nil, fmt.Errorf("end what the earlier steps left running: %w", err)
 			}
 		}
-		args, environment = mergeCommand(workspace.tsune, step.Run, environment, workspace.Control)
+		args, environment = mergeCommand(workspace.tsune, step.Run, environment, workspace.leftOutOfMerge())
 		var err error
 		if handover, err = openHandoff(); err != nil {
 			return Result{}, nil, err
@@ -654,16 +657,25 @@ func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Ste
 	return result, shipped, err
 }
 
-// A merge step runs tsune itself, with no shell. Its PATH leaves out bin/ and
-// scripts/, so no program that an earlier step put there runs with the pipe.
+// leftOutOfMerge has the folders of PATH where an earlier step can put a program.
+func (w Workspace) leftOutOfMerge() []string {
+	folders := []string{filepath.Join(w.Control, "bin"), filepath.Join(w.Control, "scripts")}
+	if w.Programs != nil {
+		folders = append(folders, w.Programs.LeftOut()...)
+	}
+	return folders
+}
+
+// A merge step runs tsune itself, with no shell. Its PATH leaves out leftOut, so no
+// program that an earlier step put there runs with the pipe.
 // ParseMergeStep already checked the command.
-func mergeCommand(tsune, run string, environment []string, control string) ([]string, []string) {
+func mergeCommand(tsune, run string, environment, leftOut []string) ([]string, []string) {
 	words := strings.Fields(run)
 	environment = slices.Clone(environment)
 	for index, entry := range environment {
 		if value, ok := strings.CutPrefix(entry, "PATH="); ok {
 			kept := slices.DeleteFunc(filepath.SplitList(value), func(directory string) bool {
-				return directory == filepath.Join(control, "bin") || directory == filepath.Join(control, "scripts")
+				return slices.Contains(leftOut, directory)
 			})
 			environment[index] = "PATH=" + strings.Join(kept, string(os.PathListSeparator))
 		}
