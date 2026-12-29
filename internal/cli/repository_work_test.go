@@ -69,6 +69,7 @@ done) > "$turn/path"
 case $(basename "$0") in
 claude) printf '%%s\n' '{"type":"result","num_turns":1,"total_cost_usd":0.5,"usage":{"input_tokens":5}}' ;;
 codex) printf '%%s\n' '{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":0}}' ;;
+pi) printf '%%s\n' '{"type":"message_end","message":{"role":"assistant","usage":{"input":5,"cost":{"total":0}}}}' ;;
 esac
 exit 0
 `
@@ -88,7 +89,7 @@ func newRecordedRuns(t *testing.T) recordedRuns {
 		t.Fatal(err)
 	}
 	programs := map[string]string{"tsune": fmt.Sprintf("#!/bin/sh\nexec env GORACE=%q %s=1 %s=%q %q \"$@\"\n", os.Getenv("GORACE"), asTsuneEnv, refusedEnv, os.Getenv(refusedEnv), testBinary)}
-	for _, name := range []string{"claude", "codex", "note", "unknown-program"} {
+	for _, name := range []string{"claude", "codex", "pi", "note", "unknown-program"} {
 		programs[name] = fmt.Sprintf(recordTurn, r.seen)
 	}
 	for name, body := range programs {
@@ -487,5 +488,24 @@ func TestADollarLimitHoldsWhatTheRepositoryChose(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTheWorkEndsWithTheStepWhoseCostNobodyKnows(t *testing.T) {
+	runs := newRecordedRuns(t)
+	request := withRepositoryFiles(personRun("claude"), "claude")
+	request.Steps = request.Steps[1:3]
+	request.RepositoryWork.Files["agents/build.md"] = []byte("---\nharness: pi\nmodel: local-model-9\n---\nBuild.\n")
+	completion, turns := runs.run(t, request)
+	if completion.State != runner.StateFailed || completion.FailedStep != "implement" || completion.OverBudget != nil || len(turns) != 1 {
+		t.Fatalf("completion = %+v after %d agents, want implement to fail and no agent after it", completion, len(turns))
+	}
+	if stage := completion.Stages[0]; stage.Tokens == nil || *stage.Tokens != 5 || stage.Cost != nil || !stage.CostUnknown {
+		t.Errorf("stage = %+v, want 5 tokens at an unknown cost", stage)
+	}
+	for _, want := range []string{"Pi", "local-model-9", "prices.yaml", "repository"} {
+		if !strings.Contains(completion.Error, want) {
+			t.Errorf("error = %q, want one that names %s", completion.Error, want)
+		}
 	}
 }
