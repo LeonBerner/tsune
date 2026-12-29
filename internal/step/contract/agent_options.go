@@ -128,15 +128,19 @@ func AgentOptionsFrom(getenv func(string) string) AgentOptions {
 	return options
 }
 
+// OptionError is an option with a value that Tsune does not take. Rule says what it takes, without the value.
+type OptionError struct{ Rule, Value string }
+
+func (e OptionError) Error() string { return fmt.Sprintf("%s, not %q", e.Rule, e.Value) }
+
 // An override cannot switch to acp, as it has no command to give.
 func ValidateAgentOptions(over AgentOptions) error {
 	if over.Harness != "" {
-		known, ok := harnessOf(over.Harness)
-		if ok && known.CommandRequired {
+		if NeedsCommand(over.Harness) {
 			return fmt.Errorf("an override cannot switch to %s, as it has no command to give", over.Harness)
 		}
-		if !ok {
-			return fmt.Errorf("harness must be one of %s, not %q", strings.Join(HarnessNames(), ", "), over.Harness)
+		if _, ok := harnessOf(over.Harness); !ok {
+			return OptionError{Rule: "harness must be one of " + strings.Join(HarnessNames(), ", "), Value: over.Harness}
 		}
 		return validateForHarness(over)
 	}
@@ -152,7 +156,7 @@ func validateForHarness(choice AgentOptions) error {
 	case len(known.Efforts) == 0:
 		return fmt.Errorf("harness %s has no effort setting", choice.Harness)
 	case !slices.Contains(known.Efforts, choice.Effort):
-		return fmt.Errorf("effort on harness %s must be one of %s, not %q", choice.Harness, strings.Join(known.Efforts, ", "), choice.Effort)
+		return OptionError{Rule: fmt.Sprintf("effort on harness %s must be one of %s", choice.Harness, strings.Join(known.Efforts, ", ")), Value: choice.Effort}
 	}
 	if choice.Advisor != "" && !known.Advisor {
 		return fmt.Errorf("harness %s has no advisor setting", choice.Harness)
@@ -169,7 +173,7 @@ func validateModel(key, model string) error {
 		return nil
 	}
 	if !modelName.MatchString(model) || strings.HasPrefix(model, "-") {
-		return fmt.Errorf("%s must be letters, digits and . _ : / - and must not start with -, not %q", key, model)
+		return OptionError{Rule: key + " must be letters, digits and . _ : / - and must not start with -", Value: model}
 	}
 	return nil
 }
@@ -181,7 +185,7 @@ func validateForm(choice AgentOptions) error {
 		return err
 	}
 	if choice.Effort != "" && !effortName.MatchString(choice.Effort) {
-		return fmt.Errorf("effort must be one word in lower case, such as low or high, not %q", choice.Effort)
+		return OptionError{Rule: "effort must be one word in lower case, such as low or high", Value: choice.Effort}
 	}
 	return validateModel("advisor", choice.Advisor)
 }

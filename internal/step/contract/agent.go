@@ -22,18 +22,25 @@ type Agent struct {
 
 const fence = "---\n"
 
-func ParseAgent(name, body string) (Agent, error) {
+func SplitAgent(body string) (front, prompt string, err error) {
 	body = strings.ReplaceAll(body, "\r\n", "\n")
 	if !strings.HasPrefix(body, fence) {
-		return Agent{}, errors.New("must start with --- YAML front matter that names its harness")
+		return "", "", errors.New("must start with --- YAML front matter that names its harness")
 	}
 	front, prompt, found := strings.Cut(strings.TrimPrefix(body, fence), "\n"+fence)
 	if !found {
 		front, found = strings.CutSuffix(strings.TrimPrefix(body, fence), "\n---")
 		if !found {
-			return Agent{}, errors.New("front matter is not closed with ---")
+			return "", "", errors.New("front matter is not closed with ---")
 		}
-		prompt = ""
+	}
+	return front, prompt, nil
+}
+
+func ParseAgent(name, body string) (Agent, error) {
+	front, prompt, err := SplitAgent(body)
+	if err != nil {
+		return Agent{}, err
 	}
 	var settings agentFile
 	decoder := yaml.NewDecoder(bytes.NewReader([]byte(front)))
@@ -41,23 +48,12 @@ func ParseAgent(name, body string) (Agent, error) {
 	if err := decoder.Decode(&settings); err != nil && !errors.Is(err, io.EOF) {
 		return Agent{}, fmt.Errorf("front matter: %w", err)
 	}
-	known, ok := lookupHarness(settings.Harness)
-	if !ok {
-		names := make([]string, 0, len(harnesses))
-		for _, each := range harnesses {
-			names = append(names, each.Name)
-		}
-		return Agent{}, fmt.Errorf("harness must be one of %s, not %q", strings.Join(names, ", "), settings.Harness)
-	}
-	options := agentFileOptions(settings)
-	if err := validateForHarness(options); err != nil {
+	agent, err := NewAgent(name, agentFileOptions(settings), prompt)
+	if err != nil {
 		return Agent{}, err
 	}
-	if strings.TrimSpace(prompt) == "" {
-		return Agent{}, errors.New("the prompt after the front matter is empty")
-	}
-	agent := Agent{Name: name, AgentOptions: options, Program: settings.Command, Prompt: strings.TrimSpace(prompt)}
-	if known.CommandRequired {
+	agent.Program = settings.Command
+	if known, _ := lookupHarness(settings.Harness); known.CommandRequired {
 		command := strings.Fields(settings.Command)
 		if len(command) == 0 {
 			return Agent{}, fmt.Errorf("harness %s needs command:, the program that runs the agent and the arguments that make it speak ACP", known.Name)
@@ -71,4 +67,22 @@ func ParseAgent(name, body string) (Agent, error) {
 		}
 	}
 	return agent, nil
+}
+
+// NewAgent is an agent with no program of its own. One on a harness that NeedsCommand cannot run.
+func NewAgent(name string, options AgentOptions, prompt string) (Agent, error) {
+	if _, ok := lookupHarness(options.Harness); !ok {
+		names := make([]string, 0, len(harnesses))
+		for _, each := range harnesses {
+			names = append(names, each.Name)
+		}
+		return Agent{}, OptionError{Rule: "harness must be one of " + strings.Join(names, ", "), Value: options.Harness}
+	}
+	if err := validateForHarness(options); err != nil {
+		return Agent{}, err
+	}
+	if strings.TrimSpace(prompt) == "" {
+		return Agent{}, errors.New("the prompt after the front matter is empty")
+	}
+	return Agent{Name: name, AgentOptions: options, Prompt: strings.TrimSpace(prompt)}, nil
 }

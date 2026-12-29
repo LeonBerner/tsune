@@ -23,17 +23,11 @@ type repositoryFile struct {
 // Files over MaxRepositoryFiles are an error.
 func (s *Store) ForRepository(files map[string]string) (RunSnapshot, error) {
 	sorted := make([]repositoryFile, 0, len(files))
-	size, largest := 0, ""
+	if err := checkRepositorySize("the agents, skills and pipelines in .tsune/", files, MaxRepositoryFiles); err != nil {
+		return RunSnapshot{}, err
+	}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		sorted = append(sorted, repositoryFile{[]byte(name), []byte(files[name])})
-		size += len(name) + len(files[name])
-		if len(files[name]) >= len(files[largest]) {
-			largest = name
-		}
-	}
-	if size > MaxRepositoryFiles {
-		return RunSnapshot{}, fmt.Errorf("the agents, skills and pipelines in .tsune/ must have at most %d KiB together, names included, and they have %d KiB: the largest file is %q with %d KiB",
-			MaxRepositoryFiles>>10, kibibytes(size), ".tsune/"+largest, kibibytes(len(files[largest])))
 	}
 	body, err := json.Marshal(sorted)
 	if err != nil {
@@ -59,6 +53,21 @@ func (s *Store) RepositoryFiles(ctx context.Context, hash string) (map[string]st
 		files[string(file.Name)] = string(file.Content)
 	}
 	return files, nil
+}
+
+func checkRepositorySize(what string, files map[string]string, limit int) error {
+	size, largest := 0, ""
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		size += len(name) + len(files[name])
+		if len(files[name]) >= len(files[largest]) {
+			largest = name
+		}
+	}
+	if size <= limit {
+		return nil
+	}
+	return fmt.Errorf("%s must have at most %d KiB together, names included, and they have %d KiB: the largest file is \"%s\" with %d KiB",
+		what, limit>>10, kibibytes(size), ofRepository(largest), kibibytes(len(files[largest])))
 }
 
 func kibibytes(size int) int { return (size + 1023) >> 10 }

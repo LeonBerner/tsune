@@ -22,6 +22,9 @@ type Skill struct {
 	Description string
 }
 
+// The text of an error that wraps errFrontMatter can quote the file.
+var errFrontMatter = errors.New("front matter")
+
 func ParseSkill(body string) (Skill, error) {
 	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
 	end := -1
@@ -36,7 +39,7 @@ func ParseSkill(body string) (Skill, error) {
 		Description string `yaml:"description"`
 	}
 	if err := yaml.Unmarshal([]byte(strings.Join(lines[1:end+1], "\n")), &front); err != nil {
-		return Skill{}, fmt.Errorf("front matter: %w", err)
+		return Skill{}, fmt.Errorf("%w: %w", errFrontMatter, err)
 	}
 	skill := Skill{Name: strings.TrimSpace(front.Name), Description: strings.Join(strings.Fields(front.Description), " ")}
 	switch {
@@ -50,34 +53,34 @@ func ParseSkill(body string) (Skill, error) {
 
 // stepSkills gives each name once, at its first place.
 func stepSkills(list *yaml.Node, sources map[string]string) ([]string, error) {
-	var names []*string
-	if err := list.Decode(&names); err != nil {
-		return nil, fmt.Errorf("line %d: skills must be a list of names, such as [testing]", list.Line)
-	}
-	if names == nil {
-		return nil, errors.New("skills has no value: write skills: [] for none")
+	names, err := listedNames(list, "skills", "testing")
+	if err != nil {
+		return nil, err
 	}
 	var skills []string
-	total := 0
-	for _, item := range names {
-		if item == nil {
-			return nil, errors.New("skills has an item with no value: write a name or remove the item")
-		}
-		name := *item
+	for _, name := range names {
 		if slices.Contains(skills, name) {
 			continue
 		}
-		body, ok := sources[skillsKind.directory+"/"+name+"/SKILL.md"]
-		if !ok || strings.Contains(name, "/") {
+		if _, ok := sources[skillFileOf(name)]; !ok || strings.Contains(name, "/") {
 			return nil, fmt.Errorf("skill %q is not in %s/", name, skillsKind.directory)
 		}
 		skills = append(skills, name)
-		total += len(body)
+	}
+	return skills, checkSkillsSize(skills, sources)
+}
+
+func skillFileOf(name string) string { return skillsKind.directory + "/" + name + "/SKILL.md" }
+
+func checkSkillsSize(skills []string, sources map[string]string) error {
+	total := 0
+	for _, name := range skills {
+		total += len(sources[skillFileOf(name)])
 	}
 	if total > maxStepSkills {
-		return nil, fmt.Errorf("the SKILL.md files of its skills are %d bytes together, and a step takes at most %d KiB", total, maxStepSkills>>10)
+		return fmt.Errorf("the SKILL.md files of its skills are %d bytes together, and a step takes at most %d KiB", total, maxStepSkills>>10)
 	}
-	return skills, nil
+	return nil
 }
 
 // FilesFor gives what a run of the pipeline carries. It has all agents, because
@@ -102,7 +105,6 @@ var (
 // another skill, whose files a run has only if its pipeline names that skill too.
 func CheckSkills(files map[string]string) []error {
 	var paths []string
-	inside := map[string]bool{".": true}
 	folders := map[string]bool{}
 	for name := range files {
 		relative, ok := strings.CutPrefix(name, skillsKind.directory+"/")
@@ -110,9 +112,6 @@ func CheckSkills(files map[string]string) []error {
 			continue
 		}
 		paths = append(paths, relative)
-		for directory := relative; directory != "."; directory = path.Dir(directory) {
-			inside[directory] = true
-		}
 		if folder, _, nested := strings.Cut(relative, "/"); nested {
 			folders[folder] = true
 		}
@@ -133,16 +132,42 @@ func CheckSkills(files map[string]string) []error {
 		}
 	}
 	slices.Sort(paths)
+	inside := linkTargets(paths)
 	for _, relative := range paths {
 		if path.Ext(relative) == ".md" {
-			problems = append(problems, checkLinks(relative, files[skillsKind.directory+"/"+relative], inside)...)
+			body := files[skillsKind.directory+"/"+relative]
+			for _, broken := range brokenLinks(relative, body, func(target string) bool { return inside[target] }) {
+				place := fmt.Sprintf("%s:%d links to %s", where(relative), broken.line, broken.target)
+				if broken.leaves {
+					problems = append(problems, fmt.Errorf("%s, outside %s/: link only to files in it", place, skillsKind.directory))
+				} else {
+					problems = append(problems, fmt.Errorf("%s, which is not in %s/: fix the link or add the file", place, skillsKind.directory))
+				}
+			}
 		}
 	}
 	return problems
 }
 
-func checkLinks(relative, body string, inside map[string]bool) []error {
-	var problems []error
+// linkTargets are the files with these paths in skills/, and each folder around them.
+func linkTargets(paths []string) map[string]bool {
+	inside := map[string]bool{".": true}
+	for _, relative := range paths {
+		for directory := relative; !inside[directory]; directory = path.Dir(directory) {
+			inside[directory] = true
+		}
+	}
+	return inside
+}
+
+type brokenLink struct {
+	line   int
+	target string
+	leaves bool
+}
+
+func brokenLinks(relative, body string, inside func(target string) bool) []brokenLink {
+	var broken []brokenLink
 	fenced := false
 	for i, line := range strings.Split(body, "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), "```") {
@@ -160,13 +185,13 @@ func checkLinks(relative, body string, inside map[string]bool) []error {
 			resolved := path.Join(path.Dir(relative), target)
 			switch {
 			case strings.HasPrefix(target, "/") || resolved == ".." || strings.HasPrefix(resolved, "../"):
-				problems = append(problems, fmt.Errorf("%s:%d links to %s, outside %s/: link only to files in it", where(relative), i+1, match[1], skillsKind.directory))
-			case !inside[resolved]:
-				problems = append(problems, fmt.Errorf("%s:%d links to %s, which is not in %s/: fix the link or add the file", where(relative), i+1, match[1], skillsKind.directory))
+				broken = append(broken, brokenLink{i + 1, match[1], true})
+			case !inside(resolved):
+				broken = append(broken, brokenLink{i + 1, match[1], false})
 			}
 		}
 	}
-	return problems
+	return broken
 }
 
 func where(relative string) string {

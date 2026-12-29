@@ -47,6 +47,12 @@ func harnessOf(name string) (Harness, bool) {
 	return lookupHarness(name)
 }
 
+// NeedsCommand says that only an agent file with command: can use the harness.
+func NeedsCommand(name string) bool {
+	known, _ := harnessOf(name)
+	return known.CommandRequired
+}
+
 const acpPrefix = "acp:"
 
 func ACPHarness(program string) string { return acpPrefix + program }
