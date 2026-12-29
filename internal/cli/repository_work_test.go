@@ -509,3 +509,18 @@ func TestTheWorkEndsWithTheStepWhoseCostNobodyKnows(t *testing.T) {
 		}
 	}
 }
+
+func TestAJobWaitsForTheUsageLimitOfARepositoryAgentWhoseCostNobodyKnows(t *testing.T) {
+	runs := newRecordedRuns(t)
+	limited := "#!/bin/sh\ncat >/dev/null\necho '" + `{"type":"turn.failed","error":{"message":"You have hit your usage limit. Try again later."}}` + "'\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(runs.bin, "codex"), []byte(limited), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	request := withRepositoryFiles(personRun("claude"), "claude")
+	request.Steps = request.Steps[1:3]
+	request.RepositoryWork.Files["agents/build.md"] = []byte("---\nharness: codex\nmodel: gpt-5.2-codex\n---\nBuild.\n")
+	completion, _ := runs.run(t, request)
+	if completion.FailedStep != "implement" || completion.UsageLimit == nil || completion.UsageLimit.Harness != "codex" || !completion.Stages[0].CostUnknown {
+		t.Fatalf("completion = %+v, usage limit %+v, want the job to wait for the limit of codex", completion, completion.UsageLimit)
+	}
+}

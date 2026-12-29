@@ -100,17 +100,25 @@ func TestAPiAgentOfARepositoryStopsAtItsFirstUnknownCost(t *testing.T) {
 const claudeMessage = `{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":1000,"output_tokens":20},"content":[{"type":"text","text":"Done."}]}}`
 
 func TestAnAgentThatEndsAtAnUnknownCostFailsOnlyForARepository(t *testing.T) {
-	for _, harness := range []string{"claude", "acp", "pi"} {
+	for name, test := range map[string]struct {
+		harness string
+		reports []string
+	}{
+		"claude":                      {"claude", []string{claudeMessage}},
+		"claude that reports nothing": {"claude", nil},
+		"acp":                         {harness: "acp"},
+		"pi":                          {"pi", []string{piMessage(1000, 0)}},
+	} {
 		for _, ofRepository := range []bool{true, false} {
-			if harness == "pi" && ofRepository {
+			if name == "pi" && ofRepository {
 				continue
 			}
-			t.Run(fmt.Sprintf("%s, of a repository %t", harness, ofRepository), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s, of a repository %t", name, ofRepository), func(t *testing.T) {
 				budget := &runnerv1.Budget{USD: new(5.0), Tokens: new(int64(1000000))}
 				var code int
 				var err error
-				title, model := contract.HarnessTitle(harness), localModel
-				if harness == "acp" {
+				title, model := contract.HarnessTitle(test.harness), localModel
+				if test.harness == "acp" {
 					var agent Agent
 					agent, title = acpAgent(t, "acp", "")
 					// The fake adapter says that it runs this model.
@@ -120,7 +128,7 @@ func TestAnAgentThatEndsAtAnUnknownCostFailsOnlyForARepository(t *testing.T) {
 					result, err = acpRun(t, agent, "silent")
 					code = result.code
 				} else {
-					agent := scripted(t, harness, "", map[string]string{"claude": claudeMessage, "pi": piMessage(1000, 0)}[harness])
+					agent := scripted(t, test.harness, "", test.reports...)
 					agent.Budget, agent.DollarsMustHold = budget, ofRepository
 					code, err = agent.Run(t.Context(), "system", "task", 0, io.Discard, io.Discard, filepath.Join(t.TempDir(), contract.UsageFile), noACP)
 				}
@@ -142,5 +150,15 @@ func TestAClaudeAgentOfARepositoryWorksUntilItsResultHasTheCost(t *testing.T) {
 	code, err := agent.Run(t.Context(), "system", "task", 0, io.Discard, io.Discard, usagePath, noACP)
 	if usage := readUsage(usagePath); code != 0 || err != nil || usage.Cost != 0.5 || usage.CostUnknown {
 		t.Fatalf("code = %d, err = %v, usage = %+v", code, err, usage)
+	}
+}
+
+func TestAPiAgentOfAPersonStopsAtItsLimitInDollarsWhenItsModelHasAPrice(t *testing.T) {
+	agent := scripted(t, "pi", "", piMessage(1000000, 0))
+	agent.Budget, agent.Prices = &runnerv1.Budget{USD: new(1.0)}, []runnerv1.Price{{Model: localModel, Input: 2, Output: 10}}
+	var out bytes.Buffer
+	code, err := agent.Run(t.Context(), "system", "task", 0, &out, io.Discard, filepath.Join(t.TempDir(), contract.UsageFile), noACP)
+	if code == 0 || err != nil || !strings.Contains(out.String(), "Stopped: over budget ($2.00 of $1.00)") {
+		t.Fatalf("code = %d, err = %v, output = %q", code, err, out.String())
 	}
 }
