@@ -20,6 +20,8 @@ const tsuneFolder = ".tsune"
 // repositoryReadTimeout is for all calls of one read together.
 const repositoryReadTimeout = 2 * time.Minute
 
+const unansweredRetry = 30 * time.Second
+
 // owesFiles says that no run of the job can start before Tsune read the files of its repository.
 func (e *Engine) owesFiles(job record.Job) bool {
 	return job.RepositoryFiles == "" && e.forges() != nil && e.Snapshots != nil
@@ -37,11 +39,11 @@ func (e *Engine) takeRepositoryFiles(ctx context.Context, job record.Job) (recor
 	}
 	if err != nil {
 		fmt.Fprintf(e.Log, "tsune: job %s: read the files of %s: %q\n", job.ID, job.Repo, withoutLogins(mask.MaskSecrets(err.Error())))
-		return e.notRead(ctx, job, unreadReason(err))
+		return e.notRead(ctx, job, unreadReason(err), unanswered(err))
 	}
 	snapshot, err := e.Snapshots.ForRepository(files)
 	if err != nil {
-		return e.notRead(ctx, job, err.Error())
+		return e.notRead(ctx, job, err.Error(), false)
 	}
 	taken, err := e.Store.KeepRepositoryFiles(ctx, job, snapshot, commit)
 	if errors.Is(err, jobs.ErrNotWorking) || errors.Is(err, jobs.ErrNoRunDue) {
@@ -50,8 +52,9 @@ func (e *Engine) takeRepositoryFiles(ctx context.Context, job record.Job) (recor
 	return taken, err
 }
 
-// notRead goes on with the files that another server kept meanwhile, if there are some.
-func (e *Engine) notRead(ctx context.Context, job record.Job, reason string) (record.Job, error) {
+// notRead goes on with the files that another server kept meanwhile, if there are some. If a later try can help, the job still owes
+// its files after it.
+func (e *Engine) notRead(ctx context.Context, job record.Job, reason string, tryLater bool) (record.Job, error) {
 	now, err := e.Store.Job(ctx, job.ID)
 	if err != nil {
 		return job, err
@@ -59,7 +62,11 @@ func (e *Engine) notRead(ctx context.Context, job record.Job, reason string) (re
 	if now.RepositoryFiles != "" {
 		return now, nil
 	}
-	return job, &cannotRunError{jobs.Sentence("Tsune could not read the agents, skills and pipelines of " + job.Repo + ": " + reason)}
+	reason = "Tsune could not read the agents, skills and pipelines of " + job.Repo + ": " + reason
+	if tryLater {
+		return job, e.Store.FilesUnanswered(ctx, job, reason)
+	}
+	return job, &cannotRunError{jobs.Sentence(reason)}
 }
 
 // readRepository gives the files by their path in .tsune/. The first call finds the commit, and the others read that one.
@@ -100,9 +107,9 @@ func unreadReason(err error) string {
 	case errors.Is(err, forge.ErrNoForge):
 		return forge.ErrNoForge.Error()
 	case forge.KindOf(err) == forge.RateLimited:
-		return "the forge got too many requests. Run the job again later"
+		return "the forge got too many requests"
 	case unanswered(err):
-		return "the forge did not answer. Run the job again later"
+		return "the forge did not answer"
 	case ofPath:
 		return path.Text(markdown.Code)
 	case forge.IsNotFound(err):

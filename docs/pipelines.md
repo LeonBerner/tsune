@@ -324,8 +324,10 @@ What happens when something is wrong:
 - **A file that does not work** fails the job if the job uses it. The reason names the file.
 - **A file that does not count** changes nothing. The output of the first step starts with a line for it:
   ``Note: `.tsune/pipelines/nightly.yaml` does not count, because the factory has no pipeline with this name``.
-- **The forge** has 2 minutes to send all files. If it does not answer, the job fails. Run it again later. If the forge
-  refuses, the job fails too. Give Tsune access to the repository first.
+- **A forge that does not answer**, or that got too many requests, makes the job wait. The forge has 2 minutes to send
+  all files. Tsune tries again 30 seconds after each try, and `tsune job show` says until when. If no try works for
+  10 minutes, the job fails. Run it again later.
+- **A forge that refuses** fails the job at once. Give Tsune access to the repository first.
 
 Some files stop each job of the repository, although no step uses them. This holds for a pipeline with `work: []` too,
 because Tsune reads the three folders for each job:

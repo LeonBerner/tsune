@@ -127,8 +127,9 @@ Each job is one DBOS workflow ([ADR 0013](../adr/0013-durable-execution-with-dbo
 - A look can also end after somebody cancelled the job and ran it again. `Job.CheckSeen` compares the repository files
   that the look read with those that the job holds now. `QueueRun` and `CannotRun` ask it under the same lock. So when
   the job holds other files now, a late look neither queues a run with old steps nor fails the new turn.
-- A job that holds no files has no hash that differs. So `Job.CheckLook` also compares `UpdatedAt` then. `KeepRepositoryFiles`
-  and `CannotRun` ask it, and a read of the forge decides nothing about a turn that began after it.
+- A job that holds no files has no hash that differs. So `Job.CheckLook` also compares `UpdatedAt` then.
+  `KeepRepositoryFiles`, `CannotRun` and `FilesUnanswered` ask it, and a read of the forge decides nothing about a turn
+  that began after it.
 - A look can end with no run because the job changed during it. The next one comes after `tickInterval`, not after `Recheck`.
 - The run after a report of a runner, such as the merge gate run, waits for the workflow.
 - The workflow holds no job state. The store does.
@@ -175,8 +176,12 @@ guard. Two more places ask the same rule:
 The agents, skills and pipelines in the `.tsune/` of a repository stay apart from the factory of a run.
 `Engine.takeRepositoryFiles` reads them, and only the workflow of the job calls it. It holds no lock and no transaction
 during the read, which has 2 minutes for all calls. The first folder is of the default branch by its full name, and the
-other two are of the commit that this call returned. `unanswered` tells a forge that gives no answer from one that refuses.
-With no forge or no store for snapshots, a job reads nothing and runs with the pipeline of the person.
+other two are of the commit that this call returned. With no forge or no store for snapshots, a job reads nothing and runs with the pipeline of the person.
+
+`unanswered` tells a forge that gives no answer from one that refuses. A refusal fails the job. No answer is the event
+`FilesUnanswered`, and `jobs.Decide` has the rule for how long the job waits. `Job.UnansweredSince` keeps the time of the
+first one, so a restart does not start the wait again. A new turn does. The workflow looks again 30 seconds after each
+try.
 
 A job holds their hash in `Job.RepositoryFiles`, and an empty hash says that nobody read them. No files
 have a hash too. `runAgain` in `internal/jobs` has the one rule for when a job lets the hash go
