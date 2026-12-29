@@ -39,7 +39,9 @@ rm -rf "$new"
 ```
 
 These commands need no checkout. They copy a part of [our template](agents-and-skills.md#use-our-way-of-working), and
-keep each file that you already have.
+keep each file that you already have. If your factory directory has links, look at them first, such as with
+`find . -type l`. `cp` writes new files into a folder that a link leads to. Some versions also write through a link in
+the place of a file, if it leads nowhere.
 
 The recipe [`cross-model-review.yaml`](../examples/pipelines/cross-model-review.yaml) extends the
 `default` pipeline with `extends: default`. It adds `review` and `revise` after `implement`.
