@@ -43,7 +43,7 @@ func RunSteps(ctx context.Context, request runnerv1.RunRequest, workspace Worksp
 		output:        runnerv1.Completion{State: StateSucceeded, Stages: stagesOf(request.Steps)},
 		resumeIndex:   -1,
 		checkoutIndex: -1,
-		spend:         runSpend{budget: request.Budget},
+		spend:         runSpend{budget: request.Budget, work: workShare{RepositoryWork: request.RepositoryWork}},
 		reviews:       reviewLog{workspace: workspace},
 	}
 	if request.ResumeFromStep != "" {
@@ -281,7 +281,7 @@ func (r *stepsRun) command(ctx context.Context, index int, step runnerv1.Step, e
 	}
 	var shipped *runnerv1.Ship
 	if ended.err == nil || ctx.Err() != nil {
-		ended.Result, shipped, ended.err = runStep(ctx, r.request, step, r.spend.left(step), merges, r.workspace, r.dataDirectory, r.log, time.Until(r.deadline), stderr)
+		ended.Result, shipped, ended.err = runStep(ctx, r.request, step, r.spend.left(step), merges, r.workspace, r.dataDirectory, r.log, r.spend.timeLeft(step, time.Until(r.deadline)), stderr)
 	}
 	if ended.State == "" {
 		ended.State = StateFailed

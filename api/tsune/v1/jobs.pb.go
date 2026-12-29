@@ -3447,8 +3447,9 @@ func (x *Budget) GetUsd() float64 {
 // could start. The job fails and never retries by itself.
 type OverBudget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// scope is whose budget it was: "step" for a step's own, in one run, or
-	// "job" for the job's.
+	// scope is whose budget it was: "step" for a step's own, in one run,
+	// "work" for what the work steps have together in one run, or "job" for the
+	// job's.
 	Scope string `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// unit is what the budget counts: "tokens" or "usd".
 	Unit string `protobuf:"bytes,2,opt,name=unit,proto3" json:"unit,omitempty"`

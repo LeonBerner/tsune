@@ -969,8 +969,9 @@ message Budget {
 // OverBudget is a budget a run went over, or that was spent before the run
 // could start. The job fails and never retries by itself.
 message OverBudget {
-  // scope is whose budget it was: "step" for a step's own, in one run, or
-  // "job" for the job's.
+  // scope is whose budget it was: "step" for a step's own, in one run,
+  // "work" for what the work steps have together in one run, or "job" for the
+  // job's.
   string scope = 1;
   // unit is what the budget counts: "tokens" or "usd".
   string unit = 2;

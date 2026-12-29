@@ -222,6 +222,9 @@ type RepositoryWork struct {
 	TimeoutMillis int64 `json:"timeout_millis,omitempty"`
 }
 
+// HasStep reports whether the step is a work step. A run without repository work has none.
+func (w *RepositoryWork) HasStep(name string) bool { return w != nil && slices.Contains(w.Steps, name) }
+
 // Validate refuses a path that a repository cannot have and a work step that is not in steps.
 func (w *RepositoryWork) Validate(steps []Step) error {
 	if w == nil {

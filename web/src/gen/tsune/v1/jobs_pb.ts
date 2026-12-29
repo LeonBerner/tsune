@@ -1508,8 +1508,9 @@ export const BudgetSchema: GenMessage<Budget> = /*@__PURE__*/
  */
 export type OverBudget = Message<"tsune.v1.OverBudget"> & {
   /**
-   * scope is whose budget it was: "step" for a step's own, in one run, or
-   * "job" for the job's.
+   * scope is whose budget it was: "step" for a step's own, in one run,
+   * "work" for what the work steps have together in one run, or "job" for the
+   * job's.
    *
    * @generated from field: string scope = 1;
    */

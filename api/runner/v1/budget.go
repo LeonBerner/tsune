@@ -81,7 +81,7 @@ type OverBudget struct {
 // Validate refuses a scope or unit a runner cannot report, and amounts below
 // zero.
 func (o OverBudget) Validate() error {
-	if o.Scope != ScopeStep && o.Scope != ScopeJob {
+	if o.Scope != ScopeStep && o.Scope != ScopeWork && o.Scope != ScopeJob {
 		return fmt.Errorf("over budget: unknown scope %q", o.Scope)
 	}
 	if o.Unit != UnitTokens && o.Unit != UnitUSD {

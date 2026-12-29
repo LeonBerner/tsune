@@ -117,6 +117,10 @@ func (err *RuntimeError) Unwrap() error { return err.Cause }
 
 type processCleanupError struct{ error }
 
+type timeoutError struct{ after time.Duration }
+
+func (err timeoutError) Error() string { return fmt.Sprintf("command exceeded timeout %s", err.after) }
+
 type processOwner struct {
 	marker string
 	user   *syscall.Credential
@@ -418,7 +422,7 @@ func supervise(ctx context.Context, process *os.Process, owner processOwner, tim
 			if waited.err != nil {
 				return StateFailed, 1, fmt.Errorf("timeout cleanup failed: %w", waited.err)
 			}
-			return StateTimedOut, 124, fmt.Errorf("command exceeded timeout %s", timeout)
+			return StateTimedOut, 124, timeoutError{timeout}
 		case now := <-idle:
 			if now.Sub(time.Unix(0, lastOutput.Load())) < idleTimeout {
 				continue

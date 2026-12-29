@@ -100,5 +100,8 @@ func overBudget(over runnerv1.OverBudget) string {
 	if over.Step == "" {
 		return fmt.Sprintf("Over budget: the job has spent %s of its %s, so the run did not start. Run again with a higher budget to carry on.", spent, limit)
 	}
+	if over.Scope == runnerv1.ScopeWork {
+		return fmt.Sprintf("Over budget: the work steps spent %s of the %s that they have together in a run, and %s went past it. Raise the budget of your own work steps in the pipeline, because a higher budget of the job does not change it.", spent, limit, over.Step)
+	}
 	return fmt.Sprintf("Over budget: %s spent %s of %s %s. Run again with a higher budget to carry on.", over.Step, spent, whose, limit)
 }

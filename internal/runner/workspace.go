@@ -587,13 +587,16 @@ func firstGateBefore(steps []runnerv1.Step, name string) string {
 	return ""
 }
 
-func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Step, budget *runnerv1.Budget, merges bool, workspace Workspace, dataDirectory string, log *eventLog, remaining time.Duration, stderr io.Writer) (Result, *runnerv1.Ship, error) {
-	if remaining <= 0 {
+func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Step, budget *runnerv1.Budget, merges bool, workspace Workspace, dataDirectory string, log *eventLog, left timeLeft, stderr io.Writer) (Result, *runnerv1.Ship, error) {
+	if left.time <= 0 {
+		if left.shared > 0 {
+			return Result{State: StateTimedOut}, nil, fmt.Errorf("the work steps used the %s that they have together in a run before this step started", left.shared)
+		}
 		return Result{State: StateTimedOut}, nil, errors.New("the run timed out before this step started")
 	}
-	timeout := remaining
-	if step.TimeoutMillis > 0 {
-		timeout = min(timeout, time.Duration(step.TimeoutMillis)*time.Millisecond)
+	timeout := left.time
+	if own := time.Duration(step.TimeoutMillis) * time.Millisecond; own > 0 && own <= timeout {
+		timeout, left.shared = own, 0
 	}
 	idle := runnerv1.DefaultIdleTimeout
 	if step.IdleTimeoutMillis > 0 {
@@ -664,6 +667,9 @@ func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Ste
 		Secrets:       workspace.secretValues(),
 		log:           log,
 	})
+	if _, timedOut := errors.AsType[timeoutError](err); timedOut && left.shared > 0 {
+		err = fmt.Errorf("%w, which is what was left of the %s that the work steps have together in a run", err, left.shared)
+	}
 	var shipped *runnerv1.Ship
 	if handover != nil {
 		shipped = handover.ship()
