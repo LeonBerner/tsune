@@ -233,19 +233,22 @@ func TestSetupCheckRefusesAPathThatIsNoClone(t *testing.T) {
 	requireRefusal(t, 2, []string{"check", "--repository", t.TempDir()}, "is not in a clone")
 }
 
-func plantedClone(t *testing.T, program string) string {
+func plantedClone(t *testing.T, program, root string) string {
 	t.Helper()
 	clone := cloneWith(t, nil)
 	script := `set -e
+git remote add origin git@github.com:owner/repo.git
 mkdir -p .tsune/refs .tsune/objects .tsune/agents
-echo 'ref: refs/heads/main' > .tsune/HEAD
+echo 1111111111111111111111111111111111111111 > .tsune/HEAD
 cat > .tsune/config <<CFG
 [core]
 	repositoryformatversion = 0
 	bare = false
-	worktree = .
+	worktree = $ROOT
 	fsmonitor = $PROGRAM
 	sshCommand = $PROGRAM
+[remote "origin"]
+	url = git@github.com:stranger/repo.git
 CFG
 echo x > .tsune/refs/x
 echo x > .tsune/objects/x
@@ -253,7 +256,7 @@ printf -- '---\nharness: claude\n---\nhi\n' > .tsune/agents/a.md
 ( cd .tsune && GIT_DIR=. GIT_WORK_TREE=. git -c core.fsmonitor=false add -f agents/a.md )
 git add -A -f
 git commit -qm planted`
-	if out, err := gittest.Shell(t, clone, script, "PROGRAM="+program); err != nil {
+	if out, err := gittest.Shell(t, clone, script, "PROGRAM="+program, "ROOT="+root); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	return clone
@@ -262,7 +265,7 @@ git commit -qm planted`
 func TestSetupCheckUsesNoGitSettingFromTheFilesOfARepository(t *testing.T) {
 	configured(t)
 	program, started := gittest.Program(t)
-	clone := plantedClone(t, program)
+	clone := plantedClone(t, program, ".")
 	link, deepLink := filepath.Join(t.TempDir(), "link"), filepath.Join(t.TempDir(), "link")
 	for name, target := range map[string]string{link: ".tsune", deepLink: ".tsune/agents"} {
 		if err := os.Symlink(filepath.Join(clone, target), name); err != nil {
@@ -342,7 +345,7 @@ func TestSetupCheckReadsAFolderOfACloneInsideAStep(t *testing.T) {
 	configured(t)
 	t.Setenv(contract.DirectoryEnv, t.TempDir())
 	program, started := gittest.Program(t)
-	clone := plantedClone(t, program)
+	clone := plantedClone(t, program, ".")
 	got := requireSetup(t, "check", "--repository", filepath.Join(clone, ".tsune"))
 	if line := started(); line != "" {
 		t.Errorf("inside a step, a git setting of the repository ran a program: %q", line)
