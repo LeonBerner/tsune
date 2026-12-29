@@ -46,14 +46,28 @@ func finishedJob(t *testing.T, intake *Intake, key, base string) record.Job {
 
 func finishedJobOf(t *testing.T, intake *Intake, key, pipeline, base string) record.Job {
 	t.Helper()
+	return finishedJobWith(t, intake, key, pipeline, base, contract.AgentOptions{Harness: "codex", Model: "gpt-5"}, nil)
+}
+
+func finishedJobWith(t *testing.T, intake *Intake, key, pipeline, base string, options contract.AgentOptions, files map[string]string) record.Job {
+	t.Helper()
 	job, _, err := intake.Store.CreateJob(t.Context(), record.NewJob{
 		Source: "api", Repo: "owner/repo", BaseBranch: "develop", Title: "Fix it", Body: "Fix the bug in parse.go", Agent: pipeline,
-		AgentOptions: contract.AgentOptions{Harness: "codex", Model: "gpt-5"}, Vars: map[string]string{"area": "parser"}, MergeSHA: mergeSHA, CreatedBy: "alice", SourceKey: key,
+		AgentOptions: options, Vars: map[string]string{"area": "parser"}, MergeSHA: mergeSHA, CreatedBy: "alice", SourceKey: key,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := intake.Store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, nil, 0, nil, ""); err != nil {
+	if files != nil {
+		snapshot, err := intake.FactoryStore.ForRepository(files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if job, err = intake.Store.KeepRepositoryFiles(t.Context(), job, snapshot, strings.Repeat("e", 40)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := intake.Store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, nil, 0, nil, job.RepositoryFiles); err != nil {
 		t.Fatal(err)
 	}
 	claim, err := intake.Store.ClaimRun(t.Context(), "runner", []string{runnerv1.StepsHarness}, time.Now().Add(time.Hour), nil, nil)
@@ -186,6 +200,31 @@ func TestStartEvalRefusesWhatItCannotReplayAndStartsNothing(t *testing.T) {
 	}
 	if started, err := intake.Store.EvalJobs(t.Context(), "hash-2"); err != nil || len(started) != 0 {
 		t.Fatalf("eval jobs = %d, %v, want none started", len(started), err)
+	}
+}
+
+func TestStartEvalLeavesTheOptionsOfAJobWithFilesToItsRun(t *testing.T) {
+	intake := newEvalIntake(t)
+	candidate, err := factory.FromSources(map[string]string{
+		"pipelines/default.yaml": "description: Build.\nwork: [build]\nsteps:\n  - {name: build, agent: builder}\n",
+		"agents/builder.md":      "---\nharness: codex\n---\nBuild.\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	advised := contract.AgentOptions{Advisor: "opus"}
+	agent := map[string]string{"agents/builder.md": "---\nharness: claude\n---\nBuild.\n"}
+	refused := finishedJobWith(t, intake, "no-files", "default", evalBase, advised, nil)
+	left := finishedJobWith(t, intake, "an-agent-of-its-repository", "default", evalBase, advised, agent)
+	start := func(id string) error {
+		_, err := intake.StartEval(t.Context(), EvalRequest{Hash: "hash-1", Snapshot: evalCandidate("hash-1"), Factory: candidate, JobIDs: []string{id}})
+		return err
+	}
+	if err := start(refused.ID); !errors.Is(err, ErrInvalidEval) || !strings.Contains(err.Error(), "advisor") {
+		t.Errorf("a job with no files: err = %v, want its options refused", err)
+	}
+	if err := start(left.ID); err != nil {
+		t.Errorf("a job with an agent of its repository: err = %v, want a start", err)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +100,98 @@ func TestAJobKeepsTheFilesOfItsRepository(t *testing.T) {
 	}
 	if len(reads) != 1 || !strings.Contains(reads[0], hash) || !strings.Contains(reads[0], defaultBranchTip) {
 		t.Errorf("the log has the reads %q, want one with the hash and the commit", reads)
+	}
+}
+
+// asItWas gives a check that nothing changed the job since.
+func asItWas(t *testing.T, store *Store, jobID string) func(what string) {
+	t.Helper()
+	state := func() (record.Job, int) {
+		logged, err := store.Events(t.Context(), jobID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reload(t, store, jobID), len(logged)
+	}
+	job, events := state()
+	return func(what string) {
+		t.Helper()
+		if after, logged := state(); !reflect.DeepEqual(after, job) || logged != events {
+			t.Errorf("%s: the job is %+v after %d events, want it as before: %+v after %d", what, after, logged, job, events)
+		}
+	}
+}
+
+func TestAReadThatBeganBeforeAChangeOfItsJobChangesNothing(t *testing.T) {
+	now := time.Now().UTC()
+	clearsFiles := func(t *testing.T, store *Store, job record.Job) {
+		now = now.Add(time.Second)
+		if _, err := store.Cancel(t.Context(), job.ID, "alice"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Rerun(t.Context(), job.ID, "alice", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, change := range map[string]func(*testing.T, *Store, record.Job){
+		"cancelled": func(t *testing.T, store *Store, job record.Job) {
+			if _, err := store.Cancel(t.Context(), job.ID, "alice"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"cancelled and run again": clearsFiles,
+		"with a queued run": func(t *testing.T, store *Store, job record.Job) {
+			if _, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 0, nil, ""); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"with a run in progress": func(t *testing.T, store *Store, job record.Job) { claimRun(t, store, job) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, saved := openStoreWithFactory(t)
+			store.SetClock(func() time.Time { return now })
+			seen := createJob(t, store, "api:first")
+			change(t, store, seen)
+			unchanged := asItWas(t, store, seen.ID)
+			snapshot, err := saved.ForRepository(filesNamed("old"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			kept, err := store.KeepRepositoryFiles(t.Context(), seen, snapshot, defaultBranchTip)
+			if kept.RepositoryFiles != "" || err != nil && !errors.Is(err, jobs.ErrNotWorking) && !errors.Is(err, jobs.ErrNoRunDue) {
+				t.Errorf("the job gets the files %q, err = %v, want none", kept.RepositoryFiles, err)
+			}
+			unchanged("files of a read that is late")
+			if err := store.CannotRun(t.Context(), seen, "The forge refused."); err != nil {
+				t.Error(err)
+			}
+			unchanged("an error of a read that is late")
+			requireNoRepositoryFiles(t, saved, snapshot.Hash())
+		})
+	}
+
+	store, saved := openStoreWithFactory(t)
+	store.SetClock(func() time.Time { return now })
+	seen := createJob(t, store, "api:read-by-two")
+	hash := keepRepositoryFiles(t, store, saved, seen, filesNamed("of the other server"))
+	unchanged := asItWas(t, store, seen.ID)
+	late, err := saved.ForRepository(filesNamed("of this server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := store.KeepRepositoryFiles(t.Context(), seen, late, defaultBranchTip); err != nil || kept.RepositoryFiles != hash {
+		t.Errorf("the job gets the files %q, %v, want %q of the first read", kept.RepositoryFiles, err, hash)
+	}
+	unchanged("files of a read that lost")
+	if err := store.CannotRun(t.Context(), seen, "The forge refused."); err != nil {
+		t.Error(err)
+	}
+	unchanged("an error of a read that lost")
+	if err := store.CannotRun(t.Context(), reload(t, store, seen.ID), "Its pipeline is gone."); err != nil {
+		t.Error(err)
+	}
+	if got := reload(t, store, seen.ID); got.State != jobs.Failed || got.RepositoryFiles != hash {
+		t.Errorf("the job is %s with the files %q, want it failed", got.State, got.RepositoryFiles)
 	}
 }
 
