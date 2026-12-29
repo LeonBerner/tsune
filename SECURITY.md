@@ -42,6 +42,16 @@ something, the part below says so. Two parts have pages of their own:
 | Forge access token | Read the repositories that it names on their forge, while its owner may read them there. It is for [an agent outside Tsune](docs/other-agents.md) | Anything else |
 | Anyone who can write on a tracker or forge | Write issue text, comments and files that a step's agent reads | Start a job or reply to one, unless they are a team member who may write to the repository or, on Linear, in `linear.allowed_users`. An app in `github_issues.allowed_apps` can start a job too |
 
+### Who chooses what a job runs
+
+Whoever can change the default branch of a repository chooses the agents, the skills and the steps of the
+[work part](docs/pipelines.md#work-part) of its jobs. So protect that branch, and review a change of the files in
+`.tsune/` like code. [Trust](docs/repository-files.md#trust) says what Tsune does with such a change, and how to start a
+job that takes no step from the repository.
+
+Your sandbox, your limits and the steps outside the work part still hold.
+[What a repository can do in a run](docs/pipelines.md#what-a-repository-can-do-in-a-run) has the gaps.
+
 ### Access through the forge
 
 Nobody gets more from Tsune than from the forge. Tsune asks the forge what a person's own linked
