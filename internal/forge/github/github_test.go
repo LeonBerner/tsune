@@ -2,6 +2,7 @@ package github
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -377,5 +378,22 @@ func TestPullDiffOver20000LinesIsAPermanentError(t *testing.T) {
 	got, err := host.PullDiff(t.Context(), repo, 7, history[0], history[2])
 	if got != "" || !forge.IsPermanent(err) || forge.IsTransient(err) || !strings.Contains(err.Error(), "exceeded the maximum number of lines (20000)") {
 		t.Fatalf("PullDiff of 20001 lines = %d bytes, %v; want a permanent error that names the limit", len(got), err)
+	}
+}
+
+func TestPullDiffOver300FilesIsAPermanentError(t *testing.T) {
+	const header = "diff --git a/a b/a\n"
+	files := map[string]string{"a": header + "new\n" + header}
+	for number := range 299 {
+		files[fmt.Sprintf("file-%d", number)] = header
+	}
+	_, history := historyOf(t, fakegh.Install(t, "bot"), map[string]string{"a": header + "old\n" + header}, files, map[string]string{"one-more": "x\n"})
+	host := New(nil)
+	if got, err := host.PullDiff(t.Context(), repo, 7, history[0], history[1]); err != nil || strings.Count(got, "\nindex ") != 300 {
+		t.Fatalf("PullDiff = %d files, %v; want 300", strings.Count(got, "\nindex "), err)
+	}
+	got, err := host.PullDiff(t.Context(), repo, 7, history[0], history[2])
+	if got != "" || !forge.IsPermanent(err) || forge.IsTransient(err) || !strings.Contains(err.Error(), "the diff exceeded the maximum number of files (300)") {
+		t.Fatalf("PullDiff of 301 files = %d bytes, %v; want a permanent error that names the limit", len(got), err)
 	}
 }

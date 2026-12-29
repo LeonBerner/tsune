@@ -14,9 +14,12 @@ import (
 // maxComparedFiles is where GitHub ends the list of files of a comparison, with no word about the rest.
 const maxComparedFiles = 300
 
-// maxDiffLines is where GitHub refuses the diff of a pull request. It has no such limit for a comparison,
-// so Tsune keeps it, and a person merges a larger change.
-const maxDiffLines = 20000
+// GitHub refuses the diff of a pull request over these limits. It has no such limits for the diff of a
+// comparison, so Tsune keeps them, and a person merges a larger change.
+const (
+	maxDiffLines = 20000
+	maxDiffFiles = 300
+)
 
 type comparison struct {
 	AheadBy  *int `json:"ahead_by"`
@@ -115,15 +118,25 @@ func (c *Client) branchCommit(ctx context.Context, repository, branch string) (s
 	return found.Object.SHA, err
 }
 
-// Diff never truncates a diff. One over maxDiffLines or maxOutputBytes is an ErrorTooLarge.
+// Diff never truncates a diff. One over maxDiffLines, maxDiffFiles or maxOutputBytes is an ErrorTooLarge.
 func (c *Client) Diff(ctx context.Context, repository, base, head string) (string, error) {
 	if err := validRepository(repository); err != nil {
 		return "", err
 	}
 	const operation = "read diff"
 	output, err := c.run(ctx, repository, operation, nil, "api", "--method", http.MethodGet, "-H", "Accept: application/vnd.github.diff", comparePath(repository, base, head))
-	if err == nil && bytes.Count(output, []byte("\n")) > maxDiffLines {
-		return "", &Error{Kind: ErrorTooLarge, Operation: operation, Detail: fmt.Sprintf("the diff exceeded the maximum number of lines (%d)", maxDiffLines)}
+	if err != nil {
+		return string(output), err
 	}
-	return string(output), err
+	// A line of a file has a mark in front of it, so only the header of a file starts with these words.
+	files := bytes.Count(append([]byte("\n"), output...), []byte("\ndiff --git "))
+	for _, limit := range []struct {
+		name       string
+		found, max int
+	}{{"lines", bytes.Count(output, []byte("\n")), maxDiffLines}, {"files", files, maxDiffFiles}} {
+		if limit.found > limit.max {
+			return "", &Error{Kind: ErrorTooLarge, Operation: operation, Detail: fmt.Sprintf("the diff exceeded the maximum number of %s (%d)", limit.name, limit.max)}
+		}
+	}
+	return string(output), nil
 }
