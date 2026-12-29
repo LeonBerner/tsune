@@ -11,3 +11,11 @@ func TestAnAmountOfDollarsNeverLooksLikeNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestARunnerReportsOnlyTheBudgetsThatItHolds(t *testing.T) {
+	for scope, valid := range map[string]bool{ScopeStep: true, ScopeWork: true, ScopeJob: true, ScopeProject: false, ScopeAutomation: false, "": false} {
+		if err := (OverBudget{Scope: scope, Unit: UnitUSD, Limit: 5, Spent: 5.5, Step: "implement"}).Validate(); (err == nil) != valid {
+			t.Errorf("scope %q: err = %v, want valid: %t", scope, err, valid)
+		}
+	}
+}

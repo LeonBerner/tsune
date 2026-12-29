@@ -4,6 +4,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -250,6 +251,22 @@ func TestARunOverBudgetIsNeverRetried(t *testing.T) {
 	want := "Over budget: implement spent 2.1M tokens of the job's 2M tokens. Run again with a higher budget to carry on."
 	if got := posts(effects); !slices.Equal(got, []string{want}) {
 		t.Fatalf("posts = %q", got)
+	}
+}
+
+func TestTheMessageOfARunOverBudgetTellsTheBudgetsApart(t *testing.T) {
+	said := map[string]string{}
+	for _, scope := range []string{runnerv1.ScopeStep, runnerv1.ScopeWork, runnerv1.ScopeJob} {
+		over := &runnerv1.OverBudget{Scope: scope, Unit: runnerv1.UnitUSD, Limit: 5, Spent: 5.5, Step: "implement"}
+		next, effects := decide(t, Job{State: Working, UpdatedAt: t0}, RunEnded{Run: "run_1", Status: runs.Failed, Ending: Ending{Retry: policies, OverBudget: over}}, now)
+		got := posts(effects)
+		if next.State != Failed || next.OverBudget != over || next.RetryAt != nil || len(got) != 1 || !strings.Contains(got[0], "implement") {
+			t.Fatalf("scope %s: job = %+v, posts = %q", scope, next, got)
+		}
+		if other, same := said[got[0]]; same {
+			t.Errorf("the scopes %s and %s say the same: %q", other, scope, got[0])
+		}
+		said[got[0]] = scope
 	}
 }
 
