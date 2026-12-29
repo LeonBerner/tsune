@@ -1,9 +1,10 @@
 # Pipelines
 
 A pipeline is a named list of shell steps in `~/.tsune/pipelines/<name>.yaml`. A job names one
-pipeline, and every job of that pipeline runs the same steps in the same order. Add a pipeline
-only when a job needs other steps than the [shipped ones](#shipped-pipelines). Examples are a
-review by a second model, a separate test, an approval gate or a deploy.
+pipeline, and Tsune runs its steps in order. A repository can replace the steps of one part, the
+[work part](#work-part). Add a pipeline only when a job needs other steps than the
+[shipped ones](#shipped-pipelines). Examples are a review by a second model, a separate test, an approval gate or a
+deploy.
 [Pipeline recipes](recipes.md) has pipelines to copy.
 
 ## Write your first pipeline
@@ -307,7 +308,10 @@ steps:
 
 The agents are in `.tsune/agents/` and the skills in `.tsune/skills/`. A repository with only these two folders keeps
 your steps, and your work steps use its files first. Each step outside the work part stays yours, with your agents and
-skills. [Check the files of a repository](factory.md#check-the-files-of-a-repository) says how to try them.
+skills.
+
+[Give a repository its own agents and skills](repository-files.md) has an example that works, and says what these files
+can have. [Check the files of a repository](factory.md#check-the-files-of-a-repository) says how to try them.
 
 ### When a job reads the files of its repository
 
@@ -427,6 +431,7 @@ below it.
   `TSUNE_ADVISOR`, and `tsune agent` reads them.
 - A new `harness` drops the inherited model, effort and advisor, and any `command:` in the agent
   file, unless the same place names them too. A value for one harness never goes to another.
+- An agent file of [the repository](repository-files.md) wins over the pipeline. The job and the step still win over it.
 - An effort or advisor that the harness of an agent does not take stops the factory from loading.
   A job or automation that asks for one is refused.
 - The web app, the choice of a runner and the model metrics of Insights use the `harness`

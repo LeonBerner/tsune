@@ -96,11 +96,11 @@ and Evals, before you press **Reload**.
 ## Check the files of a repository
 
 A repository can bring agents, skills and the steps of the [work part](pipelines.md#work-part) in its `.tsune/`. Each
-new job reads them from the default branch. Check them before you merge them.
+new job reads them from the default branch. [Give a repository its own agents and skills](repository-files.md) has an
+example from the first file to the job. Check the files before you merge them.
 
 1. In a clone of the repository, write the files in `.tsune/agents/`, `.tsune/skills/` and `.tsune/pipelines/`.
-   [ADR 0041](adr/0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md#a-repository-fills-only-the-work-part) says what
-   they can have.
+   [What a repository can define](repository-files.md#what-a-repository-can-define) says what they can have.
 2. Run `tsune setup check --repository <clone>`. You do not need to commit the files first.
 
    ```sh
@@ -224,6 +224,7 @@ JSON holds only UTF-8, so a byte that is not UTF-8 becomes the character U+FFFD.
 | The commands, variables and files of a step | [Step reference](step-reference.md) |
 | Pipelines to copy | [Pipeline recipes](recipes.md) |
 | Agents, harnesses and skills | [Agents](agents-and-skills.md) |
+| The agents, skills and steps that a repository brings | [Repository files](repository-files.md) |
 | Jobs that start on a schedule or by hand | [Automations](automations.md) |
 | The merge gate, merge policies and the tripwire | [Merging](merging.md) |
 | The changes that Tsune holds before a push | [Push guard](push-guard.md) |
@@ -357,16 +358,15 @@ Tsune cannot see each secret. It does not find:
 
 ### Files from a repository
 
-Only the factory directory can replace a built-in file or add a factory file. Tsune never reads a
-pipeline, an agent, a prompt or a script from the repository that a job works on, because an agent
-writes there. There is one exception, and only a person can make it. The factory directory can be in
-a checkout of a repository. It can also be a link into one, and so can a folder in it, such as
-`prompts/`. Whoever can change that checkout can then change the factory.
+Only the factory directory can replace a built-in file or add a factory file. Only a person can put that directory
+under the control of a repository. The factory directory can be in a checkout of a repository. It can also be a link
+into one, and so can a folder in it, such as `prompts/`. Whoever can change that checkout can then change the factory.
 
-These are the only files for Tsune that a repository can give:
+The repository that a job works on changes no factory file. These are the only files for Tsune that it can give:
 
 | File | Where Tsune reads it | Why a change cannot use its own version |
 | --- | --- | --- |
+| [`.tsune/agents/`, `.tsune/skills/` and `.tsune/pipelines/`](repository-files.md) | The default branch | The control plane reads them from the forge, never from the change. They count only in the [work part](pipelines.md#work-part) |
 | [`.tsune/checks.yaml`](checks.md#repository-checks) | The base branch of the job | `tsune check` never reads it from the change |
 | [`.tsune/verify/`](checks.md#formal-checks) | The base branch of the job | `tsune verify` never reads it from the change |
 | [`.tsune/setup.yaml`](warm-workspaces.md) | The default branch | The control plane reads it from the forge, never from the change |

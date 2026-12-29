@@ -179,6 +179,7 @@ The built-in agents use `claude`. Tsune also runs `codex`, `pi` and `agy`.
   [Configuration](configuration.md#what-tsune-init-writes) says.
 - **Your pipeline.** A pipeline is the list of steps that a job runs. To add a step, a check or a gate where the job
   waits for you, read [Pipelines](pipelines.md).
+- **Your repository.** It can say how an agent works on it, with [its own agents and skills](repository-files.md).
 - **The web app.** Build Tsune [with the web app](#install-tsune). Run `tsune token create me`, open the address of
   Tsune in your browser, and sign in with the token that the command printed.
 - **Issues.** A label on a [GitHub issue](github-issues.md#set-it-up) can start a job, and so can a

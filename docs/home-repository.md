@@ -138,9 +138,10 @@ projects that are missing and goes on, and fails only when it could clone none.
 | Skills, standards, the glossary, decisions that affect several projects and other shared docs | The home | Every project's agents read them, and one pull request changes them for all |
 | Pointers to each project, and what each one does | The home's `AGENTS.md` | The planning agent reads it first to find its way |
 | What is true of one repository: how to build and test it, its layout, its own decisions | That repository's `AGENTS.md` and docs | Its agents and its people read them there, with or without Tsune |
+| The agents, skills and work steps that only one repository needs | [Its `.tsune/`](repository-files.md) | Each person who runs Tsune on the repository gets them |
 | Tsune's own pipelines, agents and prompts | The [factory](factory.md) | They decide how Tsune runs, not what the code should be |
 
-If a step names a [skill of the factory](agents-and-skills.md#how-agents-use-skills), that skill wins over a
+If a step names a [skill](agents-and-skills.md#how-agents-use-skills), that skill wins over a
 skill of the same name in the home. Do not copy the home's skills or docs
 into the projects. The copies would drift, and the agents read the home already.
 
