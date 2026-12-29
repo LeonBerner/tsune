@@ -65,3 +65,17 @@ func TestTheRunnerCopiesNoLoginThatAStepCanChange(t *testing.T) {
 		})
 	}
 }
+
+func TestAWriteFolderAroundTheFolderOfTsuneIsTheFirstReasonNotToStart(t *testing.T) {
+	p := newProtectedHome(t)
+	settings := p.settings(Sandbox{Write: []string{p.home}})
+	settings.Login = Login{Enabled: true}
+	local, err := NewLocal(settings, io.Discard)
+	if err == nil {
+		local.Close()
+		t.Fatal("the runner started")
+	}
+	if message := err.Error(); strings.Contains(message, "login") || !strings.Contains(message, p.path(".tsune")) || !strings.Contains(message, "Name another folder") {
+		t.Errorf("%q does not say first that sandbox.write needs another folder", message)
+	}
+}
