@@ -56,6 +56,10 @@ func TestEachRecipeLoadsInAnEmptyFolderAsTheGuideInstallsIt(t *testing.T) {
 func installInAnEmptyFolder(t *testing.T, commands string) string {
 	t.Helper()
 	directory := t.TempDir()
+	if strings.Contains(commands, repositoryAddress) {
+		runCommandsOfAGuide(t, commands, directory, t.TempDir(), repositoryOfTheTemplate(t))
+		return directory
+	}
 	commands = strings.ReplaceAll(commands, "<source>", repoRoot(t))
 	command := exec.CommandContext(t.Context(), "/bin/sh", "-e", "-c", commands)
 	command.Dir = directory

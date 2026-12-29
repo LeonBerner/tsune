@@ -27,15 +27,19 @@ with the commands on this page, in an empty directory, and loads it as `tsune se
 ## Cross-model review
 
 ```sh
-mkdir -p pipelines agents scripts skills
-cp <source>/examples/pipelines/cross-model-review.yaml pipelines/
-cp -n <source>/templates/playbooks/agents/review.md <source>/templates/playbooks/agents/revise.md agents/
-cp -n <source>/templates/playbooks/scripts/review.sh <source>/templates/playbooks/scripts/revise.sh scripts/
-cp -Rn <source>/templates/playbooks/skills/core skills/
+new=$(mktemp -d)
+git clone -q --depth 1 https://github.com/LeonBerner/tsune "$new" && {
+  mkdir -p agents pipelines scripts skills
+  cp -Rnv "$new/examples/pipelines/cross-model-review.yaml" pipelines
+  cp -Rnv "$new/templates/playbooks/agents/review.md" "$new/templates/playbooks/agents/revise.md" agents
+  cp -Rnv "$new/templates/playbooks/scripts/review.sh" "$new/templates/playbooks/scripts/revise.sh" scripts
+  cp -Rnv "$new/templates/playbooks/skills/core" skills
+}
+rm -rf "$new"
 ```
 
-The last three commands copy a part of [our template](agents-and-skills.md#use-our-way-of-working). If you already
-have the template, you do not need them. `-n` keeps a file that you already have, and `cp` can then end with exit code 1.
+These commands need no checkout. They copy a part of [our template](agents-and-skills.md#use-our-way-of-working), and
+keep each file that you already have.
 
 The recipe [`cross-model-review.yaml`](../examples/pipelines/cross-model-review.yaml) extends the
 `default` pipeline with `extends: default`. It adds `review` and `revise` after `implement`.
@@ -51,15 +55,9 @@ The review that lets the pull request merge judges the head of the pull request,
 workspace. It gets what the [earlier reviews](pr-steward.md#repeat-reviews) found, and checks
 it.
 
-The built-in `publish` agent writes nothing about a review. If the pull request must show the verdict,
-copy the `publish` agent of [our template](agents-and-skills.md#use-our-way-of-working) too:
-
-```sh
-cp -n <source>/templates/playbooks/agents/publish.md agents/
-```
-
-`-n` keeps an `agents/publish.md` that you already have. If you have one, put the prompt of the template under your
-own front matter.
+The built-in `publish` agent writes nothing about a review. If the pull request must show the verdict, add
+`"$new/templates/playbooks/agents/publish.md"` before `agents` in the line that copies the agents. If you already
+have an `agents/publish.md`, put the prompt of the template under your own front matter.
 
 The recipe needs the `codex` CLI on your runners. To review with Google Antigravity in place of
 Codex, set `harness: agy` and `model: gemini-4-neon-high` on the steps `review` and `final-review`.

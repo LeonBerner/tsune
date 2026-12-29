@@ -1,18 +1,12 @@
 package examples_test
 
 import (
-	"archive/tar"
-	"bytes"
-	"compress/gzip"
 	"io/fs"
 	"maps"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -83,143 +77,160 @@ func templateFiles(t *testing.T) map[string]string {
 	return filesIn(t, filepath.Join(repoRoot(t), "templates", "playbooks"))
 }
 
-// archiveOfGitHub has the layout of an archive of GitHub: one folder with the name of the version, after a global header.
-func archiveOfGitHub(t *testing.T) []byte {
+const repositoryAddress = "https://github.com/LeonBerner/tsune"
+
+func repositoryOfTheTemplate(t *testing.T) string {
 	t.Helper()
-	files := map[string]string{"README.md": "# Tsune\n", "agents/other.md": "Not of the template.\n"}
-	for path, body := range templateFiles(t) {
-		files["templates/playbooks/"+path] = body
-	}
-	var archive bytes.Buffer
-	compressed := gzip.NewWriter(&archive)
-	writer := tar.NewWriter(compressed)
-	write := func(header *tar.Header, body string) {
-		t.Helper()
-		if err := writer.WriteHeader(header); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := writer.Write([]byte(body)); err != nil {
+	repository := t.TempDir()
+	for _, folder := range []string{"templates", "examples/pipelines"} {
+		if err := os.CopyFS(filepath.Join(repository, folder), os.DirFS(filepath.Join(repoRoot(t), folder))); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write(&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header", PAXRecords: map[string]string{"comment": strings.Repeat("0", 40)}}, "")
-	for _, path := range slices.Sorted(maps.Keys(files)) {
-		write(&tar.Header{Typeflag: tar.TypeReg, Name: "tsune-main/" + path, Mode: 0o644, Size: int64(len(files[path]))}, files[path])
+	for _, arguments := range [][]string{
+		{"init", "--quiet", "--initial-branch=main"},
+		{"add", "--all"},
+		{"-c", "user.name=tester", "-c", "user.email=tester@example.test", "commit", "--quiet", "--message=Template"},
+	} {
+		command := exec.CommandContext(t.Context(), "git", arguments...)
+		command.Dir = repository
+		command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", arguments, err, output)
+		}
 	}
-	if err := writer.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := compressed.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return archive.Bytes()
+	return repository
 }
 
-const archiveAddress = "https://github.com/LeonBerner/tsune/archive/refs/heads/main.tar.gz"
-
-func copyTemplateAsTheGuideSays(t *testing.T, home string, answer http.HandlerFunc) (output string, err error) {
+func runCommandsOfAGuide(t *testing.T, commands, directory, home, repository string) string {
 	t.Helper()
-	commands := blockAfter(t, readDoc(t, "agents-and-skills.md"), "## Use our way of working", "sh")
-	if strings.Count(commands, archiveAddress) != 1 {
-		t.Fatalf("the guide does not get %s once:\n%s", archiveAddress, commands)
+	if strings.Count(commands, repositoryAddress) != 1 {
+		t.Fatalf("the guide does not clone %s once:\n%s", repositoryAddress, commands)
 	}
-	server := httptest.NewServer(answer)
-	defer server.Close()
-	command := exec.CommandContext(t.Context(), "/bin/sh", "-c", strings.ReplaceAll(commands, archiveAddress, server.URL))
-	command.Dir = t.TempDir()
-	temporary := t.TempDir()
-	command.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + temporary}
-	combined, err := command.CombinedOutput()
-	if left := filesIn(t, temporary); len(left) != 0 {
-		t.Errorf("the command leaves %d temporary files", len(left))
+	commands = strings.ReplaceAll(commands, repositoryAddress, "file://"+repository)
+	command := exec.CommandContext(t.Context(), "/bin/sh", "-c", commands+"\nif [ -e \"$new\" ]; then echo \"$new stays\"; exit 1; fi")
+	command.Dir = directory
+	command.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home}
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, output)
 	}
-	return string(combined), err
+	return string(output)
 }
 
-func gives(body []byte) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }
+func copyTemplateAsTheGuideSays(t *testing.T, home, repository string) string {
+	t.Helper()
+	return runCommandsOfAGuide(t, blockAfter(t, readDoc(t, "agents-and-skills.md"), "## Use our way of working", "sh"), t.TempDir(), home, repository)
 }
 
 func TestTheCommandOfTheGuideCopiesTheWholeTemplateAndKeepsEachFileThatIsThere(t *testing.T) {
-	home, archive := t.TempDir(), gives(archiveOfGitHub(t))
-	folder := filepath.Join(home, ".tsune")
-	if output, err := copyTemplateAsTheGuideSays(t, home, archive); err != nil {
-		t.Fatalf("%v: %s", err, output)
-	}
-	want := templateFiles(t)
-	if got := filesIn(t, folder); !maps.Equal(got, want) {
-		t.Fatalf("the folder has %v, want %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
-	}
-	requireWholeTemplate(t, loadAsSetupCheck(t, folder, "default"))
-
-	for path, body := range map[string]string{"agents/implement.md": "---\nharness: codex\n---\nOurs.\n", "agents/ours.md": "Ours.\n", "config.yaml": "# Ours.\n"} {
-		writeFactoryFile(t, folder, path, body)
-		want[path] = body
-	}
-	if err := os.Remove(filepath.Join(folder, "agents", "review.md")); err != nil {
-		t.Fatal(err)
-	}
-	output, err := copyTemplateAsTheGuideSays(t, home, archive)
-	if err != nil {
-		t.Fatalf("a second copy: %v: %s", err, output)
-	}
-	if got := filesIn(t, folder); !maps.Equal(got, want) {
-		t.Errorf("after a second copy, the folder has %v", got)
-	}
-	if !strings.Contains(output, "kept") || !strings.Contains(output, "agents/implement.md") {
-		t.Errorf("a second copy does not say that it kept agents/implement.md:\n%s", output)
-	}
-}
-
-func TestTheCommandOfTheGuideCopiesNothingWhenTheDownloadFails(t *testing.T) {
-	archive := archiveOfGitHub(t)
-	for name, answer := range map[string]http.HandlerFunc{
-		"no such version": http.NotFound,
-		"a download that breaks off": func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Length", strconv.Itoa(len(archive)))
-			_, _ = w.Write(archive[:len(archive)/2])
-		},
-		"an archive that is not whole": gives(archive[:len(archive)/2]),
-	} {
+	repository := repositoryOfTheTemplate(t)
+	for name, isSetUp := range map[string]bool{"with a folder of Tsune": true, "with no folder of Tsune": false} {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
-			output, err := copyTemplateAsTheGuideSays(t, home, answer)
-			if err == nil || strings.TrimSpace(output) == "" {
-				t.Errorf("err = %v, output = %q, want a failure with a message", err, output)
+			folder := filepath.Join(home, ".tsune")
+			if isSetUp {
+				if err := os.Mkdir(folder, 0o700); err != nil {
+					t.Fatal(err)
+				}
 			}
-			if got := filesIn(t, home); len(got) != 0 {
-				t.Errorf("the command copied %v", slices.Sorted(maps.Keys(got)))
+			output := copyTemplateAsTheGuideSays(t, home, repository)
+			want := templateFiles(t)
+			if got := filesIn(t, folder); !maps.Equal(got, want) {
+				t.Fatalf("the folder has %v, want %v\n%s", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)), output)
+			}
+			requireWholeTemplate(t, loadAsSetupCheck(t, folder, "default"))
+
+			for path, body := range map[string]string{"agents/implement.md": "---\nharness: codex\n---\nOurs.\n", "agents/ours.md": "Ours.\n", "config.yaml": "# Ours.\n"} {
+				writeFactoryFile(t, folder, path, body)
+				want[path] = body
+			}
+			if err := os.Remove(filepath.Join(folder, "agents", "review.md")); err != nil {
+				t.Fatal(err)
+			}
+			output = copyTemplateAsTheGuideSays(t, home, repository)
+			if got := filesIn(t, folder); !maps.Equal(got, want) {
+				t.Errorf("after a second copy, the folder has %v", slices.Sorted(maps.Keys(got)))
+			}
+			if !copied(output, "agents/review.md") || copied(output, "agents/implement.md") {
+				t.Errorf("a second copy does not show that it copied only agents/review.md:\n%s", output)
 			}
 		})
 	}
 }
 
-func TestTheCommandOfTheGuideSaysWhereALinkLeads(t *testing.T) {
+func copied(output, file string) bool {
+	return slices.ContainsFunc(strings.Split(output, "\n"), func(line string) bool {
+		return strings.Contains(line, "->") && strings.Contains(line, file)
+	})
+}
+
+func TestTheCommandOfTheGuideCopiesNothingWhenTheCloneFails(t *testing.T) {
+	home := t.TempDir()
+	if err := os.Mkdir(filepath.Join(home, ".tsune"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if output := copyTemplateAsTheGuideSays(t, home, filepath.Join(home, "gone")); !strings.Contains(output, "fatal:") {
+		t.Errorf("the output does not say that the clone failed:\n%s", output)
+	}
+	if got := filesIn(t, home); len(got) != 0 {
+		t.Errorf("the command copied %v", slices.Sorted(maps.Keys(got)))
+	}
+}
+
+func link(t *testing.T, target, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheCommandsOfTheGuidesWriteNothingThroughALink(t *testing.T) {
+	repository := repositoryOfTheTemplate(t)
+	for name, install := range map[string]func(t *testing.T, home string) string{
+		"the template": func(t *testing.T, home string) string { return copyTemplateAsTheGuideSays(t, home, repository) },
+		"the recipe": func(t *testing.T, home string) string {
+			commands := blockAfter(t, readDoc(t, "recipes.md"), "## Cross-model review", "sh")
+			return runCommandsOfAGuide(t, commands, filepath.Join(home, ".tsune"), home, repository)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			folder := filepath.Join(home, ".tsune")
+			writeFactoryFile(t, home, "file", "Ours.\n")
+			link(t, filepath.Join(home, "file"), filepath.Join(folder, "scripts", "revise.sh"))
+			link(t, filepath.Join(home, "gone"), filepath.Join(folder, "scripts", "review.sh"))
+			output := install(t, home)
+			if body, err := os.ReadFile(filepath.Join(home, "file")); err != nil || string(body) != "Ours.\n" {
+				t.Errorf("the linked file has %q, err = %v, want it unchanged:\n%s", body, err, output)
+			}
+			if _, err := os.Stat(filepath.Join(folder, "skills", "core", "SKILL.md")); err != nil {
+				t.Errorf("the command did not copy the rest: %v\n%s", err, output)
+			}
+			if _, err := os.Lstat(filepath.Join(home, "gone")); err == nil {
+				t.Errorf("the command wrote through a link that leads nowhere:\n%s", output)
+			}
+		})
+	}
+}
+
+func TestTheCommandOfTheGuideSaysThatItCopiesNothingIntoALinkedFolder(t *testing.T) {
 	home, elsewhere := t.TempDir(), t.TempDir()
-	elsewhere, err := filepath.EvalSymlinks(elsewhere)
-	if err != nil {
-		t.Fatal(err)
-	}
 	folder := filepath.Join(home, ".tsune")
-	if err := os.MkdirAll(filepath.Join(folder, "scripts"), 0o700); err != nil {
-		t.Fatal(err)
+	link(t, elsewhere, filepath.Join(folder, "agents"))
+	output := copyTemplateAsTheGuideSays(t, home, repositoryOfTheTemplate(t))
+	if got := filesIn(t, elsewhere); len(got) != 0 {
+		t.Errorf("the command copied %v into the linked folder", slices.Sorted(maps.Keys(got)))
 	}
-	for link, target := range map[string]string{"agents": elsewhere, "scripts/review.sh": filepath.Join(home, "gone")} {
-		if err := os.Symlink(target, filepath.Join(folder, link)); err != nil {
-			t.Fatal(err)
-		}
+	if !slices.ContainsFunc(strings.Split(output, "\n"), func(line string) bool {
+		return strings.HasPrefix(line, "cp: ") && strings.Contains(line, "agents")
+	}) {
+		t.Errorf("the output has no error for agents/:\n%s", output)
 	}
-	output, err := copyTemplateAsTheGuideSays(t, home, gives(archiveOfGitHub(t)))
-	if err != nil {
-		t.Fatalf("%v: %s", err, output)
-	}
-	if !strings.Contains(output, filepath.Join(elsewhere, "review.md")) {
-		t.Errorf("the output does not name the folder that agents/ leads to:\n%s", output)
-	}
-	if _, err := os.Stat(filepath.Join(elsewhere, "review.md")); err != nil {
-		t.Error(err)
-	}
-	if _, err := os.Lstat(filepath.Join(home, "gone")); err == nil {
-		t.Error("the command wrote through a link to a file that does not exist")
+	if _, err := os.Stat(filepath.Join(folder, "pipelines", "default.yaml")); err != nil {
+		t.Errorf("the command did not copy the rest: %v\n%s", err, output)
 	}
 }

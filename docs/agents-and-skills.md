@@ -120,47 +120,31 @@ The built-in agents do not say how to plan, test or design, because that is your
 repository. The template [`templates/playbooks/`](../templates/playbooks) has our own way of working. The `tsune`
 program does not hold it, so you copy it:
 
-1. Run this command. It needs the network, `curl` and `tar`:
+1. Run this command. It needs the network and `git`:
 
    ```sh
-   (
-     set -e
-     new=$(mktemp -d)
-     trap 'rm -rf "$new"' EXIT
-     curl -fsSL -o "$new/tsune.tar.gz" https://github.com/LeonBerner/tsune/archive/refs/heads/main.tar.gz
-     tar -xzf "$new/tsune.tar.gz" -C "$new" --strip-components=1
-     cd "$new/templates/playbooks"
-     find . -type f | while read -r file; do
-       file=${file#./}
-       to=~/.tsune/$file
-       if [ -e "$to" ] || [ -L "$to" ]; then
-         echo "kept  $to"
-       else
-         mkdir -p "${to%/*}"
-         cp "$file" "$to" || { rm -f "$to"; exit 1; }
-         echo "added $(cd "${to%/*}" && pwd -P)/${to##*/}"
-       fi
-     done
-   )
+   new=$(mktemp -d)
+   git clone -q --depth 1 https://github.com/LeonBerner/tsune "$new" &&
+     cp -Rnv "$new/templates/playbooks/." ~/.tsune
+   rm -rf "$new"
    ```
 
-2. If the command prints `kept` for `agents/implement.md` or `agents/publish.md`, put the prompt of the template
-   under your own front matter. A prompt that does not name `core` does not follow it.
+2. If you already have your own `agents/implement.md` or `agents/publish.md`, the command keeps it. Put the prompt of
+   the template under your own front matter. A prompt that does not name `core` does not follow it.
 3. If you have pipelines of your own with a step that starts `implement`, add `skills: [core]` to that step.
    A pipeline that inherits the step from `default` needs no change.
 4. Run `tsune setup check`, then `tsune reload`.
 
-The command never replaces a file. It copies nothing before the whole download is there. If it stops, it prints the
-reason, and you can run it again. In two cases, change the command first:
+The command never replaces a file. It prints a line with `->` for each file that it copies, so a file without such a
+line was there before. On macOS, it also prints `not overwritten` for that file. If the clone fails, the command copies
+nothing. In two cases, change the command first:
 
-- **A released version of Tsune.** Put `refs/tags/v<version>` in place of `refs/heads/main`, with the version that
-  `tsune version` prints. The template then fits your program. No release exists yet.
-- **Another [factory directory](factory.md#a-directory-that-you-name).** Put it in place of `~/.tsune` in the line
-  that starts with `to=`.
+- **A released version of Tsune.** Add `--branch v<version>` after `--depth 1`, with the version that `tsune version`
+  prints. The template then fits your program. No release exists yet.
+- **Another [factory directory](factory.md#a-directory-that-you-name).** Put it in place of `~/.tsune`.
 
-If a folder such as `~/.tsune/agents` is a link, the new files go into the folder that the link leads to. The command
-prints the real path of each file that it adds. A link in the place of a file stays as it is. Tsune does not load a
-factory whose `skills/` is a link, so make that one a real folder first.
+If a folder such as `~/.tsune/agents` is a link, `cp` prints an error and copies nothing into it. Copy these files
+yourself. A link in the place of a file stays as it is, and the command writes nothing through it.
 
 The template has these parts:
 
