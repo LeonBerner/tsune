@@ -10,7 +10,9 @@ import (
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/engine"
+	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/fleet"
+	"github.com/LeonBerner/tsune/internal/forge/forgetest"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	"github.com/LeonBerner/tsune/internal/orchestrator"
@@ -333,16 +335,21 @@ func TestEachWayToGoOnKeepsTheStepsOfTheRepository(t *testing.T) {
 	}
 }
 
+func opensJudged(t *testing.T, e *engine.Engine, job record.Job, run *runnerv1.RunRequest, pull *forgetest.Pull) {
+	t.Helper()
+	branchAt(e, job, pull.PR.HeadSHA)
+	completion := succeed(runnerv1.OutcomeNoChange, "Opened a pull request.")
+	completion.Change = changeEndedAt(t, pull.PR.HeadSHA)
+	complete(t, e, run.RunID, completion)
+}
+
 func TestAMergeGateRunTakesNothingFromTheRepository(t *testing.T) {
 	e, job := repositoryJob(t)
 	pull := judgedPull(e)
 	pausesAtApprove(t, e)
 	approve(t, e, job)
 	run := startsAt(t, e, "publish")
-	branchAt(e, job, pull.PR.HeadSHA)
-	completion := succeed(runnerv1.OutcomeNoChange, "Opened a pull request.")
-	completion.Change = changeEndedAt(t, pull.PR.HeadSHA)
-	complete(t, e, run.RunID, completion)
+	opensJudged(t, e, job, run, pull)
 
 	queueRuns(t, e)
 	if got := listOf(queuedRun(t, e, job.ID).Steps); got != "checkout draft build polish approve? publish" {
@@ -435,13 +442,58 @@ func TestOneCallGivesEachJobThePipelineOfItsOwnRepository(t *testing.T) {
 	}
 }
 
+func TestOneCallGivesNoRunTheFactoryOfAnother(t *testing.T) {
+	ruled := func(rules string) map[string]string {
+		files := personWith(workPipeline)
+		files["prompts/rules.md"] = rules
+		return files
+	}
+	e := newSnapshotEngine(t, loadSources(t, ruled("before")))
+	newJob(t, e, record.NewJob{})
+	queueRuns(t, e)
+	changePerson(t, e, ruled("now"))
+	newJob(t, e, record.NewJob{Source: "later"})
+	candidate, err := e.Candidate(ruled("tried"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tried := newEvalJob(t, e, candidate.Snapshot)
+	queueRuns(t, e)
+	lost := newJob(t, e, record.NewJob{Source: record.OriginEval, SourceKey: "lost", Snapshot: lostSnapshot{}, BaseSHA: evalBase, ReplayOf: tried.ReplayOf, Trial: 2})
+	if _, err := e.Store.QueueRun(t.Context(), lost.ID, runnerv1.StepsHarness, candidate.Snapshot, 0, queuedRun(t, e, tried.ID).Steps, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	if _, err := e.AssignMany(t.Context(), "runner-1", probed("claude", "pi"), 10, func(request *runnerv1.RunRequest) {
+		got = append(got, request.Files["prompts/rules.md"])
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Sort(got); !slices.Equal(got, []string{"before", "now", "tried"}) {
+		t.Errorf("the runs have the rules %q, want each its own, and no run for the job that lost its candidate", got)
+	}
+}
+
 func TestTheSameFilesFillTheWorkPartOfTheFactoryOfNow(t *testing.T) {
-	e, _ := repositoryJob(t)
-	startsAt(t, e, "")
-	changePerson(t, e, personWith(strings.Replace(workPipeline, publishStep, "  - {name: check, run: check.sh}\n"+publishStep, 1)))
-	takeFiles(t, e, newJob(t, e, record.NewJob{Source: "later"}), filesOfRepository())
-	if got := stepList(startsAt(t, e, "")); got != "checkout draft build polish approve check publish" {
-		t.Errorf("the run has %s, want the new step of the person", got)
+	for name, load := range map[string]func(*testing.T, map[string]string) *factory.Factory{
+		"a factory with a snapshot": loadSources,
+		"a factory with no snapshot": func(t *testing.T, sources map[string]string) *factory.Factory {
+			loaded := loadSources(t, sources)
+			loaded.Sources = nil
+			return loaded
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newSnapshotEngine(t, load(t, personWith(workPipeline)))
+			takeFiles(t, e, newJob(t, e, record.NewJob{}), filesOfRepository())
+			startsAt(t, e, "")
+			setFactory(e, load(t, personWith(strings.Replace(workPipeline, publishStep, "  - {name: check, run: check.sh}\n"+publishStep, 1))))
+			takeFiles(t, e, newJob(t, e, record.NewJob{Source: "later"}), filesOfRepository())
+			if got := stepList(startsAt(t, e, "")); got != "checkout draft build polish approve check publish" {
+				t.Errorf("the run has %s, want the new step of the person", got)
+			}
+		})
 	}
 }
 
@@ -492,6 +544,17 @@ func TestOptionsOfThePersonThatDoNotFitAnAgentOfTheRepositoryFailTheJob(t *testi
 		changePerson(t, e, advisedPerson("codex"))
 		approve(t, e, job)
 		startsAt(t, e, "publish")
+	})
+	t.Run("a merge gate run", func(t *testing.T) {
+		e, job := start(t, map[string]string{repositoryPipeline: repositorySteps("{name: build, agent: implement}")})
+		pull := judgedPull(e)
+		pausesAtApprove(t, e)
+		approve(t, e, job)
+		opensJudged(t, e, job, startsAt(t, e, "publish"), pull)
+		changePerson(t, e, advisedPerson("codex"))
+		if got := stepList(startsAt(t, e, "")); got != "checkout judge merge" {
+			t.Errorf("the run has %s, want the merge gate run", got)
+		}
 	})
 	for name, files := range map[string]map[string]string{
 		"a job with no files":                          nil,

@@ -227,6 +227,27 @@ func TestAJobWaitsWhileNobodyCanReadItsFiles(t *testing.T) {
 			t.Errorf("request = %+v, want the run with %s", request, stepsOfTheRepository)
 		}
 	})
+	t.Run("when a runner asks after the person changed the pipeline", func(t *testing.T) {
+		_, e, job := atTheClaim.job(t)
+		if request := offered(t, e, probed()); request != nil {
+			t.Fatalf("a run of %s starts", stepList(request))
+		}
+		changed := personWith(workPipeline)
+		changed["prompts/rules.md"] = "Other rules.\n"
+		changePerson(t, e, changed)
+		answers := e.Snapshots
+		e.Snapshots = silent(t, e)
+		if request := offered(t, e, probed("claude", "codex")); request != nil {
+			t.Fatalf("a run of %s starts, and nobody compared it with the pipeline of now", stepList(request))
+		}
+		if _, queued := queuedRunOf(t, e, job.ID); !queued {
+			t.Fatalf("the run is not in the queue: %s", lastMessage(t, e, job.ID))
+		}
+		e.Snapshots = answers
+		if request := offered(t, e, probed("claude", "codex")); request == nil || stepList(request) != stepsOfTheRepository {
+			t.Errorf("request = %+v, want the run with %s", request, stepsOfTheRepository)
+		}
+	})
 	t.Run("until its queue timeout", func(t *testing.T) {
 		_, e, job := atTheQueue.job(t)
 		setQueueTimeout(e, time.Hour)

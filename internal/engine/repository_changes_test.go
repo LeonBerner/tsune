@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/engine"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
@@ -30,10 +29,7 @@ func TestAChangeOfThePersonWhileARunWaits(t *testing.T) {
 			approve(t, e, job)
 			run = startsAt(t, e, "publish")
 		}
-		branchAt(e, job, pull.PR.HeadSHA)
-		completion := succeed(runnerv1.OutcomeNoChange, "Opened a pull request.")
-		completion.Change = changeEndedAt(t, pull.PR.HeadSHA)
-		complete(t, e, run.RunID, completion)
+		opensJudged(t, e, job, run, pull)
 		queueRuns(t, e)
 	}
 	for name, test := range map[string]struct {
