@@ -541,6 +541,7 @@ func TestMergeRuleMergesOnlyAnApprovedHeadWithPassingChecks(t *testing.T) {
 		"a tripwire hit that left the pull request open":           false,
 		"a held hand-off whose checks passed":                      false,
 		"a result that is not certain, so the branch was updated":  false,
+		"a blocked merge that an update cannot help, left open":    false,
 		"a comparison that is unreadable, left open":               false,
 		"a forge that never answered about the merge, left open":   false,
 		"checks that did not come back after an update":            false,
@@ -568,6 +569,7 @@ func TestMergeRuleMergesOnlyAnApprovedHeadWithPassingChecks(t *testing.T) {
 			}
 			found.see("a tripwire hit that left the pull request open", o.fake.diff == "a tripwire hit" && o.look.Outcome == LeftOpen)
 			found.see("a result that is not certain, so the branch was updated", o.fake.result == "not certain" && o.fake.updates > o.before.updates)
+			found.see("a blocked merge that an update cannot help, left open", o.before.merge == forge.MergeBlocked && o.before.updates == 0 && slices.Equal(o.fake.said, []string{"not certain", "clean"}) && o.look.Outcome == LeftOpen)
 			found.see("a comparison that is unreadable, left open", o.fake.result == "unreadable" && o.look.Outcome == LeftOpen)
 			found.see("a forge that never answered about the merge, left open", slices.Contains(o.fake.said, noAnswerNow) && o.look.Outcome == LeftOpen)
 			found.see("a held hand-off whose checks passed", key.hold != "" && o.before.checks == allPassed && o.look.Outcome == LeftOpen)

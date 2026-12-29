@@ -1,0 +1,15 @@
+Breaks: LookOnce updates the branch of a pull request that the forge blocks, which cannot help and can take back an approval.
+Expect: the search never reached a blocked merge that an update cannot help, left open
+
+diff --git a/internal/ship/watch.go b/internal/ship/watch.go
+--- a/internal/ship/watch.go
++++ b/internal/ship/watch.go
+@@ -376,7 +376,7 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time)
+ 			return leaveOpen(pr, refused), nil
+ 		}
+ 	}
+-	if pr.MergeState == forge.MergeBlocked {
++	if false {
+ 		// An update cannot meet a rule such as an approval, and it can take an approval back.
+ 		return leaveOpen(pr, pull.Name()+" blocks the merge, such as for an approval that is missing"), nil
+ 	}

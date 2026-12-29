@@ -289,6 +289,12 @@ func TestLookComparesTheHeadThatItMerges(t *testing.T) {
 		t.Errorf("after the last update: %d updates, merged %q, look %+v; want it left open", pull.updates, pull.merged, got)
 	}
 
+	pull = github(forge.Comparison{Ahead: 1, Behind: 1, Removed: true}, nil)
+	pull.views[0].MergeState = forge.MergeBlocked
+	if got := look(t, pull, watch, start); got.Outcome != LeftOpen || pull.updates != 0 || len(pull.merged) != 0 || !strings.Contains(got.Message, "GitHub blocks the merge") {
+		t.Errorf("a blocked merge: %d updates, merged %q, look %+v; want it left open, because an update cannot help", pull.updates, pull.merged, got)
+	}
+
 	pull = github(forge.Comparison{}, forge.Classify(forge.Transient, errors.New("bad gateway")))
 	if got, err := LookOnce(t.Context(), pull, watch, start); !forge.IsTransient(err) || got.Outcome != Waiting || len(pull.merged)+pull.updates != 0 {
 		t.Errorf("no answer now: look %+v, %v, merged %q; want to wait", got, err, pull.merged)

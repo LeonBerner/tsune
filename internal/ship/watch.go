@@ -376,6 +376,10 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 			return leaveOpen(pr, refused), nil
 		}
 	}
+	if pr.MergeState == forge.MergeBlocked {
+		// An update cannot meet a rule such as an approval, and it can take an approval back.
+		return leaveOpen(pr, pull.Name()+" blocks the merge, such as for an approval that is missing"), nil
+	}
 	if compared.RebaseOnly {
 		return leaveOpen(pr, "the repository allows only a rebase, and Tsune cannot do it safely for this branch"), nil
 	}

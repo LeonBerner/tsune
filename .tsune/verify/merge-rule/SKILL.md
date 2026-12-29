@@ -68,7 +68,8 @@ Each property names the harm that a change does if it breaks the property.
 - The forge compared the head with the base branch, and the comparison shows that the result of the merge is
   certain. The search takes the comparison as one answer. `merge_result_test.go` checks with Git itself which
   comparisons count. If the forge gives no comparison or no diff for `StartGrace`, the pull request stays open
-  for a person.
+  for a person. It also stays open, with no branch update, if the result is not certain and the forge blocks the
+  merge.
 - A linked job that another job started `on_pr` waits until that job merged. `lookAt` reads the
   order from the job's request key and its parent, never from a run.
 
@@ -178,7 +179,7 @@ The search compares states with each wait reduced to the time since it started. 
 `StartGrace`, the longest that such a wait lasts. For a pending check it compares only whether the
 check has a clock, because one event passes all of `PendingLimit`. Branch updates stop at three, as `LookOnce` stops
 them. A person pushes twice at most, because a watch that names a head leaves the pull request
-open after one push. The search takes about 165,300 looks in under half a second.
+open after one push. The search takes about 160,500 looks in under half a second.
 
 ### The engine tests
 

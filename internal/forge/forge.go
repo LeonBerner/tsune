@@ -232,7 +232,8 @@ type MergeState string
 const (
 	MergeReady MergeState = "ready"
 	// MergeBlocked means the host may refuse a merge for its own reasons. Tsune
-	// still asks, so the person reads the host's answer.
+	// still asks for a merge that it can send, so the person reads the host's
+	// answer.
 	MergeBlocked     MergeState = "blocked"
 	MergeBehind      MergeState = "behind"
 	MergeConflicting MergeState = "conflicting"
