@@ -9,7 +9,6 @@ import (
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/fleet"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
-	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
 type fleetView struct {
@@ -44,7 +43,7 @@ func (a runnerAPI) fleetView(ctx context.Context) (fleetView, error) {
 			hidden[job.Runner]++
 			continue
 		}
-		job.Agents = a.currentAgents(job.Pipeline, job.Step, job.AgentOptions)
+		job.Agents = a.currentAgents(ctx, job)
 		jobs[job.Runner] = append(jobs[job.Runner], job)
 	}
 	queue, err := a.store.QueueStats(ctx)
@@ -82,19 +81,10 @@ func blocked(lacking []fleet.Needs) []record.HarnessWait {
 	return waits
 }
 
-func (a runnerAPI) currentAgents(pipelineName, step string, options contract.AgentOptions) []runnerv1.Agent {
-	loaded := a.current.Settings().Factory
-	if loaded == nil {
-		return nil
-	}
-	pipeline, ok := loaded.Pipeline(pipelineName)
-	if !ok {
-		return nil
-	}
-	pipeline = pipeline.WithAgentOptions(options)
-	for _, candidate := range pipeline.Steps {
-		if candidate.Name == step {
-			return loaded.StepAgents(pipeline.EffectiveStep(candidate))
+func (a runnerAPI) currentAgents(ctx context.Context, running record.RunnerJob) []runnerv1.Agent {
+	for _, step := range stepViews(a.engine.PipelineOfRunning(ctx, running), running.AgentOptions) {
+		if step.Name == running.Step {
+			return step.Agents
 		}
 	}
 	return nil

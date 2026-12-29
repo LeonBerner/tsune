@@ -74,12 +74,13 @@ type Options struct {
 
 type Engine struct {
 	Options
-	mu       sync.RWMutex
-	current  *runConfig
-	configs  configCache
-	measured measured
-	wake     chan struct{}
-	comments commentReads
+	mu        sync.RWMutex
+	current   *runConfig
+	configs   configCache
+	pipelines pipelineCache
+	measured  measured
+	wake      chan struct{}
+	comments  commentReads
 	// lostEvalPRs has the eval jobs whose pull request Tsune did not find, so that the log says it once.
 	lostEvalPRs sync.Map
 	warm        warmReads
@@ -189,7 +190,7 @@ func (e *cannotRunError) Error() string { return e.reason }
 func (e *Engine) advance(ctx context.Context, job record.Job) error {
 	err := e.queueNextRun(ctx, job)
 	if cannot, ok := errors.AsType[*cannotRunError](err); ok {
-		return e.cannotRun(ctx, job.ID, cannot.reason)
+		return e.cannotRun(ctx, job, cannot.reason)
 	}
 	return err
 }
@@ -207,16 +208,23 @@ func (e *Engine) queueNextRun(ctx context.Context, job record.Job) error {
 		}
 		return err
 	}
-	pipeline, ok := cfg.factory.Pipeline(job.Agent)
-	if !ok {
-		return &cannotRunError{missingPipelineMessage(job.Agent)}
+	filled, err := e.jobPipeline(ctx, cfg, job)
+	if none, ok := errors.AsType[*noPipelineError](err); ok {
+		return &cannotRunError{none.reason}
 	}
+	if err != nil {
+		return err
+	}
+	if err := checkStartOptions(job, filled); err != nil {
+		return err
+	}
+	pipeline := filled.Pipeline
 	var snapshot record.Snapshot
 	if cfg.hash != "" && e.Snapshots != nil {
 		snapshot = e.Snapshots.ForRun(cfg.hash, cfg.body)
 	}
 	part := pipeline.BeforeMergeGate()
-	_, err = e.Store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, snapshot, e.queueTimeout(pipeline), stepList(part))
+	_, err = e.Store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, snapshot, e.queueTimeout(pipeline), stepList(part), job.RepositoryFiles)
 	if left, ok := errors.AsType[*jobs.GateLeftOutError](err); ok {
 		return e.startRefused(ctx, job, part, left)
 	}
@@ -320,7 +328,7 @@ func (e *Engine) Complete(ctx context.Context, runID string, completion runnerv1
 	var stepTriggers []record.Trigger
 	var refused *refusedTrigger
 	if len(completion.Triggers) > 0 && (runStatus == runs.Succeeded || runStatus == runs.Waiting) && loadedRun.Status == runs.Running && !loadedRun.CancelRequested && loadedJob.State == jobs.Working {
-		stepTriggers, refused, err = e.resolveTriggers(ctx, runFac, loadedJob, loadedRun, runStatus, gateStepName, completion.Triggers)
+		stepTriggers, refused, err = e.resolveTriggers(ctx, cfg, loadedJob, loadedRun, runStatus, gateStepName, completion.Triggers)
 		if err != nil {
 			return err
 		}
@@ -485,19 +493,27 @@ func pipelineStepIndex(steps []runnerv1.Step, name string) int {
 
 // resolveTriggers ignores a report that does not match the pipeline, as a
 // runner's mistake.
-func (e *Engine) resolveTriggers(ctx context.Context, fac *factory.Factory, parent record.Job, run record.Run, runStatus runs.State, gateStepName string, triggers []runnerv1.TriggerRequest) ([]record.Trigger, *refusedTrigger, error) {
+func (e *Engine) resolveTriggers(ctx context.Context, cfg *runConfig, parent record.Job, run record.Run, runStatus runs.State, gateStepName string, triggers []runnerv1.TriggerRequest) ([]record.Trigger, *refusedTrigger, error) {
 	if len(triggers) == 0 {
 		return nil, nil, nil
 	}
+	fac := cfg.factory
 	if fac == nil {
 		fmt.Fprintf(e.Log, "tsune: ignoring triggers for job %s run %s: factory is not configured\n", parent.ID, run.ID)
 		return nil, nil, nil
 	}
-	pipeline, ok := fac.Pipeline(parent.Agent)
-	if !ok {
+	filled, err := e.jobPipeline(ctx, cfg, parent)
+	none, stays := errors.AsType[*noPipelineError](err)
+	switch {
+	case stays && none.because == pipelineMissing:
 		fmt.Fprintf(e.Log, "tsune: ignoring triggers for job %s run %s: parent pipeline %q not found\n", parent.ID, run.ID, parent.Agent)
 		return nil, nil, nil
+	case stays:
+		return nil, &refusedTrigger{step: triggers[0].Step, reason: none.reason}, nil
+	case err != nil:
+		return nil, nil, err
 	}
+	pipeline := filled.Pipeline
 	// A run may report only the trigger steps it carries out.
 	part, ok := runPart(pipeline, run)
 	if !ok {
@@ -634,8 +650,8 @@ func (e *Engine) remainingBudgetMillisFor(cfg *runConfig, run record.Run, job re
 	return &remaining
 }
 
-func (e *Engine) cannotRun(ctx context.Context, jobID, reason string) error {
-	return e.Store.CannotRun(ctx, jobID, reason)
+func (e *Engine) cannotRun(ctx context.Context, seen record.Job, reason string) error {
+	return e.Store.CannotRun(ctx, seen, reason)
 }
 
 func (e *Engine) refuse(ctx context.Context, runID, reason string) error {

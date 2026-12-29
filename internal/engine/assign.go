@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"sync"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/fleet"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
@@ -22,32 +24,47 @@ func (e *Engine) Assign(ctx context.Context, runnerName string, hello runnerv1.H
 
 const requestBuilders = 4
 
+// resolved has all that a claim needs of the factories and of the files of the job, so no read of them can fail after it.
 type resolved struct {
-	cfg      *runConfig
+	// fallback says why run has the factory of now, and not that of its snapshot.
 	fallback error
+	run, now foundPipeline
+}
+
+type resolvedKey struct{ run, job, files, pipeline string }
+
+func (e *Engine) resolve(ctx context.Context, run record.Run, job record.Job) resolved {
+	cfg, fallback := e.resolveConfig(ctx, run)
+	found := resolved{fallback: fallback, run: e.pipelineFrom(ctx, cfg, job)}
+	if found.now = found.run; fallback == nil && found.run.err == nil {
+		found.now = e.nextPipeline(ctx, job)
+	}
+	return found
+}
+
+// resolveOnce is for one look at the queue, and reads the factories and files of equal runs once.
+func (e *Engine) resolveOnce(ctx context.Context) func(record.Run, record.Job) resolved {
+	memo := map[resolvedKey]resolved{}
+	return func(run record.Run, job record.Job) resolved {
+		key := resolvedKey{run: run.FactorySnapshot, job: job.FactorySnapshot, files: job.RepositoryFiles, pipeline: job.Agent}
+		found, ok := memo[key]
+		if !ok {
+			found = e.resolve(ctx, run, job)
+			memo[key] = found
+		}
+		return found
+	}
 }
 
 // AssignMany calls give for every run that it claimed and could hand over, also
 // when it returns an error. So no claimed run waits for its lease to end. It
 // calls give for one run at a time.
 func (e *Engine) AssignMany(ctx context.Context, runnerName string, hello runnerv1.Hello, most int, give func(*runnerv1.RunRequest)) (int, error) {
-	memo := map[string]resolved{}
-	resolve := func(run record.Run) resolved {
-		found, ok := memo[run.FactorySnapshot]
-		if !ok {
-			found.cfg, found.fallback = e.resolveConfig(ctx, run)
-			memo[run.FactorySnapshot] = found
-		}
-		return found
-	}
+	resolve := e.resolveOnce(ctx)
 	asking := fleet.Runner{Labels: hello.Labels, Harnesses: hello.Harnesses, Isolation: hello.Isolation, Probed: hello.Probed}
 	accept := func(run record.Run, job record.Job) bool {
-		found := resolve(run)
-		// An eval run whose candidate may yet be read waits for it, unclaimed.
-		if candidateUnread(job, found.fallback) {
-			return false
-		}
-		return runNeeds(found.cfg, job, run).LackedBy(asking).Count() == 0
+		found := resolve(run, job)
+		return found.unread(job) == nil && found.needs(job, run).LackedBy(asking).Count() == 0
 	}
 	caps, err := e.projectCaps(ctx)
 	if err != nil {
@@ -60,7 +77,7 @@ func (e *Engine) AssignMany(ctx context.Context, runnerName string, hello runner
 	configs := make([]resolved, len(claims))
 	for i, claim := range claims {
 		e.measured.claimed(claim.Run, e.now())
-		configs[i] = resolve(claim.Run)
+		configs[i] = resolve(claim.Run, claim.Job)
 	}
 	failures := make([]error, len(claims))
 	builders := make(chan struct{}, requestBuilders)
@@ -86,8 +103,25 @@ func (e *Engine) AssignMany(ctx context.Context, runnerName string, hello runner
 	return given, errors.Join(failures...)
 }
 
+func repositoryWork(job factory.JobFactory, run record.Run) *runnerv1.RepositoryWork {
+	if run.Head != "" || !job.UsesRepository() {
+		return nil
+	}
+	files := make(map[string][]byte, len(job.Files))
+	for name, body := range job.Files {
+		files[name] = []byte(body)
+	}
+	return &runnerv1.RepositoryWork{
+		Steps:         slices.Clone(job.Pipeline.Work),
+		OwnSteps:      job.OwnSteps,
+		Files:         files,
+		Budget:        job.Limits.Budget,
+		TimeoutMillis: job.Limits.Timeout.Milliseconds(),
+	}
+}
+
 func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed resolved, hello runnerv1.Hello) (*runnerv1.RunRequest, error) {
-	cfg := claimed.cfg
+	cfg := claimed.run.cfg
 	if err := e.mayShip(ctx, claim.Job); err != nil {
 		return nil, e.refuse(ctx, claim.Run.ID, jobs.Sentence(err.Error()))
 	}
@@ -98,11 +132,10 @@ func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed res
 	if claimed.fallback != nil {
 		fmt.Fprintf(e.Log, "tsune: run %s uses the current factory: %v\n", claim.Run.ID, claimed.fallback)
 	}
-	pipeline, ok := cfg.factory.Pipeline(claim.Job.Agent)
-	if !ok {
-		message := missingPipelineMessage(claim.Job.Agent)
-		return nil, e.refuse(ctx, claim.Run.ID, message)
+	if claimed.run.err != nil {
+		return nil, e.refuse(ctx, claim.Run.ID, noPipelineReason(claimed.run.err))
 	}
+	pipeline := claimed.run.Pipeline
 	part, ok := runPart(pipeline.WithAgentOptions(claim.Job.AgentOptions), claim.Run)
 	if !ok {
 		message := fmt.Sprintf("Pipeline %q no longer has a merge gate run, so nothing judges the pull request.", claim.Job.Agent)
@@ -122,7 +155,7 @@ func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed res
 			message := "Tsune could not load the saved checkpoint for this run."
 			return nil, e.refuse(ctx, claim.Run.ID, message)
 		}
-		if ending := e.approvalRefusal(ctx, claim, part, checkpoint); ending.Refused != "" {
+		if ending := e.approvalRefusal(ctx, claim, claimed, part, checkpoint); ending.Refused != "" {
 			return nil, e.refuseWith(ctx, claim.Run.ID, ending)
 		}
 	}
@@ -231,6 +264,7 @@ func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed res
 		Inputs:         inputs,
 		Prompt:         record.RenderLog(claim.Entries),
 		Files:          files,
+		RepositoryWork: repositoryWork(claimed.run.JobFactory, claim.Run),
 		Steps:          steps,
 		TimeoutMillis:  timeoutMillis,
 		GitName:        access.identity.Name,

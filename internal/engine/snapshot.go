@@ -14,7 +14,6 @@ import (
 	"github.com/LeonBerner/tsune/internal/factory/live"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
-	"github.com/LeonBerner/tsune/internal/runs"
 )
 
 // snapshotVersion is the layout of an encoded snapshot. Raise it when a
@@ -212,22 +211,6 @@ func (e *Engine) configForRun(ctx context.Context, run record.Run) *runConfig {
 		fmt.Fprintf(e.Log, "tsune: run %s uses the current factory: %v\n", run.ID, err)
 	}
 	return cfg
-}
-
-func (e *Engine) FactoryForRun(ctx context.Context, run record.Run) *factory.Factory {
-	cfg, _ := e.resolveConfig(ctx, run)
-	return cfg.factory
-}
-
-// FactoryForJob gives nil when nobody can read the candidate factory of an eval job.
-func (e *Engine) FactoryForJob(ctx context.Context, job record.Job, history []record.Run) *factory.Factory {
-	if job.State == jobs.Working && len(history) > 0 {
-		if last := history[len(history)-1]; last.Status == runs.Queued || last.Status == runs.Running {
-			return e.FactoryForRun(ctx, last)
-		}
-	}
-	loaded, _ := e.JobFactory(ctx, job)
-	return loaded
 }
 
 func (e *Engine) PruneSnapshots(ctx context.Context) (int64, error) {

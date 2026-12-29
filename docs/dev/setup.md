@@ -221,9 +221,9 @@ owns the behavior must fail. A test of a lock, an access check, a crash or real 
 
 ### Golden files
 
-`go test <package> -update` rewrites the golden files of `./internal/jobs`, `./internal/runs` and
-`./api/runner/v1`. Read the diff before you commit it. It is a change in behavior, or a change to the
-wire.
+`go test <package> -update` rewrites the golden files of `./internal/jobs`, `./internal/runs`,
+`./internal/engine` and `./api/runner/v1`. Read the diff before you commit it. It is a change in
+behavior, or a change to the wire.
 
 ## Architecture rules
 

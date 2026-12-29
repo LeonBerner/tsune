@@ -40,17 +40,18 @@ type RunningRun struct {
 }
 
 type RunnerJob struct {
-	Runner        string     `json:"runner"`
-	RunID         string     `json:"run_id"`
-	JobID         string     `json:"job_id"`
-	Repo          string     `json:"repo"`
-	Title         string     `json:"title"`
-	Kind          string     `json:"kind"`
-	Reviewer      string     `json:"reviewer,omitempty"`
-	StartedAt     time.Time  `json:"started_at"`
-	Step          string     `json:"step,omitempty"`
-	StepStartedAt *time.Time `json:"step_started_at,omitempty"`
-	Action        string     `json:"action,omitempty"`
+	Runner          string     `json:"runner"`
+	RunID           string     `json:"run_id"`
+	JobID           string     `json:"job_id"`
+	Repo            string     `json:"repo"`
+	Title           string     `json:"title"`
+	Kind            string     `json:"kind"`
+	Reviewer        string     `json:"reviewer,omitempty"`
+	StartedAt       time.Time  `json:"started_at"`
+	Step            string     `json:"step,omitempty"`
+	StepStartedAt   *time.Time `json:"step_started_at,omitempty"`
+	Action          string     `json:"action,omitempty"`
+	RepositoryFiles string     `json:"-"`
 	// The control plane fills in Agents from the factory.
 	Pipeline string `json:"pipeline"`
 	contract.AgentOptions

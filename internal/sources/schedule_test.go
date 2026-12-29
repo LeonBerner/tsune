@@ -198,7 +198,7 @@ func TestStatusShowsNextDueAndLastJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.store.CannotRun(t.Context(), job.ID, "Could not reach the API"); err != nil {
+	if err := c.store.CannotRun(t.Context(), job, "Could not reach the API"); err != nil {
 		t.Fatal(err)
 	}
 	statuses, err = c.schedule.Status(t.Context())

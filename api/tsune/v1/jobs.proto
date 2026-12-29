@@ -619,7 +619,9 @@ message GetJobResponse {
   // figures say what the job cost and how much help it needed.
   JobFigures figures = 4;
   // steps are the steps of the job's pipeline, in order, with the agents each
-  // runs. It is empty when the pipeline no longer exists.
+  // runs. It is empty when the pipeline no longer exists. The files that the
+  // job took from its repository fill the work part. When these files are gone
+  // or do not fit the pipeline, the steps are those of the pipeline alone.
   repeated PipelineStep steps = 5;
   // children are the jobs this job started, such as with a trigger step, and
   // the jobs they started in turn. Each comes after the job that started it. A
@@ -658,7 +660,8 @@ message GetJobResponse {
   // leaves out no new step. It is empty when nothing is saved, when the pipeline
   // is gone, and when nobody can read the candidate factory of an eval job. It is
   // also empty when Tsune did not start the approved run, because commits came to
-  // the branch.
+  // the branch. The same holds when the files that the job took from its
+  // repository are gone or do not fit the pipeline.
   string rerun_from = 17;
 }
 
@@ -768,9 +771,10 @@ message FoundJob {
 // QueueWait is why a queued job has no runner yet.
 message QueueWait {
   // reasons hold the job back, what lasts longest first: at most one of
-  // no_runner_online, runner_lacks, runners_busy, retry_backoff and
-  // candidate_unread, and project_cap when that holds too. It is empty when
-  // nothing holds the job back, and a runner takes it within seconds.
+  // no_runner_online, runner_lacks, runners_busy, retry_backoff,
+  // candidate_unread and repository_files_unread, and project_cap when that
+  // holds too. It is empty when nothing holds the job back, and a runner takes
+  // it within seconds.
   repeated WaitReason reasons = 1;
   // fails_at is when the job fails if no runner took its run by then, the
   // run's queue timeout. It is unset when the run waits without limit, or no
@@ -803,6 +807,10 @@ message WaitReason {
     // usage_limit is set while the job waits for a harness's usage limit to
     // reset, before it resumes at the step that hit it.
     UsageLimit usage_limit = 7;
+    // repository_files_unread is set when the files that the job took from its
+    // repository could not be read yet. No runner gets its run until Tsune can
+    // read them.
+    RepositoryFilesUnread repository_files_unread = 8;
   }
 }
 
@@ -847,6 +855,10 @@ message RetryBackoff {
 
 // CandidateUnread says an eval job's candidate factory could not be read yet.
 message CandidateUnread {}
+
+// RepositoryFilesUnread says that the files that a job took from its
+// repository could not be read yet.
+message RepositoryFilesUnread {}
 
 // UsageLimit is a job's wait for a harness's usage limit to reset.
 message UsageLimit {

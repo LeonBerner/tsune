@@ -10,6 +10,7 @@ import (
 	"time"
 
 	eventsv1 "github.com/LeonBerner/tsune/api/events/v1"
+	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
@@ -247,4 +248,34 @@ func TestAPruneKeepsTheRepositoryFilesThatAnEvalJobIsBeingCreatedWith(t *testing
 		t.Fatalf("the eval job holds the files %q, want %q", eval.RepositoryFiles, hash)
 	}
 	requireRepositoryFiles(t, saved, hash, filesNamed("first"))
+}
+
+func TestARunIsForTheFilesThatItsJobHoldsNow(t *testing.T) {
+	store, saved := openStoreWithFactory(t)
+	queue := func(job record.Job, files string) error {
+		_, err := store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, nil, 0, nil, files)
+		return err
+	}
+	none, holds := createJob(t, store, "api:none"), createJob(t, store, "api:holds")
+	hash := keepRepositoryFiles(t, store, saved, holds, filesNamed("first"))
+	for name, test := range map[string]struct {
+		job   record.Job
+		files string
+	}{
+		"steps of files that the job does not hold":   {none, hash},
+		"steps with no files, and the job holds some": {holds, ""},
+		"steps of other files than those of the job":  {holds, strings.Repeat("0", 64)},
+	} {
+		if err := queue(test.job, test.files); !errors.Is(err, jobs.ErrNoRunDue) {
+			t.Errorf("%s: err = %v, want %v", name, err, jobs.ErrNoRunDue)
+		}
+	}
+	for _, job := range []struct {
+		record.Job
+		files string
+	}{{none, ""}, {holds, hash}} {
+		if err := queue(job.Job, job.files); err != nil {
+			t.Errorf("the files %q of the job: %v", job.files, err)
+		}
+	}
 }

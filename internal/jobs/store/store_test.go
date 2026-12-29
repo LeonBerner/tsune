@@ -53,7 +53,7 @@ func resumeSteps(t *testing.T, store *Store, jobID string) []jobs.Step {
 
 func claimRun(t *testing.T, store *Store, job record.Job) *record.Claim {
 	t.Helper()
-	if _, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 0, resumeSteps(t, store, job.ID)); err != nil {
+	if _, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 0, resumeSteps(t, store, job.ID), reload(t, store, job.ID).RepositoryFiles); err != nil {
 		t.Fatal(err)
 	}
 	claim, err := store.ClaimRun(t.Context(), "runner-1", []string{"claude"}, time.Now().Add(time.Minute), nil, nil)

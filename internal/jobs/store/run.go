@@ -42,11 +42,12 @@ func (s *Store) AwaitsRun(ctx context.Context, jobID string) (bool, error) {
 	return awaits, err
 }
 
-// QueueRun asks Job.MayQueueRun in the same transaction, so a job that was
-// cancelled or got its run a moment ago gets none. The same transaction stores the
+// QueueRun asks Job.MayQueueRun and Job.CheckSeen in the same transaction, so a
+// job that was cancelled or got its run a moment ago gets none. Nor does a job that
+// holds other files than repositoryFiles. The same transaction stores the
 // snapshot, or marks it as used, so a prune can never delete it from under the
 // run. A start that leaves out a gate gives a *jobs.GateLeftOutError and changes nothing.
-func (s *Store) QueueRun(ctx context.Context, jobID, harness string, snapshot record.Snapshot, queueTimeout time.Duration, steps []jobs.Step) (record.Run, error) {
+func (s *Store) QueueRun(ctx context.Context, jobID, harness string, snapshot record.Snapshot, queueTimeout time.Duration, steps []jobs.Step, repositoryFiles string) (record.Run, error) {
 	var run record.Run
 	err := s.inTx(ctx, func(tx transaction) error {
 		job, err := loadJobForUpdate(ctx, tx, jobID)
@@ -54,7 +55,7 @@ func (s *Store) QueueRun(ctx context.Context, jobID, harness string, snapshot re
 			return err
 		}
 		now := s.now()
-		if err := mayQueueRun(ctx, tx, job, now); err != nil {
+		if err := mayQueueRun(ctx, tx, job, jobs.Seen{RepositoryFiles: repositoryFiles}, now); err != nil {
 			return err
 		}
 		if err := mayStart(ctx, tx, job, steps); err != nil {

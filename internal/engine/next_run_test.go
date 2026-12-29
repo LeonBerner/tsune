@@ -24,16 +24,24 @@ import (
 type watchedStore struct {
 	engine.Store
 	queues     func(jobID string) error
+	fails      func(seen record.Job)
 	afterWrite func()
 }
 
-func (s *watchedStore) QueueRun(ctx context.Context, jobID, harness string, snapshot record.Snapshot, timeout time.Duration, steps []jobs.Step) (record.Run, error) {
+func (s *watchedStore) QueueRun(ctx context.Context, jobID, harness string, snapshot record.Snapshot, timeout time.Duration, steps []jobs.Step, repositoryFiles string) (record.Run, error) {
 	if s.queues != nil {
 		if err := s.queues(jobID); err != nil {
 			return record.Run{}, err
 		}
 	}
-	return s.Store.QueueRun(ctx, jobID, harness, snapshot, timeout, steps)
+	return s.Store.QueueRun(ctx, jobID, harness, snapshot, timeout, steps, repositoryFiles)
+}
+
+func (s *watchedStore) CannotRun(ctx context.Context, seen record.Job, reason string) error {
+	if s.fails != nil {
+		s.fails(seen)
+	}
+	return s.Store.CannotRun(ctx, seen, reason)
 }
 
 func (s *watchedStore) CreateJob(ctx context.Context, request record.NewJob) (record.Job, bool, error) {

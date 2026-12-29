@@ -299,7 +299,7 @@ func TestALostSnapshotOfARunWithNoStepsNeedsAPipelineWithNoGate(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, job := jobWithGates(t, gated(test.now))
-			if _, err := e.Store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, nil, 0, nil); err != nil {
+			if _, err := e.Store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, nil, 0, nil, ""); err != nil {
 				t.Fatal(err)
 			}
 			if run := assign(t, e); (run != nil) != test.runs {

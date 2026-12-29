@@ -123,6 +123,9 @@ Each job is one DBOS workflow ([ADR 0013](../adr/0013-durable-execution-with-dbo
   queue it, they log the cause and leave the job to its workflow.
 - Two looks can queue a run for one job at the same moment. `QueueRun` asks `Job.MayQueueRun` under
   the lock of the job's row, so the later look queues nothing.
+- A look can also end after somebody cancelled the job and ran it again. `Job.CheckSeen` compares the repository files
+  that the look read with those that the job holds now. `QueueRun` and `CannotRun` ask it under the same lock. So when
+  the job holds other files now, a late look neither queues a run with old steps nor fails the new turn.
 - The run after a report of a runner, such as the merge gate run, waits for the workflow.
 - The workflow holds no job state. The store does.
 - DBOS replays the workflow's code after a crash, so that code must be deterministic. Put each store
@@ -172,6 +175,24 @@ have a hash too. `runAgain` in `internal/jobs` has the one rule for when a job l
 
 A prune keeps the files for as long as a job holds their hash. `factory.ForRepository` refuses files that
 have more than 4 MiB together, names included.
+
+A job has one pipeline: that of the person, with its work part filled by the files that the job holds.
+`Engine.jobPipeline` is the only place that joins the two. A decision about the steps, agents, skills or harnesses
+of a job asks it, and never takes the pipeline from the factory alone. The rest of a pipeline is always that
+of the person, such as its gates, retries, limits, triggers and merge policy. So code that needs only
+these can read the factory.
+
+The engine keeps the results in a cache, because each poll of a runner asks for each queued job. All callers share
+a result, so none of them can change it. If a job has no pipeline, the reason decides what happens:
+
+| Reason | A new run | A run in the queue | A gate |
+| --- | --- | --- | --- |
+| The database does not answer | The next look tries again | It waits in the queue, with the reason `RepositoryFilesUnread` | The answer of a person gives the error, and changes nothing |
+| The files are gone or damaged | The job fails | The job fails when a runner claims the run | Tsune refuses an approval and a send back, and says how to run the job again |
+| The files do not fit the pipeline of now | The job fails | The job fails if the pipeline of now has a gate before its merge gate run. If not, the run starts with its own factory | As for files that are gone |
+
+A job that lost its files never runs with the pipeline of the person alone. Only a page shows that pipeline then,
+because a page must show something.
 
 The engine finds the step that a gate goes on to, or back to, and checks the step of a rerun. A caller
 of `Signal` names no step for a gate, so it cannot jump over one. The store refuses when the job moved

@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-var ErrNoRunDue = errors.New("the job has an active run or waits to retry")
+var ErrNoRunDue = errors.New("the job has an active run, waits to retry or changed since the look at it")
 
 // MayQueueRun refuses with ErrNotWorking or ErrNoRunDue. The caller counts the
 // job's active runs under the lock of the job's row.
@@ -14,6 +14,18 @@ func (j Job) MayQueueRun(activeRuns int, now time.Time) error {
 		return ErrNotWorking
 	}
 	if _, waits := j.WaitsToRetry(now); waits || activeRuns > 0 {
+		return ErrNoRunDue
+	}
+	return nil
+}
+
+// Seen is what a look at a job read before it decided about the next run.
+type Seen struct{ RepositoryFiles string }
+
+// CheckSeen refuses with ErrNoRunDue when the job holds other repository files than the look read, because a run is only
+// for the files that its job holds. The caller holds the lock of the job's row.
+func (j Job) CheckSeen(seen Seen) error {
+	if j.RepositoryFiles != seen.RepositoryFiles {
 		return ErrNoRunDue
 	}
 	return nil

@@ -197,7 +197,7 @@ func TestDeliverTruncatesLongMessages(t *testing.T) {
 	e := newEngine(t)
 	posts := recordPosts(e)
 	job := newIssueJob(t, e)
-	if err := e.Store.CannotRun(t.Context(), job.ID, strings.Repeat("é", longestPost)); err != nil {
+	if err := e.Store.CannotRun(t.Context(), job, strings.Repeat("é", longestPost)); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.Deliver(t.Context()); err != nil {

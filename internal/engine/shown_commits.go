@@ -53,7 +53,7 @@ func firstGateBefore(steps []jobs.Step, before string) string {
 }
 
 // approvalRefusal has no Refused when the run may start.
-func (e *Engine) approvalRefusal(ctx context.Context, claim record.Claim, part factory.Pipeline, saved *runnerv1.Checkpoint) jobs.Ending {
+func (e *Engine) approvalRefusal(ctx context.Context, claim record.Claim, claimed resolved, part factory.Pipeline, saved *runnerv1.Checkpoint) jobs.Ending {
 	if firstGateBefore(stepList(part), claim.Run.ResumeFromStep) == "" {
 		return jobs.Ending{}
 	}
@@ -71,12 +71,9 @@ func (e *Engine) approvalRefusal(ctx context.Context, claim record.Claim, part f
 	if err != nil {
 		return unchecked(err)
 	}
-	judged := judgedJob{job: claim.Job, work: work, pipeline: part}
-	judged.job.Gate = &jobs.Gate{Outdated: true}
 	// The page of the job reads the pipeline of now, so this text must too.
-	if now, err := e.JobFactory(ctx, claim.Job); err == nil {
-		judged.pipeline, _ = now.Pipeline(claim.Job.Agent)
-	}
+	judged := judgedJob{job: claim.Job, work: work, pipeline: claimed.now.Pipeline}
+	judged.job.Gate = &jobs.Gate{Outdated: true}
 	if baseUnknown(saved) {
 		return jobs.Ending{ApprovalOutdated: true, Refused: noBase(claim.Job) + " " + judged.wayToRerun() + baseDocs}
 	}

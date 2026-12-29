@@ -95,7 +95,7 @@ func TestSupersededCheckpointsCleanedUpImmediately(t *testing.T) {
 		}
 		assertCheckpointExists(t, store, gateRun.ID, true)
 
-		resumed, err := store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, nil, 0, resumeSteps(t, store, job.ID))
+		resumed, err := store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, nil, 0, resumeSteps(t, store, job.ID), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +113,7 @@ func TestSupersededCheckpointsCleanedUpImmediately(t *testing.T) {
 		}
 		assertCheckpointExists(t, store, gateRun.ID, true)
 
-		retryRun, err := store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, nil, 0, resumeSteps(t, store, job.ID))
+		retryRun, err := store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, nil, 0, resumeSteps(t, store, job.ID), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -149,7 +149,7 @@ func TestSupersededCheckpointsCleanedUpImmediately(t *testing.T) {
 		if _, err := store.ApproveGate(ctx, job.ID, jobs.GateApproved{By: "alice", Reason: "ok", NextStep: "deploy"}); err != nil {
 			t.Fatal(err)
 		}
-		run3, err := store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, nil, 0, resumeSteps(t, store, job.ID))
+		run3, err := store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, nil, 0, resumeSteps(t, store, job.ID), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -264,7 +264,7 @@ func TestRetentionPrunesBlobsAndKeepsActiveJobs(t *testing.T) {
 	populateRunBlobs := func(t *testing.T, key string, runStatus runs.State, jobState jobs.State, withCheckpoint bool, gate *jobs.Gate) (record.Job, string) {
 		t.Helper()
 		job := createJob(t, store, key)
-		if _, err := store.QueueRun(ctx, job.ID, "claude", nil, 0, nil); err != nil {
+		if _, err := store.QueueRun(ctx, job.ID, "claude", nil, 0, nil, ""); err != nil {
 			t.Fatalf("QueueRun(%s): %v", key, err)
 		}
 		claim, err := store.ClaimRun(ctx, "runner-1", []string{"claude"}, now.Add(time.Hour), func(_ record.Run, cand record.Job) bool {
@@ -343,7 +343,7 @@ func TestRetentionPrunesBlobsAndKeepsActiveJobs(t *testing.T) {
 	_, oldPRReadyRun := populateRunBlobs(t, "old-pr-ready", runs.Succeeded, jobs.PRReady, false, nil)
 
 	oldWorking, oldWorkingRun := populateRunBlobs(t, "old-working", runs.Interrupted, jobs.Working, true, nil)
-	if _, err := store.QueueRun(ctx, oldWorking.ID, "claude", nil, 0, nil); err != nil {
+	if _, err := store.QueueRun(ctx, oldWorking.ID, "claude", nil, 0, nil, ""); err != nil {
 		t.Fatalf("QueueRun active working: %v", err)
 	}
 

@@ -42,11 +42,11 @@ func (s *Store) RepositoryFiles(ctx context.Context, hash string) (map[string]st
 		return nil, err
 	}
 	if hashOf(body) != hash {
-		return nil, fmt.Errorf("the repository files %s do not match their hash", hash)
+		return nil, fmt.Errorf("the repository files %s are %w: they do not match their hash", hash, ErrDamaged)
 	}
 	var stored []repositoryFile
 	if err := json.Unmarshal(body, &stored); err != nil {
-		return nil, fmt.Errorf("decode the repository files %s: %w", hash, err)
+		return nil, fmt.Errorf("the repository files %s are %w: %w", hash, ErrDamaged, err)
 	}
 	files := make(map[string]string, len(stored))
 	for _, file := range stored {
