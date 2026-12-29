@@ -84,7 +84,7 @@ func cloneFolder(ctx context.Context, clone, folder string) (map[string][]byte, 
 
 // gitNames gives the submodules, which can be empty folders on the disk, and what no commit would have.
 func gitNames(ctx context.Context, clone, folder string) (submodules, ignored map[string]bool, err error) {
-	git := blameClone{directory: clone}
+	git := gitClone{directory: clone}
 	// safe.bareRepository is a second wall, so that no file in .tsune/ makes Git take a folder for a repository.
 	safe := []string{"-c", "safe.bareRepository=explicit", "ls-files", "-z"}
 	staged, err := git.git(ctx, append(slices.Clone(safe), "--stage", "--", folder)...)

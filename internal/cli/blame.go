@@ -61,12 +61,12 @@ func newBlameCommand(options *commandOptions) *cobra.Command {
 			"  tsune blame --json -L 40,60 internal/upload/retry.go",
 		Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
-			clone := blameClone{directory: filepath.Dir(args[0]), file: filepath.Base(args[0])}
-			lines, err := clone.blame(command.Context(), ranges)
+			clone := gitClone{directory: filepath.Dir(args[0])}
+			lines, err := blameFile(command.Context(), clone, filepath.Base(args[0]), ranges)
 			if err != nil {
 				return err
 			}
-			repo, err := clone.repository(command.Context(), repository)
+			repo, err := blamedRepository(command.Context(), clone, repository)
 			if err != nil {
 				return err
 			}
@@ -84,11 +84,11 @@ func newBlameCommand(options *commandOptions) *cobra.Command {
 	return command
 }
 
-type blameClone struct{ directory, file string }
+type gitClone struct{ directory string }
 
 func inStep() bool { return os.Getenv(contract.DirectoryEnv) != "" }
 
-func (c blameClone) openInStep(ctx context.Context) (runner.StepGit, func(), error) {
+func (c gitClone) openInStep(ctx context.Context) (runner.StepGit, func(), error) {
 	git, closeGit, err := runner.OpenStepGit(ctx, c.directory, os.Getenv(contract.RepoEnv))
 	if err != nil && ctx.Err() != nil {
 		return runner.StepGit{}, nil, ctx.Err()
@@ -99,7 +99,7 @@ func (c blameClone) openInStep(ctx context.Context) (runner.StepGit, func(), err
 	return git, closeGit, nil
 }
 
-func (c blameClone) git(ctx context.Context, args ...string) (string, error) {
+func (c gitClone) git(ctx context.Context, args ...string) (string, error) {
 	var out bytes.Buffer
 	var stderr string
 	var err error
@@ -138,12 +138,12 @@ type blamedLines struct {
 	commit     string
 }
 
-func (c blameClone) blame(ctx context.Context, ranges []string) ([]blamedLines, error) {
+func blameFile(ctx context.Context, clone gitClone, file string, ranges []string) ([]blamedLines, error) {
 	// In a shallow clone, git blames the oldest commit that it has for every
 	// older line.
-	shallow, err := c.git(ctx, "rev-parse", "--is-shallow-repository")
+	shallow, err := clone.git(ctx, "rev-parse", "--is-shallow-repository")
 	if err != nil {
-		return nil, fmt.Errorf("find the clone that holds %s: %w", c.file, err)
+		return nil, fmt.Errorf("find the clone that holds %s: %w", file, err)
 	}
 	if strings.TrimSpace(shallow) == "true" {
 		return nil, wrongUse(errors.New("this clone is shallow, so git cannot tell which commit wrote a line; run git fetch --unshallow first"))
@@ -152,14 +152,13 @@ func (c blameClone) blame(ctx context.Context, ranges []string) ([]blamedLines, 
 	for _, lines := range ranges {
 		args = append(args, "-L"+lines)
 	}
-	file := c.file
 	if inStep() {
 		// The git of a step runs at the top of the repository.
-		if file, err = filepath.Abs(filepath.Join(c.directory, c.file)); err != nil {
+		if file, err = filepath.Abs(filepath.Join(clone.directory, file)); err != nil {
 			return nil, err
 		}
 	}
-	out, err := c.git(ctx, append(args, "--", file)...)
+	out, err := clone.git(ctx, append(args, "--", file)...)
 	if err != nil {
 		return nil, fmt.Errorf("git blame: %w", err)
 	}
@@ -197,7 +196,7 @@ func parseBlame(porcelain string) []blamedLines {
 	return found
 }
 
-func (c blameClone) repository(ctx context.Context, named string) (forge.RepoRef, error) {
+func blamedRepository(ctx context.Context, clone gitClone, named string) (forge.RepoRef, error) {
 	if named != "" {
 		repo, err := forge.ParseRepo(named)
 		if err != nil {
@@ -205,10 +204,10 @@ func (c blameClone) repository(ctx context.Context, named string) (forge.RepoRef
 		}
 		return repo, nil
 	}
-	return originRepository(ctx, c.directory)
+	return originRepository(ctx, clone.directory)
 }
 
-func (c blameClone) origin(ctx context.Context) (string, error) {
+func (c gitClone) origin(ctx context.Context) (string, error) {
 	if !inStep() {
 		return c.git(ctx, "remote", "get-url", "origin")
 	}
@@ -224,7 +223,7 @@ func (c blameClone) origin(ctx context.Context) (string, error) {
 }
 
 func originRepository(ctx context.Context, directory string) (forge.RepoRef, error) {
-	origin, err := blameClone{directory: directory}.origin(ctx)
+	origin, err := gitClone{directory: directory}.origin(ctx)
 	if ctx.Err() != nil {
 		return forge.RepoRef{}, ctx.Err()
 	}
