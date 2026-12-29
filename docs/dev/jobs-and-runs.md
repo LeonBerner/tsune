@@ -124,8 +124,8 @@ Each job is one DBOS workflow ([ADR 0013](../adr/0013-durable-execution-with-dbo
 - Two looks can queue a run for one job at the same moment. `QueueRun` asks `Job.MayQueueRun` under
   the lock of the job's row, so the later look queues nothing.
 - A look can also end after somebody cancelled the job and ran it again. `Job.CheckSeen` compares the repository files
-  that the look read with those that the job holds now. `QueueRun` and `CannotRun` ask it under the same lock, so a late
-  look neither queues a run with old steps nor fails the new turn.
+  that the look read with those that the job holds now. `QueueRun` and `CannotRun` ask it under the same lock. So when
+  the job holds other files now, a late look neither queues a run with old steps nor fails the new turn.
 - The run after a report of a runner, such as the merge gate run, waits for the workflow.
 - The workflow holds no job state. The store does.
 - DBOS replays the workflow's code after a crash, so that code must be deterministic. Put each store
