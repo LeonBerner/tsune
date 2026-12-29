@@ -395,7 +395,7 @@ folder around it, or a path in it:
 
 - each [file and folder of the factory](factory.md), such as `agents/` and `prices.yaml`, beside the settings file and
   in `~/.tsune`. This is so also when it does not exist yet
-- `factory/` in the same two places, because `server.factory` can name it
+- the folder that `server.factory` names in the `config.yaml` beside the settings file, and `~/.tsune/factory`
 - the `tsune` program that runs
 
 A step can read them. The exception is a path in a protected folder, such as `~/.tsune`.
@@ -639,9 +639,10 @@ runner that gives the level, or lower the pipeline's `isolation:`.
   tools fail. Name a narrower folder in `sandbox.write`, such as `~/.local/share/my-tool`.
 - **Subvolumes of btrfs**: the sandbox possibly does not protect a path in a subvolume that a step can read
   as a whole. Name a narrower folder in `sandbox.read`.
-- **A factory in another place**: a runner that starts on its own does not close the folder that `server.factory`
-  names. Each runner, also the one of `tsune start`, does not follow the links in the factory or
-  deeper in `~/.tsune`. Keep these folders out of `sandbox.write`, and add a secret one to `sandbox.deny`.
+- **A factory in another place**: a runner that starts on its own reads `server.factory` only from the `config.yaml`
+  beside its settings. It does not close a factory folder that another `config.yaml` names. Each runner, also the one
+  of `tsune start`, does not follow the links in the factory or deeper in `~/.tsune`. Keep these folders out of
+  `sandbox.write`, and add a secret one to `sandbox.deny`.
 - **A link to the factory that you move**: the runner of `tsune start` checks at its start that no step can write
   into the factory. `tsune reload` refuses a link that now leads to another place. But `tsune eval start` and the
   page with the changes of the factory read the new place at once. Do not move this link into `sandbox.write`.

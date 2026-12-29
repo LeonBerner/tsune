@@ -31,7 +31,7 @@ func initIn(t *testing.T) string {
 func TestInitCopiesNoFactoryFile(t *testing.T) {
 	directory := personFolder(t)
 	stdout := initIn(t)
-	for _, name := range append(namesOfTheLoader(t), "factory") {
+	for _, name := range namesOfTheLoader(t) {
 		if _, err := os.Lstat(filepath.Join(directory, name)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("init made %s (%v), and each copy in it would get no update", name, err)
 		}

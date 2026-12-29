@@ -127,9 +127,10 @@ func closeOwnPaths(stderr io.Writer, settings agentrunner.Settings, path string,
 		warnAboutMissingDeny(stderr, settings.Sandbox.Deny)
 	}
 	settings.Sandbox.Deny = append(settings.Sandbox.Deny, path, filepath.Join(folder, configFile), filepath.Join(folder, config.StateDir))
-	for _, name := range append(factory.TopNames(), factory.OldFolder) {
+	for _, name := range factory.TopNames() {
 		settings.Sandbox.Unwritable = append(settings.Sandbox.Unwritable, filepath.Join(folder, name))
 	}
+	settings.Sandbox.Unwritable = append(settings.Sandbox.Unwritable, beside.Paths()...)
 	return settings, nil
 }
 

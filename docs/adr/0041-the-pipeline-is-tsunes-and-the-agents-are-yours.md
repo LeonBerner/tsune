@@ -52,9 +52,7 @@ were in the same file, have a file of their own.
 `~/.tsune` and the `.tsune/` of a repository have the same three folders: `agents/`, `skills/` and `pipelines/`. This
 is the layout that Claude Code has with `~/.claude` and `.claude/`, so many people know it.
 
-- The level `factory/` in `~/.tsune` goes away. If `~/.tsune/factory` still has files and `server.factory` is not
-  set, Tsune does not start, and names the folder. A warning is not enough. A strict merge policy in that folder would
-  stop counting, and changes could then merge that a person wanted to see.
+- The folders are directly in `~/.tsune`, beside `config.yaml`, with no level `factory/` between.
 - A person who keeps `config.yaml` in a home repository keeps `factory/` there, and sets `server.factory: factory`.
   The skills of a home work as before.
 - The project overlays in `factory/projects/` go away, because the repository itself is now the place for its own
@@ -231,7 +229,6 @@ The program of today differs from the decision in these points. A row goes when 
 - **Give an agent only a list of skills.** It costs fewer tokens, but the model of #231 opened none of them.
 - **Give each work step the full limit.** This is simpler, but the repository would then choose how many times the
   person pays it.
-- **Warn about an old `factory/` folder.** Nobody has to read a warning, and the merge policy would be gone.
 
 ## Consequences
 

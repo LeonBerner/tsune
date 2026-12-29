@@ -219,27 +219,6 @@ func TestTheFolderOfAFileSystemCheckGivesNoWarning(t *testing.T) {
 	requireLoads(t, allLoaded)
 }
 
-func TestAnOldFactoryFolderWithOnlyAReadmeStopsTheStart(t *testing.T) {
-	fakegh.Install(t, "tsune-bot")
-	folder := newMachine(t)
-	writeConfigFile(t, folder, "config.yaml", theirSettings)
-	writeConfigFile(t, folder, "factory/README.md", "# Ours\n")
-	for _, command := range [][]string{{"start", "--no-runner"}, {"setup", "check"}} {
-		code, output := run(t, command...)
-		if code == 0 || strings.Contains(output, "listening on") {
-			t.Errorf("%s exits %d, want a refusal:\n%s", command, code, output)
-		}
-		wantAll(t, output, filepath.Join(folder, "factory"), "server.factory: factory")
-	}
-}
-
-func TestSetupEjectWritesNothingBesideAnOldFactoryFolderWithFiles(t *testing.T) {
-	folder := configured(t)
-	writeConfigFile(t, folder, "factory/prompts/merge-policy.md", ourPolicy)
-	requireRefusal(t, 2, []string{"eject", "prompts/rules.md"}, filepath.Join(folder, "factory"), "server.factory: factory")
-	wantAbsent(t, filepath.Join(folder, "prompts"))
-}
-
 func TestSetupCheckAsJSONSaysWhyItWarns(t *testing.T) {
 	folder := configured(t)
 	writeConfigFile(t, folder, "notes/todo.md", "")

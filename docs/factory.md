@@ -202,24 +202,6 @@ If `~/.tsune` does not exist or has no factory files, the built-in files are the
 repository. Tsune then reads factory files only there, and not beside `config.yaml`. In such a directory, each
 [name that nothing reads](#names-that-stop-the-load) stops the load.
 
-### An old `factory/` folder
-
-Before, the default directory was `factory/` beside `config.yaml`. If this folder still has a file, and
-`server.factory` is not set, Tsune does not start, and `tsune setup eject` copies nothing. Otherwise a strict
-merge policy in it would stop counting, and nobody would notice. Each file in the folder counts, also one in
-`factory/.git/`. Only a file whose own name starts with a dot, such as `.DS_Store`, does not count.
-
-Do one of these two things:
-
-- Move each folder in `factory/`, such as `agents/` and `prompts/`, and `prices.yaml` up beside `config.yaml`. Then
-  delete `factory/`.
-- To keep the folder, set `server.factory: factory` in `config.yaml`. Do this if `config.yaml` is in a
-  [home repository](home-repository.md#protect-a-factory-kept-in-the-home).
-
-Before you update, also look at each of these names that is already in `~/.tsune`: `agents/`, `automations/`,
-`pipelines/`, `prompts/`, `scripts/`, `skills/` and `prices.yaml`. Before, Tsune did not read them, and now their files
-count. `scripts/` takes any file, so a key such as `scripts/id_rsa` would go into each run.
-
 ### Copies and terminals
 
 `tsune setup eject` never replaces a file. It also refuses a file or a folder in the directory that is a

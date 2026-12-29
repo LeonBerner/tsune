@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,7 +14,6 @@ import (
 
 const (
 	theirSettings = "server:\n  listen: 127.0.0.1:0\ngithub:\n  handle: tsune-bot\n  repositories: [owner/app]\n"
-	oldFactory    = "server:\n  listen: 127.0.0.1:0\n  factory: factory\ngithub:\n  handle: tsune-bot\n"
 	ourPolicy     = "Each change needs a person.\n"
 	ourSkill      = "---\nname: core\ndescription: Ours.\n---\nStart.\n"
 )
@@ -108,7 +106,7 @@ func TestAMachineWithNoSettingsTakesTheFactoryFilesOfItsFolder(t *testing.T) {
 
 func TestAFolderThatServerFactoryNamesIsStrictAndTheOnlyOne(t *testing.T) {
 	elsewhere := filepath.Join(t.TempDir(), "ours")
-	for name, setting := range map[string]string{"a relative path": "ours", "an absolute path": elsewhere, "the old name": "factory"} {
+	for name, setting := range map[string]string{"a relative path": "ours", "an absolute path": elsewhere, "the name factory": "factory"} {
 		t.Run(name, func(t *testing.T) {
 			fakegh.Install(t, "tsune-bot")
 			directory := newMachine(t)
@@ -242,110 +240,17 @@ func TestAServerThatRunsNoStepsStartsBesideABrokenRunnerFile(t *testing.T) {
 	requireLoads(t, allLoaded)
 }
 
-func TestAnOldFactoryFolderWithFilesStopsTheStart(t *testing.T) {
-	linked := func(t *testing.T, folder string) {
-		t.Helper()
-		outside := t.TempDir()
-		writeConfigFile(t, outside, "prompts/merge-policy.md", ourPolicy)
-		if err := os.Symlink(outside, filepath.Join(folder, "factory")); err != nil {
-			t.Fatal(err)
-		}
-	}
-	closed := func(t *testing.T, folder string) {
-		t.Helper()
-		if os.Geteuid() == 0 {
-			t.Skip("root reads every folder")
-		}
-		old := filepath.Dir(writeConfigFile(t, folder, "factory/file", ""))
-		if err := os.Chmod(old, 0); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(old, 0o700) })
-	}
-	files := func(paths ...string) func(t *testing.T, folder string) {
-		return func(t *testing.T, folder string) {
-			t.Helper()
-			for _, path := range paths {
-				writeConfigFile(t, folder, "factory/"+path, ourPolicy)
-			}
-		}
-	}
-	for _, test := range []struct {
-		name    string
-		prepare func(t *testing.T, folder string)
-		stops   bool
-	}{
-		{"a merge policy", files("prompts/merge-policy.md"), true},
-		{"a file that the loader did not read", files("notes.txt"), true},
-		{"a merge policy that has a copy in the new place", func(t *testing.T, folder string) {
-			files("prompts/merge-policy.md")(t, folder)
-			writeConfigFile(t, folder, "prompts/merge-policy.md", ourPolicy)
-		}, true},
-		{"a link to a folder with files", linked, true},
-		{"a folder that Tsune cannot read", closed, true},
-		{"an empty folder", func(t *testing.T, folder string) {
-			if err := os.MkdirAll(filepath.Join(folder, "factory", "prompts"), 0o700); err != nil {
-				t.Fatal(err)
-			}
-		}, false},
-		{"only a file of the Finder", files(".DS_Store"), false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			fakegh.Install(t, "tsune-bot")
-			folder := newMachine(t)
-			writeConfigFile(t, folder, "config.yaml", theirSettings)
-			test.prepare(t, folder)
-			commands := [][]string{{"start", "--no-runner"}, {"setup", "check"}}
-			if test.stops {
-				commands = append(commands, []string{"start"}, []string{"eval", "start", "--dry-run"})
-			}
-			for _, command := range commands {
-				code, output := run(t, command...)
-				if !test.stops {
-					if code != 0 || strings.Contains(output, "factory: factory") {
-						t.Errorf("%s exits %d:\n%s", command, code, output)
-					}
-					continue
-				}
-				if code == 0 || strings.Contains(output, "listening on") {
-					t.Errorf("%s exits %d, want a refusal:\n%s", command, code, output)
-				}
-				wantAll(t, output, filepath.Join(folder, "factory"))
-				if test.name != "a folder that Tsune cannot read" {
-					wantAll(t, output, "server.factory: factory")
-				}
-			}
-			if test.stops {
-				wantAbsent(t, filepath.Join(folder, "state"))
-			}
-		})
-	}
-}
-
-func TestAnOldFactoryFolderThatTheSettingsNameLoadsAsBefore(t *testing.T) {
+func TestAFolderNamedFactoryThatNoSettingNamesIsOnlyAWarning(t *testing.T) {
 	fakegh.Install(t, "tsune-bot")
-	folder := newMachine(t)
-	writeConfigFile(t, folder, "factory/prompts/merge-policy.md", ourPolicy)
-	writeConfigFile(t, folder, "config.yaml", oldFactory)
-	summary := "1 file from " + filepath.Join(folder, "factory") + ": replaces prompts/merge-policy.md\n"
-	if checked := requireSetup(t, "check"); !strings.HasSuffix(checked, summary) {
-		t.Errorf("setup check prints %q, want %q", checked, summary)
-	}
-	if got := requireSetup(t, "show", "prompts/merge-policy.md"); got != ourPolicy {
-		t.Errorf("the merge policy in effect is %q", got)
-	}
-	mustRun(t, "start", "--no-runner")
-
-	writeConfigFile(t, folder, "config.yaml", strings.Replace(oldFactory, "factory: factory", "factory: ours", 1))
-	writeConfigFile(t, folder, "ours/prompts/rules.md", "Our rules.\n")
-	mustRun(t, "start", "--no-runner")
-}
-
-func TestACommandThatReadsNoFactoryWorksBesideAnOldFactoryFolder(t *testing.T) {
 	folder := newMachine(t)
 	writeConfigFile(t, folder, "config.yaml", theirSettings)
 	writeConfigFile(t, folder, "factory/prompts/merge-policy.md", ourPolicy)
-	mustRun(t, "token", "list")
+	const warning = "so check them for a mistake: factory\n"
+	for _, command := range [][]string{{"setup", "check"}, {"start", "--no-runner"}} {
+		if output := mustRun(t, command...); !strings.Contains(output, warning) || !strings.Contains(output, "only the built-in files are in effect") {
+			t.Errorf("%s does not warn that nothing reads factory/:\n%s", command, output)
+		}
+	}
 }
 
 func TestNoSettingPutsASecretOrARunWhereTheLoaderReads(t *testing.T) {

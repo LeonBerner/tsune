@@ -211,16 +211,10 @@ func TestANameBesideTheSettingsThatNothingReadsIsOnlyAWarningOfAReload(t *testin
 	r.refuses(t, "pipelines/default.yml")
 }
 
-func TestAnOldFactoryFolderStopsAReloadUntilTheSettingsNameIt(t *testing.T) {
+func TestAReloadTakesTheFolderThatTheSettingsNowName(t *testing.T) {
 	r := startBesideTheSettings(t)
 	put(t, filepath.Join(r.files.root, "factory", "prompts", "merge-policy.md"), "Each change needs a person.\n")
-	if changes := r.onDisk(t); !strings.Contains(changes.Problem, "server.factory") || strings.Contains(changes.Problem, r.files.root) || changes.Candidate != "" || len(changes.Files) != 0 {
-		t.Errorf("changes = %v, want only the problem with the old folder", changes)
-	}
-	if _, err := startEval(t, r.Plane, &tsunev1.StartEvalRequest{CandidateOnDisk: true}); planetest.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "server.factory") {
-		t.Errorf("an eval of the files on disk = %v, want it to name the old folder", err)
-	}
-	r.refuses(t, "server.factory: factory")
+	r.unchanged(t, "with a folder that no setting names")
 	r.configure(t, "server:\n  listen: 127.0.0.1:0\n  factory: factory\n")
 	r.changes(t, "prompt updated: merge-policy.md")
 }
