@@ -170,12 +170,12 @@ An earlier step can write anything in the workspace, in `.git` and in the contro
 - In a step, start a program that gets a token, and the scanner of the push guard, only from `runner.StepProgram`.
   It leaves out the folder of the job, the home of the run and `sandbox.write`. It also leaves out a link to one of
   them and each relative folder of `PATH`.
+  It gives an error for a program that is not on the rest. Start each `gh` in an empty folder, because it starts git
+  where it is.
 - `StepProgram` takes `sandbox.write` from `TSUNE_WRITE_FOLDERS`. This stops a program that an earlier step left,
   because the runner gives each step the list. It does not stop the step itself, which can change the variable for a
   command that it starts, but already has the token. The merge step does not use the variable. The runner takes the
   folders out of its `PATH` by its own settings.
-  It gives an error for a program that is not on the rest. Start each `gh` in an empty folder, because it starts git
-  where it is.
 - Outside of a step, start a program of the runner only from `sandbox.Programs`, which leaves out each folder that a
   step can write. `tsune start` and `tsune runner` call `Settings.TakeOwnEnvironment` before their first program. It
   removes these folders from the `PATH` of the process, and the certificate files that a step can write. Give a step the `PATH` from before, and look for a harness there.
