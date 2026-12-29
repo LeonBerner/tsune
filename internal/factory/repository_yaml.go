@@ -3,6 +3,9 @@ package factory
 import (
 	"errors"
 	"fmt"
+	"reflect"
+	"slices"
+	"strings"
 
 	"github.com/LeonBerner/tsune/internal/platform/markdown"
 	"github.com/LeonBerner/tsune/internal/strictyaml"
@@ -31,6 +34,52 @@ type (
 	}
 )
 
+// fileKeys tells a key that is closed to a repository from one that no such file has.
+type fileKeys struct {
+	file   string
+	closed []string
+	open   string
+}
+
+var (
+	pipelineKeys = fileKeys{
+		file:   "pipeline",
+		closed: slices.Concat(keysOf[pipelineYAML](), keysOf[stepYAML]()),
+		open:   listedKeys(keysOf[repositoryPipelineYAML]()) + ", and in a step " + listedKeys(keysOf[repositoryStepYAML]()),
+	}
+	agentKeys = fileKeys{file: "agent", closed: []string{"command"}, open: listedKeys(keysOf[repositoryAgentYAML]())}
+)
+
+func keysOf[T any]() []string { return yamlKeys(reflect.TypeFor[T]()) }
+
+func yamlKeys(of reflect.Type) []string {
+	var keys []string
+	for i := range of.NumField() {
+		field := of.Field(i)
+		if key, option, _ := strings.Cut(field.Tag.Get("yaml"), ","); option == "inline" {
+			keys = append(keys, yamlKeys(field.Type)...)
+		} else {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+func listedKeys(keys []string) string {
+	last := markdown.Code(keys[len(keys)-1])
+	if len(keys) == 1 {
+		return last
+	}
+	return "`" + strings.Join(keys[:len(keys)-1], "`, `") + "` and " + last
+}
+
+func (k fileKeys) refuse(key string) string {
+	if slices.Contains(k.closed, key) {
+		return "a repository cannot use the key " + markdown.Code(key) + " here"
+	}
+	return "no " + k.file + " has the key " + markdown.Code(key) + ". A repository can use " + k.open
+}
+
 const (
 	maxYAMLBytes = 64 << 10
 	// The YAML library compares each key of a mapping with each other one.
@@ -41,12 +90,12 @@ const (
 
 // decodeRepositoryYAML gives problems that show keys but no value. linesBefore is the number of lines of the file
 // before body.
-func decodeRepositoryYAML(body string, linesBefore int, target any) []string {
+func decodeRepositoryYAML(body string, linesBefore int, keys fileKeys, target any) []string {
 	if problems := checkPlainYAML(body, linesBefore); len(problems) > 0 {
 		return problems
 	}
 	if err := strictyaml.Decode("", []byte(body), target); err != nil {
-		return yamlProblems(err, linesBefore)
+		return yamlProblems(err, linesBefore, keys)
 	}
 	return nil
 }
@@ -57,7 +106,7 @@ func checkPlainYAML(body string, linesBefore int) []string {
 	}
 	var document yaml.Node
 	if err := strictyaml.Decode("", []byte(body), &document); err != nil {
-		return yamlProblems(err, linesBefore)
+		return yamlProblems(err, linesBefore, fileKeys{})
 	}
 	if problem := notPlain(&document, linesBefore, 0); problem != "" {
 		return []string{problem}
@@ -65,7 +114,7 @@ func checkPlainYAML(body string, linesBefore int) []string {
 	return nil
 }
 
-func yamlProblems(err error, linesBefore int) []string {
+func yamlProblems(err error, linesBefore int, keys fileKeys) []string {
 	refused, ok := errors.AsType[*strictyaml.Error](err)
 	if !ok || errors.Is(err, strictyaml.ErrDocuments) {
 		return []string{strictyaml.ErrDocuments.Error()}
@@ -77,7 +126,7 @@ func yamlProblems(err error, linesBefore int) []string {
 		case problem.Twice:
 			problems = append(problems, fmt.Sprintf("line %d: the key %s is there twice", line, markdown.Code(problem.Key)))
 		case problem.Key != "":
-			problems = append(problems, fmt.Sprintf("line %d: a repository cannot use the key %s here", line, markdown.Code(problem.Key)))
+			problems = append(problems, fmt.Sprintf("line %d: %s", line, keys.refuse(problem.Key)))
 		case problem.Line > 0:
 			problems = append(problems, fmt.Sprintf("line %d: this is not valid YAML, or a value has the wrong form", line))
 		default:

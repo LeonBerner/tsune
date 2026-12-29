@@ -15,7 +15,7 @@ func (w *workFiller) notes() []string {
 		}
 	}
 	for _, file := range w.repository.unread {
-		notes.add("%s: nothing reads this name", ofRepository(file))
+		notes.add("%s: nothing reads this name%s", ofRepository(file), w.repository.rightName(file))
 	}
 	for _, name := range slices.Sorted(maps.Keys(w.repository.pipelines)) {
 		file := w.repository.pipelines[name]

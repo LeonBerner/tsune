@@ -517,6 +517,30 @@ func TestANameThatNothingReadsIsANote(t *testing.T) {
 	}
 }
 
+func TestANoteGivesTheRightNameOfAFileThatHasOnlyTheWrongEnding(t *testing.T) {
+	person := mustFromSources(t, guardedFactory())
+	const right = ".tsune/pipelines/default.yaml"
+	for file, want := range map[string]string{
+		"pipelines/default.yml":       "name it `" + right + "`",
+		"pipelines/default":           "name it `" + right + "`",
+		"agents/implement.markdown":   "name it `.tsune/agents/implement.md`",
+		"agents/implement.MD":         "name it `.tsune/agents/implement.md`",
+		"agents/implement.md.bak":     "",
+		"agents/deep/implement.txt":   "",
+		"pipelines/deep/default.yaml": "",
+		"skills/testing.md":           "",
+	} {
+		job := mustTake(t, person, "default", map[string]string{file: "SECRET"})
+		if len(job.Notes) != 1 || !strings.Contains(job.Notes[0], file) || !strings.Contains(job.Notes[0], want) || (want == "") == strings.Contains(job.Notes[0], "name it") {
+			t.Errorf("the notes for %s are %q, want one with %q", file, job.Notes, want)
+		}
+	}
+	job := mustTake(t, person, "default", map[string]string{"pipelines/default.yml": "SECRET", ownPipeline: stepsOf("{name: build, agent: plan}")})
+	if len(job.Notes) != 1 || strings.Contains(job.Notes[0], right) {
+		t.Errorf("notes = %q, want none that gives a name that another file has", job.Notes)
+	}
+}
+
 func TestARepositoryCannotFillTheOutputWithNotes(t *testing.T) {
 	person := mustFromSources(t, guardedFactory())
 	forms := []string{"agents/a%04d.md", "agents/b%04d.txt", "pipelines/c%04d.yaml", "pipelines/d%04d.yml", "skills/e%04d/SKILL.md", "skills/f%04d.md"}

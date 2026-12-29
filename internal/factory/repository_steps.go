@@ -19,7 +19,7 @@ func (w *workFiller) repositorySteps(pipeline Pipeline, found *findings) []runne
 		found.add("%s: "+format, append([]any{ofRepository(file)}, args...)...)
 	}
 	var settings repositoryPipelineYAML
-	if problems := decodeRepositoryYAML(w.repository.files[file], 0, &settings); len(problems) > 0 {
+	if problems := decodeRepositoryYAML(w.repository.files[file], 0, pipelineKeys, &settings); len(problems) > 0 {
 		for _, problem := range problems {
 			add("%s", problem)
 		}
