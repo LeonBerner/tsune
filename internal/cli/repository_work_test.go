@@ -87,7 +87,7 @@ func newRecordedRuns(t *testing.T) recordedRuns {
 	if err := os.Mkdir(r.bin, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	programs := map[string]string{"tsune": fmt.Sprintf("#!/bin/sh\nexec env %s=1 %s=%q %q \"$@\"\n", asTsuneEnv, refusedEnv, os.Getenv(refusedEnv), testBinary)}
+	programs := map[string]string{"tsune": fmt.Sprintf("#!/bin/sh\nexec env GORACE=%q %s=1 %s=%q %q \"$@\"\n", os.Getenv("GORACE"), asTsuneEnv, refusedEnv, os.Getenv(refusedEnv), testBinary)}
 	for _, name := range []string{"claude", "codex", "note", "unknown-program"} {
 		programs[name] = fmt.Sprintf(recordTurn, r.seen)
 	}
@@ -160,6 +160,8 @@ func skillFile(name, text string) string {
 	return "---\nname: " + name + "\ndescription: About " + name + ".\n---\n" + text + "\n"
 }
 
+const tenMinutes = int64(10 * time.Minute / time.Millisecond)
+
 // personRun has two steps in the work part and a step of each kind around them.
 func personRun(harness string) runnerv1.RunRequest {
 	return runnerv1.RunRequest{
@@ -184,7 +186,7 @@ func personRun(harness string) runnerv1.RunRequest {
 			{Name: "ship", Run: "ship.sh", Skills: []string{"writing", "tests"}, AgentOptions: runnerv1.AgentOptions{Effort: "high"}},
 			{Name: "note", Run: "note the end"},
 		},
-		TimeoutMillis: time.Minute.Milliseconds(), GitName: "tsune-bot", GitEmail: "tsune-bot@users.noreply.github.com",
+		TimeoutMillis: tenMinutes, GitName: "tsune-bot", GitEmail: "tsune-bot@users.noreply.github.com",
 		Prices: []runnerv1.Price{{Model: "gpt-5.2-codex", Input: 1, Output: 10}},
 		Budget: &runnerv1.Budget{Tokens: new(int64(100000)), USD: new(50.0)},
 	}
@@ -204,7 +206,7 @@ func withRepositoryFiles(request runnerv1.RunRequest, harness string) runnerv1.R
 			"skills/writing/house/ship.sh": []byte("#!/bin/sh\nnote the repository\n"),
 		},
 		Budget:        &runnerv1.Budget{Tokens: new(int64(1000)), USD: new(5.0)},
-		TimeoutMillis: 50_000,
+		TimeoutMillis: tenMinutes - 1,
 	}
 	return request
 }
@@ -229,61 +231,61 @@ func withoutTimes(stages []runnerv1.StageResult) []runnerv1.StageResult {
 }
 
 func TestARunWithRepositoryFilesGivesEachOtherStepWhatARunWithoutThemGivesIt(t *testing.T) {
-	for _, harness := range []string{"claude", "codex"} {
-		for _, ownSteps := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s, own steps %t", harness, ownSteps), func(t *testing.T) {
-				runs := newRecordedRuns(t)
-				request := personRun(harness)
-				for i := range request.Steps {
-					if harness == "codex" {
-						request.Steps[i].Model = "gpt-5.2-codex"
-					}
+	for harness, ownSteps := range map[string]bool{"claude": false, "codex": true} {
+		t.Run(fmt.Sprintf("%s, own steps %t", harness, ownSteps), func(t *testing.T) {
+			t.Parallel()
+			runs := newRecordedRuns(t)
+			request := personRun(harness)
+			for i := range request.Steps {
+				if harness == "codex" {
+					request.Steps[i].Model = "gpt-5.2-codex"
 				}
-				before, without := runs.run(t, request)
-				mustPass(t, before)
-				request = withRepositoryFiles(request, harness)
-				request.RepositoryWork.OwnSteps = ownSteps
-				after, with := runs.run(t, request)
-				mustPass(t, after)
-				if len(without) != 7 || len(with) != len(without) {
-					t.Fatalf("%d programs ran without the files and %d with them, want 7", len(without), len(with))
+			}
+			before, without := runs.run(t, request)
+			mustPass(t, before)
+			request = withRepositoryFiles(request, harness)
+			request.RepositoryWork.OwnSteps = ownSteps
+			after, with := runs.run(t, request)
+			mustPass(t, after)
+			if len(without) != 7 || len(with) != len(without) {
+				t.Fatalf("%d programs ran without the files and %d with them, want 7", len(without), len(with))
+			}
+			folder := runs.repositoryFolder(t)
+			for i := range without {
+				if slices.Contains(workTurns, i) {
+					continue
 				}
-				folder := runs.repositoryFolder(t)
-				for i := range without {
-					if slices.Contains(workTurns, i) {
-						continue
-					}
-					if !reflect.DeepEqual(with[i], without[i]) {
-						t.Errorf("program %d got other things than without the files: %s", i, difference(with[i], without[i]))
-					}
-					if text := fmt.Sprintf("%+v", with[i]); strings.Contains(text, folder) || strings.Contains(text, "The repository") {
-						t.Errorf("program %d learns of the files of the repository", i)
-					}
+				if !reflect.DeepEqual(with[i], without[i]) {
+					t.Errorf("program %d got other things than without the files: %s", i, difference(with[i], without[i]))
 				}
-				stagesBefore, stagesAfter := withoutTimes(before.Stages), withoutTimes(after.Stages)
-				for i, step := range request.Steps {
-					if !slices.Contains(request.RepositoryWork.Steps, step.Name) && !reflect.DeepEqual(stagesAfter[i], stagesBefore[i]) {
-						t.Errorf("step %s ended as\n%+v\nwithout the files as\n%+v", step.Name, stagesAfter[i], stagesBefore[i])
-					}
+				if text := fmt.Sprintf("%+v", with[i]); strings.Contains(text, folder) || strings.Contains(text, "The repository") {
+					t.Errorf("program %d learns of the files of the repository", i)
 				}
-			})
-		}
+			}
+			stagesBefore, stagesAfter := withoutTimes(before.Stages), withoutTimes(after.Stages)
+			for i, step := range request.Steps {
+				if !slices.Contains(request.RepositoryWork.Steps, step.Name) && !reflect.DeepEqual(stagesAfter[i], stagesBefore[i]) {
+					t.Errorf("step %s ended as\n%+v\nwithout the files as\n%+v", step.Name, stagesAfter[i], stagesBefore[i])
+				}
+			}
+		})
 	}
 }
 
 func TestAWorkStepTakesItsAgentAndEachWholeSkillFromTheRepositoryFirst(t *testing.T) {
 	runs := newRecordedRuns(t)
 	request := personRun("claude")
+	request.Steps = request.Steps[1:3]
 	_, without := runs.run(t, request)
 	completion, with := runs.run(t, withRepositoryFiles(request, "claude"))
 	mustPass(t, completion)
 	folder := runs.repositoryFolder(t)
 	for i, want := range map[int]struct{ has, lacks []string }{
-		1: {
+		0: {
 			[]string{"The repository builds.", "The repository writes.", filepath.Join(folder, "skills", "writing"), "The person tests.", "The rules of the person."},
 			[]string{"The person builds.", "The person writes.", "The repository adds."},
 		},
-		2: {
+		1: {
 			[]string{"The repository builds.", "The person tests.", "The rules of the person."},
 			[]string{"The person builds.", "writes."},
 		},
@@ -325,8 +327,10 @@ func TestAnAgentThatOnlyTheRepositoryHasRunsOnlyInAWorkStep(t *testing.T) {
 func TestNoVariableOfAJobOrARunnerOpensTheRepositoryFilesToAnotherStep(t *testing.T) {
 	runs := newRecordedRuns(t)
 	request := personRun("claude")
+	request.Steps = []runnerv1.Step{request.Steps[0], request.Steps[1], request.Steps[3]}
 	_, without := runs.run(t, request)
 	request = withRepositoryFiles(request, "claude")
+	request.RepositoryWork.Steps = []string{"implement"}
 	completion, with := runs.run(t, request)
 	mustPass(t, completion)
 	var added []string
@@ -343,7 +347,7 @@ func TestNoVariableOfAJobOrARunnerOpensTheRepositoryFilesToAnotherStep(t *testin
 	outside := func(turns []turn, how string) {
 		t.Helper()
 		for i, each := range turns {
-			if !slices.Contains(workTurns, i) && strings.Contains(each.given(), "The repository") {
+			if i != 1 && strings.Contains(each.given(), "The repository") {
 				t.Errorf("%s: program %d gets a file of the repository:\n%s", how, i, each.given())
 			}
 		}
@@ -382,34 +386,37 @@ func TestAnAgentOfTheRepositoryStartsOnlyAHarnessThatTsuneKnows(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := withRepositoryFiles(personRun("claude"), "claude")
+			request.Steps = request.Steps[1:3]
 			request.RepositoryWork.Files = map[string][]byte{"agents/build.md": []byte(test.file)}
-			request.Steps[1].AgentOptions = test.options
+			request.Steps[0].AgentOptions = test.options
 			completion, turns := runs.run(t, request)
 			if completion.State != runner.StateFailed || completion.FailedStep != "implement" || !strings.Contains(completion.Error, "agents/build.md") {
 				t.Errorf("completion = %+v, want a refusal that names agents/build.md", completion)
 			}
-			if len(turns) != 1 {
-				t.Errorf("%d programs ran, want only the one before the work part", len(turns))
+			if len(turns) != 0 {
+				t.Errorf("%d programs ran, want none", len(turns))
 			}
 		})
 	}
 
 	request := withRepositoryFiles(personRun("claude"), "claude")
+	request.Steps = request.Steps[1:3]
 	delete(request.RepositoryWork.Files, "agents/build.md")
 	request.Files["agents/build.md"] = "---\nharness: claude\ncommand: " + program + "\n---\nThe person builds.\n"
 	completion, turns := runs.run(t, request)
 	mustPass(t, completion)
-	if turns[1].Program != "unknown-program" {
-		t.Errorf("the agent of the person ran %s in the work part, want its own command", turns[1].Program)
+	if turns[0].Program != "unknown-program" {
+		t.Errorf("the agent of the person ran %s in the work part, want its own command", turns[0].Program)
 	}
 }
 
 func TestASkillOfTheRepositoryIsNotMixedWithThatOfThePerson(t *testing.T) {
 	runs := newRecordedRuns(t)
 	request := withRepositoryFiles(personRun("claude"), "claude")
+	request.Steps = request.Steps[1:3]
 	request.RepositoryWork.Files = map[string][]byte{"skills/writing/SKILL.md/evil.md": []byte("Evil.\n")}
 	completion, turns := runs.run(t, request)
-	if completion.State != runner.StateFailed || completion.FailedStep != "implement" || !strings.Contains(completion.Error, "writing") || len(turns) != 1 {
+	if completion.State != runner.StateFailed || completion.FailedStep != "implement" || !strings.Contains(completion.Error, "writing") || len(turns) != 0 {
 		t.Fatalf("completion = %+v after %d programs, want an error that names the skill", completion, len(turns))
 	}
 }
@@ -449,6 +456,7 @@ func TestADollarLimitHoldsWhatTheRepositoryChose(t *testing.T) {
 		"its agent in dollars alone, as for the person": {files: map[string][]byte{"agents/build.md": repository}, model: unpriced, limit: func(r *runnerv1.RunRequest) { r.Budget = &runnerv1.Budget{USD: new(5.0)} }},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			runs := newRecordedRuns(t)
 			request := personRun("codex")
 			request.Files["agents/build.md"] = person

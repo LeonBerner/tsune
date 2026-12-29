@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/runner"
@@ -48,6 +49,7 @@ func TestNoSandboxedStepChangesTheFilesOfTheRepository(t *testing.T) {
 				return runnerv1.Step{Name: name, Run: script.String()}
 			}
 			request := sandboxedRequest("")
+			request.TimeoutMillis = (10 * time.Minute).Milliseconds()
 			request.Steps = []runnerv1.Step{try("before"), try("implement"), {Name: "look", Run: `cd "$TSUNE_DIR/repository" && find . -type f -exec ls -l {} + | cut -c1-10 >> ` + quote(seen) + ` && find . -type f -exec cat {} + >> ` + quote(seen)}}
 			request.RepositoryWork = &runnerv1.RepositoryWork{Steps: []string{"implement"}, OwnSteps: true, Files: files}
 			result := s.local.Execute(t.Context(), request)

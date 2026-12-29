@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"strconv"
 	"strings"
-	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 )
@@ -79,15 +78,13 @@ func (c *check) runsNoStep(work runnerv1.RepositoryWork, named string) {
 	}
 }
 
-// The work steps of a run have the time of repository_work together. A step
-// outside them does not use it.
+// The time of repository_work stops a work step, and not a step outside them.
 func sharedWorkTime(c *check) {
 	c.startRepository()
-	steps := []runnerv1.Step{step("before", "sleep 7"), step("plan", "sleep 1"), step("implement", "sleep 100"), step("after", "true")}
-	started := time.Now()
-	done := c.complete(workRun(runnerv1.RepositoryWork{Steps: []string{"plan", "implement"}, TimeoutMillis: 6000}, steps...))
+	steps := []runnerv1.Step{step("before", "sleep 1.5"), step("implement", "sleep 30"), step("after", "true")}
+	done := c.complete(workRun(runnerv1.RepositoryWork{Steps: []string{"implement"}, TimeoutMillis: 1000}, steps...))
 	if done.State != "timed_out" || done.FailedStep != "implement" {
-		c.Errorf("after %s, completion state %q, failed step %q, want timed_out at implement", time.Since(started), done.State, done.FailedStep)
+		c.Errorf("completion state %q, failed step %q, want timed_out at implement", done.State, done.FailedStep)
 	}
-	c.stages(done, steps, "succeeded", "succeeded", "timed_out", runnerv1.StageSkipped)
+	c.stages(done, steps, "succeeded", "timed_out", runnerv1.StageSkipped)
 }

@@ -267,6 +267,10 @@ func TestTheMessageOfARunOverBudgetTellsTheBudgetsApart(t *testing.T) {
 			t.Errorf("the scopes %s and %s say the same: %q", other, scope, got[0])
 		}
 		said[got[0]] = scope
+		work := scope == runnerv1.ScopeWork
+		if strings.Contains(got[0], "work step") != work || strings.Contains(got[0], "Run again with a higher budget") == work {
+			t.Errorf("scope %s: %q, want only the scope work to name the work steps, and not a run with a higher budget", scope, got[0])
+		}
 	}
 }
 

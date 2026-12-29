@@ -92,30 +92,26 @@ func TestAPromptThatTheSystemCannotGiveToAHarnessIsAClearError(t *testing.T) {
 }
 
 func TestAPromptNearTheLimitStartsWholeOrIsAClearError(t *testing.T) {
-	sizes := []int{128*kib - 1, 128 * kib, 128*kib + 1}
+	starts, refused, apart := 64*kib, 256*kib, 1
 	if runtime.GOOS == "darwin" {
-		sizes = nil
-		for size := 768 * kib; size <= 1024*kib; size += 8 * kib {
-			sizes = append(sizes, size)
-		}
+		starts, refused, apart = 768*kib, 1024*kib, 512
 	}
-	started, refused := false, false
-	for _, size := range sizes {
+	whole := func(size int) bool {
 		got, err := startedWith(t, "claude", size, 0)
-		switch {
-		case err == nil && got >= size:
-			started = true
-			if refused {
-				t.Errorf("%d bytes start, and fewer bytes do not", size)
-			}
-		case got < 0 && clearAboutLength(err):
-			refused = true
-		default:
-			t.Errorf("%d bytes: got %d bytes, err = %v", size, got, err)
+		if (err != nil || got < size) && (got >= 0 || !clearAboutLength(err)) {
+			t.Fatalf("%d bytes: got %d bytes, err = %v", size, got, err)
 		}
+		return err == nil
 	}
-	if !started || !refused {
-		t.Errorf("some size starts: %t, some size is refused: %t, want both between %d and %d bytes", started, refused, sizes[0], sizes[len(sizes)-1])
+	if !whole(starts) || whole(refused) {
+		t.Fatalf("want %d bytes to start and %d not", starts, refused)
+	}
+	for refused-starts > apart {
+		if middle := (starts + refused) / 2; whole(middle) {
+			starts = middle
+		} else {
+			refused = middle
+		}
 	}
 }
 

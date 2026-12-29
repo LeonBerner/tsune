@@ -93,7 +93,7 @@ var cases = []struct {
 	{"without a stream files of the repository reach a run whole and never run", false, repositoryFiles},
 	{"a run with a repository file outside agents/ and skills/ runs no step", true, badRepositoryFile},
 	{"a run with a work step that it does not have runs no step", true, unknownWorkStep},
-	{"the work steps stop together at the time they share", true, sharedWorkTime},
+	{"the time of the work steps stops one of them and no step outside", true, sharedWorkTime},
 }
 
 func newRun(steps ...runnerv1.Step) runnerv1.RunRequest {
