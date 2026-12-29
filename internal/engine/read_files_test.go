@@ -427,6 +427,35 @@ func TestTheRunOfAnEvalChecksItsOptionsAgainstTheJoinedPipeline(t *testing.T) {
 	}
 }
 
+func TestAnEvalGivesTheModelOfItsCandidateOnlyToTheHarnessOfTheCandidate(t *testing.T) {
+	const ofRepository = "claude"
+	for harness, want := range map[string]contract.AgentOptions{
+		ofRepository: {Harness: ofRepository, Model: "sonnet"},
+		"codex":      {Harness: ofRepository},
+	} {
+		t.Run(harness, func(t *testing.T) {
+			e, fake := forgeEngine(t, workPipeline)
+			pushes(fake, "owner/repo", firstCommit, map[string]string{"agents/implement.md": agentText(ofRepository, "The work of the repository.")})
+			original := newJob(t, e, record.NewJob{SourceKey: "replayed"})
+			startsAt(t, e, "")
+
+			tried := personWith("model: sonnet\n" + workPipeline)
+			tried["agents/plan.md"], tried["agents/implement.md"] = agentText(harness, "The plan of the candidate."), agentText(harness, "The work of the candidate.")
+			candidate, err := e.Candidate(tried)
+			if err != nil {
+				t.Fatal(err)
+			}
+			job := newJob(t, e, record.NewJob{Source: record.OriginEval, SourceKey: "eval", Snapshot: candidate.Snapshot, BaseSHA: evalBase, ReplayOf: original.ID, Trial: 1})
+			queueRuns(t, e)
+			run := assignedTo(t, e, job)
+			at := slices.IndexFunc(run.Steps, func(step runnerv1.Step) bool { return step.Name == "implement" })
+			if at < 0 || run.Steps[at].AgentOptions != want {
+				t.Errorf("the eval run has the steps %+v, want implement with %+v", run.Steps, want)
+			}
+		})
+	}
+}
+
 func TestAnEvalWithOptionsThatDoNotFitNeverRuns(t *testing.T) {
 	advised := contract.AgentOptions{Advisor: "opus"}
 	e, fake := forgeEngine(t, workPipeline)

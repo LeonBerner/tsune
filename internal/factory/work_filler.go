@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -10,10 +11,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
-const (
-	maxCarriedBytes = 1 << 20
-	maxCarriedFiles = 1000
-)
+const maxCarriedBytes = 1 << 20
 
 // workFiller fills the work part of one pipeline for one job. Its problems are in found.
 type workFiller struct {
@@ -83,9 +81,6 @@ func (w *workFiller) job() JobFactory {
 	if err := checkRepositorySize("the files of the repository that a run uses", job.Files, maxCarriedBytes); err != nil {
 		w.found.add("%s", err)
 	}
-	if len(job.Files) > maxCarriedFiles {
-		w.found.add("a run can use at most %d files of the repository, and this one needs %d", maxCarriedFiles, len(job.Files))
-	}
 	if replaces {
 		job.OwnSteps = true
 		job.Limits = w.share(steps)
@@ -100,8 +95,13 @@ func (w *workFiller) job() JobFactory {
 		}
 	}
 	if replaces || len(agents) > 0 {
-		// The steps have these options already, and here they would win over an agent of the repository.
+		// The steps have all options already. Here, those of the pipeline would win over an agent of the repository. Those
+		// of the agent would come back after another harness dropped them.
 		job.Pipeline.AgentOptions = contract.AgentOptions{}
+		for name, agent := range agents {
+			agent.AgentOptions = contract.AgentOptions{Harness: agent.Harness}
+			agents[name] = agent
+		}
 		job.Pipeline.repositoryAgents = agents
 	}
 	job.Pipeline.Steps = slices.Concat(w.person.Steps[:first], steps, w.person.Steps[first+len(w.person.Work):])
@@ -188,11 +188,18 @@ func (w *workFiller) sameButForCase(name, other string, place func(name string) 
 }
 
 // optionsOf joins what each place sets, from the lowest one to the step. The agent file of a person stays below all
-// of them, so it is not in here.
+// of them, so it is not in here. The pipeline file of the repository is empty if the step is one of the person.
 func (w *workFiller) optionsOf(step runnerv1.Step, agents map[string]contract.Agent, file string) contract.AgentOptions {
 	name := agentOf(step)
 	agent, ours := agents[name]
 	options := w.person.AgentOptions
+	forHarnessOfPerson := ours
+	if step.Harness != "" {
+		forHarnessOfPerson = file != ""
+	}
+	if forHarnessOfPerson {
+		options.Harness = cmp.Or(options.Harness, w.harnessOfPerson())
+	}
 	if ours {
 		options = contract.MergeAgentOptions(options, agent.AgentOptions)
 	} else {
@@ -206,6 +213,23 @@ func (w *workFiller) optionsOf(step runnerv1.Step, agents map[string]contract.Ag
 		w.found.add("%s: step %s: agent %s: %s", ofRepository(file), markdown.Code(step.Name), markdown.Code(name), withoutValues(err))
 	}
 	return options
+}
+
+// harnessOfPerson is empty if the work steps that take the options at the top of the pipeline have more than one harness.
+// A step that names its own harness takes none of them.
+func (w *workFiller) harnessOfPerson() string {
+	var harness string
+	for _, step := range w.person.Steps {
+		if !slices.Contains(w.person.Work, step.Name) || w.person.workOptions[step.Name].Harness != "" {
+			continue
+		}
+		own := w.factory.Agents[agentOf(step)].Harness
+		if harness != "" && own != harness {
+			return ""
+		}
+		harness = own
+	}
+	return harness
 }
 
 func (w *workFiller) checkSkillsSizes(steps []runnerv1.Step, file string) {

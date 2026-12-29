@@ -108,8 +108,10 @@ func unreadReason(err error) string {
 		return forge.ErrNoForge.Error()
 	case forge.KindOf(err) == forge.RateLimited:
 		return "the forge got too many requests"
-	case unanswered(err):
+	case errors.Is(err, context.DeadlineExceeded):
 		return "the forge did not answer"
+	case unanswered(err):
+		return "the forge did not answer or did not take the login of Tsune"
 	case ofPath:
 		return path.Text(markdown.Code)
 	case forge.IsNotFound(err):

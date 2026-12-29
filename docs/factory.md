@@ -137,7 +137,9 @@ The command shows each of your pipelines that has a work part, with the files of
   the exit code.
 
 `<clone>` can also be a folder inside the clone. The command leaves out each file that git ignores. It refuses what
-Tsune does not read from a forge, such as a link, a submodule or a file of more than 1 MiB.
+Tsune does not read from a forge, such as a link, a submodule or a file of more than 1 MiB. Such a file
+[stops each job](pipelines.md#when-a-job-reads-the-files-of-its-repository), so the command names it also if none of your
+pipelines has a work part.
 
 The command reads the disk and not the forge. If the forge does not answer when a job reads these files,
 [the job waits up to 10 minutes](pipelines.md#when-a-job-reads-the-files-of-its-repository).

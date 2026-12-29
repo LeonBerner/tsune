@@ -167,8 +167,8 @@ func RunInside(ctx context.Context, request runnerv1.RunRequest, root, home, run
 	return RunSteps(ctx, request, workspace, runtime)
 }
 
-// FromImage explains the answer of an image with an older Tsune, which finds no
-// steps in a request.
+// FromImage explains the answer of an image that finds no steps in a request
+// that has some, because its Tsune is another version.
 func FromImage(request runnerv1.RunRequest, result runnerv1.Completion) runnerv1.Completion {
 	if result.Error == noSteps && len(request.Steps) > 0 {
 		result.Error = otherImage

@@ -126,6 +126,30 @@ func TestEachClosedKeyFailsTheJobAlsoWithNoValue(t *testing.T) {
 	}
 }
 
+func TestAnErrorTellsAKeyThatNobodyKnowsFromAClosedOne(t *testing.T) {
+	const agent = "agents/implement.md"
+	person := mustFromSources(t, guardedFactory())
+	ofPipeline := slices.Concat([]string{"no pipeline has the key"}, openPipelineKeys, openStepKeys)
+	ofAgent := []string{"no agent has the key", "harness", "model", "effort", "advisor"}
+	closed := []string{"a repository cannot use the key"}
+	for _, test := range []struct {
+		name, file, body, key string
+		wants                 []string
+	}{
+		{"an unknown key of a step", ownPipeline, stepsOf("{name: build, agent: plan, modl: SECRET}"), "modl", ofPipeline},
+		{"an unknown key at the top", ownPipeline, "stepz: SECRET\n" + stepsOf("{name: build, agent: plan}"), "stepz", ofPipeline},
+		{"a closed key of a step", ownPipeline, stepsOf("{name: build, agent: plan, run: SECRET}"), "run", closed},
+		{"a closed key at the top", ownPipeline, "budget: {usd: 1000}\n" + stepsOf("{name: build, agent: plan}"), "budget", closed},
+		{"a key of a step at the top", ownPipeline, "name: SECRET\n" + stepsOf("{name: build, agent: plan}"), "name", closed},
+		{"an unknown key of an agent", agent, agentFile("harness: claude\nmodl: SECRET", "Ours."), "modl", ofAgent},
+		{"a closed key of an agent", agent, agentFile("harness: claude\ncommand: SECRET", "Ours."), "command", closed},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			mustRefuse(t, person, "default", map[string]string{test.file: test.body}, append([]string{test.file, "key `" + test.key + "`"}, test.wants...)...)
+		})
+	}
+}
+
 func TestAPipelineFileOfARepositoryThatIsNotPlainFailsTheJob(t *testing.T) {
 	const good = "steps:\n  - name: build\n    agent: plan\n"
 	utf16File := func(text string) string {

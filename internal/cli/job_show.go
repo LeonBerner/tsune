@@ -200,6 +200,10 @@ func printNext(sheet jobSheet, found foundJob) {
 		sheet.row("Next", "Read what the push guard found. Then allow the push, or run the job again")
 		command("Allow push", "rerun", " --allow-held-push")
 	case jobwords.RunAgain:
+		if len(found.page.GetRuns()) == 0 {
+			sheet.row("Next", "Read the reason, and correct what you can. Then run the job again")
+			break
+		}
 		sheet.row("Next", "Read the output. Then run the job again")
 	case jobwords.ReviewPullRequest:
 		sheet.row("Next", "Review the pull request, and merge it")

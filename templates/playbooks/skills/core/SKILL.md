@@ -101,6 +101,10 @@ never a reason to block.
 ## Rules that hold everywhere
 
 - Every claim in a report has its evidence next to it, or the label `guess`.
+- If the task reports something seen in a running system, believe it until you have evidence of the
+  same kind that it is wrong. Reading the code and its tests is not enough.
+- Before you say that a reported problem does not happen, reproduce it with real input or real
+  output. Examples are a captured log line or the command's own output.
 - Make each choice you can undo yourself, and record it. Your environment says where to record
   a choice. If it says nothing, put the choice in your report.
 - A check counts only if it matches the code it guards and you saw it fail.

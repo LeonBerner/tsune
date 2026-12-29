@@ -173,7 +173,7 @@ Every job uses the `default` pipeline unless it names another.
 | --- | --- |
 | `checkout` | Clones the repository onto the job's branch |
 | `implement` | Makes the change, runs the repository's checks, and commits |
-| `check` | Runs the checks that the repository declares in `.tsune/checks.yaml`, if any. When one fails, an agent gets one round to fix it. Tsune never pushes a change that still fails ([repository checks](docs/checks.md#repository-checks)) |
+| `check` | Runs the checks that the repository declares in `.tsune/checks.yaml`, if any. When one fails, an agent gets one round to fix it. If a check still fails, the job fails and Tsune pushes nothing ([repository checks](docs/checks.md#repository-checks)) |
 | `publish` | Opens one pull request. The built-in agent file `agents/publish.md` says how to write it |
 | `merge-gate` | Runs without GitHub credentials. It rates the risk of the change against `.tsune/merge-policy.md` on the default branch, or `prompts/merge-policy.md` of the factory when the repository has none |
 | `merge` | Posts the merge-gate comment, and hands the pull request to the control plane so that the runner does not wait on CI |

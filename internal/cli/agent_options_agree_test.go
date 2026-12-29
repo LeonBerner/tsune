@@ -45,40 +45,53 @@ func jobRequest(person *factory.Factory, job factory.JobFactory, start contract.
 }
 
 func TestTheControlPlaneAndTheRunnerComeToTheSameOptionsOfAnAgent(t *testing.T) {
-	const file = "---\nharness: claude\nmodel: opus\neffort: high\nadvisor: fable\n---\nBuild.\n"
-	for _, ofStep := range []string{"", "harness: codex", "harness: codex\n    model: gpt-5.2-codex", "model: haiku", "effort: low"} {
+	const plain = "---\nharness: claude\n---\nBuild.\n"
+	const full = "---\nharness: claude\nmodel: opus\neffort: high\nadvisor: fable\n---\nBuild.\n"
+	for _, ofStep := range []string{"", "harness: claude", "harness: codex", "harness: codex\n    model: gpt-5.2-codex", "model: haiku", "effort: low"} {
 		t.Run(ofStep, func(t *testing.T) {
 			t.Parallel()
 			runs := newRecordedRuns(t)
-			folder := t.TempDir()
-			writeFiles(t, folder, map[string]string{
-				"agents/build.md":     file,
-				"pipelines/ours.yaml": "description: Ours.\nwork: [implement]\nsteps:\n  - name: implement\n    agent: build\n    " + ofStep + "\n",
-			})
-			person, err := factory.Load(folder)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, start := range []contract.AgentOptions{{}, {Harness: "claude"}, {Harness: "codex"}, {Model: "sonnet"}, {Harness: "claude", Effort: "low"}} {
-				for place, files := range map[string]map[string]string{"the person": nil, "the repository": {"agents/build.md": file}} {
-					job, err := person.WithRepositoryFiles("ours", files)
-					if err != nil {
-						t.Fatal(err)
-					}
-					request := jobRequest(person, job, start)
-					want := request.Steps[0].AgentOptions
-					if files == nil {
-						want = contract.AgentOptions(person.StepAgents(request.Steps[0])[0].ReportedOptions)
-					}
-					name := fmt.Sprintf("the agent file of %s, the step with %q and the job with %+v", place, ofStep, start)
-					if files != nil && ofStep == "harness: codex" && start == (contract.AgentOptions{Harness: "claude"}) && want != start {
-						t.Errorf("%s: the control plane comes to %+v, want no model", name, want)
-					}
-					completion, turns := runs.run(t, request)
-					if len(turns) != 1 {
-						t.Errorf("%s: %d agents ran: %+v", name, len(turns), completion)
-					} else if got := turns[0].options(); got != want {
-						t.Errorf("%s: the agent ran with %+v, and the control plane says %+v", name, got, want)
+			for _, each := range []struct{ top, file string }{{"", full}, {"model: sonnet\neffort: low\nadvisor: opus\n", plain}} {
+				folder := t.TempDir()
+				steps := "steps:\n  - name: implement\n    agent: build\n    " + ofStep + "\n"
+				writeFiles(t, folder, map[string]string{
+					"agents/build.md":     each.file,
+					"pipelines/ours.yaml": "description: Ours.\n" + each.top + "work: [implement]\n" + steps,
+				})
+				person, err := factory.Load(folder)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, start := range []contract.AgentOptions{{}, {Harness: "claude"}, {Harness: "codex"}, {Model: "sonnet"}, {Harness: "claude", Effort: "low"}} {
+					for place, files := range map[string]map[string]string{
+						"the person":                             nil,
+						"the person in a step of the repository": {"pipelines/ours.yaml": steps},
+						"the repository":                         {"agents/build.md": each.file},
+					} {
+						ofRepository := files["agents/build.md"] != ""
+						job, err := person.WithRepositoryFiles("ours", files)
+						if err != nil {
+							t.Fatal(err)
+						}
+						request := jobRequest(person, job, start)
+						want := request.Steps[0].AgentOptions
+						if !ofRepository {
+							want = contract.AgentOptions(person.StepAgents(request.Steps[0])[0].ReportedOptions)
+						}
+						name := fmt.Sprintf("the agent file of %s, the pipeline with %q, the step with %q and the job with %+v", place, each.top, ofStep, start)
+						if ofRepository && ofStep == "harness: codex" && start == (contract.AgentOptions{Harness: "claude"}) && want != start {
+							t.Errorf("%s: the control plane comes to %+v, want no model", name, want)
+						}
+						whole := job.Pipeline.WithAgentOptions(start)
+						if shown := contract.AgentOptions(job.StepAgents(whole, whole.Steps[0])[0].ReportedOptions); shown != want {
+							t.Errorf("%s: the page of the job shows %+v, and the control plane says %+v", name, shown, want)
+						}
+						completion, turns := runs.run(t, request)
+						if len(turns) != 1 {
+							t.Errorf("%s: %d agents ran: %+v", name, len(turns), completion)
+						} else if got := turns[0].options(); got != want {
+							t.Errorf("%s: the agent ran with %+v, and the control plane says %+v", name, got, want)
+						}
 					}
 				}
 			}

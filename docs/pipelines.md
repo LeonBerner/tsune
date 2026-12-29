@@ -343,6 +343,9 @@ because Tsune reads the three folders for each job:
 - more than 100 files in one of the three folders
 - more than 4 MiB in the three folders together
 
+The files that a job uses have a smaller limit. All agents and skills of the repository that one run carries must have at
+most 1 MiB together. If they have more, the job fails.
+
 ### What a repository can do in a run
 
 A person who can change the default branch chooses what the work steps do. Your sandbox, your limits and the steps outside
@@ -430,8 +433,15 @@ below it.
 - The runner gives each step its values as `TSUNE_HARNESS`, `TSUNE_MODEL`, `TSUNE_EFFORT` and
   `TSUNE_ADVISOR`, and `tsune agent` reads them.
 - A new `harness` drops the inherited model, effort and advisor, and any `command:` in the agent
-  file, unless the same place names them too. A value for one harness never goes to another.
+  file, unless the same place names them too. If a place names a value together with a harness, the value never goes to
+  another harness.
 - An agent file of [the repository](repository-files.md) wins over the pipeline. The job and the step still win over it.
+- Your pipeline can name a model, an effort or an advisor, and no `harness`. An agent of yours then gets them with each
+  harness, if its step names none. An agent of the repository gets them only if it has the harness of your agents in the
+  work part. If these agents have different harnesses, it gets none of them. A step of the repository that names a
+  harness follows this rule too, also if it starts an agent of yours.
+- A work step of yours that names its own harness gets none of these values, also if its agent comes from the repository.
+  It does not count for the harness of your agents.
 - An effort or advisor that the harness of an agent does not take stops the factory from loading.
   A job or automation that asks for one is refused.
 - The web app, the choice of a runner and the model metrics of Insights use the `harness`
@@ -598,7 +608,8 @@ limit.
 
 - A pipeline has no branches, loops or parallel steps. To review and then fix, write the review
   step and then the fix step.
-- The factory files that a run carries must add up to less than 4 MiB.
+- The factory files that a run carries must add up to less than 4 MiB. The files of the repository are not in this sum,
+  and they have [a limit of 1 MiB](#when-a-job-reads-the-files-of-its-repository).
 - Loop detection shows nothing for a harness whose stream holds no tool results. Examples are
   the stream of Pi, and the stream of Codex for a web search.
 - A usage limit that needs a person to buy credits, or a spend cap, does not reset by itself. It

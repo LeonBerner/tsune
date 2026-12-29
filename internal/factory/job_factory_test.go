@@ -510,9 +510,6 @@ func unwritable(files map[string]string) []string {
 			problems = append(problems, fmt.Sprintf("the run carries %q as a file and as a folder", file))
 		}
 	}
-	if len(files) > 1000 {
-		problems = append(problems, fmt.Sprintf("the run carries %d files", len(files)))
-	}
 	return problems
 }
 

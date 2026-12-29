@@ -152,7 +152,7 @@ func TestAgentAddsTheHomesSkillsAndThoseOfTheStepWin(t *testing.T) {
 		t.Errorf("system =\n%s\nwant it to hold\n%s", system, want)
 	}
 	for _, warning := range []string{
-		"left out the home repository's skill in skills/core: the step names the skill core of the factory, which wins",
+		"left out the home repository's skill in skills/core: the step already has a skill core, which wins",
 		"left out the home repository's skill in .claude/skills/broken: SKILL.md: has no front matter",
 		"left out the home repository's skill in .claude/skills/misnamed: SKILL.md names the skill \"other\", not its folder's",
 		"left out the home repository's skill in .claude/skills/naming: the home has another skill naming, listed first",

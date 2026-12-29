@@ -218,6 +218,7 @@ holds for three kinds of limit: tokens, US dollars and `timeout`. If each step g
 | A work step names an agent or a skill that exists at neither level | The job fails, with the name and the reason |
 | A name differs only in case from the name of an agent or a skill that the job uses, at one level or at both | The job fails, with both names. A Mac can take the two for one file |
 | The files in `agents/`, `skills/` and `pipelines/` have more than 4 MiB together | The job fails, with the name of the largest file |
+| The agents and skills of the repository that one run carries have more than 1 MiB together | The job fails, with the name of the largest file |
 | One of the three folders has a link, a submodule, a file of more than 1 MiB or more than 100 files | The job fails, with the name of the file or the folder. Tsune takes the files of a folder only as a whole |
 | A file that the job does not use is broken | The job goes on, and its output names the file |
 | A file is for a pipeline that the person does not have, or for one with no work part | The job goes on without the file, and its output says so |

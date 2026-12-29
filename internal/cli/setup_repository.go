@@ -57,14 +57,11 @@ type repositoryLimits struct {
 	text           string
 }
 
-// checkRepository lays the files of a clone over each pipeline with a work part, as a job does.
+// checkRepository lays the files of a clone over each pipeline, as a job does, and shows each one that has a work part or fails.
 func checkRepository(ctx context.Context, clone string, read setupRead) (*setupRepository, error) {
 	answer := &setupRepository{Folder: filepath.Join(clone, tsuneFolder), Problems: []string{}, Pipelines: []repositoryPipeline{}}
 	for _, pipeline := range read.loaded.Pipelines {
 		answer.hasWorkPart = answer.hasWorkPart || len(pipeline.Work) > 0
-	}
-	if !answer.hasWorkPart {
-		return answer, nil
 	}
 	disk, err := openClone(ctx, clone, tsuneFolder)
 	if err != nil {
@@ -96,14 +93,14 @@ func checkRepository(ctx context.Context, clone string, read setupRead) (*setupR
 		return answer, nil
 	}
 	for _, name := range slices.Sorted(maps.Keys(read.loaded.Pipelines)) {
-		if len(read.loaded.Pipelines[name].Work) == 0 {
-			continue
-		}
 		shown := repositoryPipeline{Name: name, Problems: []string{}, Notes: []string{}, Steps: []repositoryStep{}}
 		job, err := read.loaded.WithRepositoryFiles(name, files)
-		if err != nil {
+		switch {
+		case err != nil:
 			shown.Problems = strings.Split(termtext.VisibleControls(err.Error()), "\n")
-		} else {
+		case len(job.Pipeline.Work) == 0:
+			continue
+		default:
 			shown.fill(job, read.layers)
 		}
 		answer.Pipelines = append(answer.Pipelines, shown)
@@ -169,7 +166,7 @@ func (r *setupRepository) problem() error {
 
 func (r *setupRepository) text() string {
 	folder := termtext.VisibleControls(r.Folder)
-	if !r.hasWorkPart {
+	if !r.hasWorkPart && r.problem() == nil {
 		return "\nNone of your pipelines has a work part, so no job will use a file of the repository.\n"
 	}
 	if !r.hasFiles && len(r.Problems) == 0 {

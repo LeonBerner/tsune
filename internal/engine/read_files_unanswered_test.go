@@ -91,8 +91,9 @@ func TestAJobRunsWithTheFilesThatTheForgeSendsAtTheThirdTry(t *testing.T) {
 
 func TestAJobFailsAfterTenMinutesWithNoAnswer(t *testing.T) {
 	for reason, err := range map[string]error{
-		"the forge did not answer":        fmt.Errorf("token %s at %s", tokenOfTheForge, urlWithALogin),
-		"the forge got too many requests": forge.Classify(forge.RateLimited, errors.New("API rate limit exceeded")),
+		"the forge did not answer":                                    fmt.Errorf("token %s: %w", tokenOfTheForge, context.DeadlineExceeded),
+		"the forge did not answer or did not take the login of Tsune": fmt.Errorf("token %s at %s", tokenOfTheForge, urlWithALogin),
+		"the forge got too many requests":                             forge.Classify(forge.RateLimited, errors.New("API rate limit exceeded")),
 	} {
 		t.Run(reason, func(t *testing.T) {
 			e, fake := forgeEngine(t, workPipeline)

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -277,6 +278,47 @@ func TestSetupCheckSaysWhenAnEmptyCloneOrPipelineTakesNothing(t *testing.T) {
 	wantAll(t, requireSetup(t, "check", "--repository", clone), "None of your pipelines has a work part, so no job will use a file of the repository.")
 }
 
+func TestSetupCheckNamesWhatStopsEachJobAlsoWithNoWorkPart(t *testing.T) {
+	folderWith(t, map[string]string{"pipelines/default.yaml": "description: Ours.\nsteps:\n  - name: work\n    run: make\n"})
+	sized := func(size int, names ...string) map[string]string {
+		files := map[string]string{}
+		for _, name := range names {
+			files[name] = strings.Repeat("a", size)
+		}
+		return files
+	}
+	var many []string
+	for i := range 101 {
+		many = append(many, fmt.Sprintf(".tsune/skills/house/%d.md", i))
+	}
+	var large []string
+	for i := range 5 {
+		large = append(large, fmt.Sprintf(".tsune/%s/%d.md", []string{"agents", "skills"}[i%2], i))
+	}
+	for name, test := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"a file of more than 1 MiB":  {sized(1<<20+1, ".tsune/agents/large.md"), `".tsune/agents/large.md" has 1048577 bytes`},
+		"more than 100 files":        {sized(1, many...), `".tsune/skills" has more than 100 files`},
+		"more than 4 MiB altogether": {sized(900<<10, large...), "at most 4096 KiB together"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			requireRepositoryFails(t, cloneWith(t, test.files), "a job would fail:\n", test.want)
+		})
+	}
+	t.Run("a link", func(t *testing.T) {
+		clone := cloneWith(t, map[string]string{".tsune/agents/implement.md": ourAgent})
+		if err := os.Symlink("implement.md", filepath.Join(clone, ".tsune", "agents", "other.md")); err != nil {
+			t.Fatal(err)
+		}
+		requireRepositoryFails(t, clone, "a job would fail:\n", "is a link and not a f")
+		if _, stdout, _ := setup(t, "check", "--repository", clone); strings.Contains(stdout, "no job will use a file") {
+			t.Errorf("setup check says that the files do not matter:\n%s", stdout)
+		}
+	})
+}
+
 func TestSetupCheckRefusesAPathThatIsNoClone(t *testing.T) {
 	configured(t)
 	clone := cloneWith(t, map[string]string{"file": "x"})
@@ -407,19 +449,20 @@ func TestSetupCheckReadsAFolderOfACloneInsideAStep(t *testing.T) {
 	}
 }
 
-func TestSetupCheckDoesNotFailWithNoWorkPartEvenWhenAFolderIsRefused(t *testing.T) {
+func TestSetupCheckFailsWithNoWorkPartWhenAFolderIsRefused(t *testing.T) {
 	folderWith(t, map[string]string{"pipelines/default.yaml": "description: Ours.\nsteps:\n  - name: work\n    run: make\n"})
 	clone := cloneWith(t, nil)
 	if err := os.Symlink(t.TempDir(), filepath.Join(clone, ".tsune")); err != nil {
 		t.Fatal(err)
 	}
-	wantAll(t, requireSetup(t, "check", "--repository", clone), "None of your pipelines has a work part")
+	requireRepositoryFails(t, clone, "a job would fail:\n", `".tsune" is a link and not a folder`)
 
+	exitCode, stdout, _ := setup(t, "check", "--repository", clone, "--json")
 	var answer struct{ Repository setupRepository }
-	if err := json.Unmarshal([]byte(requireSetup(t, "check", "--repository", clone, "--json")), &answer); err != nil {
+	if err := json.Unmarshal([]byte(stdout), &answer); err != nil {
 		t.Fatal(err)
 	}
-	if answer.Repository.Folder == "" || len(answer.Repository.Problems) > 0 {
-		t.Errorf("setup check --json exits with 0, but gives %+v", answer.Repository)
+	if exitCode != 1 || answer.Repository.Folder == "" || len(answer.Repository.Problems) != 1 {
+		t.Errorf("setup check --json exits with %d and gives %+v, want exit 1 and one problem", exitCode, answer.Repository)
 	}
 }

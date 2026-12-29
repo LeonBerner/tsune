@@ -62,6 +62,20 @@ func newRepository(files map[string]string) *repository {
 	return read
 }
 
+// rightName says how to name a file that has only the wrong ending. It is empty for each other file, and if another file has
+// the right name or Tsune leaves that name out.
+func (r *repository) rightName(file string) string {
+	directory, base, _ := strings.Cut(file, "/")
+	stem := strings.TrimSuffix(base, path.Ext(base))
+	for what, kind := range map[string]sourceKind{"an agent": agentsKind, "a pipeline": pipelinesKind} {
+		name := directory + "/" + strings.Replace(kind.pattern, "*", stem, 1)
+		if _, taken := r.files[name]; directory == kind.directory && ValidName(stem) && !taken && !leftOut(name) {
+			return ". If it is " + what + ", name it " + ofRepository(name)
+		}
+	}
+	return ""
+}
+
 func inHiddenFolder(file string) bool {
 	return slices.ContainsFunc(strings.Split(file, "/"), func(name string) bool {
 		return strings.HasPrefix(name, ".") && name != "." && name != ".."
@@ -121,7 +135,7 @@ func (r *repository) agent(name string, found *findings) contract.Agent {
 		return contract.Agent{}
 	}
 	var settings repositoryAgentYAML
-	if problems := decodeRepositoryYAML(front, 1, &settings); len(problems) > 0 {
+	if problems := decodeRepositoryYAML(front, 1, agentKeys, &settings); len(problems) > 0 {
 		for _, problem := range problems {
 			found.add("%s: %s", file, problem)
 		}
