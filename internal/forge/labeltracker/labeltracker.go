@@ -499,7 +499,7 @@ func (t *Tracker) Fail(ctx context.Context, reference, reason, _ string) error {
 	if err := t.handBack(ctx, repo, number); err != nil {
 		return err
 	}
-	return t.comment(ctx, repo, number, "Tsune's job failed: "+reason+"\n\nReply here to tell it what to change, and it will run again.")
+	return t.comment(ctx, repo, number, "Tsune's job failed:\n\n"+reason+"\n\nReply here to tell it what to change, and it will run again.")
 }
 
 func (t *Tracker) handBack(ctx context.Context, repo forge.RepoRef, number int) error {
