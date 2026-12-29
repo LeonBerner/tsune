@@ -621,6 +621,7 @@ forge too. The cancel leaves it there, so the forge can still merge it.
   - Nothing is saved.
   - The pipeline is gone.
   - Nobody can read the candidate factory of an eval job.
+  - The files that the job took from its repository are gone, or they do not fit the pipeline.
   - Tsune did not start the approved run, because commits came to the branch.
 
   A step after a gate that nobody approved for this change is not in the list. The call then fails with
