@@ -231,7 +231,7 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		return mergeConflict(pr, baseConflictMessage(watch.BaseBranch)), nil
 	}
 	if watch.Rerun != nil && watch.Rerun.At.IsZero() {
-		return askRerun(ctx, pull, pr, watch, now)
+		return askRerun(ctx, pull, pr, watch, now, unread)
 	}
 	checks, err := pull.Checks(ctx)
 	if err != nil {

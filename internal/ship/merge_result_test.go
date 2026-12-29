@@ -337,6 +337,8 @@ func TestAPersonMergesWhenTheForgeNeverShowsWhatTheMergeChanges(t *testing.T) {
 		"no diff":       {fakeGitHub{diffErr: badGateway}, Watch{Since: start, Head: "sha1"}},
 		"no diff of an update": {fakeGitHub{diffErr: badGateway, parents: map[string][]string{"sha1": {"sha0", "base"}}, base: []string{"base"}},
 			Watch{Since: start, Head: "sha0", OldHead: "sha0", Updates: 1}},
+		"no comparison for a flaky check": {fakeGitHub{compareErr: badGateway}, RerunFlaky(Watch{Since: start, Head: "sha1"}, failedTest, flaky)},
+		"no diff for a flaky check":       {fakeGitHub{diffErr: badGateway}, RerunFlaky(Watch{Since: start, Head: "sha1"}, failedTest, flaky)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			pull := test.pull
