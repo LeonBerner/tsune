@@ -433,12 +433,15 @@ below it.
 - The runner gives each step its values as `TSUNE_HARNESS`, `TSUNE_MODEL`, `TSUNE_EFFORT` and
   `TSUNE_ADVISOR`, and `tsune agent` reads them.
 - A new `harness` drops the inherited model, effort and advisor, and any `command:` in the agent
-  file, unless the same place names them too. A value for one harness never goes to another.
+  file, unless the same place names them too. If a place names a value together with a harness, the value never goes to
+  another harness.
 - An agent file of [the repository](repository-files.md) wins over the pipeline. The job and the step still win over it.
-- Your pipeline can name a model, an effort or an advisor, and no `harness`. An agent of the repository then gets them
-  only if it has the harness of your agents in the work part. If these agents have different harnesses, it gets none of
-  them. A work step of yours that names its own harness does not count. A step of the repository that names a harness
-  follows this rule too, also if it starts an agent of yours.
+- Your pipeline can name a model, an effort or an advisor, and no `harness`. An agent of yours then gets them with each
+  harness, if its step names none. An agent of the repository gets them only if it has the harness of your agents in the
+  work part. If these agents have different harnesses, it gets none of them. A step of the repository that names a
+  harness follows this rule too, also if it starts an agent of yours.
+- A work step of yours that names its own harness gets none of these values, also if its agent comes from the repository.
+  It does not count for the harness of your agents.
 - An effort or advisor that the harness of an agent does not take stops the factory from loading.
   A job or automation that asks for one is refused.
 - The web app, the choice of a runner and the model metrics of Insights use the `harness`

@@ -190,7 +190,7 @@ These rules are only for the three folders. Other files in `.tsune/` can name co
   have.
 - **Harness, model, effort and advisor.** What you choose when you start the job wins over all files. Then the step
   counts, then the agent file of the repository, and last your pipeline. If your pipeline names a model but no harness,
-  the model is for the harness of your own agents in the work part. An agent with another harness does not get it.
+  the model is for the harness of your work agents. An agent of the repository with another harness does not get it.
   [Overrides](pipelines.md#overrides) has the details.
 
 ### When Tsune reads the files

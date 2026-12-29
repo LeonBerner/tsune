@@ -228,6 +228,8 @@ func TestTheOptionsOfAPipelineWithNoHarnessAreForTheHarnessOfTheWorkStepsOfThePe
 		{name: "the same harness at the start", top: sonnet, agent: "harness: claude", start: claude, want: withSonnet},
 		{name: "another harness at the start", top: sonnet, agent: "harness: claude", start: codex, want: codex},
 		{name: "a step of the person that names its own harness", top: sonnet, plan: "codex", planStep: "harness: codex", agent: "harness: claude", want: withSonnet},
+		{name: "the agent of a step of the person that names its own harness", top: all, buildStep: "harness: claude", agent: "harness: claude", want: claude},
+		{name: "the agent of a step of the person that names its own harness and a model", top: all, buildStep: "harness: claude\n    model: haiku", agent: "harness: claude", want: contract.AgentOptions{Harness: "claude", Model: "haiku"}},
 		{name: "options that reach no work step of the person", top: sonnet, planStep: "harness: codex", buildStep: "harness: codex", step: maker, agent: "harness: claude", want: claude},
 		{name: "options that never reached the harness of these steps", top: sonnet, planStep: "harness: codex", buildStep: "harness: codex", step: maker, agent: "harness: codex", want: codex},
 	} {
@@ -565,6 +567,7 @@ func TestANoteGivesTheRightNameOfAFileThatHasOnlyTheWrongEnding(t *testing.T) {
 		"agents/implement.markdown":   "name it `.tsune/agents/implement.md`",
 		"agents/implement.MD":         "name it `.tsune/agents/implement.md`",
 		"agents/implement.md.bak":     "",
+		"agents/README.txt":           "",
 		"agents/deep/implement.txt":   "",
 		"pipelines/deep/default.yaml": "",
 		"skills/testing.md":           "",

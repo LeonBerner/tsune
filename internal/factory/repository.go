@@ -63,13 +63,13 @@ func newRepository(files map[string]string) *repository {
 }
 
 // rightName says how to name a file that has only the wrong ending. It is empty for each other file, and if another file has
-// the right name.
+// the right name or Tsune leaves that name out.
 func (r *repository) rightName(file string) string {
 	directory, base, _ := strings.Cut(file, "/")
 	stem := strings.TrimSuffix(base, path.Ext(base))
 	for what, kind := range map[string]sourceKind{"an agent": agentsKind, "a pipeline": pipelinesKind} {
 		name := directory + "/" + strings.Replace(kind.pattern, "*", stem, 1)
-		if _, taken := r.files[name]; directory == kind.directory && ValidName(stem) && !taken {
+		if _, taken := r.files[name]; directory == kind.directory && ValidName(stem) && !taken && !leftOut(name) {
 			return ". If it is " + what + ", name it " + ofRepository(name)
 		}
 	}

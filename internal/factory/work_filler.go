@@ -193,8 +193,11 @@ func (w *workFiller) optionsOf(step runnerv1.Step, agents map[string]contract.Ag
 	name := agentOf(step)
 	agent, ours := agents[name]
 	options := w.person.AgentOptions
-	stepNamesHarness := file != "" && step.Harness != ""
-	if ours || stepNamesHarness {
+	forHarnessOfPerson := ours
+	if step.Harness != "" {
+		forHarnessOfPerson = file != ""
+	}
+	if forHarnessOfPerson {
 		options.Harness = cmp.Or(options.Harness, w.harnessOfPerson())
 	}
 	if ours {
