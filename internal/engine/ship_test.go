@@ -392,6 +392,25 @@ func TestATransientMergeFailureKeepsShippingAndRetries(t *testing.T) {
 	}
 }
 
+func TestAComparisonThatNeverComesLeavesThePullRequestOpen(t *testing.T) {
+	e, pull, job := handedOver(t, true, &runnerv1.Ship{Verdict: runnerv1.ReviewAccepted, Head: "sha1"})
+	pull.Checks = []forge.Check{{Name: "test", State: forge.CheckPass}}
+	pull.CompareErr = forge.Classify(forge.Transient, errors.New("HTTP 502"))
+	now := time.Now()
+	storeOf(e).SetClock(func() time.Time { return now })
+	if _, err := e.Advance(t.Context(), job.ID); err == nil {
+		t.Fatal("the first look ended with no error")
+	}
+	now = now.Add(ship.StartGrace)
+	checkPRs(t, e)
+	if got := jobOf(t, e, job.ID); got.State != jobs.PRReady || got.Shipping != "" || len(pull.Merged)+pull.Updated != 0 {
+		t.Fatalf("job = %+v, merged %v, updated %d; want it left open", got, pull.Merged, pull.Updated)
+	}
+	if message := lastMessage(t, e, job.ID); !strings.Contains(message, "HTTP 502") {
+		t.Fatalf("message = %q; want the reason", message)
+	}
+}
+
 func TestATransientMergeFailureAfterBranchUpdateLocksTheNewHead(t *testing.T) {
 	e, pull, job := handedOver(t, true, &runnerv1.Ship{Verdict: runnerv1.ReviewAccepted, Head: "sha1"})
 	pull.PR.MergeState = forge.MergeBehind

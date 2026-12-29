@@ -12,6 +12,7 @@ import (
 
 	"github.com/LeonBerner/tsune/internal/fakeforgejo"
 	"github.com/LeonBerner/tsune/internal/forge"
+	"github.com/LeonBerner/tsune/internal/forge/forgetest"
 )
 
 const token = "forgejo-bot-token"
@@ -161,8 +162,9 @@ func TestMergePinsTheHeadDeletesTheBranchAndUsesTheFirstAllowedStyle(t *testing.
 		want    string
 	}{
 		{[]string{"merge", "squash"}, "merge"},
-		{[]string{"squash", "rebase"}, "rebase"},
-		{[]string{"squash", "rebase-merge"}, "rebase-merge"},
+		{[]string{"squash", "rebase"}, "squash"},
+		{[]string{"squash", "rebase-merge"}, "squash"},
+		{[]string{"fast-forward-only", "rebase"}, "rebase"},
 		{[]string{"fast-forward-only", "squash"}, "squash"},
 		{[]string{"fast-forward-only"}, "fast-forward-only"},
 	} {
@@ -407,17 +409,39 @@ func TestEveryRequestSendsTheToken(t *testing.T) {
 	}
 }
 
+func TestCompareWaitsForADiffOfAnOlderBaseBranch(t *testing.T) {
+	server, app := newServer(t)
+	remote := forgetest.RemoteWith(t, map[string]string{"a": "1"})
+	older := forgetest.Git(t, remote, "rev-parse", "main")
+	commit := func(parent string) string {
+		return forgetest.Git(t, remote, "commit-tree", parent+"^{tree}", "-p", parent, "-m", "change")
+	}
+	base := commit(older)
+	head := commit(base)
+	forgetest.Git(t, remote, "update-ref", "refs/heads/main", base)
+	forgetest.Git(t, remote, "update-ref", "refs/heads/tsune/j_1", head)
+	pull := server.AddPull(app, "tsune/j_1", "main")
+	server.Update(func() { app.Remote, pull.MergeBase = remote, older })
+	if got, err := newForge(server).Compare(t.Context(), repo, pull.Number, head); !forge.IsTransient(err) || got != (forge.Comparison{}) {
+		t.Errorf("Compare = %+v, %v; want a transient error", got, err)
+	}
+	server.Update(func() { pull.MergeBase = base })
+	if got, err := newForge(server).Compare(t.Context(), repo, pull.Number, head); err != nil || got != (forge.Comparison{Base: base, Ahead: 1}) {
+		t.Errorf("Compare = %+v, %v; want 1 commit ahead", got, err)
+	}
+}
+
 func TestPullDiffReadsThePullRequestsDiffWhole(t *testing.T) {
 	server, app := newServer(t)
 	host := newForge(server)
 	pull := server.AddPull(app, "tsune/j_1", "main")
 	want := "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-a\n+b\n"
 	server.Update(func() { pull.Diff = want })
-	if got, err := host.PullDiff(t.Context(), repo, pull.Number); err != nil || got != want {
+	if got, err := host.PullDiff(t.Context(), repo, pull.Number, "base", "head"); err != nil || got != want {
 		t.Fatalf("PullDiff = %q, %v", got, err)
 	}
 	server.Update(func() { pull.Diff = strings.Repeat("+x\n", maxResponseBytes/3+1) })
-	if got, err := host.PullDiff(t.Context(), repo, pull.Number); err == nil {
+	if got, err := host.PullDiff(t.Context(), repo, pull.Number, "base", "head"); err == nil {
 		t.Fatalf("PullDiff of an oversized diff = %d bytes, nil error", len(got))
 	}
 }

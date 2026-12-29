@@ -184,11 +184,12 @@ scripts that call `gh` work only on GitHub repositories.
   logs from v16. On an older server, or for another CI, the run gets only the status's description,
   such as "Failing after 1m".
 - **Merging** pins the head commit that the checks passed on, and deletes the branch. It uses the
-  first merge style that the repository allows, in this order: merge commit, rebase, rebase with
-  merge commit, squash, fast-forward only.
+  first merge style that the repository allows, in this order: merge commit, squash, rebase, rebase
+  with merge commit, fast-forward only.
 - **Branch updates** merge the base into the branch, whatever update style the repository defaults
   to. The new head has the old head and the base as its parents. Only such a head counts as
   Tsune's own update, and only when the pull request's diff makes the same edits as before.
+  Tsune [updates each branch](merging.md#branch-updates) that is behind its base before it merges.
 - **The tripwire** treats `.forgejo/workflows/` and `.gitea/workflows/` like `.github/workflows/`,
   and `.forgejo/actions/` and `.gitea/actions/` like `.github/actions/`.
 - **Linked accounts** keep the account's numeric ID, which never changes, so a link survives a

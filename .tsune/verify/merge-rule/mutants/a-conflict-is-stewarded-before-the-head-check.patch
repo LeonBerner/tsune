@@ -18,5 +18,5 @@ diff --git a/internal/ship/watch.go b/internal/ship/watch.go
 +		return leaveOpen(pr, "the branch has commits pushed after the review"), nil
 +	}
  	if watch.Rerun != nil && watch.Rerun.At.IsZero() {
- 		return askRerun(ctx, pull, pr, watch, now)
+ 		return askRerun(ctx, pull, pr, watch, now, unread)
  	}

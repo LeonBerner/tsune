@@ -63,10 +63,14 @@ type Forge interface {
 	MergedPRs(ctx context.Context, repo RepoRef, commits []string) (map[string][]int, error)
 	// OnBase is also true when sha is the base branch's head.
 	OnBase(ctx context.Context, repo RepoRef, number int, sha string) (bool, error)
-	// PullDiff is a pull request's change as a unified diff, as the forge
-	// computes it against the base. A diff too large to read whole is an
-	// error, never a truncated diff.
-	PullDiff(ctx context.Context, repo RepoRef, number int) (string, error)
+	// Compare compares head, a commit of a pull request, with the tip that the
+	// base branch has now.
+	Compare(ctx context.Context, repo RepoRef, number int, head string) (Comparison, error)
+	// PullDiff is the change of head, a commit of a pull request, since the last
+	// commit that it shares with base, as a unified diff. Forgejo can only give
+	// the change of the pull request as it stands. A diff too large to read
+	// whole is an error, never a truncated diff.
+	PullDiff(ctx context.Context, repo RepoRef, number int, base, head string) (string, error)
 	// Reviews lists the submitted reviews, oldest first.
 	Reviews(ctx context.Context, repo RepoRef, number int) ([]Review, error)
 	// ReviewComments lists what was written on a pull request, oldest first.
@@ -228,7 +232,8 @@ type MergeState string
 const (
 	MergeReady MergeState = "ready"
 	// MergeBlocked means the host may refuse a merge for its own reasons. Tsune
-	// still asks, so the person reads the host's answer.
+	// still asks for a merge that it can send, so the person reads the host's
+	// answer.
 	MergeBlocked     MergeState = "blocked"
 	MergeBehind      MergeState = "behind"
 	MergeConflicting MergeState = "conflicting"
@@ -255,6 +260,29 @@ type PullRequest struct {
 type MergeResult struct {
 	Queued   bool
 	MergeSHA string
+}
+
+// Comparison says how a commit and the base branch differ since the last commit
+// that both have. With Behind at 0, an adapter may leave Removed and Incomplete
+// out.
+type Comparison struct {
+	// Base is the commit at the tip of the base branch that head is compared
+	// with.
+	Base string
+	// Ahead counts the commits that only head has, and Behind those that only
+	// the base branch has.
+	Ahead, Behind int
+	// Merges means that a commit that only head has is a merge commit.
+	Merges bool
+	// Removed means that head or the base branch lacks a path of the last
+	// common commit. So a moved file counts, also one with only another letter
+	// case.
+	Removed bool
+	// Incomplete means that the forge did not give all that Merges and Removed
+	// need.
+	Incomplete bool
+	// RebaseOnly means that Merge would replay each commit of the branch.
+	RebaseOnly bool
 }
 
 type CheckState string

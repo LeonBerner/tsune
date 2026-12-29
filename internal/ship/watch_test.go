@@ -36,6 +36,14 @@ type fakeGitHub struct {
 	reran      []forge.Check
 	required   []forge.RequiredCheck
 	requireErr error
+	comparison forge.Comparison
+	compareErr error
+	compared   []string
+}
+
+func (f *fakeGitHub) Compare(_ context.Context, head string) (forge.Comparison, error) {
+	f.compared = append(f.compared, head)
+	return f.comparison, f.compareErr
 }
 
 func (f *fakeGitHub) CheckOutput(context.Context, forge.Check) (forge.CheckOutput, error) {
@@ -107,7 +115,7 @@ func (f *fakeGitHub) DeleteBranch(context.Context) error { return nil }
 
 func (f *fakeGitHub) Name() string { return "GitHub" }
 
-func (f *fakeGitHub) Diff(context.Context) (string, error) {
+func (f *fakeGitHub) Diff(context.Context, string, string) (string, error) {
 	if f.viewCount > 0 {
 		if diff, ok := f.diffs[f.views[min(f.viewCount, len(f.views))-1].HeadSHA]; ok {
 			return diff, f.diffErr

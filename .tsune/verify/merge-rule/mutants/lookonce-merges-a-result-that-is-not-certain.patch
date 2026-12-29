@@ -1,0 +1,16 @@
+Breaks: LookOnce ignores the comparison with the base branch, so it merges a branch whose diff may not show each file that the merge changes.
+Expect: a merge needs auto-merge, a low-risk gate and passing checks at the head: broken
+
+diff --git a/internal/ship/watch.go b/internal/ship/watch.go
+index 47fe3ba09..c8a3da68e 100644
+--- a/internal/ship/watch.go
++++ b/internal/ship/watch.go
+@@ -336,7 +336,7 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time)
+ 		watch.Queued = pr.HeadSHA
+ 		return Look{Outcome: Waiting, Watch: watch, Log: "waits in the merge queue"}, nil
+ 	}
+-	if diffShowsMerge(compared) && pr.MergeState != forge.MergeBehind {
++	if pr.MergeState != forge.MergeBehind {
+ 		merged, err := pull.Merge(ctx, watch.Head)
+ 		if err == nil && merged.Queued {
+ 			watch.Queued = watch.Head

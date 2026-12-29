@@ -82,7 +82,8 @@ The job page shows it under the run's Changes.
 | `scanner` | A shell command that checks the change too | None |
 
 A field that the block leaves out keeps its default, or what the pipeline it `extends` says. Paths
-are Git glob patterns from the repository's root, matched in any case. `*` stays in one folder, and
+are Git glob patterns from the repository's root, matched in any case. `protect` also matches a name that a
+Mac reads as the same name, such as one with an accent in another Unicode form. `allow` does not. `*` stays in one folder, and
 `**/` is any folder or none. The default protects:
 
 - every folder at the root whose name starts with a dot, such as `.github/`, `.claude/` and

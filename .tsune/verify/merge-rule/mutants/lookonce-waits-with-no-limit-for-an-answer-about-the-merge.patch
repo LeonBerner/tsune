@@ -1,0 +1,15 @@
+Breaks: LookOnce waits with no limit for a forge that never gives the comparison or the diff, so no person hears of the pull request.
+Expect: the search never reached a forge that never answered about the merge, left open
+
+diff --git a/internal/ship/watch.go b/internal/ship/watch.go
+--- a/internal/ship/watch.go
++++ b/internal/ship/watch.go
+@@ -182,7 +182,7 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time)
+ 	unreadSince := cmp.Or(watch.UnreadSince, now)
+ 	watch.UnreadSince = time.Time{}
+ 	unread := func(reason string, err error) (Look, error) {
+-		if !isTransient(ctx, err) || ctx.Err() == nil && now.Sub(unreadSince) >= StartGrace {
++		if !isTransient(ctx, err) {
+ 			return leaveOpen(pr, reason+": "+err.Error()), nil
+ 		}
+ 		watch.UnreadSince = unreadSince

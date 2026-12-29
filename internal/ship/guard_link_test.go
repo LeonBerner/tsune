@@ -35,6 +35,18 @@ git commit -qm Work`); err != nil {
 	return repo
 }
 
+func namedRepo(t *testing.T, files []string, links ...string) string {
+	t.Helper()
+	list := ""
+	for _, name := range files {
+		list += "100644 $file\t" + name + "\n"
+	}
+	for _, name := range links {
+		list += "120000 $file\t" + name + "\n"
+	}
+	return linkRepo(t, `git rm -rq .github`, "file=$(printf tools | git hash-object -w --stdin)\ngit update-index --add --index-info <<END\n"+list+"END")
+}
+
 func wantProtected(t *testing.T, got []string, paths ...string) {
 	t.Helper()
 	if len(got) != len(paths) {

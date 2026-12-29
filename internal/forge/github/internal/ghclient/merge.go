@@ -54,7 +54,11 @@ func (c *Client) MergePR(ctx context.Context, repository string, number int, hea
 	if queue.Queued {
 		return forge.MergeResult{Queued: true}, nil
 	}
-	args := []string{"pr", "merge", strconv.Itoa(number), "--repo", repository, "--" + c.mergeMethod(ctx, repository)}
+	method, err := c.mergeMethod(ctx, repository)
+	if err != nil {
+		method = defaultMethod
+	}
+	args := []string{"pr", "merge", strconv.Itoa(number), "--repo", repository, "--" + method}
 	if !queue.Enabled {
 		args = append(args, "--delete-branch")
 	}
@@ -124,31 +128,31 @@ func (c *Client) mergeCommitSHA(ctx context.Context, repository string, number i
 	return strings.TrimSpace(pr.MergeCommit.OID)
 }
 
-func (c *Client) mergeMethod(ctx context.Context, repository string) string {
-	const fallback = "merge"
-	output, err := c.run(ctx, repository, "read merge settings", nil, "api", "--method", "GET", "repos/"+repository)
-	if err != nil {
-		return fallback
-	}
+const (
+	defaultMethod = "merge"
+	rebaseMethod  = "rebase"
+)
+
+func (c *Client) mergeMethod(ctx context.Context, repository string) (string, error) {
 	var settings struct {
 		AllowMergeCommit *bool `json:"allow_merge_commit"`
 		AllowSquashMerge *bool `json:"allow_squash_merge"`
 		AllowRebaseMerge *bool `json:"allow_rebase_merge"`
 	}
-	if json.Unmarshal(output, &settings) != nil {
-		return fallback
+	if err := c.REST(ctx, repository, "read merge settings", http.MethodGet, "repos/"+repository, nil, &settings); err != nil {
+		return "", err
 	}
 	for _, method := range []struct {
 		name    string
 		allowed *bool
 	}{
-		{"merge", settings.AllowMergeCommit},
+		{defaultMethod, settings.AllowMergeCommit},
 		{"squash", settings.AllowSquashMerge},
-		{"rebase", settings.AllowRebaseMerge},
+		{rebaseMethod, settings.AllowRebaseMerge},
 	} {
 		if method.allowed != nil && *method.allowed {
-			return method.name
+			return method.name, nil
 		}
 	}
-	return fallback
+	return defaultMethod, nil
 }

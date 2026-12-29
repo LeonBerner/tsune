@@ -1,6 +1,7 @@
 package ship
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -20,9 +21,11 @@ import (
 
 // StartGrace is how long checks have to appear, on a new pull request or on
 // an updated branch, before a repository counts as having none. It is also
-// how long an updated branch has to show its new head commit. And it is how
-// long the forge has to finish computing mergeability when it reports
-// MergeUnknown.
+// how long an updated branch has to show its new head commit. It is how long
+// the forge has to finish computing mergeability when it reports MergeUnknown.
+// It is how long the forge can report MergeBlocked for a branch that needs an
+// update. And it is how long the forge can fail to give the comparison or the
+// diff.
 const StartGrace = 150 * time.Second
 
 // PendingLimit is how long one check may stay pending before the pull request
@@ -61,9 +64,16 @@ type Watch struct {
 	// or the one the last branch update made. A commit pushed after that
 	// leaves the pull request for a person. It is empty only on a held watch,
 	// since a hand-off that names no head is held (ErrNoHead).
-	Head         string    `json:"head,omitempty"`
-	BaseBranch   string    `json:"base_branch,omitempty"`
+	Head       string `json:"head,omitempty"`
+	BaseBranch string `json:"base_branch,omitempty"`
+	// UnknownSince is when the merge state began to hold a merge whose checks
+	// passed. The state is unknown, or it is blocked and the branch needs an
+	// update.
 	UnknownSince time.Time `json:"unknown_since,omitzero"`
+	// UnreadSince is when looks began to get no comparison or no diff from the
+	// forge. A look that reads the pull request and ends in any other way
+	// clears it.
+	UnreadSince time.Time `json:"unread_since,omitzero"`
 	// Rerun is a check to run again at Head, or the one run again until its
 	// new result shows.
 	Rerun  *Rerun `json:"rerun,omitempty"`
@@ -175,6 +185,15 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		}
 		return Look{Outcome: Settled}, nil
 	}
+	unreadSince := cmp.Or(watch.UnreadSince, now)
+	watch.UnreadSince = time.Time{}
+	unread := func(reason string, err error) (Look, error) {
+		if !isTransient(ctx, err) || ctx.Err() == nil && now.Sub(unreadSince) >= StartGrace {
+			return leaveOpen(pr, reason+": "+err.Error()), nil
+		}
+		watch.UnreadSince = unreadSince
+		return waiting(watch), err
+	}
 	if watch.Queued != "" {
 		switch {
 		case pr.HeadSHA != watch.Queued:
@@ -192,22 +211,19 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 			}
 			return waiting(watch), nil
 		}
-		updated, err := fromUpdate(ctx, pull, pr.HeadSHA, watch.OldHead)
+		base, err := baseOfUpdate(ctx, pull, pr.HeadSHA, watch.OldHead)
 		if err != nil {
 			if isTransient(ctx, err) {
 				return waiting(watch), err
 			}
 			return leaveOpen(pr, "the commit the branch update made could not be read: "+err.Error()), nil
 		}
-		if !updated {
+		if base == "" {
 			return leaveOpen(pr, "the branch has commits pushed after Tsune updated it"), nil
 		}
-		diff, err := pull.Diff(ctx)
+		diff, err := pull.Diff(ctx, base, pr.HeadSHA)
 		if err != nil {
-			if isTransient(ctx, err) {
-				return waiting(watch), err
-			}
-			return leaveOpen(pr, "the pull request's diff could not be read after the branch update: "+err.Error()), nil
+			return unread("the pull request's diff could not be read after the branch update", err)
 		}
 		if editsOf(diff) != watch.OldEdits {
 			return leaveOpen(pr, "the pull request's diff changed after Tsune updated the branch"), nil
@@ -221,7 +237,7 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		return mergeConflict(pr, baseConflictMessage(watch.BaseBranch)), nil
 	}
 	if watch.Rerun != nil && watch.Rerun.At.IsZero() {
-		return askRerun(ctx, pull, pr, watch, now)
+		return askRerun(ctx, pull, pr, watch, now, unread)
 	}
 	checks, err := pull.Checks(ctx)
 	if err != nil {
@@ -290,6 +306,8 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		if len(missing) > 0 || len(notRun) > 0 {
 			watch.Since = now
 		}
+		// GitHub can report a merge as blocked only because a check still runs.
+		watch.UnknownSince = time.Time{}
 		return waiting(watch), nil
 	case len(checks) == 0 || len(missing) > 0 || len(notRun) > 0:
 		if now.Sub(watch.Since) < StartGrace {
@@ -307,19 +325,21 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		// The run's result already said why it stays open.
 		return Look{Outcome: LeftOpen, Log: "checks passed; left open: " + watch.Hold}, nil
 	}
+	notComputed := pull.Name() + " did not finish computing whether the pull request can be merged"
 	if pr.MergeState == forge.MergeUnknown && !pr.Queued {
-		return waitForMergeState(pull, pr, watch, now), nil
+		return waitForMergeState(pr, watch, now, notComputed), nil
 	}
 	// The tripwire in the run looked at the workspace its agents had in hand.
 	// This one reads the forge's own diff, before a merge or a branch update.
-	// The merge names watch.Head, so a head that moves after the read never
-	// merges.
-	diff, err := pull.Diff(ctx)
+	// The diff and the comparison are of the same two commits. The merge names
+	// watch.Head, so a head that moves after the read never merges.
+	compared, err := pull.Compare(ctx, watch.Head)
 	if err != nil {
-		if isTransient(ctx, err) {
-			return waiting(watch), err
-		}
-		return leaveOpen(pr, "the tripwire could not read the pull request's diff: "+err.Error()), nil
+		return unread("the branch could not be compared with its base branch", err)
+	}
+	diff, err := pull.Diff(ctx, compared.Base, watch.Head)
+	if err != nil {
+		return unread("the tripwire could not read the pull request's diff", err)
 	}
 	if findings := TripwireFindings(diff); len(findings) > 0 {
 		return leaveOpen(pr, "Tripwire: "+strings.Join(findings, "; ")), nil
@@ -329,7 +349,7 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		watch.Queued = pr.HeadSHA
 		return Look{Outcome: Waiting, Watch: watch, Log: "waits in the merge queue"}, nil
 	}
-	if pr.MergeState != forge.MergeBehind {
+	if diffShowsMerge(compared) && pr.MergeState != forge.MergeBehind {
 		merged, err := pull.Merge(ctx, watch.Head)
 		if err == nil && merged.Queued {
 			watch.Queued = watch.Head
@@ -359,11 +379,18 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 			return mergeConflict(pr, baseConflictMessage(watch.BaseBranch)), nil
 		}
 		if pr.MergeState == forge.MergeUnknown {
-			return waitForMergeState(pull, pr, watch, now), nil
+			return waitForMergeState(pr, watch, now, notComputed), nil
 		}
 		if pr.MergeState != forge.MergeBehind {
 			return leaveOpen(pr, refused), nil
 		}
+	}
+	if pr.MergeState == forge.MergeBlocked {
+		// An update cannot meet a rule such as an approval, and it can take an approval back.
+		return waitForMergeState(pr, watch, now, pull.Name()+" blocks the merge, such as for an approval that is missing"), nil
+	}
+	if compared.RebaseOnly {
+		return leaveOpen(pr, "the repository allows only a rebase, and Tsune cannot do it safely because "+whyNoRebase(compared)), nil
 	}
 	if watch.Updates == maxBranchUpdates {
 		return leaveOpen(pr, baseBehindMessage(watch.BaseBranch)), nil
@@ -427,18 +454,49 @@ func baseBehindMessage(baseBranch string) string {
 	return "the branch fell behind the base branch three times"
 }
 
-// The parents of a branch update's merge commit are old and a commit on the
+// diffShowsMerge says whether the diff of the branch names each file that the
+// merge changes. Git changes another file only for two reasons. The branch and
+// the base have more than one merge base, or a side removed a file that Git can
+// take for one that moved. A rebase replays each commit alone.
+func diffShowsMerge(compared forge.Comparison) bool {
+	if compared.RebaseOnly && (compared.Ahead != 1 || compared.Merges) {
+		return false
+	}
+	return compared.Behind == 0 || !compared.Merges && !compared.Removed && !compared.Incomplete
+}
+
+func whyNoRebase(compared forge.Comparison) string {
+	switch {
+	case compared.Ahead != 1:
+		return fmt.Sprintf("the branch has %d commits", compared.Ahead)
+	case compared.Merges:
+		return "the branch has a merge commit"
+	case diffShowsMerge(compared):
+		return "the branch is behind its base branch"
+	case compared.Removed:
+		return "a file moved or was removed since the branch started"
+	default:
+		return "the forge did not list each change since the branch started"
+	}
+}
+
+// baseOfUpdate gives the commit of the base branch that a branch update merged
+// into old. It is empty when the parents of head are not old and a commit on the
 // base branch, and nothing else.
-func fromUpdate(ctx context.Context, pull forge.Pull, head, old string) (bool, error) {
+func baseOfUpdate(ctx context.Context, pull forge.Pull, head, old string) (string, error) {
 	parents, err := pull.Parents(ctx, head)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	at := slices.Index(parents, old)
 	if len(parents) != 2 || at < 0 {
-		return false, nil
+		return "", nil
 	}
-	return pull.OnBase(ctx, parents[1-at])
+	base := parents[1-at]
+	if on, err := pull.OnBase(ctx, base); err != nil || !on {
+		return "", err
+	}
+	return base, nil
 }
 
 // editsOf is a digest of the edits that a pull request's diff makes. For each
@@ -521,12 +579,12 @@ func (c PendingCheck) stuck() string {
 
 func waiting(watch Watch) Look { return Look{Outcome: Waiting, Watch: watch} }
 
-func waitForMergeState(pull forge.Pull, pr forge.PullRequest, watch Watch, now time.Time) Look {
+func waitForMergeState(pr forge.PullRequest, watch Watch, now time.Time, reason string) Look {
 	if watch.UnknownSince.IsZero() {
 		watch.UnknownSince = now
 	}
 	if now.Sub(watch.UnknownSince) >= StartGrace {
-		return leaveOpen(pr, pull.Name()+" did not finish computing whether the pull request can be merged")
+		return leaveOpen(pr, reason)
 	}
 	return waiting(watch)
 }

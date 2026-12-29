@@ -41,8 +41,8 @@ func RerunFlaky(watch Watch, check forge.Check, cause runnerv1.CheckCause) Watch
 // askRerun asks the forge to run watch.Rerun again. Nothing that an agent said
 // runs a check more than MaxReruns times at one head. And nothing that an agent
 // said calls a failure flaky when it is in a test file that the change adds or
-// edits.
-func askRerun(ctx context.Context, pull forge.Pull, pr forge.PullRequest, watch Watch, now time.Time) (Look, error) {
+// edits. The clock of unread limits the wait for the comparison and the diff.
+func askRerun(ctx context.Context, pull forge.Pull, pr forge.PullRequest, watch Watch, now time.Time, unread func(string, error) (Look, error)) (Look, error) {
 	rerun := *watch.Rerun
 	check := forge.Check{Name: rerun.Check, Link: rerun.Link}
 	said := ""
@@ -53,12 +53,13 @@ func askRerun(ctx context.Context, pull forge.Pull, pr forge.PullRequest, watch 
 		return leaveOpen(pr, said+fmt.Sprintf("checks already ran again %d times at this head", watch.Reruns)), nil
 	}
 	if rerun.Flaky {
-		diff, err := pull.Diff(ctx)
+		compared, err := pull.Compare(ctx, pr.HeadSHA)
+		diff := ""
+		if err == nil {
+			diff, err = pull.Diff(ctx, compared.Base, pr.HeadSHA)
+		}
 		if err != nil {
-			if isTransient(ctx, err) {
-				return waiting(watch), err
-			}
-			return leaveOpen(pr, said+"the pull request's diff could not be read: "+err.Error()), nil
+			return unread(said+"the pull request's diff could not be read", err)
 		}
 		output, err := pull.CheckOutput(ctx, check)
 		if err != nil && isTransient(ctx, err) {

@@ -3,6 +3,7 @@
 package fakeforgejo
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"hash/crc32"
@@ -496,7 +497,19 @@ func (s *Server) compare(w http.ResponseWriter, r *http.Request, repo *Repo) {
 		writeError(w, http.StatusNotFound, "The target couldn't be found.")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"total_commits": total})
+	// Forgejo lists the files of each commit against its first parent, and it
+	// follows no move.
+	commits, files := repo.commits(base+".."+head), []map[string]string{}
+	if r.URL.Query().Get("files") != "false" {
+		for _, commit := range commits {
+			changed := strings.Split(repo.git("log", "-1", "-m", "--first-parent", "--no-renames", "--name-status", "-z", "--format=", commit["sha"].(string)), "\x00")
+			for i := 0; i+1 < len(changed); i += 2 {
+				status := map[string]string{"A": "added", "D": "removed"}[changed[i]]
+				files = append(files, map[string]string{"filename": changed[i+1], "status": cmp.Or(status, "modified")})
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"total_commits": total, "commits": commits, "files": files})
 }
 
 func (s *Server) updatePull(w http.ResponseWriter, _ *http.Request, _ *Repo, pull *Pull) {
@@ -896,8 +909,9 @@ func (repo *Repo) baseSHA(pull *Pull) string {
 	return repo.revParse(pull.Base)
 }
 
+// Forgejo keeps the merge base with the pull request, so it can be of an older base branch.
 func (repo *Repo) mergeBase(pull *Pull) string {
-	if repo.Remote == "" {
+	if repo.Remote == "" || pull.MergeBase != "" {
 		return pull.MergeBase
 	}
 	return repo.git("merge-base", "refs/heads/"+pull.Head, "refs/heads/"+pull.Base)

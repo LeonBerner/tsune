@@ -120,8 +120,8 @@ func (g *guardedPull) UpdateBranch(ctx context.Context) error {
 	return g.inner.UpdateBranch(ctx)
 }
 
-func (g *guardedPull) Diff(ctx context.Context) (string, error) {
-	return g.inner.Diff(ctx)
+func (g *guardedPull) Diff(ctx context.Context, base, head string) (string, error) {
+	return g.inner.Diff(ctx, base, head)
 }
 
 func (g *guardedPull) Parents(ctx context.Context, sha string) ([]string, error) {
@@ -130,6 +130,10 @@ func (g *guardedPull) Parents(ctx context.Context, sha string) ([]string, error)
 
 func (g *guardedPull) OnBase(ctx context.Context, sha string) (bool, error) {
 	return g.inner.OnBase(ctx, sha)
+}
+
+func (g *guardedPull) Compare(ctx context.Context, head string) (forge.Comparison, error) {
+	return g.inner.Compare(ctx, head)
 }
 
 const (

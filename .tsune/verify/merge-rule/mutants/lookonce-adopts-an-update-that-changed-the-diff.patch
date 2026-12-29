@@ -2,20 +2,16 @@ Breaks: LookOnce takes a merge of the old head and the base for the branch updat
 Expect: a merge needs auto-merge, a low-risk gate and passing checks at the head: broken
 
 diff --git a/internal/ship/watch.go b/internal/ship/watch.go
-index 654c468..e4b3c30 100644
 --- a/internal/ship/watch.go
 +++ b/internal/ship/watch.go
-@@ -176,16 +176,13 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time)
- 		if !updated {
+@@ -215,13 +215,10 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time)
+ 		if base == "" {
  			return leaveOpen(pr, "the branch has commits pushed after Tsune updated it"), nil
  		}
--		diff, err := pull.Diff(ctx)
-+		_, err = pull.Diff(ctx)
+-		diff, err := pull.Diff(ctx, base, pr.HeadSHA)
++		_, err = pull.Diff(ctx, base, pr.HeadSHA)
  		if err != nil {
- 			if isTransient(ctx, err) {
- 				return waiting(watch), err
- 			}
- 			return leaveOpen(pr, "the pull request's diff could not be read after the branch update: "+err.Error()), nil
+ 			return unread("the pull request's diff could not be read after the branch update", err)
  		}
 -		if editsOf(diff) != watch.OldEdits {
 -			return leaveOpen(pr, "the pull request's diff changed after Tsune updated the branch"), nil

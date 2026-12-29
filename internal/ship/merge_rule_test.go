@@ -25,6 +25,7 @@ import (
 
 const (
 	mergeRule   = "a merge needs auto-merge, a low-risk gate and passing checks at the head"
+	updateRule  = "Tsune updates no branch whose merge the forge blocks"
 	stewardRule = "PR Steward never overwrites a commit a person pushed"
 )
 
@@ -168,15 +169,21 @@ const (
 // The forge's answers to the calls a look makes. An answer that has a person
 // push is last, so it can be left out once the person pushed enough.
 var (
-	diffAnswers   = []string{"clean", "a tripwire hit", "unreadable"}
-	mergeAnswers  = []string{"merged", "refused", "refused, then behind", "refused, then conflicting", "refused, then unknown", "refused after a person's push"}
-	updateAnswers = []string{"updated", "refused: conflict", "refused", "refused: conflict after a person's push"}
+	diffAnswers    = []string{"clean", "a tripwire hit", "unreadable", noAnswerNow}
+	compareAnswers = []string{"certain", "not certain", "unreadable", noAnswerNow}
+	mergeAnswers   = []string{"merged", "refused", "refused, then behind", "refused, then conflicting", "refused, then unknown", "refused after a person's push"}
+	updateAnswers  = []string{"updated", "refused: conflict", "refused", "refused: conflict after a person's push"}
 )
+
+const noAnswerNow = "no answer now"
+
+var errNoAnswer = forge.Classify(forge.Transient, errors.New("bad gateway"))
 
 type mergeCall struct {
 	head   string
 	pull   pull
 	diff   string
+	result string
 	merged bool
 }
 
@@ -189,7 +196,22 @@ type fakePull struct {
 	asked  []int
 	said   []string
 	diff   string
+	result string
 	merges []mergeCall
+	// updatedAt is the merge state at each call of UpdateBranch.
+	updatedAt []forge.MergeState
+}
+
+func (f *fakePull) Compare(context.Context, string) (forge.Comparison, error) {
+	switch f.result = f.answer(compareAnswers, false); f.result {
+	case "not certain":
+		return forge.Comparison{Ahead: 1, Behind: 1, Removed: true}, nil
+	case "unreadable":
+		return forge.Comparison{}, forge.Classify(forge.Permanent, errors.New("no comparison"))
+	case noAnswerNow:
+		return forge.Comparison{}, errNoAnswer
+	}
+	return forge.Comparison{Ahead: 1, Behind: 1}, nil
 }
 
 func (f *fakePull) answer(answers []string, canPush bool) string {
@@ -233,19 +255,21 @@ func (f *fakePull) Parents(_ context.Context, sha string) ([]string, error) {
 
 func (f *fakePull) OnBase(_ context.Context, sha string) (bool, error) { return sha == baseHead, nil }
 
-func (f *fakePull) Diff(context.Context) (string, error) {
+func (f *fakePull) Diff(context.Context, string, string) (string, error) {
 	f.diff = f.answer(diffAnswers, false)
 	switch f.diff {
 	case "a tripwire hit":
 		return workflowEdit, nil
 	case "unreadable":
 		return "", forge.Classify(forge.Permanent, errors.New("the diff is too large"))
+	case noAnswerNow:
+		return "", errNoAnswer
 	}
 	return f.patch, nil
 }
 
 func (f *fakePull) Merge(_ context.Context, head string) (forge.MergeResult, error) {
-	call := mergeCall{head: head, pull: f.pull, diff: f.diff}
+	call := mergeCall{head: head, pull: f.pull, diff: f.diff, result: f.result}
 	answer := f.answer(mergeAnswers, true)
 	call.merged = answer == "merged"
 	f.merges = append(f.merges, call)
@@ -267,6 +291,7 @@ func (f *fakePull) Merge(_ context.Context, head string) (forge.MergeResult, err
 func (f *fakePull) DeleteBranch(context.Context) error { return nil }
 
 func (f *fakePull) UpdateBranch(context.Context) error {
+	f.updatedAt = append(f.updatedAt, f.merge)
 	conflict := forge.Classify(forge.Conflict, errors.New("merge conflict between base and head"))
 	switch f.answer(updateAnswers, true) {
 	case "refused: conflict":
@@ -311,13 +336,15 @@ type state struct {
 	pull
 	hold, head, oldHead, oldEdits, seen, pending string
 	updates                                      int
-	since, unknown                               time.Duration
+	since, unknown, unread                       time.Duration
 }
 
 func stateOf(n node) state {
-	unknown := time.Duration(-1)
-	if !n.watch.UnknownSince.IsZero() {
-		unknown = min(n.now.Sub(n.watch.UnknownSince), StartGrace)
+	ago := func(since time.Time) time.Duration {
+		if since.IsZero() {
+			return -1
+		}
+		return min(n.now.Sub(since), StartGrace)
 	}
 	pending := make([]string, len(n.watch.Pending))
 	for i, check := range n.watch.Pending {
@@ -326,7 +353,7 @@ func stateOf(n node) state {
 	return state{
 		pull: n.pull, hold: n.watch.Hold, head: n.watch.Head, oldHead: n.watch.OldHead, oldEdits: n.watch.OldEdits,
 		seen: strings.Join(n.watch.Seen, ","), pending: strings.Join(pending, ","), updates: n.watch.Updates,
-		since: min(n.now.Sub(n.watch.Since), StartGrace), unknown: unknown,
+		since: ago(n.watch.Since), unknown: ago(n.watch.UnknownSince), unread: ago(n.watch.UnreadSince),
 	}
 }
 
@@ -377,8 +404,8 @@ func eachAnswer(t *testing.T, p pull, watch Watch, now time.Time, visit func(*fa
 	walk = func(script []int) {
 		fake := &fakePull{pull: p, script: script}
 		look, err := LookOnce(t.Context(), fake, watch, now)
-		if err != nil {
-			t.Fatalf("LookOnce returned %v, which no fake answer is meant to cause", err)
+		if err != nil && (!errors.Is(err, errNoAnswer) || look.Outcome != Waiting) {
+			t.Fatalf("LookOnce returned %+v and %v, which no fake answer is meant to cause", look, err)
 		}
 		visit(fake, look)
 		for i := len(script); i < len(fake.asked); i++ {
@@ -501,6 +528,8 @@ func (c mergeCall) problem() string {
 		return fmt.Sprintf("Merge was called with checks %q at the head and %q on the head before the branch update", c.pull.checks, c.pull.seen)
 	case c.diff != "clean":
 		return "Merge was called after the diff was " + cmp.Or(c.diff, "never read")
+	case c.result != "certain":
+		return "Merge was called while its result was " + cmp.Or(c.result, "never compared")
 	}
 	return ""
 }
@@ -515,6 +544,11 @@ func TestMergeRuleMergesOnlyAnApprovedHeadWithPassingChecks(t *testing.T) {
 		"a refused merge":                                          false,
 		"a tripwire hit that left the pull request open":           false,
 		"a held hand-off whose checks passed":                      false,
+		"a result that is not certain, so the branch was updated":  false,
+		"a blocked merge that an update cannot help, left open":    false,
+		"an update of a branch whose merge was blocked before":     false,
+		"a comparison that is unreadable, left open":               false,
+		"a forge that never answered about the merge, left open":   false,
 		"checks that did not come back after an update":            false,
 		"a check that stayed pending past the limit, left open":    false,
 		"a branch that fell behind after three updates, left open": false,
@@ -526,6 +560,9 @@ func TestMergeRuleMergesOnlyAnApprovedHeadWithPassingChecks(t *testing.T) {
 	for _, key := range keys {
 		var firstMerge []string
 		looks += explore(t, key.watch(), func(o observed) {
+			if slices.Contains(o.fake.updatedAt, forge.MergeBlocked) {
+				t.Fatal(broken(updateRule, "a look updated the branch while the forge blocked the merge", o.trace))
+			}
 			for _, call := range o.fake.merges {
 				if problem := call.problem(); problem != "" {
 					t.Fatal(broken(mergeRule, problem, o.trace))
@@ -539,6 +576,11 @@ func TestMergeRuleMergesOnlyAnApprovedHeadWithPassingChecks(t *testing.T) {
 				found.see("a refused merge", !call.merged)
 			}
 			found.see("a tripwire hit that left the pull request open", o.fake.diff == "a tripwire hit" && o.look.Outcome == LeftOpen)
+			found.see("a result that is not certain, so the branch was updated", o.fake.result == "not certain" && o.fake.updates > o.before.updates)
+			found.see("a blocked merge that an update cannot help, left open", strings.Contains(o.look.Message, "blocks the merge") && o.look.Outcome == LeftOpen)
+			found.see("an update of a branch whose merge was blocked before", o.before.updates == 0 && !o.watch.UnknownSince.IsZero() && o.fake.updates > 0)
+			found.see("a comparison that is unreadable, left open", o.fake.result == "unreadable" && o.look.Outcome == LeftOpen)
+			found.see("a forge that never answered about the merge, left open", slices.Contains(o.fake.said, noAnswerNow) && o.look.Outcome == LeftOpen)
 			found.see("a held hand-off whose checks passed", key.hold != "" && o.before.checks == allPassed && o.look.Outcome == LeftOpen)
 			found.see("checks that did not come back after an update", o.before.updates > 0 && !o.before.checks.passedWith(o.before.seen) && o.before.checks != testRunning && o.look.Outcome == LeftOpen)
 			found.see("a check that stayed pending past the limit, left open", strings.Contains(o.look.Message, "stayed pending") && o.look.Outcome == LeftOpen)

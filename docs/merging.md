@@ -134,10 +134,12 @@ when all of these are true:
 - Every formal check passed, when the pipeline runs `tsune verify`. A `verify.json` for another
   head, or one that is not valid, holds the merge.
 - The pull request's head is still the commit that the merge step saw. It can also be the commit
-  that the control plane's own [branch update](#merge-step) made from it. A commit pushed after the
+  that the control plane's own [branch update](#branch-updates) made from it. A commit pushed after the
   run leaves the pull request open for a person.
 - The tripwire finds nothing in the forge's own diff of the pull request, and the forge sends the
   diff whole.
+- That diff shows each file that the merge changes. If Tsune is not certain of this, it
+  [updates the branch](#branch-updates) first.
 - No review comment that asks for changes waits, and Tsune can find out whether each comment
   counts ([PR Steward](pr-steward.md#review-comments)).
 - A linked job that another job started with `on_pr` merges only after that job merged
@@ -238,6 +240,9 @@ root of the repository. A change at the path of such a folder waits for a
 person, whatever is there: a file, a symbolic link or a submodule. So a plain file named `migrations`
 waits too. The same holds for `.github`, `.forgejo` and `.gitea`, which are above a protected
 folder. The folders above `migrations` do not count.
+
+The tripwire reads a name as a Mac does, so a name in another letter case or in another Unicode form counts as
+the same name.
 
 The tripwire reads the paths of a change, and it does not follow links. A protected path can already be
 a link on the base branch. Then a change of the file that it leads to counts only by the path of that
@@ -345,14 +350,49 @@ the run. No step can drop a review or a merge gate that the pipeline asks for. A
 step never merges by itself. Neither does a pipeline that wraps `tsune merge` in a script, because
 only that step itself can hand the pull request over. Anywhere else, `tsune merge` fails.
 
-A branch that fell behind its base gets an update, up to three times, and every check must pass again
-on the new head. The update is a merge with the base branch, and the pull request's diff still makes
-the same edits after it. The merge names the head commit whose checks passed, so GitHub refuses any
-other commit.
+The merge names the head commit whose checks passed, so GitHub refuses any other commit.
 
 The control plane merges with the first of a merge commit, a squash and a rebase that the repository
 allows. With a GitHub App, it merges with the app's token. Otherwise it uses its own `GH_TOKEN`, and
 that token must be able to merge.
+
+### Branch updates
+
+Before a merge, the control plane compares the branch with its base branch. The diff of the pull request
+shows each file that the merge changes in these two cases, and the control plane merges at once:
+
+- The branch has each commit of the base branch.
+- The branch has no merge commit, and neither the branch nor the base branch removed or moved a file since
+  the branch started.
+
+In each other case, Git can carry a change over to a file that the diff does not show. So the control plane
+updates the branch first. It also does this when:
+
+- the forge does not list all the commits or files. GitHub lists 250 commits and 300 files.
+- the forge wants a branch that is up to date
+- the branch on Forgejo is behind its base branch, because Forgejo does not list the files that a branch
+  changes as a whole
+
+The update is a merge with the base branch, and the pull request's diff still makes the same edits after
+it. Every check must pass again on the new head, and then the control plane looks at the diff again. After
+three updates, it leaves the pull request open for a person.
+
+If the forge does not give the comparison or the diff, the control plane asks again at the next look. After at
+least two and a half minutes with no answer, it leaves the pull request open for a person, with the reason. The
+control plane pauses longer after each error, so this takes about six minutes.
+
+A repository can allow only a rebase. An update cannot show what a rebase does, so the control plane does
+not update the branch there. It merges a branch with one commit when the diff shows each file that
+the rebase changes. A person merges the others, and the message says why.
+
+An update also cannot give a pull request an approval that it needs, and it can make the forge dismiss one. So
+if GitHub says that the merge is blocked, the control plane does not update the branch. If GitHub still says so
+after two and a half minutes, the pull request stays open for a person. A merge queue is an exception. GitHub
+reports each pull request there as blocked, so one that lacks an approval can still get an update.
+
+The base branch can move in the seconds between the last look and the merge. If you want to rule this out,
+let the forge require branches to be up to date before a merge. Where the repository has a merge queue, the
+queue decides on which base the change lands.
 
 ### Tripwire
 

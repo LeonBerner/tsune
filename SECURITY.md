@@ -258,6 +258,8 @@ control plane takes a hand-off only from that run. Then the control plane does t
 - It runs the tripwire on the diff that the forge reports. Whatever the merge gate said, a
   change to CI workflows, agent settings, the merge policy, migrations or any file in `.tsune/` holds
   the pull request. A newly skipped test holds it too. A held pull request waits for a person.
+- It merges only when that diff shows each file that the merge changes. Otherwise it
+  [updates the branch](docs/merging.md#branch-updates) first and looks again.
 - It merges only with the project's `auto_merge` on, and it reads that setting again before every
   merge.
 

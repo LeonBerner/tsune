@@ -741,16 +741,6 @@ func (c *Client) OnBase(ctx context.Context, repository string, number int, sha 
 	return *comparison.AheadBy == 0, nil
 }
 
-// PullDiff never truncates a diff. GitHub refuses to send one over 20,000 lines,
-// and one over maxOutputBytes is an ErrorTooLarge.
-func (c *Client) PullDiff(ctx context.Context, repository string, number int) (string, error) {
-	if err := validRepository(repository); err != nil {
-		return "", err
-	}
-	output, err := c.run(ctx, repository, "read pull request diff", nil, "pr", "diff", strconv.Itoa(number), "--repo", repository, "--color", "never")
-	return string(output), err
-}
-
 type Review struct {
 	Login       string
 	Bot         bool
