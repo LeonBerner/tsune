@@ -227,7 +227,7 @@ The program of today differs from the decision in these points. A row goes when 
 
 | Point | Today |
 | --- | --- |
-| Agents, skills and pipelines in `.tsune/` | Tsune does not read them. The store can keep them with a job, and `internal/factory` can fill the work part with them, but no job uses this |
+| Agents, skills and pipelines in `.tsune/` | Tsune does not read them. The store can keep them with a job, and `internal/factory` can fill the work part with them, but no job uses this. Only `tsune setup check --repository` shows the result, for a clone |
 
 ## Alternatives
 

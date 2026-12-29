@@ -18,6 +18,11 @@ const (
 	maxRepositoryLevels = 10
 )
 
+// RepositoryFolders are the folders in .tsune/ with the files that WithRepositoryFiles takes.
+func RepositoryFolders() []string {
+	return []string{agentsKind.directory, pipelinesKind.directory, skillsKind.directory}
+}
+
 // repository has the files of a repository by what they define. All paths are sorted.
 type repository struct {
 	files     map[string]string
@@ -31,9 +36,10 @@ type repository struct {
 func newRepository(files map[string]string) *repository {
 	read := &repository{files: files, agents: map[string]string{}, skills: map[string][]string{}, pipelines: map[string]string{}}
 	var linkable []string
+	folders := RepositoryFolders()
 	for _, file := range slices.Sorted(maps.Keys(files)) {
 		directory, rest, _ := strings.Cut(file, "/")
-		if !slices.Contains([]string{agentsKind.directory, pipelinesKind.directory, skillsKind.directory}, directory) || leftOut(file) || inHiddenFolder(file) {
+		if !slices.Contains(folders, directory) || leftOut(file) || inHiddenFolder(file) {
 			continue
 		}
 		switch kind, _ := kindOf(file); kind {

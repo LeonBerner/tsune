@@ -276,7 +276,8 @@ timeout inside `gate:`.
 
 The **work part** is the steps that a repository will be able to replace with steps of its own, from
 `.tsune/pipelines/<name>.yaml`. No job reads the files of a repository yet, so `work:` changes no job today. You can
-already name the steps in your own pipelines.
+already name the steps in your own pipelines, and
+[check the files of a repository](factory.md#check-the-files-of-a-repository) against them.
 
 ```yaml
 # pipelines/plan-first.yaml

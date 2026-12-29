@@ -86,6 +86,7 @@ func (w *workFiller) job() JobFactory {
 		w.found.add("a run can use at most %d files of the repository, and this one needs %d", maxCarriedFiles, len(job.Files))
 	}
 	if replaces {
+		job.OwnSteps = true
 		job.Limits = w.share(steps)
 		job.Pipeline.Work = nil
 		for _, step := range steps {
@@ -108,6 +109,8 @@ func (w *workFiller) job() JobFactory {
 
 func agentOf(step runnerv1.Step) string { return strings.TrimPrefix(step.Run, agentStep) }
 
+func agentFileOf(name string) string { return agentsKind.directory + "/" + name + ".md" }
+
 func (w *workFiller) takeAgents(steps []runnerv1.Step) map[string]contract.Agent {
 	agents := map[string]contract.Agent{}
 	cases := casesOf(w.repository.agents, w.factory.Agents)
@@ -119,7 +122,7 @@ func (w *workFiller) takeAgents(steps []runnerv1.Step) map[string]contract.Agent
 		w.usedAgents[name] = true
 		if other, ok := cases.other(name); ok {
 			w.sameButForCase(name, other, func(name string) (string, bool) {
-				return agentsKind.directory + "/" + name + ".md", w.repository.agents[name] != ""
+				return agentFileOf(name), w.repository.agents[name] != ""
 			})
 		} else if w.repository.agents[name] != "" {
 			agents[name] = w.repository.agent(name, &w.found)
