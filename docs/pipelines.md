@@ -312,14 +312,28 @@ skills. [Check the files of a repository](factory.md#check-the-files-of-a-reposi
 ### When a job reads the files of its repository
 
 Tsune reads the three folders before the first run of a job, always from the default branch and from one commit. A
-change on the branch of the job counts only after its merge, and only for new jobs. The job keeps the files for its later
-runs. If somebody replies to a job that ended, or runs it again from the first step, Tsune reads them again.
+change on the branch of the job counts only after its merge. The job keeps the files for its later runs. Tsune reads them
+again if a person does one of these:
+
+- reply to a job that ended
+- run the job again from the first step
+- ask for something in a comment on the pull request, such as `/tsune fix`
+
+What happens when something is wrong:
 
 - **A file that does not work** fails the job if the job uses it. The reason names the file.
 - **A file that does not count** changes nothing. The output of the first step starts with a line for it:
   ``Note: `.tsune/pipelines/nightly.yaml` does not count, because the factory has no pipeline with this name``.
-- **The forge** has 2 minutes to send all files. If it refuses or does not answer, the job fails and says so. Run the job
-  again later.
+- **The forge** has 2 minutes to send all files. If it does not answer, the job fails. Run it again later. If the forge
+  refuses, the job fails too. Give Tsune access to the repository first.
+
+Some files stop each job of the repository, although no step uses them. This holds for a pipeline with `work: []` too,
+because Tsune reads the three folders for each job:
+
+- a link or a submodule in one of the three folders
+- a file of more than 1 MiB
+- more than 100 files in one of the three folders
+- more than 4 MiB in the three folders together
 
 ### What a repository can do in a run
 
@@ -327,8 +341,10 @@ A person who can change the default branch chooses what the work steps do. Your 
 the work part still hold. But a process that a work step left running can change files for the next steps of the same
 run. It can write in the workspace and in the control directory. This is so on macOS, in a
 [container](runner-security.md#the-runner-in-a-container), and on a runner with no sandbox. Only
-[the sandbox on Linux](sandbox.md#how-a-step-sees-the-sandbox-on-linux) ends each process of a step with the step. If you
-do not trust a repository, start its jobs with a pipeline that has `work: []`.
+[the sandbox on Linux](sandbox.md#how-a-step-sees-the-sandbox-on-linux) ends each process of a step with the step.
+
+If you do not trust a repository, start its jobs with a pipeline that has `work: []`. The repository can then still
+[stop its own jobs](#when-a-job-reads-the-files-of-its-repository), but it changes no step.
 
 ### The rules for the list
 

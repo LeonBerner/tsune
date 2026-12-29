@@ -266,8 +266,8 @@ the other.
 | All files of a job are of one commit, and that commit is on the default branch. Tsune names the branch in full, so no tag and no other branch can take its place | `TestANewJobTakesTheFilesOfTheDefaultBranch` and `TestAllFilesOfAJobAreOfOneCommit` in `internal/engine`, `TestAJobTakesItsAgentAndSkillFromTheDefaultBranchAndNeverFromItsOwn` in `internal/e2e` |
 | A read of the forge decides nothing about a turn that began after it, also when it fails | `TestATurnThatBeginsDuringAReadGetsTheFilesOfItsOwnRead` and `TestACancelDuringTheReadStays` in `internal/engine`, `TestAReadThatBeganBeforeAChangeOfItsJobChangesNothing` in `internal/jobs/store` |
 | A forge that is slow holds only the jobs that read from it, for 2 minutes at most | `TestTheWholeReadOfARepositoryHasTwoMinutes`, `TestOtherJobsGoOnWhileOneReads` and `TestNoCallWaitsForTheForge` in `internal/engine`, `TestCallsDoNotWaitForTheForgeThatAJobReads` in `internal/controlplane` |
-| The reason of a read that failed shows no token, no address with a login and no content of a file | `TestAnErrorOfTheForgeFailsTheJobWithItsReason` and `TestFilesThatTsuneCannotTakeFailTheJobWithTheirName` in `internal/engine` |
-| A message shows a name from a repository, and each finding of a held push, only as code. It has no effect in a comment, also when Tsune cuts the text | `TestATextOfARepositoryHasNoEffectInAComment`, `TestAShortenedReasonOnATrackerKeepsItsCodeClosed` and `TestANoteShowsATextOfARepositoryOnlyAsCode` in `internal/engine`, `TestAHeldPushNamesAFileOnlyAsCodeInItsComment` in `internal/e2e` |
+| The reason of a read that failed shows no token, no address with a login and no content of a file. The log hides tokens and logins, and has one line | `TestAnErrorOfTheForgeFailsTheJobWithItsReason`, `TestTheLogOfAFailedReadShowsNoSecret` and `TestFilesThatTsuneCannotTakeFailTheJobWithTheirName` in `internal/engine` |
+| A message shows a name from a repository, and each finding of a held push, only as code. It has no effect in a comment, also when Tsune cuts the text | `TestATextOfARepositoryHasNoEffectInAComment`, `TestAShortenedReasonOnATrackerKeepsItsCodeClosed`, `TestATruncatedMessageLeavesNoCodeOpen`, `TestAShortenedMessageKeepsTheStartOfABlockOfCode` and `TestANoteShowsATextOfARepositoryOnlyAsCode` in `internal/engine`, `TestAHeldPushNamesAFileOnlyAsCodeInItsComment` in `internal/e2e` |
 | A note about a file of a repository has one line in the output of a run, with `Note: ` at its start and no control character. So it imitates no line of a step | `TestProtocolConformance` in `internal/agentrunner`, `TestTheOutputOfARunBeginsWithItsNotes` in `internal/runner`, `TestANoteShowsATextOfARepositoryOnlyAsCode` in `internal/engine` |
 | A merge gate run takes nothing from the repository of its job | `TestAMergeGateRunTakesNothingFromTheRepository` in `internal/engine` |
 | An agent of a repository names no program | `TestAnAgentOfTheRepositoryStartsOnlyAHarnessThatTsuneKnows` in `internal/cli` |
@@ -282,7 +282,7 @@ the other.
 
 - Mask first, then cut. A cut can leave a part of a secret that no mask finds.
 - A message of a job goes into a comment on the forge. Show a text of a stranger there with `markdown.Code`, and
-  cut a message only at `markdown.CutAt`.
+  cut a message only with `markdown.Cut`.
 - Put a pattern for a secret only in `internal/platform/mask`, so that a fix reaches every caller.
 - `forge.CheckOutput` is raw, and the change's own code can write to it. Only `ship.QuoteCheckOutput`
   puts it in a prompt.
