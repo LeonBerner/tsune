@@ -20,6 +20,7 @@ import (
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/egress"
 	"github.com/LeonBerner/tsune/internal/platform/mask"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 )
 
 const (
@@ -58,6 +59,8 @@ func OpenWarmStore(dataDirectory, scope string, environment []string) (*WarmStor
 }
 
 func (s *WarmStore) CloneFrom(url, remote string) { s.cloner.CloneFrom(url, remote) }
+
+func (s *WarmStore) UsePrograms(programs *sandbox.Programs) { s.cloner.Programs = programs }
 
 func (s *WarmStore) Directory() string { return s.root }
 
@@ -188,8 +191,12 @@ func (s *WarmStore) copyReady(ctx context.Context, entry string, targets []strin
 	if err != nil {
 		return runnerv1.WarmCold, meta, fmt.Sprintf("read the warm workspace: %v", err)
 	}
+	cp, err := ownPrograms(s.cloner.Programs).Find("cp")
+	if err != nil {
+		return runnerv1.WarmCold, meta, fmt.Sprintf("copy the warm workspace: %v", err)
+	}
 	for index, name := range []string{"workspace", "home"} {
-		if err := copyTree(ctx, filepath.Join(entry, name), targets[index]); err != nil {
+		if err := copyTree(ctx, cp, filepath.Join(entry, name), targets[index]); err != nil {
 			return runnerv1.WarmCold, meta, fmt.Sprintf("copy the warm workspace: %v", err)
 		}
 	}
@@ -266,10 +273,10 @@ func (s *WarmStore) build(ctx context.Context, request runnerv1.RunRequest, proj
 			}
 		}
 	}
-	if reason := checkWarm(ctx, workspace, request.Repository != "", s.cloner.Environment, build.Secrets); reason != "" {
+	if reason := s.cloner.check(ctx, workspace, request.Repository != "", build.Secrets); reason != "" {
 		return reason
 	}
-	if reason := checkWarm(ctx, home, false, nil, build.Secrets); reason != "" {
+	if reason := s.cloner.check(ctx, home, false, build.Secrets); reason != "" {
 		return reason
 	}
 	// Only workspace/ and home/ are kept: the rest is what the setup's run
@@ -397,7 +404,7 @@ func stillNamed(held *os.File, path string) bool {
 	return err == nil && os.SameFile(opened, named)
 }
 
-func copyTree(ctx context.Context, from, to string) error {
+func copyTree(ctx context.Context, cp, from, to string) error {
 	args := []string{"-pPR", from + "/.", to}
 	switch runtime.GOOS {
 	case "darwin":
@@ -405,7 +412,7 @@ func copyTree(ctx context.Context, from, to string) error {
 	case "linux":
 		args = append([]string{"--reflink=auto"}, args...)
 	}
-	copying := exec.CommandContext(ctx, "cp", args...)
+	copying := exec.CommandContext(ctx, cp, args...)
 	// A step of another run could read this process's environment.
 	copying.Env = []string{}
 	output, err := copying.CombinedOutput()

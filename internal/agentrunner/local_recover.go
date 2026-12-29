@@ -37,7 +37,7 @@ func (l *Local) RecoverLost(ctx context.Context, report func(context.Context, ru
 			lines.printf("tsune: warning: kept %d lost runs for the next start: %v\n", len(lost)-i, ctx.Err())
 			break
 		}
-		if err := runner.OwnerRecordIn(l.runDirectory(runID)).Stop(ctx, l.users); err != nil {
+		if err := runner.OwnerRecordIn(l.runDirectory(runID)).Stop(ctx, l.users, l.programs); err != nil {
 			lines.printf("tsune: warning: kept lost run %s: could not stop its processes: %v\n", runID, err)
 			continue
 		}

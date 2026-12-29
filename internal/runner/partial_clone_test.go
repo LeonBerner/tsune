@@ -58,13 +58,14 @@ func TestAPartialCloneGoesThroughAGate(t *testing.T) {
 func TestAPartialCloneIsACleanWarmWorkspace(t *testing.T) {
 	_, origin := gittest.Repository(t)
 	workspace := partialWorkspace(t, origin, `git sparse-checkout set --no-cone /none`)
-	if problem := checkWarm(t.Context(), workspace.Directory, true, workspace.Environment, nil); problem != "" {
+	cloner := WarmCloner{Environment: workspace.Environment}
+	if problem := cloner.check(t.Context(), workspace.Directory, true, nil); problem != "" {
 		t.Errorf("problem = %q", problem)
 	}
 	if output, err := gittest.Shell(t, workspace.Directory, `git sparse-checkout disable; echo changed > README.md`); err != nil {
 		t.Fatalf("%v\n%s", err, output)
 	}
-	if problem := checkWarm(t.Context(), workspace.Directory, true, workspace.Environment, nil); !strings.Contains(problem, "README.md") {
+	if problem := cloner.check(t.Context(), workspace.Directory, true, nil); !strings.Contains(problem, "README.md") {
 		t.Errorf("problem = %q, want the changed file", problem)
 	}
 }

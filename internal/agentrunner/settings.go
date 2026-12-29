@@ -51,6 +51,8 @@ type Settings struct {
 	DataDirectory  string                 `yaml:"data_directory"`
 	Slots          int                    `yaml:"slots"`
 	server         ServerOfRunner
+	// whole has the variables that TakeOwnEnvironment changed in this process, as they were before.
+	whole map[string]string
 }
 
 type Login struct {

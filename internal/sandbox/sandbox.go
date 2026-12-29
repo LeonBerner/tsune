@@ -96,7 +96,7 @@ func (p Policy) Watch() (stop func(explain bool) string) {
 }
 
 type backend struct {
-	launcher    func() (string, error)
+	launcher    func(programs *Programs) (string, error)
 	systemPaths func() []string
 	hostEngines []string
 	shims       map[string][]byte
@@ -151,7 +151,7 @@ func New(options Options) (*Sandbox, error) {
 	if !ok {
 		return nil, fmt.Errorf("sandbox: the sandbox needs macOS or Linux, and this host runs %s", runtime.GOOS)
 	}
-	launcher, err := host.launcher()
+	launcher, err := host.launcher(NewPrograms(os.Getenv("PATH"), NewChangeable(options.Write)))
 	if err != nil {
 		return nil, err
 	}
@@ -276,17 +276,19 @@ func (s *Sandbox) Prepare(root string, readOnly, environment []string) (Policy, 
 }
 
 // A PATH entry can never open the user's home or the run's own data directory: those would expose
-// every other file and every other run. When steps run as another user, bwrap runs as that user and
-// cannot mount what that user cannot reach.
+// every other file and every other run. A link that a step can change opens nothing, because a step could
+// open any folder with it. When steps run as another user, bwrap runs as that user and cannot mount what
+// that user cannot reach.
 func (s *Sandbox) readable(root string, path []string) []string {
 	protected := s.protected()
 	exposes := func(directory string) bool {
 		return within(s.home, directory) || within(root, directory) ||
 			slices.ContainsFunc(protected, func(secret string) bool { return within(secret, directory) })
 	}
+	steps := Changeable{folders: s.write}.look()
 	var found []string
 	for _, entry := range path {
-		if !filepath.IsAbs(entry) {
+		if !filepath.IsAbs(entry) || steps.folder(entry) != "" {
 			continue
 		}
 		directory, err := filepath.EvalSymlinks(entry)
@@ -302,8 +304,9 @@ func (s *Sandbox) readable(root string, path []string) []string {
 			if program.Type()&os.ModeSymlink == 0 {
 				continue
 			}
-			target, err := filepath.EvalSymlinks(filepath.Join(directory, program.Name()))
-			if err == nil && !exposes(installRoot(target)) {
+			link := filepath.Join(directory, program.Name())
+			target, err := filepath.EvalSymlinks(link)
+			if err == nil && steps.folder(link) == "" && !exposes(installRoot(target)) {
 				found = append(found, installRoot(target))
 			}
 		}

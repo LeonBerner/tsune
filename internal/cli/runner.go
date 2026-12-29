@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -72,6 +71,9 @@ func newRunnerCommand(options *commandOptions) *cobra.Command {
 			if err := prepareRunnerState(options, runnerConfig); err != nil {
 				return err
 			}
+			if runnerConfig, err = runnerConfig.TakeOwnEnvironment("gh"); err != nil {
+				return err
+			}
 			executor, err := newExecutor(command.Context(), options, runnerConfig)
 			if err != nil {
 				return err
@@ -87,6 +89,10 @@ func newRunnerCommand(options *commandOptions) *cobra.Command {
 }
 
 func newDaemon(ctx context.Context, options *commandOptions, runnerConfig agentrunner.Settings, settings string) (*agentrunner.Daemon, error) {
+	runnerConfig, err := runnerConfig.TakeOwnEnvironment("gh")
+	if err != nil {
+		return nil, err
+	}
 	executor, err := newExecutor(ctx, options, runnerConfig)
 	if err != nil {
 		return nil, err
@@ -132,7 +138,7 @@ func warnAboutSignIn(stderr io.Writer, runnerConfig agentrunner.Settings, settin
 	remedy += " in " + settings
 	if runnerConfig.InServer() && runnerConfig.TakesExportedKeys() {
 		remedy = "export a key such as ANTHROPIC_API_KEY and start again, " + remedy
-		if _, err := exec.LookPath("claude"); err == nil {
+		if _, err := runnerConfig.LookPath("claude"); err == nil {
 			remedy = "for Claude Code, run claude setup-token, export the token as CLAUDE_CODE_OAUTH_TOKEN, and start again"
 		}
 	}
@@ -151,7 +157,7 @@ func warnAboutClaudeLogin(stderr io.Writer, runnerConfig agentrunner.Settings, s
 	if !runnerConfig.Login.Enabled || !runnerConfig.Sandbox.Enabled || copiesClaudeLogin(runnerConfig.Login.Copy) {
 		return
 	}
-	if _, err := exec.LookPath("claude"); err != nil {
+	if _, err := runnerConfig.LookPath("claude"); err != nil {
 		return
 	}
 	names := runnerConfig.EffectiveEnv()

@@ -6,7 +6,7 @@ import (
 )
 
 func TestTheWorkspaceGitKeepsTheToolCacheOff(t *testing.T) {
-	env := workspaceGitEnv([]string{"xcrun_nocache=0", "GIT_CONFIG_GLOBAL=/outside"})
+	env := workspaceGitEnv([]string{"xcrun_nocache=0", "GIT_CONFIG_GLOBAL=/outside"}, nil)
 	value, found := lastEnvValue(env, "xcrun_nocache")
 	if !found {
 		t.Fatalf("the git environment does not set xcrun_nocache:\n%s", strings.Join(env, "\n"))

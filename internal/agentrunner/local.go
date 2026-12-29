@@ -39,6 +39,7 @@ type Local struct {
 	users       []*syscall.Credential
 	warm        *runner.WarmStore
 	credentials *runner.Credentials
+	programs    *sandbox.Programs
 }
 
 // A nil user is the runner's own, and a nil sandbox runs steps unsandboxed.
@@ -64,9 +65,10 @@ func NewLocal(runnerConfig Settings, log io.Writer) (_ *Local, err error) {
 	if err != nil {
 		return nil, err
 	}
-	local := &Local{config: runnerConfig, getenv: os.Getenv}
+	own := runnerConfig.ownEnvironment()
+	local := &Local{config: runnerConfig, getenv: own.ofRuns, programs: own.programs}
 	for _, name := range runnerConfig.Env {
-		if local.getenv(name) == "" {
+		if own.lookup(name) == "" {
 			return nil, fmt.Errorf("env: %s is not set; export %s, remove it from env in runner.yaml, or set env: [] and login: true in runner.yaml to use the logins of Codex and Pi on this machine", name, name)
 		}
 	}
@@ -103,6 +105,7 @@ func NewLocal(runnerConfig Settings, log io.Writer) (_ *Local, err error) {
 			return nil, err
 		}
 		warnAboutClosedPaths(log, options)
+		own.warn(log, runnerConfig)
 		// Seatbelt opens the folder of a run only by its usual name.
 		if runnerConfig.DataDirectory, _, err = sandbox.Follow(runnerConfig.DataDirectory); err != nil {
 			return nil, fmt.Errorf("data_directory: %w", err)
@@ -117,6 +120,7 @@ func NewLocal(runnerConfig Settings, log io.Writer) (_ *Local, err error) {
 		if local.warm, err = runner.OpenWarmStore(runnerConfig.DataDirectory, "local", local.environment(environmentAllowlist)); err != nil {
 			return nil, err
 		}
+		local.warm.UsePrograms(local.programs)
 	}
 	if len(users) == 0 {
 		if local.shared.sandbox, err = newSandbox(nil); err != nil {
@@ -135,11 +139,15 @@ func NewLocal(runnerConfig Settings, log io.Writer) (_ *Local, err error) {
 			return nil, fmt.Errorf("step_users: %w", err)
 		}
 	}
+	shell, err := local.programs.Find("sh")
+	if err != nil {
+		return nil, fmt.Errorf("step_users: %w", err)
+	}
 	local.seats = make(chan seat, len(users))
 	for index, user := range users {
 		// Every step starts in its run, so a user that cannot reach the
 		// runs would fail every one of them.
-		probe := exec.Command("sh", "-c", ":")
+		probe := exec.Command(shell, "-c", ":")
 		probe.Dir = work
 		probe.Env = []string{}
 		probe.SysProcAttr = &syscall.SysProcAttr{Credential: user}
@@ -237,7 +245,7 @@ func (l *Local) openCredentials(request runnerv1.RunRequest) (*runner.RunCredent
 }
 
 func (l *Local) workspaceOptions(request runnerv1.RunRequest, root string, credentials *runner.RunCredentials) (runner.WorkspaceOptions, error) {
-	options := runner.WorkspaceOptions{Request: request, Root: root, GitHubToken: credentials.Token, AgentToken: credentials.Agent, ReadTokens: credentials.Read, Access: &credentials.Access, Home: filepath.Join(root, "home"), Tsune: l.Tsune}
+	options := runner.WorkspaceOptions{Request: request, Root: root, GitHubToken: credentials.Token, AgentToken: credentials.Agent, ReadTokens: credentials.Read, Access: &credentials.Access, Home: filepath.Join(root, "home"), Tsune: l.Tsune, Programs: l.programs}
 	options.Environment = slices.Concat(l.environment(environmentAllowlist), l.environment(l.config.Env), credentials.Environment)
 	options.SecretNames = l.config.Env
 	if !l.config.Login.Enabled {
@@ -350,6 +358,7 @@ func (l *Local) setup(ctx context.Context, held seat, owners *runner.OwnerRecord
 		Environment: l.environment(environmentAllowlist),
 		Home:        filepath.Join(root, "home"),
 		Tsune:       l.Tsune,
+		Programs:    l.programs,
 	})
 	if err != nil {
 		return runner.Ended(ctx, err)

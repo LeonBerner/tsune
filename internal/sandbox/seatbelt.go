@@ -118,7 +118,7 @@ func (p Policy) profile() string {
 
 // Seatbelt profiles do not nest, so inside another sandbox the launcher fails. Steps run as another
 // user only on Linux.
-func seatbeltLauncher() (string, error) {
+func seatbeltLauncher(*Programs) (string, error) {
 	output, err := exec.Command(SandboxExec, "-p", "(version 1)(allow default)", "--", "/usr/bin/true").CombinedOutput()
 	if err == nil {
 		return SandboxExec, nil

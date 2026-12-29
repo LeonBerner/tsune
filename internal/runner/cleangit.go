@@ -82,7 +82,7 @@ func openCleanGit(ctx context.Context, git workspaceGit, remote gateOrigin, use 
 	}
 	settings := slices.DeleteFunc(slices.Clone(staticGitOverrides), func(setting [2]string) bool { return setting[0] == "diff.ignoreSubmodules" })
 	clean.workspaceGit = workspaceGit{
-		dir: clean.directory, env: git.env, sandbox: git.sandbox, user: git.user,
+		dir: clean.directory, env: git.env, sandbox: git.sandbox, user: git.user, programs: git.programs,
 		config: slices.Concat(settings, cleanGitSettings, git.own, remote.settings()),
 	}
 	if err := clean.run(ctx, nil, "init", "--quiet", "--bare", "--template=", "--object-format="+format, clean.directory); err != nil {

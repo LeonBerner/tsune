@@ -102,7 +102,7 @@ func TestTheOwnerScanRunsAgainWhenSignalsStopIt(t *testing.T) {
 	script := "echo try >> '" + tries + "'\nn=0\nwhile read -r _; do n=$((n+1)); done < '" + tries + "'\n" +
 		"[ $n -gt 7 ] || kill -TERM $$\necho '4242 tool " + contract.ProcessOwnerEnv + "=marker'\n"
 	fakePS(t, script)
-	owned, err := ownedProcesses(t.Context(), nil, map[string]bool{"marker": true})
+	owned, err := ownedProcesses(t.Context(), processOwner{}, map[string]bool{"marker": true})
 	if err != nil || len(owned) != 1 || owned[0] != 4242 {
 		t.Fatalf("owned = %v, %v, want process 4242", owned, err)
 	}
@@ -120,7 +120,7 @@ func fakePS(t *testing.T, script string) {
 func TestTheOwnerScanRunsAgainWhenPSHangs(t *testing.T) {
 	hung := filepath.Join(t.TempDir(), "hung")
 	fakePS(t, "[ -e '"+hung+"' ] || { : > '"+hung+"'; exec /bin/sleep 60; }\necho '4242 tool'\n")
-	raw, err := scanEnvironments(t.Context(), nil, time.Minute, 500*time.Millisecond)
+	raw, err := scanEnvironments(t.Context(), processOwner{}, time.Minute, 500*time.Millisecond)
 	if err != nil || string(raw) != "4242 tool\n" {
 		t.Fatalf("scan = %q, %v, want the answer of the second ps", raw, err)
 	}
@@ -133,7 +133,7 @@ func TestAnOwnerScanThatNeverAnswersFailsAtItsLimit(t *testing.T) {
 	// It prints one process before it hangs, and half a list must not pass for a whole one.
 	fakePS(t, "echo '4242 tool'\nexec /bin/sleep 60\n")
 	start := time.Now()
-	raw, err := scanEnvironments(t.Context(), nil, 500*time.Millisecond, 100*time.Millisecond)
+	raw, err := scanEnvironments(t.Context(), processOwner{}, 500*time.Millisecond, 100*time.Millisecond)
 	if err == nil || len(raw) != 0 {
 		t.Fatalf("scan = %q, %v, want an error and no list", raw, err)
 	}
@@ -144,7 +144,7 @@ func TestAnOwnerScanThatNeverAnswersFailsAtItsLimit(t *testing.T) {
 
 func TestAChildOfPSThatKeepsThePipeIsNotAnAnswer(t *testing.T) {
 	fakePS(t, "/bin/sleep 5 &\necho '4242 tool'\n")
-	raw, err := scanEnvironments(t.Context(), nil, 500*time.Millisecond, 100*time.Millisecond)
+	raw, err := scanEnvironments(t.Context(), processOwner{}, 500*time.Millisecond, 100*time.Millisecond)
 	if err == nil || len(raw) != 0 {
 		t.Fatalf("scan = %q, %v, want an error and no list", raw, err)
 	}
@@ -176,7 +176,7 @@ func TestTheStopOfALostRunEndsWithAnError(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			time.AfterFunc(test.cancel, cancel)
-			if err := record.stop(ctx, []*syscall.Credential{nil}, test.limit); !errors.Is(err, test.want) {
+			if err := record.stop(ctx, []*syscall.Credential{nil}, nil, test.limit); !errors.Is(err, test.want) {
 				t.Fatalf("stop = %v, want %v", err, test.want)
 			}
 		})

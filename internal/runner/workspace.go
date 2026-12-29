@@ -23,6 +23,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/forgeauth"
 	"github.com/LeonBerner/tsune/internal/platform/mask"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 	"github.com/LeonBerner/tsune/internal/ship"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
@@ -55,6 +56,8 @@ type WorkspaceOptions struct {
 	// login stays as it is.
 	SharedHome bool
 	Seed       *HomeSeed
+	// Programs is nil for the PATH of Environment.
+	Programs *sandbox.Programs
 	// Tsune is the program steps run as tsune. Empty is this process's own
 	// executable.
 	Tsune string
@@ -84,7 +87,9 @@ type Workspace struct {
 	Protect      func(paths []string) Sandbox
 	Secrets      func() []string
 	Owners       *OwnerRecord
-	Warm         string
+	// Programs is nil for the PATH of this process.
+	Programs *sandbox.Programs
+	Warm     string
 	// EndStrays ends every process that the steps before a merge step left
 	// running. Without a sandbox, such a process could otherwise write into the
 	// hand-off pipe of the merge step.
@@ -114,7 +119,7 @@ func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 		}
 		paths[index] = canonical
 	}
-	workspace := Workspace{Directory: paths[0], Control: paths[1], Repository: request.Repository, Branch: request.Branch, SecretNames: slices.Concat(forgeauth.TokenVariables, []string{forgeauth.AgentTokenEnv}, options.SecretNames)}
+	workspace := Workspace{Directory: paths[0], Control: paths[1], Repository: request.Repository, Branch: request.Branch, Programs: options.Programs, SecretNames: slices.Concat(forgeauth.TokenVariables, []string{forgeauth.AgentTokenEnv}, options.SecretNames)}
 	for index := range request.Read {
 		workspace.SecretNames = append(workspace.SecretNames, forgeauth.ReadTokenVariable(index))
 	}
@@ -145,7 +150,7 @@ func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 	}
 	workspace.Environment = environment
 	if !options.SharedHome {
-		if err := loginCodex(options.Environment, environment); err != nil {
+		if err := loginCodex(options, environment); err != nil {
 			return Workspace{}, err
 		}
 	}
@@ -633,6 +638,7 @@ func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Ste
 		Directory:     workspace.Directory,
 		DataDirectory: dataDirectory,
 		Owners:        workspace.Owners,
+		Programs:      workspace.Programs,
 		Stdout:        io.Discard,
 		Stderr:        stderr,
 		Sandbox:       workspace.Sandbox,

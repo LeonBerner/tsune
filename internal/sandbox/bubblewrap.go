@@ -133,13 +133,13 @@ func (p Policy) hide(paths, mounted []string) []string {
 	return args
 }
 
-func bubblewrapLauncher() (string, error) {
-	launcher, err := exec.LookPath("bwrap")
-	if errors.Is(err, exec.ErrDot) || (err == nil && !filepath.IsAbs(launcher)) {
-		return "", fmt.Errorf("sandbox: PATH finds bwrap at %s, relative to the working directory. Name its directory on PATH by an absolute path, or set sandbox.enabled: false in runner.yaml", launcher)
+func bubblewrapLauncher(programs *Programs) (string, error) {
+	launcher, err := programs.Find("bwrap")
+	if errors.Is(err, exec.ErrNotFound) {
+		return "", errors.New("sandbox: bwrap is not on PATH, or only in a relative folder of it. Install the bubblewrap package, or set sandbox.enabled: false in runner.yaml")
 	}
 	if err != nil {
-		return "", errors.New("sandbox: bwrap is not on PATH. Install the bubblewrap package, or set sandbox.enabled: false in runner.yaml")
+		return "", fmt.Errorf("sandbox: %w. Install the bubblewrap package, or name a narrower folder in sandbox.write", err)
 	}
 	return launcher, nil
 }

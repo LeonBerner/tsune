@@ -79,6 +79,11 @@ func start(ctx context.Context, options *commandOptions, flags startFlags) error
 			runner.close()
 		}
 	}()
+	if steps {
+		if runner, err = readOwnRunner(options, tsuneConfig, log); err != nil {
+			return err
+		}
+	}
 	prepareFolder := sync.OnceValue(func() error {
 		if options.configPath == "" {
 			if err := prepareDefaultFolder(log); err != nil {
@@ -86,8 +91,8 @@ func start(ctx context.Context, options *commandOptions, flags startFlags) error
 			}
 		}
 		err := refuseForeignState(tsuneConfig.Path())
-		if err == nil && steps {
-			runner, err = holdOwnRunner(options, tsuneConfig, log)
+		if err == nil && runner != nil {
+			err = runner.hold(options, tsuneConfig)
 		}
 		return err
 	})

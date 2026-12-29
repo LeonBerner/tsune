@@ -1,43 +1,41 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os/exec"
-	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/LeonBerner/tsune/internal/sandbox"
 )
 
 const codexLoginTimeout = 30 * time.Second
 
 // codex exec reads no OPENAI_API_KEY of its own, so a login is the only way a
-// Codex step sends it. The key goes on stdin, never on the command line. Only a
-// codex on the runner's own PATH runs, the one before the factory's scripts, so
-// no factory file runs here.
-func loginCodex(base, environment []string) error {
+// Codex step sends it. The key goes on stdin, never on the command line. The codex
+// and what it starts, such as node, come from the runner's own PATH, so no factory
+// file and no file of a step runs here.
+func loginCodex(options WorkspaceOptions, environment []string) error {
 	key := lastValue(environment, "OPENAI_API_KEY")
 	if key == "" {
 		return nil
 	}
-	path := lastValue(base, "PATH")
-	if path == "" {
-		path = defaultPath
+	programs := options.Programs
+	if programs == nil {
+		programs = sandbox.NewPrograms(cmp.Or(lastValue(options.Environment, "PATH"), defaultPath), sandbox.Changeable{})
 	}
-	program := ""
-	for _, directory := range filepath.SplitList(path) {
-		if found, err := exec.LookPath(filepath.Join(directory, "codex")); err == nil && filepath.IsAbs(found) {
-			program = found
-			break
-		}
-	}
-	if program == "" {
+	program, err := programs.Find("codex")
+	if err != nil {
+		// The runner says at its start that it takes no codex that a step can change.
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), codexLoginTimeout)
 	defer cancel()
 	login := exec.CommandContext(ctx, program, "login", "--with-api-key")
-	login.Env = environment
+	login.Env = append(slices.Clone(environment), "PATH="+programs.Path())
 	login.Stdin = strings.NewReader(key)
 	// Its output is not kept: it could echo the key.
 	if err := login.Run(); err != nil {

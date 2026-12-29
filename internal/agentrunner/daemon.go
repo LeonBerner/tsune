@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os/exec"
 	"time"
 
 	"github.com/LeonBerner/tsune/api/runner/sdk"
@@ -63,9 +62,9 @@ func NewDaemon(runnerConfig Settings, executor sdk.Executor, log io.Writer) (*Da
 	daemon := &Daemon{config: runnerConfig, token: token, executor: executor, log: log}
 	switch {
 	case runnerConfig.Local():
-		daemon.installed = harness.Installed(exec.LookPath)
+		daemon.installed = harness.Installed(runnerConfig.LookPath)
 		for _, program := range runnerConfig.ACP {
-			if _, err := exec.LookPath(program); err != nil {
+			if _, err := runnerConfig.LookPath(program); err != nil {
 				fmt.Fprintf(log, "tsune: warning: acp: %s is not on PATH, so this runner takes no agent that runs it\n", program)
 				continue
 			}

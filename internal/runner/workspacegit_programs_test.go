@@ -52,7 +52,7 @@ func TestTheGitOfTheRunnerStartsNoProgramThatAStepNamed(t *testing.T) {
 		"the count of the change": func(_ *testing.T, workspace Workspace, _ string) { captureChange(workspace, "main", "") },
 		"the head of a review":    func(_ *testing.T, workspace Workspace, _ string) { workspaceHead(workspace) },
 		"the check of a warm workspace": func(t *testing.T, workspace Workspace, _ string) {
-			checkWarm(t.Context(), workspace.Directory, true, workspace.Environment, nil)
+			WarmCloner{Environment: workspace.Environment}.check(t.Context(), workspace.Directory, true, nil)
 		},
 	}
 	for _, setting := range gittest.Settings {
