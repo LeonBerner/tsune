@@ -1,6 +1,6 @@
 # Pipelines
 
-A pipeline is a named list of shell steps in `factory/pipelines/<name>.yaml`. A job names one
+A pipeline is a named list of shell steps in `~/.tsune/pipelines/<name>.yaml`. A job names one
 pipeline, and every job of that pipeline runs the same steps in the same order. Add a pipeline
 only when a job needs other steps than the [shipped ones](#shipped-pipelines). Examples are a
 review by a second model, a separate test, an approval gate or a deploy.
@@ -15,10 +15,10 @@ you say yes. You need a Tsune that runs a job, as in the [quick start](quick-sta
 1. Make the folder for your pipelines:
 
    ```sh
-   mkdir -p ~/.tsune/factory/pipelines
+   mkdir -p ~/.tsune/pipelines
    ```
 
-2. Save this as `~/.tsune/factory/pipelines/ask-first.yaml`:
+2. Save this as `~/.tsune/pipelines/ask-first.yaml`:
 
    ```yaml
    # pipelines/ask-first.yaml
@@ -77,12 +77,12 @@ The job then opens the pull request. `tsune` with no command shows the same job 
 | `whitespace` fails, because the agent left a space | Tell the agent: `tsune job reply <job> "Leave no spaces at the ends of lines"`. The agent then does the work again from the start |
 | A step fails, because its command is wrong | Correct the file, then use `tsune setup check` and `tsune reload`. Go on from that step with `tsune job rerun <job> --from <step>`, which keeps the change |
 
-If a command gets long, save it as `~/.tsune/factory/scripts/<name>`, and write only the name after `run:`. The
+If a command gets long, save it as `~/.tsune/scripts/<name>`, and write only the name after `run:`. The
 [step reference](step-reference.md) has the commands, variables and files that a step can use.
 
 ## Write a pipeline from the start
 
-1. Create the file `factory/pipelines/<name>.yaml`.
+1. Create the file `~/.tsune/pipelines/<name>.yaml`.
 2. Set `description` to one sentence about what a job on this pipeline does.
    `tsune setup check` refuses a pipeline without it.
 3. Under `steps:`, add one entry for each step, in the order in which they must run.
@@ -102,7 +102,7 @@ steps:
     run: checkout.sh
 
   - name: implement
-    agent: implement   # runs factory/agents/implement.md
+    agent: implement   # runs agents/implement.md
 
   - name: test
     idle_timeout: 30m # stop it after this long with no output; optional
@@ -354,7 +354,7 @@ Every input of the pipelines in `server.default_pipeline`, `linear.pipeline` and
 | Web app | The **New job** form shows one field for each input of the selected pipeline, with its default, and marks the required ones. The job page shows each input that is not empty |
 | `tsune job start` | `--input name=value`, once for each input |
 | Run API | `inputs` on `JobService/CreateJob`. The repository is a field of its own |
-| File automation | An optional `vars:` map in the front matter of `factory/automations/*.md`. The control plane checks it at load and reload |
+| File automation | An optional `vars:` map in the front matter of `automations/*.md`. The control plane checks it at load and reload |
 | Automation in the web app or the database | The `vars` that the automation stores. A run that starts from the web app or from `tsune.v1.AutomationService/RunAutomation` can override them |
 | Trigger | A `trigger:` step or `on_merge:` passes the parent's inputs that the child declares, and its own `vars:` |
 

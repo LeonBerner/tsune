@@ -57,10 +57,10 @@ func Redact(address string) string {
 }
 
 // Files gives each file of a SQLite database, and each link that leads to it. SQLite keeps its other files
-// beside the target of a link.
+// beside the target of a link. For PostgreSQL, it gives the files that can hold a key or a password.
 func Files(address string) []string {
 	if IsPostgres(address) {
-		return nil
+		return postgresFiles(address)
 	}
 	files, path := []string{address}, address
 	for range maxLinks {
@@ -79,4 +79,22 @@ func Files(address string) []string {
 		files = append(files, path)
 	}
 	return append(files, path+"-wal", path+"-shm", path+"-journal")
+}
+
+func postgresFiles(address string) []string {
+	parsed, err := url.Parse(strings.TrimSpace(address))
+	if err != nil {
+		return nil
+	}
+	var files []string
+	for _, option := range []struct{ name, variable string }{{"sslkey", "PGSSLKEY"}, {"passfile", "PGPASSFILE"}, {"servicefile", "PGSERVICEFILE"}} {
+		path := parsed.Query().Get(option.name)
+		if path == "" {
+			path = os.Getenv(option.variable)
+		}
+		if absolute, err := filepath.Abs(path); err == nil && path != "" {
+			files = append(files, absolute)
+		}
+	}
+	return files
 }

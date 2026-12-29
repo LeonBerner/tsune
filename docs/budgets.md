@@ -22,7 +22,7 @@ and hold a dollar cap, for an agent whose harness reports only tokens.
    ```
 
 2. If the budget has only `usd`, check that each agent's cost is known. Its harness must report
-   a cost, or `factory/prices.yaml` must price its model, as [Price a model](#price-a-model) says.
+   a cost, or `~/.tsune/prices.yaml` must price its model, as [Price a model](#price-a-model) says.
 3. Run `tsune reload`.
 
 An [automation](automations.md)'s `budget:` caps each job that it starts in place of the
@@ -41,7 +41,7 @@ pipeline's, unit by unit. A unit that it leaves out keeps the pipeline's.
 Claude Code and Pi report what an agent cost. Codex and agy report only its tokens. An
 [`acp` agent](agents-and-skills.md#run-any-agent-that-speaks-acp) reports a cost only if its adapter does.
 
-1. Add the model to `factory/prices.yaml`, under the model name that its harness reports:
+1. Add the model to `~/.tsune/prices.yaml`, under the model name that its harness reports:
 
    ```yaml
    # US dollars per million tokens, by the model name the harness reports.

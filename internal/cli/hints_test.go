@@ -42,7 +42,7 @@ func TestEachCommandThatAHintNamesKeepsTheConfigOfTheCall(t *testing.T) {
 			writeConfigFile(t, folder, "config.yaml", "")
 		}, []string{"start", "--no-runner"}, []string{"tsune start"}},
 		"a factory that does not load": {func(t *testing.T, folder string) {
-			writeConfigFile(t, folder, "factory/pipelines/default.yaml", "steps: [\n")
+			writeConfigFile(t, folder, "pipelines/default.yaml", "steps: [\n")
 		}, []string{"start", "--no-runner"}, []string{"tsune setup check"}},
 		"the first start": {func(*testing.T, string) {}, []string{"start", "--no-runner"}, []string{"tsune token create", "tsune reload"}},
 		"a token file that is empty": {func(t *testing.T, folder string) {
@@ -67,7 +67,7 @@ func TestEachCommandThatAHintNamesKeepsTheConfigOfTheCall(t *testing.T) {
 		"a copy of a file that is not built in": {func(*testing.T, string) {},
 			[]string{"setup", "eject", "agents/gone.md"}, []string{"tsune setup show"}},
 		"a copy that is there already": {func(t *testing.T, folder string) {
-			writeConfigFile(t, folder, "factory/agents/review.md", theirAgent)
+			writeConfigFile(t, folder, "agents/review.md", theirAgent)
 		}, []string{"setup", "eject", "agents/review.md"}, []string{"tsune setup diff agents/review.md"}},
 		"a token for nobody": {func(*testing.T, string) {},
 			[]string{"token", "create", "reader", "--forge-read", "owner/repo", "--for", "ghost"}, []string{"tsune user list"}},

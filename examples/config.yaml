@@ -4,8 +4,9 @@ server:
   # Relative paths are read from this file's directory. Tsune writes its
   # state under state/, which has a .gitignore of its own.
   database: state/jobs.db
-  # The folder with your factory files, over the built-in ones. It must exist
-  # when you set it here.
+  # Your agents/, skills/, pipelines/ and other factory files go beside this
+  # file, over the built-in ones. This setting names another folder for them.
+  # It must exist, and Tsune then reads no factory files beside this file.
   # factory: factory
   default_pipeline: default
   run_timeout: 60m

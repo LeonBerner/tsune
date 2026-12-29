@@ -135,7 +135,7 @@ func (EvalHoldout) EnumDescriptor() ([]byte, []int) {
 // StartEvalRequest is a candidate factory and the past jobs to replay with it.
 type StartEvalRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// factory_files are the candidate's files by their path inside factory/,
+	// factory_files are the candidate's files by their path inside the factory,
 	// such as pipelines/default.yaml or prompts/plan.md. They are the whole
 	// candidate: the control plane adds no built-in file.
 	FactoryFiles map[string]string `protobuf:"bytes,1,rep,name=factory_files,json=factoryFiles,proto3" json:"factory_files,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`

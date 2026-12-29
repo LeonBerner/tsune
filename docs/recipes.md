@@ -13,7 +13,7 @@ syntax and its rules.
 
 ## Install a recipe
 
-1. In the configuration directory, run the commands under the heading of the recipe.
+1. In the [factory directory](factory.md), which is normally `~/.tsune`, run the commands under the heading of the recipe.
    `<source>` is a checkout of the Tsune repository.
 2. Run `tsune setup check`, then `tsune reload`.
    The reload does not interrupt a job.
@@ -27,8 +27,8 @@ with the commands on this page, in an empty directory, and loads it as `tsune se
 ## Cross-model review
 
 ```sh
-mkdir -p factory/pipelines
-cp <source>/examples/pipelines/cross-model-review.yaml factory/pipelines/
+mkdir -p pipelines
+cp <source>/examples/pipelines/cross-model-review.yaml pipelines/
 ```
 
 The recipe [`cross-model-review.yaml`](../examples/pipelines/cross-model-review.yaml) extends the
@@ -49,8 +49,8 @@ The built-in `publish` agent writes nothing about a review. If the pull request 
 copy the `publish` agent of [our template](agents-and-skills.md#use-our-way-of-working) too:
 
 ```sh
-mkdir -p factory/agents
-cp -n <source>/templates/playbooks/agents/publish.md factory/agents/
+mkdir -p agents
+cp -n <source>/templates/playbooks/agents/publish.md agents/
 ```
 
 `-n` keeps an `agents/publish.md` that you already have. If you have one, put the prompt of the template under your
@@ -63,9 +63,9 @@ Codex, set `harness: agy` and `model: gemini-4-neon-high` on the steps `review` 
 ## Plan a change across repositories
 
 ```sh
-mkdir -p factory/pipelines factory/agents
-cp <source>/examples/pipelines/plan-across-repos.yaml factory/pipelines/
-cp <source>/examples/pipelines/agents/plan-across-repos.md factory/agents/
+mkdir -p pipelines agents
+cp <source>/examples/pipelines/plan-across-repos.yaml pipelines/
+cp <source>/examples/pipelines/agents/plan-across-repos.md agents/
 ```
 
 The recipe [`plan-across-repos.yaml`](../examples/pipelines/plan-across-repos.yaml) and its agent
@@ -90,8 +90,8 @@ The gate has no `timeout:`, so an automation cannot run this recipe.
 ## Formal checks before the merge
 
 ```sh
-mkdir -p factory/pipelines
-cp <source>/examples/pipelines/formal-verify.yaml factory/pipelines/
+mkdir -p pipelines
+cp <source>/examples/pipelines/formal-verify.yaml pipelines/
 ```
 
 The recipe [`formal-verify.yaml`](../examples/pipelines/formal-verify.yaml) extends `default` and

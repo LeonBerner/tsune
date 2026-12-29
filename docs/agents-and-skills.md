@@ -1,14 +1,15 @@
 # Agents and skills
 
-An agent is a file in `factory/agents/` that tells a harness how to run a model. It names the
+An agent is a file in `~/.tsune/agents/` that tells a harness how to run a model. It names the
 harness, the model, how hard the model thinks and what to tell it. A step runs an agent with
-`agent:` or with `tsune agent <name>`. Skills in `factory/skills/` tell an agent how to work, in any
-harness. A step names the skills of its agents.
+`agent:` or with `tsune agent <name>`. Skills in `~/.tsune/skills/` tell an agent how to work, in
+any harness. A step names the skills of its agents. `server.factory` can name
+[another directory](factory.md#a-directory-that-you-name) for both.
 
 ## Write an agent
 
 1. Make sure that the harness is installed and signed in on each runner.
-2. Write the agent file, `factory/agents/<name>.md`, with front matter and a prompt:
+2. Write the agent file, `~/.tsune/agents/<name>.md`, with front matter and a prompt:
 
    ```markdown
    ---
@@ -91,7 +92,7 @@ Tsune never signs an agent in. An agent that needs a sign-in fails the step with
 
 ## Add a skill
 
-1. Make a folder in `factory/skills/` with a `SKILL.md`, and any files that it links to, at any
+1. Make a folder in `~/.tsune/skills/` with a `SKILL.md`, and any files that it links to, at any
    depth:
 
    ```markdown
@@ -123,12 +124,11 @@ repository. The template [`templates/playbooks/`](../templates/playbooks) has ou
 - Its `publish` agent also shows the pieces of the plan and the verdict of a review in the pull request.
 - Its `default` pipeline is the built-in one, but the step `implement` names the skill `core`.
 
-1. In the configuration directory, copy the template. `<source>` is a checkout of the Tsune repository, and
-   `-n` keeps each file that you already have. If it keeps one, `cp` can end with exit code 1:
+1. In the [factory directory](factory.md), which is normally `~/.tsune`, copy the template. `<source>` is a checkout of
+   the Tsune repository, and `-n` keeps each file that you already have. If it keeps one, `cp` can end with exit code 1:
 
    ```sh
-   mkdir -p factory
-   cp -Rn <source>/templates/playbooks/. factory/
+   cp -Rn <source>/templates/playbooks/. .
    ```
 
 2. If you already have `agents/implement.md` or `agents/publish.md`, put the prompt of the template under your own
@@ -284,7 +284,7 @@ recorded usage look the same either way.
 
 Tsune has a built-in skill, `core`. The built-in pipeline names no skill, so `core` has no effect until a step
 of yours names it. [Our template](#use-our-way-of-working) does. `core` is the router: it sends the agent to a
-playbook for the kind of work, and to the principles that apply. A file in `factory/skills/core/` replaces the built-in file with the same path,
+playbook for the kind of work, and to the principles that apply. A file in `~/.tsune/skills/core/` replaces the built-in file with the same path,
 and the other files of the skill stay the [built-in ones](factory.md#the-built-in-files-and-the-directory).
 
 The playbooks of the router cover work inside a step: bug fix, feature, refactoring,
@@ -298,7 +298,7 @@ input, and its narrow prompt is part of its safety.
 
 The skills come from two places:
 
-- **The factory.** A step names built-in skills and those in `factory/skills/`, with `skills:`. `tsune agent`
+- **The factory.** A step names built-in skills and those in `~/.tsune/skills/`, with `skills:`. `tsune agent`
   puts the full `SKILL.md` of each one in the system prompt, after `prompts/rules.md`, with the path of its
   folder. The agent opens the other files of the skill there when it needs them.
 - **The home repository.** When the project has a

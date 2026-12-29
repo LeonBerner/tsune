@@ -18,10 +18,10 @@ test("a pipeline's row is its file, whether it is the default, and how its jobs 
   }));
   const rows = pipelineRows(listed, figures);
   expect(rows.map(({ pipeline, file, isDefault, figures: shown }) => [pipeline.name, file, isDefault, shown])).toStrictEqual([
-    ["default", "factory/pipelines/default.yaml", true, { jobs: "101", successRate: "88%", costPerJob: "$3.34+", medianRun: "12m 24s" }],
-    ["web", "factory/pipelines/web.yaml", false, { jobs: "43", successRate: "88%", costPerJob: "$3.00", medianRun: "1m 1s" }],
-    ["docs", "factory/pipelines/docs.yaml", false, { jobs: "2", successRate: "None yet", costPerJob: "Not reported", medianRun: "None yet" }],
-    ["spike", "factory/pipelines/spike.yaml", false, { jobs: "0", successRate: "None yet", costPerJob: "None yet", medianRun: "None yet" }],
+    ["default", "pipelines/default.yaml", true, { jobs: "101", successRate: "88%", costPerJob: "$3.34+", medianRun: "12m 24s" }],
+    ["web", "pipelines/web.yaml", false, { jobs: "43", successRate: "88%", costPerJob: "$3.00", medianRun: "1m 1s" }],
+    ["docs", "pipelines/docs.yaml", false, { jobs: "2", successRate: "None yet", costPerJob: "Not reported", medianRun: "None yet" }],
+    ["spike", "pipelines/spike.yaml", false, { jobs: "0", successRate: "None yet", costPerJob: "None yet", medianRun: "None yet" }],
   ]);
   expect(pipelineRows(listed, undefined).map(row => row.figures), "until GetStats answers a row has no figures").toStrictEqual([undefined, undefined, undefined, undefined]);
 });
@@ -45,9 +45,9 @@ test("an agent's row names the steps that run it, and adds up how they went on t
   }));
   const rows = agentRows([implement, review, scratch], figures);
   expect(rows.map(({ agent: { name }, file, steps, figures: shown }) => [name, file, steps, shown])).toStrictEqual([
-    ["implement", "factory/agents/implement.md", [{ step: "implement", pipelines: ["default", "web", "neon"] }, { step: "revise", pipelines: ["reviewed"] }], { stepSuccess: "82%", costPerStep: "$2.33+" }],
-    ["review", "factory/agents/review.md", [{ step: "review", pipelines: ["reviewed"] }], { stepSuccess: "100%", costPerStep: "Not reported" }],
-    ["scratch", "factory/agents/scratch.md", [], { stepSuccess: "None yet", costPerStep: "None yet" }],
+    ["implement", "agents/implement.md", [{ step: "implement", pipelines: ["default", "web", "neon"] }, { step: "revise", pipelines: ["reviewed"] }], { stepSuccess: "82%", costPerStep: "$2.33+" }],
+    ["review", "agents/review.md", [{ step: "review", pipelines: ["reviewed"] }], { stepSuccess: "100%", costPerStep: "Not reported" }],
+    ["scratch", "agents/scratch.md", [], { stepSuccess: "None yet", costPerStep: "None yet" }],
   ]);
   expect(agentRows([implement], undefined)[0].figures).toBe(undefined);
 });

@@ -12,7 +12,7 @@ option go_package = "github.com/LeonBerner/tsune/api/tsune/v1;tsunev1";
 // AutomationService is the work Tsune starts by itself or on request. An
 // automation is a prompt, a pipeline and a repository, run on a schedule or by
 // a person. An
-// automation either comes from a file in factory/automations/, which only that
+// automation either comes from a file in automations/ of the factory, which only that
 // file changes, or is saved in Tsune and edited here.
 service AutomationService {
   // ListAutomations returns every automation, from files and saved in Tsune,

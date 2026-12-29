@@ -58,7 +58,7 @@ func (a pipelineAPI) Reload(ctx context.Context, _ *connect.Request[tsunev1.Relo
 	return connect.NewResponse(&tsunev1.ReloadResponse{
 		Changed:       result.Changed,
 		RestartNeeded: result.RestartNeeded,
-		Warnings:      a.projects.homeWarnings(ctx),
+		Warnings:      append(result.Warnings, a.projects.homeWarnings(ctx)...),
 	}), nil
 }
 

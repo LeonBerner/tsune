@@ -524,7 +524,7 @@ export const RunAutomationResponseSchema: GenMessage<RunAutomationResponse> = /*
  * AutomationService is the work Tsune starts by itself or on request. An
  * automation is a prompt, a pipeline and a repository, run on a schedule or by
  * a person. An
- * automation either comes from a file in factory/automations/, which only that
+ * automation either comes from a file in automations/ of the factory, which only that
  * file changes, or is saved in Tsune and edited here.
  *
  * @generated from service tsune.v1.AutomationService

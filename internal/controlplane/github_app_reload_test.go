@@ -18,7 +18,7 @@ func TestReloadRunsTheKeyCommandAgainAndKeepsTheOldKeyWhenItFails(t *testing.T) 
 	github := planetest.NewGitHubAPI(t)
 	github.App(t, "owner/alpha")
 	r := startReloadable(t, planetest.Options{GitHubAPI: github})
-	key := filepath.Join(string(r.files), "app.pem")
+	key := filepath.Join(r.files.root, "app.pem")
 	useKey := func() {
 		t.Helper()
 		made, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -60,7 +60,7 @@ func TestReloadRunsTheKeyCommandAgainAndKeepsTheOldKeyWhenItFails(t *testing.T) 
 	}
 	r.refuses(t, "private key from the command sh")
 	works("after-the-command-failed")
-	if runs, err := os.ReadFile(filepath.Join(string(r.files), "runs")); err != nil || strings.Count(string(runs), "run") != 4 {
+	if runs, err := os.ReadFile(filepath.Join(r.files.root, "runs")); err != nil || strings.Count(string(runs), "run") != 4 {
 		t.Fatalf("four reloads ran the command: %q, err = %v", runs, err)
 	}
 }

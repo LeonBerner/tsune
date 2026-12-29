@@ -61,3 +61,18 @@ func TestTheFilesOfADatabaseBehindALinkAreBesideItsTarget(t *testing.T) {
 		t.Errorf("files = %q for PostgreSQL, want none", files)
 	}
 }
+
+func TestTheFilesOfPostgreSQLAreThoseWithASecret(t *testing.T) {
+	t.Chdir(t.TempDir())
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PGSSLKEY", "/env/key")
+	t.Setenv("PGPASSFILE", "/env/pass")
+	got := Files(" POSTGRES://db.example.com/tsune?sslmode=verify-full&sslrootcert=/ca.pem&sslkey=my.key&servicefile=/etc/pg%20service")
+	slices.Sort(got)
+	if want := []string{filepath.Join(here, "my.key"), "/env/pass", "/etc/pg service"}; !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+		t.Errorf("files = %q, want %q", got, want)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +22,6 @@ const (
 	defaultRunTimeout = 60 * time.Minute
 	StateDir          = "state"
 	defaultDatabase   = StateDir + "/jobs.db"
-	FactoryDir        = "factory"
 
 	DefaultStewardRetries          = 2
 	DefaultRetentionDays           = 30
@@ -61,11 +61,12 @@ func (s Server) EffectiveDefaultPipeline() string {
 	return defaultPipeline
 }
 
-func (s Server) FactoryFolder() factory.Folder {
-	if !s.factoryNamed {
-		return factory.Folder{Path: s.Factory}
+func (s Server) factoryFolder() factory.Folder {
+	folder := factory.Folder{Path: s.Factory, Shared: !s.factoryNamed}
+	if s.factoryNamed {
+		folder.NamedBy = factorySetting
 	}
-	return factory.Folder{Path: s.Factory, NamedBy: "server.factory"}
+	return folder
 }
 
 func (s Server) RunDeadline() time.Duration { return s.runTimeout }
@@ -320,6 +321,10 @@ type Config struct {
 	Projects     map[string]factory.ProjectSettings `yaml:"projects"`
 	path         string
 	optional     bool
+	others       []factory.Place
+	// running and written are empty for a config that did not come from LoadAgain.
+	running []factory.Place
+	written factory.Folder
 }
 
 func (c Config) Path() string { return c.path }
@@ -330,13 +335,43 @@ func LoadConfig(path string) (Config, error) { return load(path, false) }
 func LoadOptional(path string) (Config, error) { return load(path, true) }
 
 // LoadAgain reads the file as it is now, by the rule that c was read by. The token of the GitHub CLI
-// stays, because the person said yes for as long as the server runs.
+// stays, because the person said yes for as long as the server runs. The paths of c and of the file both count
+// for the factory, also if the caller puts a value of c back.
 func (c Config) LoadAgain() (Config, error) {
 	next, err := load(c.path, c.optional)
 	if err != nil {
 		return Config{}, err
 	}
-	return next.WithGitHubCLI(c.GitHub.cliToken), nil
+	next = next.WithGitHubCLI(c.GitHub.cliToken).WithPlaces(c.others...)
+	next.running, next.written = c.ownPlaces(), next.FactoryFolder()
+	return next, nil
+}
+
+// WithPlaces adds the paths that something other than config.yaml names, such as runner.yaml.
+func (c Config) WithPlaces(places ...factory.Place) Config {
+	c.others = append(slices.Clone(c.others), places...)
+	return c
+}
+
+// FactoryFolder knows each path that a setting names, so that none of them puts a secret in the factory.
+func (c Config) FactoryFolder() factory.Folder {
+	folder := c.Server.factoryFolder()
+	folder.Places = slices.Concat(c.ownPlaces(), c.running, c.written.Places, c.others)
+	return folder
+}
+
+// WrittenFactoryFolder is the folder that a restart would read, for a config that came from LoadAgain.
+func (c Config) WrittenFactoryFolder() factory.Folder { return c.written }
+
+// FactoryOnDisk is the folder that c reads, and knows the paths that c and the settings on disk name.
+func (c Config) FactoryOnDisk() (factory.Folder, error) {
+	written, err := c.LoadAgain()
+	if err != nil {
+		return factory.Folder{}, err
+	}
+	folder := c.FactoryFolder()
+	folder.Places = written.FactoryFolder().Places
+	return folder, nil
 }
 
 func load(path string, optional bool) (Config, error) {
@@ -452,7 +487,7 @@ func applyServerDefaults(server Server, getenv func(string) string) (Server, err
 	}
 	server.factoryNamed = server.Factory != ""
 	if !server.factoryNamed {
-		server.Factory = FactoryDir
+		server.Factory = "."
 	}
 	for _, path := range []*string{&server.Database, &server.Factory, &server.TLSCert, &server.TLSKey} {
 		if *path == "" {

@@ -33,8 +33,8 @@ type setupFiles struct {
 }
 
 type setupWarning struct {
-	Path   string         `json:"path"`
-	Reason factory.Change `json:"reason"`
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
 }
 
 type setupProblems struct {
@@ -211,7 +211,8 @@ func newSetupCheckCommand(options *commandOptions) *cobra.Command {
 		Short: "Check that the factory loads against config.yaml, with no server and no database",
 		Long: "Load config.yaml and the factory as tsune start does: the built-in files of this program, with those of\n" +
 			"your folder over them. Print every problem, or what the folder replaces and adds. Warn about each copy\n" +
-			"that is equal to the built-in file, because it gets no updates.\n\n" +
+			"that is equal to the built-in file, because it gets no updates. Warn about each name beside config.yaml\n" +
+			"that nothing reads.\n\n" +
 			"Run it before a restart or a reload, and in CI. A control plane that runs another version of Tsune has\n" +
 			"its own built-in files.",
 		Args: cobra.NoArgs,
@@ -236,17 +237,26 @@ func printSetupCheck(options *commandOptions, read setupRead, asJSON bool) error
 	answer := setupProblems{Folder: read.folder, Problems: read.problems, Warnings: []setupWarning{}}
 	for _, path := range read.layers.Folder.Replaces {
 		if read.layers.Change(path) == factory.ChangeEqual {
-			answer.Warnings = append(answer.Warnings, setupWarning{Path: path, Reason: factory.ChangeEqual})
+			answer.Warnings = append(answer.Warnings, setupWarning{Path: path, Reason: string(factory.ChangeEqual)})
 		}
+	}
+	equal := answer.Warnings
+	for _, name := range read.layers.Folder.Unknown {
+		answer.Warnings = append(answer.Warnings, setupWarning{Path: name, Reason: "unknown"})
 	}
 	if asJSON {
 		if err := printJSON(options.stdout, answer); err != nil {
 			return err
 		}
-	} else if len(answer.Warnings) > 0 {
-		fmt.Fprintln(options.stderr, "tsune: warning: these files equal the built-in ones. Delete them to get updates:")
-		for _, warning := range answer.Warnings {
+	} else {
+		if len(equal) > 0 {
+			fmt.Fprintln(options.stderr, "tsune: warning: these files equal the built-in ones. Delete them to get updates:")
+		}
+		for _, warning := range equal {
 			fmt.Fprintln(options.stderr, "  "+warning.Path)
+		}
+		if warning := read.layers.Folder.Warning(); warning != "" {
+			fmt.Fprintln(options.stderr, "tsune: warning: "+termtext.VisibleControls(warning))
 		}
 	}
 	if !read.loads() {
@@ -276,10 +286,8 @@ func newSetupEjectCommand(options *commandOptions) *cobra.Command {
 			return err
 		}
 		created, err := factory.Eject(factory.Shipped(), folder, args[0])
-		if errors.Is(err, fs.ErrNotExist) && folder.NamedBy == "" {
-			if home := filepath.Dir(folder.Path); isAbsent(home) {
-				err = noFolder(home)
-			}
+		if errors.Is(err, fs.ErrNotExist) && folder.Shared && isAbsent(folder.Path) {
+			err = noFolder(folder.Path)
 		}
 		if err != nil {
 			problem := errors.New(err.Error() + ejectRemedy(err, args[0], setupFlags(command, options)))
@@ -338,9 +346,9 @@ func isAbsent(path string) bool {
 
 func setupFolder(command *cobra.Command, tsuneConfig config.Config) factory.Folder {
 	if flag := command.Flags().Lookup(setupFolderFlag); flag.Changed {
-		return factory.Folder{Path: flag.Value.String(), NamedBy: "--" + setupFolderFlag}
+		return factory.Folder{Path: flag.Value.String(), NamedBy: "--" + setupFolderFlag, Places: tsuneConfig.FactoryFolder().Places}
 	}
-	return tsuneConfig.Server.FactoryFolder()
+	return tsuneConfig.FactoryFolder()
 }
 
 type setupRead struct {
@@ -389,7 +397,7 @@ func readSetup(folder factory.Folder, tsuneConfig *config.Config) (setupRead, er
 		err = readProblem
 	}
 	for _, problem := range eachProblem(err) {
-		read.problems = append(read.problems, termtext.VisibleControls(factory.WithoutDirectory(problem, folder.Path)))
+		read.problems = append(read.problems, termtext.VisibleControls(factory.ProblemText(problem, folder.Path)))
 	}
 	return read, nil
 }

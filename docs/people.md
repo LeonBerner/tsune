@@ -267,7 +267,7 @@ starts jobs only while that person can start jobs.
 - Enabling them, or giving back a role that starts jobs, resumes it.
 - Anyone who can start jobs can still run a paused automation by hand.
 - An automation saved with a token that belongs to no one never pauses. Neither does one in
-  `factory/automations/`.
+  `automations/` of the factory.
 
 ### How an invite names its person
 

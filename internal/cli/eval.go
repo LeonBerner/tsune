@@ -206,13 +206,17 @@ func dialEvals(ctx context.Context, options *commandOptions, server serverFlags)
 }
 
 func loadCandidate(options *commandOptions, directory string, folderOnly bool) (string, *factory.Factory, error) {
-	folder := factory.Folder{Path: directory, NamedBy: "--factory"}
-	if directory == "" {
-		cfg, err := loadConfig(options)
+	cfg, err := loadConfig(options)
+	folder := cfg.FactoryFolder()
+	switch {
+	case directory != "":
 		if err != nil {
-			return "", nil, err
+			fmt.Fprintf(options.stderr, "tsune: warning: the settings do not load, so Tsune cannot check that %s holds none of their secrets: %s\n", termtext.OneLine(directory), termtext.OneLine(err.Error()))
 		}
-		folder = cfg.Server.FactoryFolder()
+		// An eval on another server needs no config.yaml here.
+		folder = factory.Folder{Path: directory, NamedBy: "--factory", Places: folder.Places}
+	case err != nil:
+		return "", nil, err
 	}
 	builtIn := factory.Shipped()
 	if folderOnly {

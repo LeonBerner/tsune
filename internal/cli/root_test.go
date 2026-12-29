@@ -287,11 +287,12 @@ func TestInitKeepsExistingFilesAndRestoresMissingDefaults(t *testing.T) {
 
 func assertStarterFactoryAndTokenWork(t *testing.T, directory string) {
 	t.Helper()
-	loaded, err := factory.Load(filepath.Join(directory, "factory"))
+	tsuneConfig, err := config.LoadConfig(filepath.Join(directory, "config.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := loaded.Validate("default", nil); err != nil {
+	loaded, err := factory.LoadFor(tsuneConfig.FactoryFolder(), "default", nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if len(loaded.Pipelines["default"].Steps) != 6 || len(loaded.Pipelines) != 1 || len(loaded.Automations) != 0 {
@@ -303,10 +304,6 @@ func assertStarterFactoryAndTokenWork(t *testing.T, directory string) {
 		if timeout := pipeline.Timeout; timeout == 0 || timeout > githubapp.TokenLifetime {
 			t.Fatalf("%s pipeline timeout = %s, want at most %s", name, timeout, githubapp.TokenLifetime)
 		}
-	}
-	tsuneConfig, err := config.LoadConfig(filepath.Join(directory, "config.yaml"))
-	if err != nil {
-		t.Fatal(err)
 	}
 	db, err := database.Open(tsuneConfig.Server.Database)
 	if err != nil {

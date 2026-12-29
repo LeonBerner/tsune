@@ -10,7 +10,7 @@ import "tsune/v1/runners.proto";
 option go_package = "github.com/LeonBerner/tsune/api/tsune/v1;tsunev1";
 
 // PipelineService is the factory's pipelines: the steps a job runs, in order,
-// and how they are set up. Pipelines come from files in factory/pipelines/, so
+// and how they are set up. Pipelines come from files in pipelines/ of the factory, so
 // the service reads them and reloads them after an edit.
 service PipelineService {
   // ListPipelines returns every pipeline in the factory and the one that a job
@@ -141,7 +141,7 @@ message StepDefinition {
   // trigger is the job the step starts. It is unset for a step that is not a
   // trigger.
   PipelineTrigger trigger = 4;
-  // scripts are the files from factory/scripts/ that run names, in the order it
+  // scripts are the files of scripts/ in the factory that run names, in the order it
   // first names them.
   repeated StepScript scripts = 5;
   // timeout is how long the step may take. It is unset when the step sets none.

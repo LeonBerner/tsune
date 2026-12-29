@@ -8,7 +8,7 @@ import "tsune/v1/agent_options.proto";
 option go_package = "github.com/LeonBerner/tsune/api/tsune/v1;tsunev1";
 
 // AgentService is the factory's agents: the prompts and settings a step runs an
-// agent harness with. Agents come from files in factory/agents/.
+// agent harness with. Agents come from files in agents/ of the factory.
 service AgentService {
   // ListAgents returns every agent file in the factory by name, with the
   // pipeline steps that run each. The list is empty when the factory has no

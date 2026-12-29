@@ -129,7 +129,7 @@ no label.
    ```
 
    Without a merge, such as from `tsune job start` or **New job**, this checks out the default branch.
-2. Add the steps that deploy, with your own scripts in `factory/scripts/`.
+2. Add the steps that deploy, with your own scripts in `~/.tsune/scripts/`.
 3. If a person must approve the step to production, add a [gate](gates.md#pause-a-job-for-approval)
    before it. The run after the gate deploys the same commit.
 4. In the pipeline that opens the pull request, add `on_merge:` with the name of the deploy pipeline.

@@ -145,7 +145,7 @@ headless and never stop to ask a question. When an agent has to guess, it lists 
 - **Look at a job.** Run `tsune job show <job>`, or `tsune job log <job>` for the output of its steps.
 - **Stop a job.** Run `tsune job cancel <job>`.
 - **Run an ended job again.** Run `tsune job rerun <job>`.
-- **Apply a change.** After you edit `config.yaml` or `factory/`, run `tsune reload`. The change
+- **Apply a change.** After you edit `config.yaml` or a factory file, run `tsune reload`. The change
   applies without a restart.
 - **Get alerts.** To send a Slack-compatible webhook when a job needs a person or fails, set
   `notify.webhook` and `server.public_url` in `config.yaml`.

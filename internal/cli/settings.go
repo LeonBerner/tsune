@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/LeonBerner/tsune/internal/agentrunner"
 	"github.com/LeonBerner/tsune/internal/config"
+	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/platform/termtext"
 	"github.com/LeonBerner/tsune/internal/runnerconfig"
 	"github.com/LeonBerner/tsune/internal/strictyaml"
@@ -38,7 +40,64 @@ func loadConfig(options *commandOptions) (config.Config, error) {
 	if err != nil {
 		return config.Config{}, wrongUse(err)
 	}
-	return loaded, nil
+	return loaded.WithPlaces(placesBeside(loaded.Path())...), nil
+}
+
+// placesBeside knows no path of a runner.yaml that does not load, because a server that runs no steps starts
+// beside it.
+func placesBeside(configPath string) []factory.Place {
+	folder := filepath.Dir(configPath)
+	path := filepath.Join(folder, runnerFile)
+	places := []factory.Place{settingsPlace(filepath.Join(folder, configFile)), settingsPlace(path)}
+	settings, err := runnerconfig.LoadOptional(path)
+	if err != nil {
+		return places
+	}
+	return append(places, placesOfRunner(settings, path)...)
+}
+
+func settingsPlace(path string) factory.Place {
+	return factory.Place{Setting: "the settings file", Path: path, Private: true}
+}
+
+func placesOfRunner(settings agentrunner.Settings, path string) []factory.Place {
+	places := []factory.Place{settingsPlace(path)}
+	for _, private := range settings.PrivatePaths() {
+		places = append(places, factory.Place{Setting: private.Setting, Path: private.Path, Private: true})
+	}
+	for _, named := range slices.Concat(settings.Sandbox.Read, settings.Sandbox.Write, settings.Sandbox.Deny) {
+		// The paths are still as written when the sandbox is off.
+		if absolute, err := strictyaml.Path(named, filepath.Dir(path)); err == nil {
+			places = append(places, factory.Place{Setting: "sandbox", Path: absolute})
+		}
+	}
+	return places
+}
+
+// factoryFolder is the one of the server whose settings are in folder.
+func factoryFolder(stderr io.Writer, folder string) factory.Folder {
+	path := filepath.Join(folder, configFile)
+	server, err := config.LoadOptional(path)
+	if err != nil {
+		fmt.Fprintf(stderr, "tsune: warning: %s does not load: %s. So the runner does not know server.factory, and keeps its secrets only out of the factory files in %s\n", termtext.OneLine(path), termtext.OneLine(err.Error()), termtext.OneLine(folder))
+		return factory.Folder{Path: folder, Shared: true}
+	}
+	return server.FactoryFolder()
+}
+
+// checkRunnerPlaces also reads the factory of ~/.tsune, because the runner can have its settings in another folder.
+func checkRunnerPlaces(stderr io.Writer, settings agentrunner.Settings, path string, beside factory.Folder) error {
+	folders := []factory.Folder{beside}
+	if usual, err := defaultFolder(); err == nil && usual != filepath.Dir(path) {
+		folders = append(folders, factoryFolder(stderr, usual))
+	}
+	for _, folder := range folders {
+		folder.Places = placesOfRunner(settings, path)
+		if err := folder.CheckPlaces(); err != nil {
+			return wrongUse(err)
+		}
+	}
+	return nil
 }
 
 func loadRunnerConfig(options *commandOptions) (agentrunner.Settings, error) {
@@ -50,21 +109,27 @@ func loadRunnerConfig(options *commandOptions) (agentrunner.Settings, error) {
 	if options.configPath == "" {
 		load = runnerconfig.LoadOptional
 	}
-	return readRunnerSettings(options.stderr, path, load)
-}
-
-// readRunnerSettings closes both settings files and the state folder beside path to each step.
-func readRunnerSettings(stderr io.Writer, path string, load func(path string) (agentrunner.Settings, error)) (agentrunner.Settings, error) {
 	settings, err := load(path)
 	if err != nil {
+		return agentrunner.Settings{}, err
+	}
+	return closeOwnPaths(options.stderr, settings, path, factoryFolder(options.stderr, filepath.Dir(path)))
+}
+
+// closeOwnPaths closes both settings files and the state folder beside path to each step. beside is the factory
+// folder of the server there.
+func closeOwnPaths(stderr io.Writer, settings agentrunner.Settings, path string, beside factory.Folder) (agentrunner.Settings, error) {
+	folder := filepath.Dir(path)
+	if err := checkRunnerPlaces(stderr, settings, path, beside); err != nil {
 		return agentrunner.Settings{}, err
 	}
 	if settings.Sandbox.Enabled {
 		warnAboutMissingDeny(stderr, settings.Sandbox.Deny)
 	}
-	folder := filepath.Dir(path)
 	settings.Sandbox.Deny = append(settings.Sandbox.Deny, path, filepath.Join(folder, configFile), filepath.Join(folder, config.StateDir))
-	settings.Sandbox.Unwritable = append(settings.Sandbox.Unwritable, filepath.Join(folder, config.FactoryDir))
+	for _, name := range append(factory.TopNames(), factory.OldFolder) {
+		settings.Sandbox.Unwritable = append(settings.Sandbox.Unwritable, filepath.Join(folder, name))
+	}
 	return settings, nil
 }
 

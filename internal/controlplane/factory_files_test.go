@@ -10,12 +10,12 @@ import (
 	"github.com/LeonBerner/tsune/internal/factory"
 )
 
-// factoryFiles is the folder of a host, with config.yaml beside the factory.
-type factoryFiles string
+// factoryFiles is the folder of a host, whose factory files are in folder, or beside config.yaml if folder is empty.
+type factoryFiles struct{ root, folder string }
 
 func newFactoryFiles(t *testing.T) factoryFiles {
 	t.Helper()
-	files := factoryFiles(t.TempDir())
+	files := factoryFiles{t.TempDir(), "factory"}
 	files.configure(t, "server:\n  listen: 127.0.0.1:0\n  factory: factory\n  default_pipeline: default\ngithub:\n  handle: "+planetest.Handle+"\n  repositories:\n    - "+planetest.Repository+"\n")
 	files.write(t, "pipelines/default.yaml", "description: Default\nsteps:\n  - name: work\n    run: true\n")
 	return files
@@ -23,11 +23,11 @@ func newFactoryFiles(t *testing.T) factoryFiles {
 
 func (f factoryFiles) configure(t *testing.T, content string) {
 	t.Helper()
-	put(t, filepath.Join(string(f), "config.yaml"), content)
+	put(t, filepath.Join(f.root, "config.yaml"), content)
 }
 
 func (f factoryFiles) path(name string) string {
-	return filepath.Join(string(f), "factory", filepath.FromSlash(name))
+	return filepath.Join(f.root, f.folder, filepath.FromSlash(name))
 }
 
 func (f factoryFiles) write(t *testing.T, name, content string) {
@@ -44,11 +44,11 @@ func (f factoryFiles) remove(t *testing.T, name string) {
 
 func (f factoryFiles) start(t *testing.T, options planetest.Options) *planetest.Plane {
 	t.Helper()
-	settings, err := config.LoadConfig(filepath.Join(string(f), "config.yaml"))
+	settings, err := config.LoadConfig(filepath.Join(f.root, "config.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if options.Factory, err = factory.LoadFor(settings.Server.FactoryFolder(), settings.Server.EffectiveDefaultPipeline(), settings.Repositories()); err != nil {
+	if options.Factory, err = factory.LoadFor(settings.FactoryFolder(), settings.Server.EffectiveDefaultPipeline(), settings.Repositories()); err != nil {
 		t.Fatal(err)
 	}
 	options.Config = func(c *config.Config) { *c = settings }

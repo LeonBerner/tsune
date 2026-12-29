@@ -398,7 +398,7 @@ func TestReloadConcurrentReadsAndServeLinearLifecycle(t *testing.T) {
 
 func TestReloadConcurrentWithServeStartup(t *testing.T) {
 	files := newFactoryFiles(t)
-	settings, err := config.LoadConfig(filepath.Join(string(files), "config.yaml"))
+	settings, err := config.LoadConfig(filepath.Join(files.root, "config.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}

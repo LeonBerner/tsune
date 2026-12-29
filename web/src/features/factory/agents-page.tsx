@@ -74,7 +74,7 @@ function AgentsSkeleton() {
 
 function NoAgents() {
   return <EmptyState title="No agents yet">
-    <p>An agent is a prompt in a file under <Code>factory/agents/</Code>. A step runs one with <Code>tsune agent &lt;name&gt;</Code>.</p>
+    <p>An agent is a prompt in a file in <Code>agents/</Code> in the factory directory. A step runs one with <Code>tsune agent &lt;name&gt;</Code>.</p>
   </EmptyState>;
 }
 
@@ -88,7 +88,7 @@ export function AgentsPage({ role = UserRole.ADMIN }: { role?: UserRole }) {
   return <FactoryPage
     page="agents"
     title="Agents"
-    sub={<p>Each agent picks a harness, a model and a prompt for the steps that name it, from <Code>factory/agents/</Code>. Figures cover the last {factoryDays} days.</p>}
+    sub={<p>Each agent picks a harness, a model and a prompt for the steps that name it, from <Code>agents/</Code> in the factory directory. Figures cover the last {factoryDays} days.</p>}
   >
     <FactoryChanges role={role} />
     {error && <ErrorBanner message={error} onRetry={retry} retrying={retrying} />}

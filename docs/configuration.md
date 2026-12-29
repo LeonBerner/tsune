@@ -94,7 +94,7 @@ runner.yaml          the runner that starts the steps
 
 The default pipeline, its agents, its prompts and its scripts are built into the `tsune` program, so
 an update of Tsune updates them too. `tsune setup show` lists them. To change one, or to add a
-pipeline of your own, make a `factory/` directory, as [Factory](factory.md#change-a-built-in-file)
+pipeline of your own, put files beside `config.yaml`, as [Factory](factory.md#change-a-built-in-file)
 says.
 
 `tsune init` also creates `state/`, with a token for a runner that you start on its own with `tsune runner start`.
@@ -120,11 +120,13 @@ The new `runner.yaml` differs from the defaults in two settings:
 ~/.tsune/
   config.yaml          the control plane
   runner.yaml          a runner
-  factory/             your files, over the built-in ones
-  factory/pipelines/   pipelines (supports extends, inputs, gates, triggers, and harness/model overrides)
-  factory/agents/      agents
-  factory/prompts/     prompts
-  factory/scripts/     scripts
+  agents/              agents. Your factory files from here to prices.yaml go over the built-in ones
+  automations/         automations
+  pipelines/           pipelines (supports extends, inputs, gates, triggers, and harness/model overrides)
+  prompts/             prompts
+  scripts/             scripts
+  skills/              skills
+  prices.yaml          the prices of models
   state/               the state, with a .gitignore of its own
 ```
 
@@ -224,7 +226,7 @@ github:
 | `server.public_url` | URL | none | The base URL of the web app, such as `https://tsune.example.com`. See [Public URL](#public-url) |
 | `server.trusted_proxies` | list of addresses and CIDRs | empty, which trusts the header of no one | The addresses that the proxies in front of the control plane connect from. See [Trusted proxies](#trusted-proxies) |
 | `server.database` | path or URL | `state/jobs.db` | A SQLite file, or a PostgreSQL URL that starts with `postgres://` or `postgresql://`. Back it up. See [Database](#database) |
-| `server.factory` | path | `factory` | The [factory directory](factory.md). Its files replace the built-in files with the same path. If you set it, the directory must exist |
+| `server.factory` | path | the directory of `config.yaml` | The [factory directory](factory.md). Its files replace the built-in files with the same path. If you set it, the directory must exist and can hold [only factory files](factory.md#names-that-stop-the-load) |
 | `server.default_pipeline` | pipeline name | `default` | The pipeline of a job that names none. It cannot declare required [pipeline inputs](pipelines.md#pipeline-inputs), which are inputs with no `default:` |
 | `server.run_timeout` | duration, `1s` or more | `60m` | The deadline of one run, when its pipeline sets none |
 | `server.queue_timeout` | duration, `1s` or more | no limit | How long one run can wait for a runner before its job fails, when its pipeline sets no `queue_timeout`. See [Pipelines](pipelines.md) |
@@ -364,9 +366,9 @@ changes. That runner closes the paths of the control plane to its steps once, at
   path. No other change in that `github.app` applies either, and `github.handle` keeps its old value too.
   A new key in the same file and any other new `private_key_command` still apply.
 
-If `server.factory` or a path in `private_key_command` is a link that now leads to another place, the reload
-fails and changes nothing. An update of the program that the command names can move such a link too. Restart
-Tsune to use the new place.
+The factory directory, a folder of the factory beside `config.yaml` or a path in `private_key_command` can be a link.
+If the link now leads to another place, the reload fails and changes nothing. An update of the program that the command names
+can move such a link too. Restart Tsune to use the new place.
 
 A change to one of the [environment variables](#environment-variables) of the control plane process
 also needs a restart.

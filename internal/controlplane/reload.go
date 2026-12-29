@@ -16,6 +16,7 @@ var errReloadInvalid = errors.New("invalid reload")
 type ReloadResult struct {
 	Changed       []string
 	RestartNeeded []string
+	Warnings      []string
 }
 
 func invalidReload(err error) error {
@@ -54,7 +55,15 @@ func (s *Server) Reload(ctx context.Context) (ReloadResult, error) {
 			return ReloadResult{}, invalid(err)
 		}
 	}
-	nextFactory, err := factory.LoadFor(nextConfig.Server.FactoryFolder(), nextConfig.Server.EffectiveDefaultPipeline(), nextConfig.Repositories())
+	folder := nextConfig.FactoryFolder()
+	if err := folder.CheckPlaces(); err != nil {
+		err = fmt.Errorf("load factory: %w", err)
+		if nextConfig.WrittenFactoryFolder().CheckPlaces() == nil {
+			err = fmt.Errorf("%w. Only the running Tsune still uses this path, so restart Tsune to use the new settings", err)
+		}
+		return ReloadResult{}, invalidReload(err)
+	}
+	nextFactory, err := factory.LoadFor(folder, nextConfig.Server.EffectiveDefaultPipeline(), nextConfig.Repositories())
 	if err != nil {
 		return ReloadResult{}, invalid(fmt.Errorf("load factory: %w", err))
 	}
@@ -87,7 +96,11 @@ func (s *Server) Reload(ctx context.Context) (ReloadResult, error) {
 	}
 
 	fmt.Fprintf(s.log, "tsune: %s\n", nextFactory.Folder.Summary())
-	return ReloadResult{Changed: changed, RestartNeeded: restartNeeded}, nil
+	result := ReloadResult{Changed: changed, RestartNeeded: restartNeeded}
+	if warning := nextFactory.Folder.Warning(); warning != "" {
+		result.Warnings = append(result.Warnings, warning)
+	}
+	return result, nil
 }
 
 func diffFactory(prev, next *factory.Factory) []string {

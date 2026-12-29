@@ -193,7 +193,7 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := factory.Load(tsuneConfig.Server.Factory)
+	loaded, err := factory.LoadOver(factory.Shipped(), tsuneConfig.FactoryFolder())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -40,6 +40,7 @@ func newProtectedHome(t *testing.T) protectedHome {
 	t.Setenv("SSH_AUTH_SOCK", "")
 	for _, path := range []string{
 		".tsune/config.yaml", ".tsune/runner.yaml", ".tsune/factory/pipelines/default.yaml",
+		".tsune/pipelines/default.yaml", ".tsune/prompts/merge-policy.md",
 		".tsune/state/jobs.db", ".tsune/state/jobs.db-wal", ".tsune/state/commands.token",
 		"own/runner.token", "own/agent.key", "own/denied/jobs.db",
 		"own/data/work/run_other/workspace/file", "own/data/runs/run_other/events.jsonl",
@@ -237,6 +238,24 @@ func TestAStepCannotListAProtectedFolder(t *testing.T) {
 			t.Errorf("a step listed %s", name)
 		}
 	}
+}
+
+func TestNoStepMakesAFactoryFileInTheFolderOfTsune(t *testing.T) {
+	p := newProtectedHome(t)
+	for _, name := range []string{"pipelines", "prompts"} {
+		if err := os.RemoveAll(p.path(".tsune/" + name)); err != nil {
+			t.Fatal(err)
+		}
+		maps.DeleteFunc(p.secrets, func(path, _ string) bool { return strings.HasPrefix(path, p.path(".tsune/"+name)) })
+	}
+	p.write(t, "cache/file", "")
+	var scripts []string
+	for _, name := range []string{"agents", "automations", "pipelines", "prices.yaml", "prompts", "scripts", "skills"} {
+		target := quote(p.path(".tsune/" + name))
+		scripts = append(scripts, "mkdir "+target, "echo planted > "+target, "ln -s "+quote(p.path("cache"))+" "+target, "mv "+quote(p.path("cache"))+" "+target)
+	}
+	s := p.start(t, p.settings(Sandbox{Read: []string{p.home}, Write: []string{p.path("cache")}}))
+	p.reveals(t, s, scripts...)
 }
 
 func TestAProtectedPathNeedsNoFileWhenTheRunnerStarts(t *testing.T) {

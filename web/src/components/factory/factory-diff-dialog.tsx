@@ -23,7 +23,7 @@ export function FactoryDiffDialog({ files }: { files: FactoryFileChange[] }) {
     <div className="flex flex-col gap-6">
       {files.map(file => <section key={file.path} data-factory-file={file.path} className="flex min-w-0 flex-col gap-2">
         <h3 className="flex min-w-0 flex-wrap items-center gap-2">
-          <Code className="min-w-0 [overflow-wrap:anywhere]">factory/{file.path}</Code>
+          <Code className="min-w-0 [overflow-wrap:anywhere]">{file.path}</Code>
           <Badge>{kindWords[file.kind]}</Badge>
         </h3>
         <FileDiff file={file} />

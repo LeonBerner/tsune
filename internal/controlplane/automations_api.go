@@ -47,7 +47,7 @@ func (a automationAPI) CreateAutomation(ctx context.Context, request *connect.Re
 		return nil, err
 	}
 	if a.schedule.HasFileAutomation(automation.Name) {
-		return nil, connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("an automation named %q already exists in factory/automations/", automation.Name))
+		return nil, connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("an automation named %q already exists in automations/ of the factory", automation.Name))
 	}
 	if err := a.maySaveAutomation(ctx, &automation); err != nil {
 		return nil, apicall.Error(err)
@@ -96,7 +96,7 @@ func (a automationAPI) UpdateAutomation(ctx context.Context, request *connect.Re
 		return nil, automationError(err, msg.Name)
 	}
 	if a.schedule.HasFileAutomation(msg.Name) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("automations defined in factory/automations/ cannot be edited here"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("automations defined in automations/ of the factory cannot be edited here"))
 	}
 	automation, err := a.checkedAutomation(ctx, msg.Name, msg.Spec)
 	if err != nil {
@@ -123,7 +123,7 @@ func (a automationAPI) DeleteAutomation(ctx context.Context, request *connect.Re
 		return nil, automationError(err, name)
 	}
 	if a.schedule.HasFileAutomation(name) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("automations defined in factory/automations/ cannot be deleted here"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("automations defined in automations/ of the factory cannot be deleted here"))
 	}
 	removed, err := a.factoryStore.DeleteAutomation(ctx, name)
 	if err != nil {

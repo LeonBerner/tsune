@@ -46,8 +46,8 @@ env: []
 # and TMPDIR), and use the network only through the runner's proxy. Your home,
 # other runs and container engines stay out of reach. This file, config.yaml,
 # state/ and ~/.tsune stay closed whatever read says. The runner does not start
-# when write has a folder around them, around factory/ beside this file, or
-# around the tsune program. The proxy refuses private addresses that reach does
+# when write has a folder around them, around the factory files beside this
+# file, such as agents/, or around the tsune program. The proxy refuses private addresses that reach does
 # not name. A service on this machine needs an entry in reach too.
 # The runner refuses to start if it cannot apply the sandbox, for example inside
 # another Seatbelt sandbox, or on Linux without bwrap or user namespaces. To run

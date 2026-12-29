@@ -14,7 +14,7 @@ export function AutomationsEmpty({ canRun, onNew }: { canRun: boolean; onNew?: (
       An automation is a saved prompt with a repository, a pipeline, an optional harness and model, and an optional cron schedule. Run one by hand or on its schedule. Every run appears in <a href="#/jobs">Jobs</a>.
     </p>
     <div className="flex flex-col gap-2">
-      <span className="text-sm font-medium text-text-primary">You can also check in files under <Code>factory/automations/</Code></span>
+      <span className="text-sm font-medium text-text-primary">You can also add files to <Code>automations/</Code> in the factory directory</span>
       <CodeBlock>{automationExample(harnesses)}</CodeBlock>
     </div>
   </EmptyState>;

@@ -114,6 +114,19 @@ func TestAnEvalOfTheFolderOnlyHasNoBuiltInFile(t *testing.T) {
 	}
 }
 
+func TestAnEvalWarnsWhenItCannotCheckThePathsOfTheSettings(t *testing.T) {
+	directory := personFolder(t)
+	writeConfigFile(t, directory, "candidate/prompts/rules.md", "Our rules.\n")
+	for body, warns := range map[string]bool{"server:\n  factori: ours\n": true, "": false} {
+		path := writeConfigFile(t, directory, "config.yaml", body)
+		var stdout, stderr bytes.Buffer
+		code := Execute(t.Context(), []string{"eval", "start", "--dry-run", "--factory", filepath.Join(directory, "candidate")}, strings.NewReader(""), &stdout, &stderr, "test")
+		if warned := strings.Contains(stderr.String(), "warning") && strings.Contains(stderr.String(), path) && strings.Contains(stderr.String(), "factori"); code != 0 || warned != warns {
+			t.Errorf("with config.yaml %q: code = %d, stderr = %q, want a warning: %t", body, code, stderr.String(), warns)
+		}
+	}
+}
+
 type evalStarts struct {
 	tsunev1connect.UnimplementedEvalServiceHandler
 	files chan map[string]string

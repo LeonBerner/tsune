@@ -2,14 +2,15 @@
 
 The factory is the set of plain files that say how Tsune does work: pipelines, agents,
 prompts, scripts, skills and automations. The `tsune` program has a built-in set of these files.
-The factory directory is normally `factory/` beside `config.yaml`, in the same git repository. It
-needs only the files that you change or add. Tsune also works with no factory directory.
+The factory directory is normally the directory of `config.yaml`, which is `~/.tsune`. It
+needs only the files that you change or add. Tsune also works with none of them. `server.factory` in
+`config.yaml` can [name another directory](#a-directory-that-you-name).
 
 A file in the directory replaces the built-in file with the same path. To change what every job
 does, change the files in the directory, then check them and reload the control plane.
 
 ```text
-factory/
+~/.tsune/
   pipelines/<name>.yaml     a list of steps
   agents/<name>.md          an agent: its harness, model, effort, advisor and prompt
   prompts/<name>.md         text every agent shares, such as rules.md
@@ -48,7 +49,7 @@ The merge gate uses `prompts/merge-policy.md` only for a repository that has no
 ## Change a built-in file
 
 1. Run `tsune setup eject <file>`, such as `tsune setup eject prompts/merge-policy.md`.
-   It copies the built-in file into the factory directory, and makes the directory if there is none.
+   It copies the built-in file into the factory directory, and makes the folder of the file, such as `prompts/`.
 2. Edit the copy.
 3. [Check the factory](#check-the-factory), then run `tsune reload`.
 
@@ -58,14 +59,14 @@ delete your file.
 
 ## Check the factory
 
-Check the factory before each restart or reload, and in CI on each change to `factory/`.
+Check the factory before each restart or reload, and in CI on each change to its files.
 
 1. Run `tsune setup check`.
 
    ```sh
    $ tsune setup check
    factory loads: 2 pipelines, 6 agents, 0 automations
-   2 files from /srv/tsune/factory: replaces prompts/rules.md; adds pipelines/ours.yaml
+   2 files from /home/you/.tsune: replaces prompts/rules.md; adds pipelines/ours.yaml
    ```
 
    The first line counts the built-in files too. The second line says what the factory directory
@@ -76,10 +77,12 @@ Check the factory before each restart or reload, and in CI on each change to `fa
    command exits 1.
 3. To check a `config.yaml` outside `~/.tsune`, add `--config <file>`.
 4. To check another factory directory against that `config.yaml`, add `--dir <directory>`. In CI,
-   use it to check the `factory/` of a pull request.
+   use it to check the factory files of a pull request. The directory can hold
+   [no other files](#names-that-stop-the-load) then.
 
-The command also warns about each copy in the directory that is equal to the built-in file. The warning
-does not change the exit code. Delete such a copy to get updates of the file again.
+The command also warns about each copy in the directory that is equal to the built-in file. Delete such a
+copy to get updates of the file again. One more warning names all files and folders beside `config.yaml`
+that [nothing reads](#names-beside-configyaml). A warning does not change the exit code.
 
 The command loads `config.yaml` and the factory in the same way as `tsune start`. It needs no server,
 no database and no network. It uses the built-in files of the `tsune` program that you run, and
@@ -113,8 +116,8 @@ factory, then restart it.
 ## Setup commands
 
 These commands read the factory directory on the machine where you run them. They need no server and
-no database. They take the directory from `~/.tsune/config.yaml`, from the file that `--config` names, or from
-`--dir <directory>`.
+no database. The directory is that of `config.yaml` in `~/.tsune`, or of the file that `--config` names. `server.factory`
+in that file or `--dir <directory>` can name another one.
 
 | Command | What it does | `--json` |
 | --- | --- | --- |
@@ -143,8 +146,10 @@ no database. They take the directory from `~/.tsune/config.yaml`, from the file 
 With `--json`, each command prints `folder`, as an absolute path, and `problems`. Each problem is a
 text, and the list is empty when the factory loads. `show` and `diff` add `files`. Each file has
 `path`, `origin` and `change`.
+
 `show <file>` adds `content`, and `diff` adds `diff` for a changed file. `check` adds `warnings`, each
-with a `path` and a `reason`.
+with a `path` and a `reason`. The reason is `equal` for a copy of a built-in file, and `unknown` for a name that
+nothing reads.
 
 JSON holds only UTF-8, so a byte that is not UTF-8 becomes the character U+FFFD. Without `--json`,
 `show <file>` prints the exact bytes.
@@ -188,9 +193,32 @@ A copy of a built-in file counts as your file, even when nobody edited it. `tsun
 about a copy that is equal to the built-in file. It cannot tell a copy of an older version from a file
 that you edited, so `tsune setup diff` shows both as changed.
 
-If the factory directory does not exist, the built-in files are the whole factory. This is so only
-when nothing names the directory. If `server.factory`, `--dir` or `--factory` names it, it must exist,
-also when the name is `factory`.
+If `~/.tsune` does not exist or has no factory files, the built-in files are the whole factory. If
+`server.factory`, `--dir` or `--factory` names a directory, it must exist.
+
+### A directory that you name
+
+`server.factory` can name another directory, such as `factory` beside `config.yaml` or a folder of a
+repository. Tsune then reads factory files only there, and not beside `config.yaml`. In such a directory, each
+[name that nothing reads](#names-that-stop-the-load) stops the load.
+
+### An old `factory/` folder
+
+Before, the default directory was `factory/` beside `config.yaml`. If this folder still has a file, and
+`server.factory` is not set, Tsune does not start, and `tsune setup eject` copies nothing. Otherwise a strict
+merge policy in it would stop counting, and nobody would notice. Each file in the folder counts, also one in
+`factory/.git/`. Only a file whose own name starts with a dot, such as `.DS_Store`, does not count.
+
+Do one of these two things:
+
+- Move each folder in `factory/`, such as `agents/` and `prompts/`, and `prices.yaml` up beside `config.yaml`. Then
+  delete `factory/`.
+- To keep the folder, set `server.factory: factory` in `config.yaml`. Do this if `config.yaml` is in a
+  [home repository](home-repository.md#protect-a-factory-kept-in-the-home).
+
+Before you update, also look at each of these names that is already in `~/.tsune`: `agents/`, `automations/`,
+`pipelines/`, `prompts/`, `scripts/`, `skills/` and `prices.yaml`. Before, Tsune did not read them, and now their files
+count. `scripts/` takes any file, so a key such as `scripts/id_rsa` would go into each run.
 
 ### Copies and terminals
 
@@ -220,8 +248,9 @@ uses the defaults in its place.
 A file with a wrong name would leave the built-in file in effect, such as the built-in merge policy.
 So the factory does not load in these cases, and the error names each path:
 
-- **A name that nothing reads**, such as `pipelines/default.yml`, `prompt/rules.md` or a `docs/`
-  folder. This is so for each file and folder in the factory directory.
+- **A name that nothing reads** in a folder of the factory, such as `pipelines/default.yml`. In a directory that
+  you name, this is also so at the top, such as for `prompt/rules.md` or a `docs/` folder.
+- **A name at the top that is right except for its case**, such as `Prompts/`.
 - **Two paths that differ only in case**, such as `prompts/Rules.md` beside the built-in
   `prompts/rules.md`. On some disks, they are one file.
 - **A file or a folder that Tsune cannot read.** Tsune never uses a built-in file in its place. The
@@ -232,8 +261,54 @@ Tsune leaves out these names, so you can keep them in the directory:
 - a name with a dot at the start, such as `.git` or `.DS_Store`
 - a `README.md` directly in the folder of a kind such as `agents/`. A `README.md` in a skill is a file
   of the skill
-- at the top: `README` and `LICENSE` with any extension, `CODEOWNERS`, `AGENTS.md` and `CLAUDE.md`, in any
-  case
+- at the top: `README` and `LICENSE` with any extension, `CODEOWNERS`, `AGENTS.md`, `CLAUDE.md` and `lost+found`,
+  in any case
+
+### Names beside `config.yaml`
+
+The directory of `config.yaml` also holds files that are not of the factory. Tsune knows `config.yaml`,
+`runner.yaml`, `state/` and each path that these two files name. If it finds another name, such as `notes/`
+or `prompt/`, it still starts. `tsune start`, `tsune reload` and `tsune setup check` print one warning with all these
+names, because one of them can be a mistake. If `runner.yaml` does not load, Tsune does not know the paths in it.
+
+### Secrets and state stay outside
+
+Each run gets the agents, prompts, scripts and skills of the factory. So Tsune refuses a setting that names a secret, a
+database or the data of a runner where it reads factory files. The error names the setting and the folder. This is so
+for:
+
+- `config.yaml`, `runner.yaml` and `state/` themselves
+- `server.tls_key` and `server.database`. For PostgreSQL, Tsune checks the files that `sslkey`, `passfile` and
+  `servicefile` in the URL name, or `PGSSLKEY`, `PGPASSFILE` and `PGSERVICEFILE`
+- `private_key_file` in `github.app`, and each word of `private_key_command` that is an absolute path. Put a script
+  that prints the key outside the factory too. Tsune also finds the path in a word such as `--file=/home/me/app.pem`
+- `data_directory`, `token_file`, `kubernetes.kubeconfig` and each `file` in `credentials` in `runner.yaml`
+- the file of `--commands-token-file`. `tsune setup check` does not know this option, so only `tsune start` checks it
+
+After a change of `config.yaml`, the paths that the running Tsune uses and the ones in the file both count, for
+`tsune reload`, the factory page and an eval of the files on disk. If `config.yaml` does not load, the page and the eval
+show no factory file.
+
+In the default directory, this rule closes each folder of the factory, such as `skills/`. In a directory that you name, it
+closes the whole directory, also a folder with a dot at the start.
+
+A runner checks its paths against the factory of the `config.yaml` beside its `runner.yaml`, and of the one in `~/.tsune`.
+If such a `config.yaml` does not load, the runner prints a warning and takes the folder of the file.
+
+Tsune cannot see each secret. It does not find:
+
+- a secret that no setting names, such as a key that you put in `scripts/`
+- a hard link in the factory to a file with a secret
+- a relative path or a shell line in `private_key_command`, or a word with two `=`, such as `-o=key=/home/me/app.pem`
+- a file that changes between the check and the read. Only somebody who can write in the directory can do this
+- a path in `sandbox.deny`. It closes the file to steps, but each run still gets a file that is in the factory
+- a path in a `runner.yaml` that does not load, or that changed after the start. A restart finds it
+- a path that only the running Tsune uses, for `tsune setup check` and `tsune eval start`. They read `config.yaml` as it is
+  now
+- a path in a `config.yaml` that does not load, for `tsune eval start --factory`. It prints a warning
+- a path in the settings of another server on this machine, or of a runner whose settings are in another folder. That
+  runner finds the path itself, as above, and the server does not
+- a file that only another program knows, such as one that `KUBECONFIG` or a PostgreSQL service file names
 
 ### Files from a repository
 

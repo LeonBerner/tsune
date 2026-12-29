@@ -5,6 +5,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -94,6 +95,113 @@ func TestRunnerStartRefusesToLetAStepWriteTheFactory(t *testing.T) {
 		code := Execute(ctx, []string{"runner", "start", "--config=" + path}, strings.NewReader(""), io.Discard, &stderr, "test")
 		wantRefusedWrite(t, code, stderr.String(), filepath.Join(folder, "factory"))
 	})
+}
+
+func TestNoRunnerStartsWhenAStepCouldWriteOrMakeAFactoryFileBesideItsSettings(t *testing.T) {
+	for _, name := range append(namesOfTheLoader(t), "factory") {
+		for what, test := range map[string]struct {
+			write   string
+			prepare func(t *testing.T, folder string)
+		}{
+			"itself, before it exists":     {name, nil},
+			"a path in it that is not yet": {name + "/new/file", nil},
+			"a merge policy in it":         {name + "/merge-policy.md", func(t *testing.T, folder string) { writeConfigFile(t, folder, name+"/ours.md", "") }},
+			"the place that a link names":  {"real", func(t *testing.T, folder string) { linkIn(t, "real", filepath.Join(folder, name)) }},
+			"the folder around that place": {"around", func(t *testing.T, folder string) { linkIn(t, "around/real", filepath.Join(folder, name)) }},
+			"the folder of a link to it":   {"to-here/" + name, func(t *testing.T, folder string) { linkIn(t, folder, filepath.Join(folder, "to-here")) }},
+		} {
+			t.Run(name+", "+what, func(t *testing.T) {
+				folder := newRunnerFolder(t)
+				if test.prepare != nil {
+					test.prepare(t, folder)
+				}
+				_, err := warningsAtStart(t, folder, "  write: ["+test.write+"]\n")
+				if err == nil {
+					t.Fatalf("the runner starts with sandbox.write: [%s]", test.write)
+				}
+				wantAll(t, err.Error(), "sandbox.write", folder, "Name another folder")
+			})
+		}
+	}
+}
+
+func inARun(t *testing.T, folder, settings, script string) (warnings string) {
+	t.Helper()
+	t.Setenv("TSUNE_READ_TOKEN", "fixture-read")
+	path := writeConfigFile(t, folder, "runner.yaml", sandboxedRunnerBody+settings)
+	var stderr bytes.Buffer
+	executor, err := executorOf(t, &commandOptions{configPath: path, stderr: &stderr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := executor.Execute(t.Context(), runnerv1.RunRequest{
+		RunID: "run_0123456789abcdef01234567", JobID: "check", Pipeline: "default", Repository: "owner/repo", Branch: "tsune/test",
+		Steps:         []runnerv1.Step{{Name: "try", Run: script}},
+		TimeoutMillis: time.Minute.Milliseconds(), GitName: "bot", GitEmail: "bot@example.test",
+	})
+	if result.State != runner.StateSucceeded {
+		t.Fatalf("result = %+v", result)
+	}
+	return stderr.String()
+}
+
+func TestAStepWithAFolderBesideTheSettingsMakesNoFactoryFileThere(t *testing.T) {
+	folder := newRunnerFolder(t)
+	writeConfigFile(t, folder, "cache/file", "")
+	names := append(namesOfTheLoader(t), "factory")
+	var script strings.Builder
+	fmt.Fprintf(&script, "cd '%s'/cache && echo kept > written && cd ..\n", folder)
+	for _, name := range names {
+		fmt.Fprintf(&script, "(mkdir %[1]s; mkdir -p %[1]s/new; echo planted > %[1]s; ln -s cache %[1]s; mv cache %[1]s) || true\n", name)
+	}
+	inARun(t, folder, "  read: [.]\n  write: [cache]\n", script.String())
+	if body, err := os.ReadFile(filepath.Join(folder, "cache", "written")); err != nil || string(body) != "kept\n" {
+		t.Errorf("the step wrote %q beside the settings (%v), want its cache to work", body, err)
+	}
+	for _, name := range names {
+		wantAbsent(t, filepath.Join(folder, name))
+	}
+}
+
+func TestAStepReadsAFolderOfThePersonThatIsALinkAndWritesNone(t *testing.T) {
+	settings := newRunnerFolder(t)
+	home, disk, output := canonicalFolder(t), canonicalFolder(t), canonicalFolder(t)
+	t.Setenv("HOME", home)
+	folder := filepath.Join(home, ".tsune")
+	var names []string
+	for _, name := range append(namesOfTheLoader(t), "factory") {
+		if !strings.Contains(name, ".") {
+			names = append(names, name)
+		}
+	}
+	var script strings.Builder
+	for _, name := range append(names, "more") {
+		body := "the text of " + name + ";\n"
+		file := writeConfigFile(t, disk, name+"/file", body)
+		linkIn(t, filepath.Join(disk, name), filepath.Join(folder, name))
+		fmt.Fprintf(&script, "cat '%[1]s' >> '%[2]s/seen' || true\n(echo planted >> '%[1]s'; echo planted > '%[1]s.new') || true\n", file, output)
+	}
+	inARun(t, settings, "  read: ["+strconv.Quote(disk)+"]\n  write: ["+strconv.Quote(output)+"]\n", script.String())
+	seen, err := os.ReadFile(filepath.Join(output, "seen"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if !strings.Contains(string(seen), "the text of "+name+";") {
+			t.Errorf("a step cannot read the folder that %s leads to", name)
+		}
+	}
+	if strings.Contains(string(seen), "the text of more;") {
+		t.Error("a step read a folder that a link with another name leads to")
+	}
+	for _, name := range append(names, "more") {
+		if got := contents(t, filepath.Join(disk, name)); len(got) != 1 || got["file"] != "the text of "+name+";\n" {
+			t.Errorf("after the step, the folder that %s leads to holds %q", name, got)
+		}
+		if _, err := warningsAtStart(t, settings, "  write: ["+strconv.Quote(filepath.Join(disk, name))+"]\n"); err == nil || !strings.Contains(err.Error(), filepath.Join(disk, name)) {
+			t.Errorf("a runner with sandbox.write on the folder that %s leads to: err = %v, want a refusal", name, err)
+		}
+	}
 }
 
 func copyOfTsune(t *testing.T, path string) {

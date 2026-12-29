@@ -95,8 +95,15 @@ a request to a host that the credential is bound to
 - `tsune start` runs a runner beside the secrets of the control plane. Its token stays in memory, so never
   write it to a file, a log or the database. Its port serves only `mountRunnerProtocol`.
 - When `config.yaml` gets a setting that names a file with a secret or a folder that controls Tsune, add it to
-  `ownPathSettings` in `internal/config`. The sandbox of `tsune start` and `tsune reload` both use this list. A
-  reload applies no path that the start did not close, also when a link now leads to another place. It does
+  `ownPathSettings` in `internal/config`. A path with a secret in `runner.yaml` goes in `Settings.PrivatePaths` in
+  `internal/agentrunner`. The sandbox, the loader of the factory and `tsune reload` read these two lists, so a path needs
+  no other place. For an option of a command, call `Config.WithPlaces`.
+- The loader refuses each path of these lists in a folder of the factory. A page shows only the setting and the name
+  of that folder, because a reader must not see a path of the host. Use `factory.PageText` there.
+- While the control plane runs, a path counts if the running settings or `config.yaml` on disk name it.
+  `Config.LoadAgain` puts the two together. Code that reads factory files from the disk takes the folder from there, or
+  from `Config.FactoryOnDisk`, and never from the settings that run.
+- A reload applies no path that the start did not close, also when a link now leads to another place. It does
   not see a link inside the factory, or a script that `private_key_command` names without an absolute path.
   When the control plane gets another address, add it to
   `ServerOfRunner.Addresses`. Steps are closed off from both.
@@ -213,9 +220,12 @@ the other.
 | A checkpoint is an error when one of its Git commands does not start | `TestACheckpointIsAnErrorWhenOneOfItsGitCommandsDoesNotStart` in `internal/runner` |
 | On macOS, a step does not start when the runner cannot see which ports are in use | `TestAStepStartsOnlyWhenTheRunnerSeesThePortsInUse` in `internal/sandbox` |
 | A sandboxed step reads and writes no protected path, and a runner that would let a step move one does not start | `TestSandboxReadOpensNoProtectedPath` and `TestARunnerDoesNotStartWhenAStepCouldMoveAProtectedPath` in `internal/agentrunner`, `TestAStepReadsNeitherTheSettingsNorTheStateBesideThem` in `internal/cli` |
-| Each new setting of a local runner is protected or holds no secret file | `TestEachSettingOfALocalRunnerIsProtectedOrHoldsNoSecretFile` in `internal/agentrunner` |
+| Each new setting is private or holds no secret file | `TestEachSettingOfALocalRunnerIsProtectedOrHoldsNoSecretFile` in `internal/agentrunner`, `TestEachSettingOfTheServerIsPrivateOrHoldsNoSecretFile` in `internal/config` |
 | No call gives a protected path or a container engine a second name | `TestNoCopyOfAFolderHoldsAProtectedPath` and `TestNoCallGivesAContainerEngineAnotherName` in `internal/agentrunner`, on macOS |
-| No step can write the factory beside the settings, or the program that runs | `TestRunnerStartRefusesToLetAStepWriteTheFactory` and `TestRunnerStartRefusesToLetAStepWriteTsune` in `internal/cli` |
+| No step can write or make a factory file beside the settings or in `~/.tsune`, or write the program that runs | `TestRunnerStartRefusesToLetAStepWriteTheFactory`, `TestNoRunnerStartsWhenAStepCouldWriteOrMakeAFactoryFileBesideItsSettings`, `TestAStepReadsAFolderOfThePersonThatIsALinkAndWritesNone` and `TestRunnerStartRefusesToLetAStepWriteTsune` in `internal/cli`, `TestNoStepMakesAFactoryFileInTheFolderOfTsune` in `internal/agentrunner` |
+| A setting that names a secret, a database or a run where the loader of the factory reads stops the start | `TestNoSettingPutsASecretOrARunWhereTheLoaderReads` and `TestNoSettingPutsASecretOrARunIntoAFolderThatServerFactoryNames` in `internal/cli` |
+| A reload, the factory page and an eval refuse a factory with a secret that the running or the written settings name | `TestASecretThatTheWrittenSettingsNameStaysOutOfTheFactory` and `TestASecretThatOnlyTheRunningSettingsNameStaysOutOfTheFactory` in `internal/controlplane` |
+| An old `factory/` folder with files stops the start and each reload | `TestAnOldFactoryFolderWithFilesStopsTheStart` in `internal/cli`, `TestAnOldFactoryFolderStopsAReloadUntilTheSettingsNameIt` in `internal/controlplane` |
 | No step uses the SSH agent or takes its place | `TestSandboxWriteGivesNoStepTheSSHAgent` in `internal/agentrunner` |
 | The list of those hosts holds no other host | `TestATokenGoesOnlyToTheHostsOfItsForge` and `TestTheCredentialsOfARunNameTheirHostsAndNoOther` in `internal/runner`, `TestTheRunsTokensReachNoContainerOfThePod` in `internal/kuberunner` |
 | A run that has no token for a repository starts no step | `TestNoRunnerStartsARunThatCannotReadARepository` in `internal/agentrunner` |
@@ -278,7 +288,8 @@ when you change `internal/sandbox`, `internal/egress` or a connector:
 - A tool that goes around the proxy sends a placeholder. So `NO_PROXY` must never name a host that a
   credential is bound to.
 - Under bubblewrap, a step also reaches each Unix socket at a path that it can see. Seatbelt lets it reach none outside its run and its `sandbox.write` paths.
-- `Settings.protectedPaths` in `internal/agentrunner` is the list of protected paths. A program that knows
+- `Settings.PrivatePaths` in `internal/agentrunner` is the list of the paths with a secret or the data of runs. The
+  sandbox and the loader of the factory both read it. `Settings.protectedPaths` adds `~/.tsune` and `sandbox.deny`. A program that knows
   more of them, such as a command that starts the server, adds them to `Sandbox.Deny`. Put a new secret
   file of Tsune in `state/` or `~/.tsune`, which are closed whole.
 - Seatbelt takes the last rule that matches, and bubblewrap mounts in order. So the protected paths come
@@ -291,6 +302,8 @@ when you change `internal/sandbox`, `internal/egress` or a connector:
   `internal/agentrunner`.
 - `Sandbox.Unwritable` has the paths that a step can read but not write. A command that knows
   `server.factory` adds it there. A new file that decides what Tsune does belongs in this list.
+- When the loader gets a new name at the top of the factory, add it to `factoryNames` in `internal/agentrunner`
+  too. That package cannot import the loader.
 - Give the sandbox a protected path as the person wrote it. It resolves the links itself, because a step
   that can change a link on the way can move the path.
 - A path goes to the launcher as one argument or parameter, never as a part of a rule.

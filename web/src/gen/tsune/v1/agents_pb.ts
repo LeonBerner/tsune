@@ -136,7 +136,7 @@ export const AgentUseSchema: GenMessage<AgentUse> = /*@__PURE__*/
 
 /**
  * AgentService is the factory's agents: the prompts and settings a step runs an
- * agent harness with. Agents come from files in factory/agents/.
+ * agent harness with. Agents come from files in agents/ of the factory.
  *
  * @generated from service tsune.v1.AgentService
  */

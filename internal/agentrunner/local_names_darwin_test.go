@@ -113,19 +113,16 @@ func TestNoCallMovesTheFoldersAboveTheSSHAgent(t *testing.T) {
 func TestALinkInTheFolderOfTsuneClosesWhatItNames(t *testing.T) {
 	p := newProtectedHome(t)
 	p.keep(t, "disk/state/jobs.db")
-	p.write(t, "disk/factory/file", "a pipeline\n")
+	p.write(t, "disk/skills/file", "a skill\n")
 	p.link(t, p.path("disk/state"), ".tsune/more")
-	if err := os.RemoveAll(p.path(".tsune/factory")); err != nil {
-		t.Fatal(err)
-	}
-	delete(p.secrets, p.path(".tsune/factory/pipelines/default.yaml"))
-	p.link(t, p.path("disk/factory"), ".tsune/factory")
+	p.link(t, p.path("disk/skills"), ".tsune/skills")
+	p.link(t, p.path("own/denied"), ".tsune/scripts")
 	s := p.start(t, p.settings(Sandbox{Read: []string{p.home}}))
-	p.reveals(t, s, "cat "+quote(p.path("disk/state/jobs.db")))
-	if output := s.mustSucceed(t, "cat "+quote(p.path("disk/factory/file"))); output != "a pipeline\n" {
-		t.Errorf("a step reads %q of the factory", output)
+	p.reveals(t, s, "cat "+quote(p.path("disk/state/jobs.db")), "cat "+quote(p.path(".tsune/scripts/jobs.db")), "echo planted >> "+quote(p.path("disk/skills/file")))
+	if output := s.mustSucceed(t, "cat "+quote(p.path("disk/skills/file"))); output != "a skill\n" {
+		t.Errorf("a step reads %q of the skills", output)
 	}
-	for _, folder := range []string{"disk/state", "disk/factory"} {
+	for _, folder := range []string{"disk/state", "disk/skills"} {
 		settings := p.settings(Sandbox{Write: []string{p.path(folder)}})
 		if local, err := NewLocal(settings, os.Stderr); err == nil {
 			local.Close()

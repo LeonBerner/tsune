@@ -105,6 +105,21 @@ func TestStartRefusesToLetAStepWriteAFileOfTheServer(t *testing.T) {
 	}
 }
 
+func TestAFolderInAWordOfTheCommandForTheKeyStaysOpenToSandboxWrite(t *testing.T) {
+	folder := newMachineWithASandbox(t)
+	around, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := writeTestRSAKey(t, folder, "app.pem")
+	writeConfigFile(t, around, "cache/file", "")
+	writeConfigFile(t, folder, "config.yaml", "github:\n  handle: tsune-bot\n  app:\n    id: 12345\n    private_key_command: [env, HOME="+around+", cat, "+key+"]\n")
+	writeConfigFile(t, folder, "runner.yaml", "sandbox:\n  write: ["+filepath.Join(around, "cache")+"]\n")
+	if output := mustRun(t, "start"); !strings.Contains(output, "listening on") {
+		t.Errorf("start does not listen:\n%s", output)
+	}
+}
+
 func TestStartRefusesToLetAStepWriteItsSettingsFileWithAnotherName(t *testing.T) {
 	newMachineWithASandbox(t)
 	folder, err := filepath.EvalSymlinks(t.TempDir())
