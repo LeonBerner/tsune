@@ -119,6 +119,9 @@ A path in `login.copy` is a file or a directory. If a path does not exist, or ha
 anywhere in it, the run fails before its first step and names the path. A skill linked to another
 folder is such a link. One run copies at most 64 MiB. The runner copies nothing else.
 
+The runner does not start if a step can change what it copies. So keep the paths in `login.copy`,
+`~/.codex/auth.json` and `~/.pi/agent/auth.json` out of [`sandbox.write`](sandbox.md#protected-paths).
+
 ## Which credential to use
 
 | Credential | Team runner | Own machine, own work | Notes |

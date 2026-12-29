@@ -19,6 +19,7 @@ import (
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/platform/mask"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
@@ -71,6 +72,8 @@ type Options struct {
 	Secrets       []string
 
 	Owners *OwnerRecord
+	// Programs is nil for the PATH of this process.
+	Programs *sandbox.Programs
 
 	log *eventLog
 }
@@ -117,6 +120,8 @@ type processCleanupError struct{ error }
 type processOwner struct {
 	marker string
 	user   *syscall.Credential
+	// programs is nil for the PATH of this process.
+	programs *sandbox.Programs
 }
 
 type processWait struct {
@@ -177,13 +182,17 @@ func Execute(ctx context.Context, options Options) (result Result, returnErr err
 	}
 
 	explainDenials := func(string) {}
-	// Find the program as a plain start would: with the runner's own PATH, and
-	// from the run directory for a relative path. A launcher in front of it sees neither.
+	// Find the program with the runner's own PATH, and from the run directory for a
+	// relative path. A launcher in front of it sees neither.
 	program := options.Command.Args[0]
-	if strings.Contains(program, "/") && !filepath.IsAbs(program) {
-		program = filepath.Join(directory, program)
+	switch {
+	case !strings.Contains(program, "/"):
+		program, err = ownPrograms(options.Programs).Find(program)
+	case !filepath.IsAbs(program):
+		program, err = exec.LookPath(filepath.Join(directory, program))
+	default:
+		program, err = exec.LookPath(program)
 	}
-	program, err = exec.LookPath(program)
 	if err != nil {
 		return completeFailure(&result, log, runDirectory, fmt.Errorf("start command %q: %w", options.Command.Args[0], err))
 	}
@@ -210,7 +219,7 @@ func Execute(ctx context.Context, options Options) (result Result, returnErr err
 	if err != nil {
 		return completeFailure(&result, log, runDirectory, err)
 	}
-	owner := processOwner{marker: marker, user: options.User}
+	owner := processOwner{marker: marker, user: options.User, programs: options.Programs}
 	if err := options.Owners.add(owner.marker); err != nil {
 		return completeFailure(&result, log, runDirectory, err)
 	}

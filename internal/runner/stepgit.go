@@ -88,7 +88,7 @@ func (g StepGit) machineUsesLFS(ctx context.Context) bool {
 func FolderGit(directory string) StepGit {
 	environment := os.Environ()
 	return StepGit{workspaceGit: workspaceGit{
-		dir: directory, env: append(workspaceGitEnv(checkpointGitEnv(environment)), "GIT_CEILING_DIRECTORIES="+filepath.Dir(directory)),
+		dir: directory, env: append(workspaceGitEnv(checkpointGitEnv(environment), nil), "GIT_CEILING_DIRECTORIES="+filepath.Dir(directory)),
 		config: slices.Concat(staticGitOverrides, environmentConfig(environment)),
 	}}
 }

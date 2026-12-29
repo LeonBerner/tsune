@@ -17,6 +17,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/egress"
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/forgeauth"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 )
 
 // minWarmSecret is the shortest secret value a build is checked for. It is
@@ -32,7 +33,9 @@ type WarmMeta struct {
 type WarmCloner struct {
 	Environment []string
 	Access      *egress.Access
-	config      [][2]string
+	// Programs is nil for the PATH of this process.
+	Programs *sandbox.Programs
+	config   [][2]string
 }
 
 func (c *WarmCloner) CloneFrom(url, remote string) {
@@ -67,9 +70,10 @@ func (c WarmCloner) Clone(ctx context.Context, request runnerv1.RunRequest, work
 	// The forge's credential helper, which reads the token from the
 	// environment, follows the settings that turn every other program off.
 	git := workspaceGit{
-		dir:    workspace,
-		env:    workspaceGitEnv(append(slices.Clone(environment), credentials...)),
-		config: slices.Concat(staticGitOverrides, forgeauth.GitSettings(repo), c.config),
+		dir:      workspace,
+		env:      workspaceGitEnv(append(slices.Clone(environment), credentials...), c.Programs),
+		config:   slices.Concat(staticGitOverrides, forgeauth.GitSettings(repo), c.config),
+		programs: c.Programs,
 	}
 	if err := git.run(ctx, nil, "clone", "--quiet", "--no-checkout", "--", repo.CloneURL(), "."); err != nil {
 		return WarmMeta{}, err
@@ -113,9 +117,9 @@ func setupFailure(result runnerv1.Completion) string {
 
 // In a clone, git must see nothing to commit, so the setup's output never lands
 // in a commit.
-func checkWarm(ctx context.Context, directory string, cloned bool, environment, secrets []string) string {
+func (c WarmCloner) check(ctx context.Context, directory string, cloned bool, secrets []string) string {
 	if cloned {
-		git, closeGit, err := openWorkspaceGit(ctx, Workspace{Directory: directory, Environment: environment})
+		git, closeGit, err := openWorkspaceGit(ctx, Workspace{Directory: directory, Environment: c.Environment, Programs: c.Programs})
 		if err != nil {
 			return fmt.Sprintf("git status after the setup: %v", err)
 		}

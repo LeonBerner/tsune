@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/LeonBerner/tsune/internal/sandbox"
 )
 
 const (
@@ -75,11 +77,11 @@ func (r *OwnerRecord) markers() (map[string]bool, error) {
 // A process that dropped its marker is found only through one that kept it: the
 // marker is cleanup ownership, not a sandbox. An error means that processes can
 // be left, also when the context or the limit ends the search.
-func (r *OwnerRecord) Stop(ctx context.Context, users []*syscall.Credential) error {
-	return r.stop(ctx, users, stopLimit)
+func (r *OwnerRecord) Stop(ctx context.Context, users []*syscall.Credential, programs *sandbox.Programs) error {
+	return r.stop(ctx, users, programs, stopLimit)
 }
 
-func (r *OwnerRecord) stop(ctx context.Context, users []*syscall.Credential, limit time.Duration) error {
+func (r *OwnerRecord) stop(ctx context.Context, users []*syscall.Credential, programs *sandbox.Programs, limit time.Duration) error {
 	markers, err := r.markers()
 	if err != nil || len(markers) == 0 {
 		return err
@@ -97,7 +99,7 @@ func (r *OwnerRecord) stop(ctx context.Context, users []*syscall.Credential, lim
 		}
 		var owned []int
 		for _, user := range users {
-			found, err := ownedProcesses(ctx, user, markers)
+			found, err := ownedProcesses(ctx, processOwner{user: user, programs: programs}, markers)
 			if err != nil {
 				return err
 			}

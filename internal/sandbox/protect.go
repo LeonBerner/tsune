@@ -123,7 +123,39 @@ func (o Options) closedBy(path string) string {
 	return ""
 }
 
-func (o Options) checkWrite() error {
+// ResolveOpen follows the links in Read and Write. It takes none that a step can change, because a step could open
+// any folder with it.
+func ResolveOpen(read, write []string) (resolvedRead, resolvedWrite []string, err error) {
+	type setting struct {
+		name     string
+		resolved []string
+		links    []string
+	}
+	settings := []*setting{{name: "sandbox.write"}, {name: "sandbox.read"}}
+	for index, paths := range [][]string{write, read} {
+		for _, path := range named(paths) {
+			resolved, links, err := Follow(path)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s: resolve %q: %w", settings[index].name, path, err)
+			}
+			settings[index].resolved = append(settings[index].resolved, resolved)
+			settings[index].links = append(settings[index].links, links...)
+		}
+	}
+	look := Changeable{folders: settings[0].resolved}.look()
+	for _, setting := range settings {
+		for _, link := range setting.links {
+			if folder := look.around(filepath.Dir(link)); folder != "" {
+				target, _, _ := Follow(link)
+				return nil, nil, fmt.Errorf("%s: %s is a link in %s, where a step can change it. It leads to %s now. If that is the right folder, name it in place of the link", setting.name, link, folder, target)
+			}
+		}
+	}
+	return settings[1].resolved, settings[0].resolved, nil
+}
+
+// CheckWrite reports a path of Write that would open what no step can write.
+func (o Options) CheckWrite() error {
 	for _, folder := range o.Write {
 		if conflict := cmp.Or(o.Conflict(folder), conflict(folder, o.Unwritable, "which controls Tsune")); conflict != "" {
 			return fmt.Errorf("sandbox.write: %s. Name another folder", conflict)
@@ -135,6 +167,21 @@ func (o Options) checkWrite() error {
 // The sandbox closes a path by its name, so the folders above it and the links to it count too.
 func (o Options) Conflict(folder string) string {
 	return conflict(folder, o.Protect, "which the runner closes to every step")
+}
+
+// ChangedThrough gives the path of Write through which a step can change path or a part of it, or nothing.
+func (o Options) ChangedThrough(path string) string {
+	changeable := NewChangeable(o.Write)
+	if folder := changeable.Folder(path); folder != "" {
+		return folder
+	}
+	path, _, _ = Follow(path)
+	for _, folder := range changeable.folders {
+		if holds(path, folder) {
+			return folder
+		}
+	}
+	return ""
 }
 
 func conflict(folder string, paths []string, reason string) string {
@@ -164,11 +211,14 @@ func conflict(folder string, paths []string, reason string) string {
 }
 
 func (s *Sandbox) held() []string {
-	if s.agent == "" {
-		return nil
+	held := slices.Concat(s.write, above(s.write))
+	if s.agent != "" {
+		socket, links, _ := Follow(s.agent)
+		held = slices.Concat(held, links, above(append(links, socket)))
 	}
-	socket, links, _ := Follow(s.agent)
-	return s.writable(slices.Concat(links, above(append(links, socket))))
+	held = s.writable(held)
+	slices.Sort(held)
+	return slices.Compact(held)
 }
 
 func (s *Sandbox) kept(deny []string) []string {

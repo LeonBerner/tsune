@@ -108,13 +108,20 @@ func TestTheHintOffersNoSettingForAProtectedPath(t *testing.T) {
 	}
 }
 
-func TestBubblewrapMountsOnlyTheOuterOfTwoWritableFolders(t *testing.T) {
+func TestBubblewrapOpensTheOuterOfTwoWritableFoldersAndHoldsTheInner(t *testing.T) {
 	outer := canonical(t, t.TempDir())
 	inner := filepath.Join(outer, "folder", "inner")
-	writeFiles(t, map[string]string{filepath.Join(inner, "file"): ""})
-	seen := bubblewrapMounts(t, onBubblewrap(t, Options{Write: []string{inner, outer}}), t.TempDir())
-	if position(seen, "--bind-try", outer, outer) < 0 || position(seen, "--bind-try", inner, inner) >= 0 {
+	settings := filepath.Join(outer, "settings")
+	writeFiles(t, map[string]string{filepath.Join(inner, "file"): "", settings: ""})
+	seen := bubblewrapMounts(t, onBubblewrap(t, Options{Write: []string{inner, settings, outer}}), t.TempDir())
+	open := position(seen, "--bind-try", outer, outer)
+	if open < 0 || position(seen, "--bind-try", inner, inner) >= 0 {
 		t.Fatalf("mounts = %q", seen)
+	}
+	for _, path := range []string{filepath.Dir(inner), inner, settings} {
+		if position(seen, "--bind", path, path) < open {
+			t.Errorf("a step can replace %s: %q", path, seen)
+		}
 	}
 }
 

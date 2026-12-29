@@ -199,3 +199,34 @@ func TestBubblewrapHidesTheSSHAgentAndHoldsTheFoldersAboveIt(t *testing.T) {
 		}
 	}
 }
+
+func TestALinkThatAStepCanChangeOpensNothing(t *testing.T) {
+	top := canonical(t, t.TempDir())
+	work, link := filepath.Join(top, "work"), filepath.Join(top, "work", "link")
+	outside, person := filepath.Join(top, "outside"), filepath.Join(top, "person")
+	writeFiles(t, map[string]string{filepath.Join(work, "file"): "", filepath.Join(outside, "file"): ""})
+	for name, target := range map[string]string{link: outside, person: work} {
+		if err := os.Symlink(target, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for setting, open := range map[string][2][]string{
+		"sandbox.write": {nil, {work, link}},
+		"sandbox.read":  {{link}, {person}},
+	} {
+		_, _, err := ResolveOpen(open[0], open[1])
+		if err == nil {
+			t.Errorf("%s follows a link that a step can change", setting)
+			continue
+		}
+		for _, want := range []string{setting, link, outside} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%q does not name %s", err, want)
+			}
+		}
+	}
+	read, write, err := ResolveOpen(nil, []string{person})
+	if err != nil || len(read) != 0 || !slices.Equal(write, []string{work}) {
+		t.Errorf("a link of the person gives %q, %q, %v", read, write, err)
+	}
+}

@@ -47,7 +47,7 @@ func terminateProcessTree(process *os.Process, owner processOwner) error {
 	}
 	// This scan can take seconds, so it comes after the kill: a cancelled step must not run on meanwhile.
 	if owner.marker != "" {
-		owned, err := ownedProcesses(context.Background(), owner.user, map[string]bool{owner.marker: true})
+		owned, err := ownedProcesses(context.Background(), owner, map[string]bool{owner.marker: true})
 		scanErr = errors.Join(scanErr, err)
 		cleanupErr = errors.Join(cleanupErr, killAll(owned))
 	}
@@ -167,8 +167,8 @@ func killFamilies(owned []int) (killErr, scanErr error) {
 // Do not log ps output: it holds process environments. ps runs as the step's
 // user, since a root runner without CAP_SYS_PTRACE cannot read the environments
 // of another user.
-func ownedProcesses(ctx context.Context, user *syscall.Credential, markers map[string]bool) ([]int, error) {
-	raw, err := scanEnvironments(ctx, user, scanLimit, firstScanTry)
+func ownedProcesses(ctx context.Context, owner processOwner, markers map[string]bool) ([]int, error) {
+	raw, err := scanEnvironments(ctx, owner, scanLimit, firstScanTry)
 	if err != nil {
 		return nil, fmt.Errorf("find the processes that hold the owner marker: %w", err)
 	}
@@ -197,12 +197,16 @@ const (
 	pipeGrace    = time.Second
 )
 
-func scanEnvironments(ctx context.Context, user *syscall.Credential, limit, try time.Duration) ([]byte, error) {
+func scanEnvironments(ctx context.Context, owner processOwner, limit, try time.Duration) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
+	ps, err := ownPrograms(owner.programs).Find("ps")
+	if err != nil {
+		return nil, err
+	}
 	start := time.Now()
 	for ; ; time.Sleep(10 * time.Millisecond) {
-		raw, err := scanEnvironmentsOnce(ctx, user, try)
+		raw, err := scanEnvironmentsOnce(ctx, ps, owner.user, try)
 		switch {
 		case err == nil:
 			return raw, nil
@@ -217,10 +221,10 @@ func scanEnvironments(ctx context.Context, user *syscall.Credential, limit, try 
 	}
 }
 
-func scanEnvironmentsOnce(ctx context.Context, user *syscall.Credential, try time.Duration) ([]byte, error) {
+func scanEnvironmentsOnce(ctx context.Context, ps string, user *syscall.Credential, try time.Duration) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, try)
 	defer cancel()
-	scan := exec.CommandContext(ctx, "ps", "axeww", "-o", "pid=,command=")
+	scan := exec.CommandContext(ctx, ps, "axeww", "-o", "pid=,command=")
 	// The scan runs as the step user, whose processes could read its environment.
 	scan.Env = []string{}
 	scan.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Credential: user}

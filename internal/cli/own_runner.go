@@ -39,8 +39,8 @@ func runsSteps(role controlplane.Role, tsuneConfig config.Config, flags startFla
 	return role == controlplane.RoleAll && !dsn.IsPostgres(tsuneConfig.Server.Database) && !flags.noRunner
 }
 
-// holdOwnRunner comes before the first write in the folder, so that a second start changes nothing there.
-func holdOwnRunner(options *commandOptions, tsuneConfig config.Config, log io.Writer) (*ownRunner, error) {
+// readOwnRunner comes before Tsune starts its first program, because an earlier step can change a folder of PATH.
+func readOwnRunner(options *commandOptions, tsuneConfig config.Config, log io.Writer) (*ownRunner, error) {
 	own := &ownRunner{path: filepath.Join(filepath.Dir(tsuneConfig.Path()), runnerFile), withoutRunner: "tsune start --no-runner" + configFlag(options.configPath)}
 	settings, err := runnerconfig.LoadOptional(own.path)
 	if err != nil {
@@ -49,21 +49,32 @@ func holdOwnRunner(options *commandOptions, tsuneConfig config.Config, log io.Wr
 	if settings, err = closeOwnPaths(log, settings, own.path, tsuneConfig.FactoryFolder()); err != nil {
 		return nil, own.cannotRun(err)
 	}
-	paths := tsuneConfig.OwnPaths()
-	settings.Sandbox.Deny = append(settings.Sandbox.Deny, paths.Private...)
-	settings.Sandbox.Unwritable = append(settings.Sandbox.Unwritable, paths.Unwritable...)
-	if err := prepareStateFor(tsuneConfig.Path(), stateMode(settings), settings.DataDirectory); err != nil {
-		return nil, err
+	programs := []string{"gh"}
+	if app := tsuneConfig.GitHub.App; app != nil && len(app.PrivateKeyCommand) > 0 {
+		programs = append(programs, app.PrivateKeyCommand[0])
 	}
-	own.lock, err = settings.Lock()
-	if url, notRunning := readControlPlaneURL(options.configPath); errors.Is(err, agentrunner.ErrDataDirectoryInUse) && notRunning == nil {
-		return nil, fmt.Errorf("a Tsune already runs in this folder, %s, at %s, and its runner uses %s. Stop it before you start it again, or give a second Tsune a folder of its own with --config", filepath.Dir(own.path), url, settings.DataDirectory)
-	}
-	if err != nil {
+	if own.settings, err = settings.TakeOwnEnvironment(programs...); err != nil {
 		return nil, own.cannotRun(err)
 	}
-	own.settings = settings
 	return own, nil
+}
+
+// hold comes before the first write in the folder, so that a second start changes nothing there.
+func (r *ownRunner) hold(options *commandOptions, tsuneConfig config.Config) (err error) {
+	paths := tsuneConfig.OwnPaths()
+	r.settings.Sandbox.Deny = append(r.settings.Sandbox.Deny, paths.Private...)
+	r.settings.Sandbox.Unwritable = append(r.settings.Sandbox.Unwritable, paths.Unwritable...)
+	if err := prepareStateFor(tsuneConfig.Path(), stateMode(r.settings), r.settings.DataDirectory); err != nil {
+		return err
+	}
+	r.lock, err = r.settings.Lock()
+	if url, notRunning := readControlPlaneURL(options.configPath); errors.Is(err, agentrunner.ErrDataDirectoryInUse) && notRunning == nil {
+		return fmt.Errorf("a Tsune already runs in this folder, %s, at %s, and its runner uses %s. Stop it before you start it again, or give a second Tsune a folder of its own with --config", filepath.Dir(r.path), url, r.settings.DataDirectory)
+	}
+	if err != nil {
+		return r.cannotRun(err)
+	}
+	return nil
 }
 
 func (r *ownRunner) cannotRun(err error) error {
@@ -123,5 +134,7 @@ func (r *ownRunner) close() {
 	if r.listener != nil {
 		_ = r.listener.Close()
 	}
-	_ = r.lock.Close()
+	if r.lock != nil {
+		_ = r.lock.Close()
+	}
 }

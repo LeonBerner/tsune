@@ -112,11 +112,13 @@ refuses a runner that ran without the sandbox and comes back with it. This is no
 
 **Warning:** Name the narrowest folder that a step needs. `sandbox.read: [~]` also opens the logins of
 agents, such as `~/.codex/auth.json`, and your SSH keys. `sandbox.write: [/tmp]` lets a step use the sockets
-that other programs keep there.
+that other programs keep there. Do not name a folder of your own `PATH`, such as `~/.local/bin`. A step can put
+a program there, and you start it later with your own rights.
 
 1. Add the path to `sandbox.read` if steps only read it, or to `sandbox.write` if they also write
    it.
-2. On Linux, create the path before the step starts. A step sees it only if it exists then.
+2. If the path is a file, or if the folder around it does not exist, create it. For a missing path, the runner
+   makes a folder when it starts.
 3. Restart the runner.
 
 - **A settings file in your home**, such as `~/.npmrc`: a tool looks for it in its `HOME`, which is private in a
@@ -230,7 +232,8 @@ instead, so no run can change what a later run builds with.
      write: [~/go/pkg/mod, ~/.npm, ~/.cache]
    ```
 
-2. On Linux, create the cache directories.
+2. For a path in `sandbox.write`, the runner makes only the last folder. If the folder around it does not exist,
+   such as `~/go/pkg`, create it.
 3. Point the tools at the caches in the runner's environment:
 
    ```sh
@@ -313,10 +316,38 @@ The runner reads each path in `sandbox.read`, `sandbox.write` and `sandbox.deny`
 
 - A path can start with `~`.
 - A relative path is read from the directory of `runner.yaml`.
-- A path does not have to exist when the runner starts. On Linux, a step sees it only if it exists
-  when the step starts.
-- The runner resolves the symlinks in `read` and `write` when it loads the file, so on macOS `/tmp` becomes
+- A path in `read` or `deny` does not have to exist when the runner starts. On Linux, a step sees a path in
+  `read` only if it exists when the step starts.
+- The runner resolves the symlinks in `read` and `write` once, when it starts, so on macOS `/tmp` becomes
   `/private/tmp`. A path in `deny` keeps its links, because a step could change one.
+- If a path in `read` or `write` goes through a link, use its real path in a step. On macOS, the path with the link
+  works too. On Linux, it works only if the step can also read the folder of the link.
+
+### The paths in `sandbox.write`
+
+A step can change what is in a folder of `sandbox.write`, but the folder itself stays the one that you named:
+
+- A step cannot remove, move or replace a path that `sandbox.write` names. A tool that does so fails, such as an
+  editor that replaces a file. Name the folder around that file.
+- If a path does not exist, the runner makes an empty folder there when it starts, and says so. A file must exist
+  before the start. If the folder around the path does not exist either, the runner makes nothing. It prints a
+  warning, and the path stays closed. `tsune runner check` only says what the start would make.
+- With `step_users`, make the folder yourself, and let the step users write there.
+- A path in `sandbox.read` or `sandbox.write` must not go through a link that is in a folder of `sandbox.write`. A
+  step can change that link, so the runner does not start. The message says where the link leads now. If that
+  is the right place, name it in `runner.yaml`. A link in another place works.
+- If you remove such a folder yourself, restart the runner.
+- If you take a folder out of `sandbox.write`, the links that steps made there stay. Look at them before you name a
+  path in that folder again.
+
+Tsune itself does not trust what a step can change. It starts no program from a folder of `sandbox.write`, such as
+`git`, `gh` or `ps`, also when that folder is on its `PATH`. It takes no certificates from a file there, which
+`SSL_CERT_FILE`, `SSL_CERT_DIR` or `NODE_EXTRA_CA_CERTS` can name.
+
+The runner starts, and one warning names these
+folders and files. Another warning names each program that Tsune finds only there. Steps keep the whole `PATH`.
+If `gh` or the program in `private_key_command` is on another folder of `PATH`, but leads to a folder of
+`sandbox.write`, Tsune does not start.
 
 ### What a sandboxed step can read
 
@@ -327,7 +358,8 @@ The runner reads each path in `sandbox.read`, `sandbox.write` and `sandbox.deny`
   [the proxy looks up names](#what-a-sandboxed-step-can-reach)
 - every directory on its `PATH`, and the install directory of each program linked from one. The
   exception is a directory that contains your home directory, the run or a
-  [protected path](#protected-paths), or that is in a protected path.
+  [protected path](#protected-paths), or that is in a protected path. A link in a folder of `sandbox.write` opens
+  no other folder. If a program there is a link, name its install directory in `sandbox.read`.
 - the `tsune` binary, and on macOS the active Xcode or Command Line Tools directory
 - the paths in `sandbox.read`
 
@@ -373,6 +405,8 @@ The runner looks for these links when it starts. If you add one, restart the run
 | --- | --- |
 | `sandbox.write` has a folder around a protected path, or a path in one | It does not start. Name another folder |
 | `login.copy` has a folder around a protected path, or a path in one | It does not start, because a step can read the copy. Name another path |
+| `login.copy` has a path in a folder of `sandbox.write`, or a folder around one | It does not start, because a step can change the path while the runner copies it. Remove one of the two |
+| `login` is on, and `sandbox.write` has `~/.codex`, `~/.pi` or `~/.pi/agent`, or a login file in one | It does not start, for the same reason. Name a folder beside the login file |
 | `sandbox.read` has a protected path, or a path in one | It starts and prints a warning. The path stays closed |
 | `sandbox.read` has a folder around a protected path | It starts. A step can read the rest of the folder |
 
@@ -565,7 +599,7 @@ steps without the sandbox instead.
 | Host | The check fails when |
 | --- | --- |
 | macOS | The runner already runs inside another sandbox, because Seatbelt profiles do not nest. Start the runner from an ordinary terminal |
-| Linux | `bwrap` is not on the runner's `PATH`, user or network namespaces are blocked, bwrap cannot mount `/proc`, or `tsune` cannot open the ports of a step. An ordinary container blocks some of this, and so does a systemd unit with `ProtectKernelTunables`, `ProtectKernelLogs` or `ProtectHostname`. The message includes bwrap's own error. See [Prepare a Linux host for the sandbox](#prepare-a-linux-host-for-the-sandbox) |
+| Linux | `bwrap` is not on the runner's `PATH`, or only in a folder of `sandbox.write`, user or network namespaces are blocked, bwrap cannot mount `/proc`, or `tsune` cannot open the ports of a step. An ordinary container blocks some of this, and so does a systemd unit with `ProtectKernelTunables`, `ProtectKernelLogs` or `ProtectHostname`. The message includes bwrap's own error. See [Prepare a Linux host for the sandbox](#prepare-a-linux-host-for-the-sandbox) |
 
 With `step_users`, the check runs bwrap as each step user. It then fails when one of them cannot
 make user namespaces, even where root can. It also fails when one of them cannot start `tsune`.
@@ -639,6 +673,8 @@ runner that gives the level, or lower the pipeline's `isolation:`.
 - **Moves around a container engine or the SSH agent on Linux**: when `sandbox.write` has a folder around one of
   them, a step cannot rename a file from one side of that folder to the other. `mv` copies the file, but some
   tools fail. Name a narrower folder in `sandbox.write`, such as `~/.local/share/my-tool`.
+- **A folder of `sandbox.write` in another one on Linux**: a step cannot rename a file from one to the other. `mv`
+  copies the file, but some tools fail. Name only the outer folder.
 - **Subvolumes of btrfs**: the sandbox possibly does not protect a path in a subvolume that a step can read
   as a whole. Name a narrower folder in `sandbox.read`.
 - **A factory in another place**: a runner that starts on its own reads `server.factory` only from the `config.yaml`

@@ -132,6 +132,9 @@ With the sandbox on, a step cannot do these things, apart from the gaps below an
 - reach container engines
 - write or make a [file of the factory](factory.md), such as one in `agents/` or `skills/`, beside the settings file, or
   write the `tsune` program
+- replace a folder of `sandbox.write` with [another one](sandbox.md#the-paths-in-sandboxwrite), or open a folder
+  with a link there
+- give the runner a program or a certificate, because the runner takes none from `sandbox.write`
 - on macOS, reach another Unix socket outside its run and its `sandbox.write` paths
 - open a connection of its own to another machine without the runner's proxy
 - connect to the port of the control plane on this machine, or take that port
@@ -161,6 +164,9 @@ The sandbox has these gaps:
   `sandbox.read` included. A program behind such a socket can connect to other machines for the step.
 - **Sockets in `sandbox.write`.** A step can use each socket below a path in `sandbox.write`, apart from the SSH
   agent and the container engines. Do not name `/tmp` there.
+- **Your own programs in `sandbox.write`.** A step can change each file there, also a program or a settings file
+  that you use yourself. Do not name a folder of your `PATH` or a folder with settings, such as `~/.config`.
+  `tsune start --no-runner` does not know the `runner.yaml` of a runner beside it, so this also holds for its `PATH`.
 - **Denied paths on Linux.** The sandbox hides a denied path only if it exists when the step
   starts. A folder that was there from the start also hides each file that appears in it later.
 - **Other names of a protected path.** The sandbox closes a protected path by its name. A hard link that

@@ -38,7 +38,8 @@ type Policy struct {
 	Protect []string
 	// Run stays open below a path of Protect.
 	Run string
-	// Held paths cannot be removed, replaced or made, so that nothing takes the place of the SSH agent.
+	// Held paths cannot be removed, replaced or made, so that nothing takes the place of the SSH agent or of a path
+	// that a person named.
 	Held []string
 	// Kept paths are the folders above a path of Deny and the links to it, and cannot be removed or renamed.
 	Kept []string
@@ -96,7 +97,7 @@ func (p Policy) Watch() (stop func(explain bool) string) {
 }
 
 type backend struct {
-	launcher    func() (string, error)
+	launcher    func(programs *Programs) (string, error)
 	systemPaths func() []string
 	hostEngines []string
 	shims       map[string][]byte
@@ -151,7 +152,7 @@ func New(options Options) (*Sandbox, error) {
 	if !ok {
 		return nil, fmt.Errorf("sandbox: the sandbox needs macOS or Linux, and this host runs %s", runtime.GOOS)
 	}
-	launcher, err := host.launcher()
+	launcher, err := host.launcher(NewPrograms(os.Getenv("PATH"), NewChangeable(options.Write)))
 	if err != nil {
 		return nil, err
 	}
@@ -172,16 +173,21 @@ func newOn(host backend, launcher string, options Options) (*Sandbox, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sandbox: resolve home directory: %w", err)
 	}
-	if err := options.checkWrite(); err != nil {
+	if err := options.CheckWrite(); err != nil {
+		return nil, err
+	}
+	if options.Read, options.Write, err = ResolveOpen(options.Read, options.Write); err != nil {
 		return nil, err
 	}
 	if err := options.Network.check(host.ownNetwork); err != nil {
 		return nil, fmt.Errorf("sandbox: %w", err)
 	}
-	sandbox := &Sandbox{backend: &host, launcher: launcher, home: home, write: follow(options.Write), protect: named(options.Protect), agent: options.Agent, network: options.Network, user: options.User}
+	sandbox := &Sandbox{backend: &host, launcher: launcher, home: home, write: options.Write, protect: named(options.Protect), agent: options.Agent, network: options.Network, user: options.User}
 	closed := options.ClosedReads()
-	sandbox.read = append(host.systemPaths(), slices.DeleteFunc(follow(options.Read), func(path string) bool {
-		return slices.ContainsFunc(closed, func(read ClosedRead) bool { return read.Path == path })
+	sandbox.read = append(host.systemPaths(), slices.DeleteFunc(options.Read, func(path string) bool {
+		// A folder of Write already opens what is in it, and a step can change that at any time.
+		return slices.ContainsFunc(options.Write, func(folder string) bool { return within(path, folder) }) ||
+			slices.ContainsFunc(closed, func(read ClosedRead) bool { return read.Path == path })
 	})...)
 	// Resolvers read `/etc/resolv.conf`, which often links outside `/etc`.
 	if resolver, err := filepath.EvalSymlinks("/etc/resolv.conf"); err == nil {
@@ -276,21 +282,23 @@ func (s *Sandbox) Prepare(root string, readOnly, environment []string) (Policy, 
 }
 
 // A PATH entry can never open the user's home or the run's own data directory: those would expose
-// every other file and every other run. When steps run as another user, bwrap runs as that user and
-// cannot mount what that user cannot reach.
+// every other file and every other run. A link that a step can change opens nothing, because a step could
+// open any folder with it. When steps run as another user, bwrap runs as that user and cannot mount what
+// that user cannot reach.
 func (s *Sandbox) readable(root string, path []string) []string {
 	protected := s.protected()
 	exposes := func(directory string) bool {
 		return within(s.home, directory) || within(root, directory) ||
 			slices.ContainsFunc(protected, func(secret string) bool { return within(secret, directory) })
 	}
+	steps := Changeable{folders: s.write}.look()
 	var found []string
 	for _, entry := range path {
 		if !filepath.IsAbs(entry) {
 			continue
 		}
-		directory, err := filepath.EvalSymlinks(entry)
-		if err != nil || exposes(directory) {
+		directory, ok := steps.open(entry)
+		if !ok || exposes(directory) {
 			continue
 		}
 		found = append(found, directory)
@@ -302,8 +310,8 @@ func (s *Sandbox) readable(root string, path []string) []string {
 			if program.Type()&os.ModeSymlink == 0 {
 				continue
 			}
-			target, err := filepath.EvalSymlinks(filepath.Join(directory, program.Name()))
-			if err == nil && !exposes(installRoot(target)) {
+			target, ok := steps.open(filepath.Join(directory, program.Name()))
+			if ok && !exposes(installRoot(target)) {
 				found = append(found, installRoot(target))
 			}
 		}

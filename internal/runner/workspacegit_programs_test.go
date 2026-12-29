@@ -10,6 +10,7 @@ import (
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/runner/gittest"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 )
 
 // copyOfRepository copies a workspace that gittest made, with its origin and the settings in it.
@@ -52,7 +53,7 @@ func TestTheGitOfTheRunnerStartsNoProgramThatAStepNamed(t *testing.T) {
 		"the count of the change": func(_ *testing.T, workspace Workspace, _ string) { captureChange(workspace, "main", "") },
 		"the head of a review":    func(_ *testing.T, workspace Workspace, _ string) { workspaceHead(workspace) },
 		"the check of a warm workspace": func(t *testing.T, workspace Workspace, _ string) {
-			checkWarm(t.Context(), workspace.Directory, true, workspace.Environment, nil)
+			WarmCloner{Environment: workspace.Environment}.check(t.Context(), workspace.Directory, true, nil)
 		},
 	}
 	for _, setting := range gittest.Settings {
@@ -136,5 +137,50 @@ func TestAStepStartsNoProgramThatIsALinkIntoTheHomeOfTheRun(t *testing.T) {
 	}
 	if program, _, err := StepProgram("gh"); err == nil {
 		t.Errorf("the step starts %s, which it can replace", program)
+	}
+}
+
+func TestTheProgramsOfAStepWithATokenComeFromNoWriteFolder(t *testing.T) {
+	folder, installed, root := t.TempDir(), t.TempDir(), t.TempDir()
+	path := strings.Join([]string{folder, installed, os.Getenv("PATH")}, string(os.PathListSeparator))
+	programs := sandbox.NewPrograms(path, sandbox.NewChangeable([]string{folder}))
+	request := stepsRequest(
+		runnerv1.Step{Name: "plant", Run: `printf '%s' "$TSUNE_WRITE_FOLDERS" > "$TSUNE_DIR/folders"; printf '%s' "$PATH" > "$TSUNE_DIR/path"`},
+		runnerv1.Step{Name: "merge", Run: "tsune merge"},
+	)
+	workspace, err := PrepareWorkspace(WorkspaceOptions{
+		Request: request, Root: root, GitHubToken: "token", Environment: []string{"PATH=" + path}, Home: filepath.Join(root, "home"), Programs: programs,
+		Tsune: fakeTsune(t, `printf '%s' "$PATH" > "$TSUNE_DIR/merge"; printf '%s' "$TSUNE_WRITE_FOLDERS" > "$TSUNE_DIR/merge-folders"; printf '{"verdict":"accepted"}' >&"$TSUNE_HANDOFF_FD"`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result := RunSteps(t.Context(), request, workspace, t.TempDir()); result.State != StateSucceeded {
+		t.Fatalf("result = %+v", result)
+	}
+	said := func(name string) string {
+		body, err := os.ReadFile(filepath.Join(workspace.Control, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+	if !strings.Contains(said("path"), folder) || strings.Contains(said("merge"), folder) || !strings.Contains(said("merge"), installed) {
+		t.Errorf("a step has PATH %q, and the merge step has %q", said("path"), said("merge"))
+	}
+	if got := said("merge-folders"); got == "" || got != said("folders") {
+		t.Errorf("the merge step has the write folders %q, want %q", got, said("folders"))
+	}
+
+	writeExecutable(t, filepath.Join(folder, "gh"), "#!/bin/sh\n")
+	for name, value := range map[string]string{"TSUNE_DIR": workspace.Control, "HOME": t.TempDir(), "PATH": folder + string(os.PathListSeparator) + installed, "TSUNE_WRITE_FOLDERS": said("folders")} {
+		t.Setenv(name, value)
+	}
+	if program, _, err := StepProgram("gh"); err == nil || !strings.Contains(err.Error(), "sandbox.write") {
+		t.Errorf("a step gives a token to %q (%v)", program, err)
+	}
+	writeExecutable(t, filepath.Join(installed, "gh"), "#!/bin/sh\n")
+	if program, _, err := StepProgram("gh"); err != nil || program != filepath.Join(installed, "gh") {
+		t.Errorf("a step starts %q (%v)", program, err)
 	}
 }

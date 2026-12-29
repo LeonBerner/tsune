@@ -42,8 +42,8 @@ func openWorkspaceGit(ctx context.Context, workspace Workspace) (git workspaceGi
 		return workspaceGit{}, nil, err
 	}
 	git = workspaceGit{
-		dir: workspace.Directory, env: workspaceGitEnv(checkpointGitEnv(workspace.Environment)),
-		own: environmentConfig(workspace.Environment), sandbox: workspace.Sandbox, user: workspace.User,
+		dir: workspace.Directory, env: workspaceGitEnv(checkpointGitEnv(workspace.Environment), workspace.Programs),
+		own: environmentConfig(workspace.Environment), sandbox: workspace.Sandbox, user: workspace.User, programs: workspace.Programs,
 	}
 	own, err := os.MkdirTemp(git.tempDir(), "tsune-git-*")
 	if err != nil {

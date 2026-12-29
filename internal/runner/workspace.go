@@ -23,6 +23,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/forgeauth"
 	"github.com/LeonBerner/tsune/internal/platform/mask"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 	"github.com/LeonBerner/tsune/internal/ship"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
@@ -55,6 +56,8 @@ type WorkspaceOptions struct {
 	// login stays as it is.
 	SharedHome bool
 	Seed       *HomeSeed
+	// Programs is nil for the PATH of Environment.
+	Programs *sandbox.Programs
 	// Tsune is the program steps run as tsune. Empty is this process's own
 	// executable.
 	Tsune string
@@ -84,7 +87,9 @@ type Workspace struct {
 	Protect      func(paths []string) Sandbox
 	Secrets      func() []string
 	Owners       *OwnerRecord
-	Warm         string
+	// Programs is nil for the PATH of this process.
+	Programs *sandbox.Programs
+	Warm     string
 	// EndStrays ends every process that the steps before a merge step left
 	// running. Without a sandbox, such a process could otherwise write into the
 	// hand-off pipe of the merge step.
@@ -114,7 +119,7 @@ func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 		}
 		paths[index] = canonical
 	}
-	workspace := Workspace{Directory: paths[0], Control: paths[1], Repository: request.Repository, Branch: request.Branch, SecretNames: slices.Concat(forgeauth.TokenVariables, []string{forgeauth.AgentTokenEnv}, options.SecretNames)}
+	workspace := Workspace{Directory: paths[0], Control: paths[1], Repository: request.Repository, Branch: request.Branch, Programs: options.Programs, SecretNames: slices.Concat(forgeauth.TokenVariables, []string{forgeauth.AgentTokenEnv}, options.SecretNames)}
 	for index := range request.Read {
 		workspace.SecretNames = append(workspace.SecretNames, forgeauth.ReadTokenVariable(index))
 	}
@@ -145,7 +150,7 @@ func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 	}
 	workspace.Environment = environment
 	if !options.SharedHome {
-		if err := loginCodex(options.Environment, environment); err != nil {
+		if err := loginCodex(options, environment); err != nil {
 			return Workspace{}, err
 		}
 	}
@@ -333,6 +338,9 @@ func stepEnvironment(options WorkspaceOptions, control string) ([]string, error)
 	}
 	// After every variable a runner or a job names, so neither stands in for them.
 	environment = append(environment, contract.SecretNamesEnv+"="+strings.Join(options.SecretNames, ","))
+	if options.Programs != nil {
+		environment = append(environment, contract.WriteFoldersEnv+"="+strings.Join(options.Programs.Changeable(), "\n"))
+	}
 	if request.PushGuard != nil {
 		policy, err := json.Marshal(request.PushGuard)
 		if err != nil {
@@ -617,7 +625,7 @@ func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Ste
 				return Result{}, nil, fmt.Errorf("end what the earlier steps left running: %w", err)
 			}
 		}
-		args, environment = mergeCommand(workspace.tsune, step.Run, environment, workspace.Control)
+		args, environment = mergeCommand(workspace.tsune, step.Run, environment, workspace.leftOutOfMerge())
 		var err error
 		if handover, err = openHandoff(); err != nil {
 			return Result{}, nil, err
@@ -633,6 +641,7 @@ func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Ste
 		Directory:     workspace.Directory,
 		DataDirectory: dataDirectory,
 		Owners:        workspace.Owners,
+		Programs:      workspace.Programs,
 		Stdout:        io.Discard,
 		Stderr:        stderr,
 		Sandbox:       workspace.Sandbox,
@@ -648,16 +657,25 @@ func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Ste
 	return result, shipped, err
 }
 
-// A merge step runs tsune itself, with no shell. Its PATH leaves out bin/ and
-// scripts/, so no program that an earlier step put there runs with the pipe.
+// leftOutOfMerge has the folders of PATH where an earlier step can put a program.
+func (w Workspace) leftOutOfMerge() []string {
+	folders := []string{filepath.Join(w.Control, "bin"), filepath.Join(w.Control, "scripts")}
+	if w.Programs != nil {
+		folders = append(folders, w.Programs.LeftOut()...)
+	}
+	return folders
+}
+
+// A merge step runs tsune itself, with no shell. Its PATH leaves out leftOut, so no
+// program that an earlier step put there runs with the pipe.
 // ParseMergeStep already checked the command.
-func mergeCommand(tsune, run string, environment []string, control string) ([]string, []string) {
+func mergeCommand(tsune, run string, environment, leftOut []string) ([]string, []string) {
 	words := strings.Fields(run)
 	environment = slices.Clone(environment)
 	for index, entry := range environment {
 		if value, ok := strings.CutPrefix(entry, "PATH="); ok {
 			kept := slices.DeleteFunc(filepath.SplitList(value), func(directory string) bool {
-				return directory == filepath.Join(control, "bin") || directory == filepath.Join(control, "scripts")
+				return slices.Contains(leftOut, directory)
 			})
 			environment[index] = "PATH=" + strings.Join(kept, string(os.PathListSeparator))
 		}

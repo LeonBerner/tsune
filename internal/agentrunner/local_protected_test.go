@@ -16,6 +16,7 @@ import (
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/runner"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 )
 
 const besideThem = "beside the protected paths\n"
@@ -400,7 +401,7 @@ func TestARunnerDoesNotStartWhenAStepCouldMoveAProtectedPath(t *testing.T) {
 			settings := p.settings(Sandbox{})
 			write, anyOf := test.set(t, p, &settings)
 			settings.Sandbox.Write = []string{write}
-			resolved, err := canonicalPath(write, "")
+			resolved, _, err := sandbox.Follow(write)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -535,7 +536,7 @@ func TestTheRunnerWarnsThatSandboxReadNamesAProtectedPath(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			p := newProtectedHome(t)
 			read, protected := test.read(t, p)
-			resolved, err := canonicalPath(read, "")
+			resolved, _, err := sandbox.Follow(read)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -106,6 +106,9 @@ const (
 	// SecretNamesEnv names, separated by commas, the variables of the step that
 	// hold the runner's secrets, besides the forge token. It never holds a value.
 	SecretNamesEnv = "TSUNE_SECRET_NAMES"
+	// WriteFoldersEnv has the folders that each step on the runner can change,
+	// one to a line.
+	WriteFoldersEnv = "TSUNE_WRITE_FOLDERS"
 )
 
 const (

@@ -158,3 +158,36 @@ func TestTheGitHubProgramIsNotTakenFromTheHomeOfTheRun(t *testing.T) {
 		t.Errorf("code = %d, output = %s, want the reason", code, output.String())
 	}
 }
+
+func TestACommandInAStepStartsNoGitHubProgramFromAWriteFolder(t *testing.T) {
+	for command, arguments := range map[string][]string{
+		"pr open": {"pr", "open", "--title", "Title", "--body-file", "-"},
+		"merge":   {"merge", "--without-review"},
+	} {
+		t.Run(command, func(t *testing.T) {
+			github := fakegh.Install(t, "tsune-bot")
+			control, remote := pushWorkspace(t, "work.txt", "work\n")
+			github.SetRemote(remote)
+			if command == "merge" {
+				github.SetBranchPR("tsune/j_1", 7, "OPEN", false)
+			}
+			stepOnBranch(t)
+			write, kept, started := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "started")
+			writePrograms(t, write, `echo "$0" >> '`+started+`'`, "gh")
+			linkIn(t, filepath.Join(write, "gh"), filepath.Join(kept, "gh"))
+			for name, value := range map[string]string{
+				"TSUNE_DIR": control, contract.BranchEnv: "tsune/j_1", contract.WriteFoldersEnv: write, "PATH": kept + string(os.PathListSeparator) + os.Getenv("PATH"),
+			} {
+				t.Setenv(name, value)
+			}
+			var output strings.Builder
+			code := Execute(t.Context(), arguments, strings.NewReader("Body"), &output, &output, "test")
+			if body, err := os.ReadFile(started); err == nil {
+				t.Errorf("an earlier step chose the program:\n%s", body)
+			}
+			if len(github.Calls()) == 0 {
+				t.Errorf("code = %d, and the gh of the person did not start:\n%s", code, output.String())
+			}
+		})
+	}
+}

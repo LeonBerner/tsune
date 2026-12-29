@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/LeonBerner/tsune/internal/platform/appletools"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
@@ -42,6 +43,8 @@ type workspaceGit struct {
 	filters bool
 	sandbox Sandbox
 	user    *syscall.Credential
+	// programs is nil for the PATH of this process.
+	programs *sandbox.Programs
 }
 
 var staticGitOverrides = [][2]string{
@@ -81,8 +84,8 @@ const gitFatal = 128
 const allowedTransports = "GIT_ALLOW_PROTOCOL=file:http:https"
 
 // The step's PATH has $TSUNE_DIR/scripts, which a step can write, so git gets the
-// PATH of this process without the folders of the run.
-func workspaceGitEnv(base []string) []string {
+// PATH of the programs that Tsune starts itself.
+func workspaceGitEnv(base []string, programs *sandbox.Programs) []string {
 	env := slices.DeleteFunc(slices.Clone(base), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
 		switch name {
@@ -96,7 +99,7 @@ func workspaceGitEnv(base []string) []string {
 		return strings.HasPrefix(name, "GIT_TRACE") || isRepositoryGitEnvironment(name)
 	})
 	env = append(env,
-		"PATH="+pathOutside(os.Getenv("PATH"), runFolders()),
+		"PATH="+ownPrograms(programs).Path(),
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_TERMINAL_PROMPT=0",
@@ -113,65 +116,45 @@ func workspaceGitEnv(base []string) []string {
 // for the programs that this one starts. It looks for the program itself, because
 // Go takes the PATH of this process and not that of the command.
 func StepProgram(name string) (program, path string, err error) {
-	own := runFolders()
-	path = pathOutside(os.Getenv("PATH"), own)
-	for _, folder := range filepath.SplitList(path) {
-		if program, err := exec.LookPath(filepath.Join(folder, name)); err == nil && !own.hold(program) {
-			return program, path, nil
-		}
+	programs := ownPrograms(nil)
+	if program, err = programs.Find(name); err == nil {
+		return program, programs.Path(), nil
+	}
+	var changeable *sandbox.ChangeableError
+	if errors.As(err, &changeable) && slices.Contains(writeFolders(), changeable.Folder) {
+		return "", programs.Path(), fmt.Errorf("%w, because of sandbox.write. Install %s in another folder of the PATH of the runner", err, name)
 	}
 	missing := name + " is not on the PATH of the runner"
-	if len(own) > 0 {
+	if len(runFolders()) > 0 {
 		missing += ". Tsune takes no program from the home of the run"
 	}
-	return "", path, errors.New(missing)
+	return "", programs.Path(), errors.New(missing)
 }
 
-// folders has two names of each folder, the one that was given and the one with
-// no links in it.
-type folders []string
+// ownPrograms gives the programs for a caller that got none: those of the PATH of
+// this process, without the folders of the run.
+func ownPrograms(given *sandbox.Programs) *sandbox.Programs {
+	if given != nil {
+		return given
+	}
+	return sandbox.NewPrograms(os.Getenv("PATH"), sandbox.NewChangeable(append(runFolders(), writeFolders()...)))
+}
+
+func writeFolders() []string {
+	return strings.FieldsFunc(os.Getenv(contract.WriteFoldersEnv), func(r rune) bool { return r == '\n' })
+}
 
 // runFolders has the home only in a step, because it is that of a person
 // everywhere else.
-func runFolders() folders {
+func runFolders() []string {
 	control := os.Getenv(contract.DirectoryEnv)
 	if control == "" {
 		return nil
 	}
-	var own folders
-	for _, folder := range []string{control, os.Getenv("HOME")} {
-		if folder != "" {
-			own = append(own, namesOf(folder)...)
-		}
-	}
 	// A user without a home has "/", which holds each program.
-	return slices.DeleteFunc(own, func(folder string) bool { return folder == "/" })
-}
-
-func (f folders) hold(path string) bool {
-	return slices.ContainsFunc(namesOf(path), func(name string) bool {
-		return slices.ContainsFunc(f, func(folder string) bool {
-			return name == folder || strings.HasPrefix(name, folder+string(os.PathSeparator))
-		})
+	return slices.DeleteFunc([]string{control, os.Getenv("HOME")}, func(folder string) bool {
+		return folder == "" || filepath.Clean(folder) == "/"
 	})
-}
-
-func namesOf(path string) []string {
-	names := []string{filepath.Clean(path)}
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		names = append(names, resolved)
-	}
-	return names
-}
-
-// pathOutside also leaves out an entry that is empty or relative, because it names
-// a folder of the workspace. It never gives an empty list, which git reads as the
-// present folder.
-func pathOutside(path string, own folders) string {
-	outside := slices.DeleteFunc(filepath.SplitList(path), func(entry string) bool {
-		return !filepath.IsAbs(entry) || own.hold(entry)
-	})
-	return cmp.Or(strings.Join(outside, string(os.PathListSeparator)), "/usr/bin:/bin")
 }
 
 func environmentConfig(environment []string) [][2]string {
@@ -220,7 +203,7 @@ func (g workspaceGit) withEnv(extra ...string) workspaceGit {
 
 // The caller runs cleanup after git ends or does not start.
 func (g workspaceGit) command(ctx context.Context, args ...string) (cmd *exec.Cmd, cleanup func()) {
-	program, _, err := StepProgram("git")
+	program, err := ownPrograms(g.programs).Find("git")
 	if err != nil {
 		return &exec.Cmd{Err: err}, func() {}
 	}
