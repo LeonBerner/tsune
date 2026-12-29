@@ -109,11 +109,11 @@ func TestAnEvalReplaysAJobWithACandidateFactoryAndNeverMerges(t *testing.T) {
 			t.Errorf("the original's agent has no %s", variable)
 		}
 	}
-	if body := s.github.PRBody(done.PRNumber); !strings.Contains(body, "## Route") {
-		t.Fatalf("the original's pull request has no route:\n%s", body)
+	if body := s.github.PRBody(done.PRNumber); !strings.Contains(body, original.Id) {
+		t.Fatalf("the original's pull request does not name its job:\n%s", body)
 	}
-	if body := s.github.PRBody(replay.PRNumber); strings.Contains(body, "## Route") || strings.Contains(body, "playbook") {
-		t.Fatalf("the eval job's pull request says how its agent worked:\n%s", body)
+	if body := s.github.PRBody(replay.PRNumber); strings.Contains(body, original.Id) || strings.Contains(body, replay.ID) {
+		t.Fatalf("the eval job's pull request names a job:\n%s", body)
 	}
 	number := strconv.Itoa(replay.PRNumber)
 	if merged, closed := s.github.Merged(), s.github.Closed(); len(merged) != 1 || !slices.Equal(closed, []string{number}) {

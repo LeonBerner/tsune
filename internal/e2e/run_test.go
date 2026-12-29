@@ -35,7 +35,6 @@ import (
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	jobstore "github.com/LeonBerner/tsune/internal/jobs/store"
 	"github.com/LeonBerner/tsune/internal/runs"
-	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
 type system struct {
@@ -161,9 +160,7 @@ printf '%s' "$*" > ` + output + `/args
 cat > ` + output + `/prompt
 git status --porcelain > ` + output + `/status
 echo '- Used Postgres, because the request named no database.' > "$TSUNE_DIR/assumptions.md"
-playbook=$(sed -n 's|.*(playbooks/\(feature\)\.md).*|\1|p' "$TSUNE_DIR/skills/core/SKILL.md")
-printf '{"playbook":"%s","reason":"The request adds a thing.","principles":["smallest-change"],"checks":["go test ./..."]}\n' "$playbook" > "$TSUNE_DIR/route.json"
-cp "$TSUNE_DIR/route.json" ` + output + `/route.json
+cp "$TSUNE_DIR/skills/core/SKILL.md" ` + output + `/router
 git commit --quiet --allow-empty -m 'use postgres'
 echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git commit"}}]}}'
 echo '{"type":"result","subtype":"success","num_turns":2,"duration_ms":1000,"total_cost_usd":0.25,"usage":{"input_tokens":100,"output_tokens":20}}'
@@ -494,9 +491,8 @@ func TestRunOpensAPullRequestInOneGo(t *testing.T) {
 	if args := s.read(t, "args"); !strings.Contains(args, "You run headless") || !strings.Contains(args, "Your step is the whole change") || !strings.Contains(args, strings.TrimSpace(string(router))) || !strings.Contains(args, "Never push") || !strings.Contains(args, "--output-format stream-json") {
 		t.Fatalf("system prompt:\n%s", args)
 	}
-	route, err := contract.ReadRoute(s.output)
-	if err != nil || route.Playbook != "feature" {
-		t.Fatalf("route = %+v, err = %v", route, err)
+	if router := s.read(t, "router"); !strings.Contains(router, "(playbooks/feature.md)") {
+		t.Fatalf("the agent read this router:\n%s", router)
 	}
 	if status := s.read(t, "status"); status != "" {
 		t.Fatalf("the workspace was not a clean clone: %q", status)
@@ -519,7 +515,7 @@ func TestRunOpensAPullRequestInOneGo(t *testing.T) {
 	if author := git(t, s.remote, "log", "-1", "--format=%s %ae", finished.Branch()); author != "use postgres tsune-bot@users.noreply.github.com" {
 		t.Fatalf("pushed commit = %s", author)
 	}
-	if body := s.github.PRBody(7); !strings.Contains(body, "## Summary") || !strings.Contains(body, "## Assumptions") || !strings.Contains(body, "Used Postgres") || !strings.Contains(body, "## Route\n\nFollowed the **Feature** playbook: The request adds a thing.") {
+	if body := s.github.PRBody(7); !strings.Contains(body, "## Summary") || !strings.Contains(body, "## Assumptions") || !strings.Contains(body, "Used Postgres") {
 		t.Fatalf("PR body:\n%s", body)
 	}
 	if merged := s.github.Merged(); len(merged) != 1 || merged[0] != "7" {

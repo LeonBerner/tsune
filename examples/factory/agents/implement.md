@@ -54,27 +54,6 @@ numbered pieces. Build them in order, with one commit for each piece.
   assumptions.md for a person to make.
 - Never push, open a pull request or merge. The next step does that.
 
-## The route
-
-Last, write the core skill's report to route.json in the control directory.
-The pull request shows it, so a reviewer can see how the work was done:
-
-```json
-{
-  "playbook": "bug-fix",
-  "reason": "The request reports that saving a draft drops its title.",
-  "principles": ["fix-root-causes", "show-the-check-fails"],
-  "checks": ["go test ./...", "go vet ./..."]
-}
-```
-
-| Field | What it holds |
-| --- | --- |
-| `playbook` | The file name of a playbook in the core skill, without `.md`. |
-| `reason` | One sentence on why the playbook fits the work. |
-| `principles` | The file name of each principle in the core skill, without `.md`. |
-| `checks` | The commands that you ran to check the work. |
-
 ## Screenshots
 
 If screenshots.json exists in the control directory and you take no

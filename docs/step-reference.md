@@ -133,8 +133,6 @@ with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdou
   started this one.
 - **Screenshots.** If `screenshots.json` lists screens, the body shows them. See
   [Screenshots](#screenshots).
-- **Route.** The body ends with the route from `route.json`, if there is one. See
-  [Route](#route).
 - **Job.** Then comes a line that names the job and the
   [starter of the job](people.md#who-started-the-job). If `$TSUNE_JOB_URL` is set, the line links
   the job. A new pull request is assigned to the starter. The pull request of an eval job has no
@@ -230,7 +228,7 @@ commit never picks them up. Each file must be a regular file of at most 64 KiB, 
 | `prompt.md` | The request of the job and the replies, which Tsune writes |
 | `result.md` | When every step passes, its text is the result of the job. Without it, the result is "Every step passed." When a step fails after it wrote this file, the text says why the job failed |
 | `assumptions.md` | The choices that the agent made with nobody to ask. The publish step adds the list to the pull request under **Assumptions** |
-| `route.json` | How an agent did its step. See [Route](#route). `tsune pr open` adds it to the body of the pull request as a **Route** section. The runner reports it when the run ends, and the job page shows it on the **Route** tab of the agent steps of the run. A file that breaks the rules, has another field, or names a playbook or principle that Tsune does not ship shows in the body as not valid. The pull request still opens |
+| `route.json` | How an agent did its step. See [Route](#route). No built-in agent writes it. If an agent of your own does, the runner reports it when the run ends, and the job page shows it on the **Route** tab of the agent steps of the run. A file that breaks the rules, has another field, or names a playbook or principle that Tsune does not ship shows there as not valid |
 | `review.json` | What a review step found: its `verdict`, a `summary` and its `findings`. The runner reads it after each step and reports each review when the run ends, for the [reviews of later runs](pr-steward.md#repeat-reviews) |
 | `prompts/review-history.json` | The [reviews of earlier runs](pr-steward.md#repeat-reviews), which Tsune writes |
 | `merge-gate.json` | The [judgment of the merge gate](merging.md#merge-gate): its `decision`, its `risk` and a `reason` |
@@ -271,9 +269,9 @@ commit never picks them up. Each file must be a regular file of at most 64 KiB, 
 `refs/tsune/screenshots/<job id>`. The commit holds only the screenshots and a `screens.json` that
 lists them. Its message has `[skip ci]`.
 
-- The pull request shows them in a **Screenshots** section before the route, by their URL on the
-  forge. Each screen shows in light and dark, with its "before" beside its "after". A screen with
-  no "before" shows **New screen**.
+- The pull request shows them in a **Screenshots** section, by their URL on the forge. Each
+  screen shows in light and dark, with its "before" beside its "after". A screen with no "before" shows
+  **New screen**.
 - A screen listed without a "before" keeps the "before" that the ref held for a screen with the
   same name. A later run of the job does not have to take it again.
 - A reader who can read the repository sees them.

@@ -112,31 +112,18 @@ func TestPROpenOpensThenUpdatesTheBranchsPullRequest(t *testing.T) {
 	}
 }
 
-func TestPROpenEndsTheBodyWithTheRoute(t *testing.T) {
-	const route = `{"playbook":"bug-fix","reason":"The export dropped its last row.","checks":["go test ./..."]}`
+func TestPROpenNamesTheJobUnlessItIsAnEvalJob(t *testing.T) {
 	for _, test := range []struct {
-		name, route, baseSHA, want string
+		name, baseSHA, want string
 	}{
-		{name: "no route", want: "## Summary\n\nFixes the export.\n\nJob j_1\n"},
-		{
-			name:  "a route",
-			route: route,
-			want:  "## Summary\n\nFixes the export.\n\n## Route\n\nFollowed the **Bug fix** playbook: The export dropped its last row.\n\n- **Principles:** none\n- **Checks:** `go test ./...`\n\nJob j_1\n",
-		},
-		{name: "an eval job's route", route: route, baseSHA: strings.Repeat("d", 40), want: "## Summary\n\nFixes the export.\n"},
+		{name: "a job", want: "## Summary\n\nFixes the export.\n\nJob j_1\n"},
+		{name: "an eval job", baseSHA: strings.Repeat("d", 40), want: "## Summary\n\nFixes the export.\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			github := fakegh.Install(t, "tsune-bot")
 			stepOnBranch(t)
-			control := t.TempDir()
-			t.Setenv("TSUNE_DIR", control)
 			t.Setenv("TSUNE_BASE_SHA", test.baseSHA)
 			t.Setenv("TSUNE_JOB_ID", "j_1")
-			if test.route != "" {
-				if err := os.WriteFile(filepath.Join(control, "route.json"), []byte(test.route), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
 			var stdout, stderr bytes.Buffer
 			if code := Execute(t.Context(), []string{"pr", "open", "--title", "Fix the export", "--body-file", "-"}, strings.NewReader("## Summary\n\nFixes the export.\n"), &stdout, &stderr, "test"); code != 0 {
 				t.Fatalf("code = %d, stderr = %q", code, stderr.String())
@@ -149,14 +136,13 @@ func TestPROpenEndsTheBodyWithTheRoute(t *testing.T) {
 }
 
 func TestPROpenLinksTheJobsIssue(t *testing.T) {
-	route := "\n\n## Route\n\nFollowed the **Bug fix** playbook: The export dropped its last row.\n\n- **Principles:** none\n- **Checks:** none\n"
 	for _, test := range []struct {
 		name, issue, base, body, want string
 	}{
-		{name: "an issue", issue: "#12", body: "Fixes the export.\n", want: "Fixes the export.\n\nCloses #12" + route},
-		{name: "a base that is not the default", issue: "#12", base: "release/1.2", body: "Fixes the export.\n", want: "Fixes the export.\n\nPart of #12" + route},
-		{name: "the default branch by name", issue: "#12", base: "main", body: "Fixes the export.\n", want: "Fixes the export.\n\nCloses #12" + route},
-		{name: "no issue", body: "Fixes the export.\n", want: "Fixes the export." + route},
+		{name: "an issue", issue: "#12", body: "Fixes the export.\n", want: "Fixes the export.\n\nCloses #12\n"},
+		{name: "a base that is not the default", issue: "#12", base: "release/1.2", body: "Fixes the export.\n", want: "Fixes the export.\n\nPart of #12\n"},
+		{name: "the default branch by name", issue: "#12", base: "main", body: "Fixes the export.\n", want: "Fixes the export.\n\nCloses #12\n"},
+		{name: "no issue", body: "Fixes the export.\n", want: "Fixes the export.\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			github := fakegh.Install(t, "tsune-bot")
@@ -176,9 +162,6 @@ func TestPROpenLinksTheJobsIssue(t *testing.T) {
 			if err := os.MkdirAll(control, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(control, "route.json"), []byte(`{"playbook":"bug-fix","reason":"The export dropped its last row."}`), 0o600); err != nil {
-				t.Fatal(err)
-			}
 			var stdout, stderr bytes.Buffer
 			if code := Execute(t.Context(), []string{"pr", "open", "--title", "Fix the export", "--body-file", "-"}, strings.NewReader(test.body), &stdout, &stderr, "test"); code != 0 {
 				t.Fatalf("code = %d, stderr = %q", code, stderr.String())
@@ -190,7 +173,7 @@ func TestPROpenLinksTheJobsIssue(t *testing.T) {
 	}
 }
 
-func TestPROpenShowsTheScreenshotsBeforeTheRoute(t *testing.T) {
+func TestPROpenShowsTheScreenshotsAndNoRoute(t *testing.T) {
 	github := fakegh.Install(t, "tsune-bot")
 	root := t.TempDir()
 	origin, workspace, control := filepath.Join(root, "origin.git"), filepath.Join(root, "workspace"), filepath.Join(root, "control")
@@ -222,7 +205,7 @@ func TestPROpenShowsTheScreenshotsBeforeTheRoute(t *testing.T) {
 	want := "Shows retry counts.\n\n## Screenshots\n\n| Screen | Before | After |\n| --- | --- | --- |\n" +
 		"| Jobs board, light | New screen | ![Jobs board after, in light](" + raw + "jobs-light.png) |\n" +
 		"| Jobs board, dark | New screen | ![Jobs board after, in dark](" + raw + "jobs-dark.png) |\n\n" +
-		"## Route\n\nFollowed the **Frontend** playbook: The board needs a retry count.\n\n- **Principles:** none\n- **Checks:** none\n\nJob j_1\n"
+		"Job j_1\n"
 	if body := github.PRBody(7); body != want {
 		t.Fatalf("body =\n%s\nwant\n%s", body, want)
 	}

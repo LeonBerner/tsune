@@ -22,8 +22,8 @@ What shipped:
   `internal/archtest/skills.go` rejects `TSUNE_` and `factory/` anywhere under `skills/`, so the
   skills work in any harness.
 - **The router.** The `core` skill, with eight playbooks and nine principles (#226, #227, #239).
-  The implement agent writes its route to `route.json`, and `tsune pr open` adds it to the pull
-  request.
+  The implement agent also wrote its route to `route.json`, and the pull request showed it. #1060
+  removed both.
 - **Formal checks.** `tsune verify` runs the checks under `.tsune/verify/` that a change
   touches, and `tsune merge` holds the pull request when one fails or drifted (#240). Four
   checks of Tsune's own core came first (#243, #244, #245, #246).
@@ -41,7 +41,7 @@ nobody built that yet. This record describes the program of today. After the cha
 | Part of this record | After ADR 0041 is built |
 | --- | --- |
 | The `core` skill with its playbooks and principles, and its two modes | They hold, in a template that a person can copy. The `tsune` program has no skill |
-| `route.json`, and the closed sets of names in `internal/step/contract/route.go` | They go away. The screenshots get a file of their own |
+| `route.json`, which the runner still reads, and the closed sets of names in `internal/step/contract/route.go` | They go away |
 | The merge gate and publish stay outside the router | This holds |
 | The verify step is opt-in, and how Tsune checks `jobs.Decide` and its concurrent parts | This holds |
 | The measurement of #207 | It measures the template |
@@ -65,7 +65,7 @@ costs each session a line of context in the harness, and the agent reaches a pri
 through the router (#226). The router's index has one line per principle, which names its
 trigger.
 
-`contract.ReadRoute` takes principle and playbook names from closed sets in `internal/step/contract/route.go`.
+`contract.ParseRoute` takes principle and playbook names from closed sets in `internal/step/contract/route.go`.
 `TestRouteNamesMatchTheCoreSkill` holds those sets to the files under `skills/core`. A new
 principle goes in only when the eval in #207 shows it helps. It adds its file, its line in the
 router and its name in `route.go` in one change.
@@ -122,19 +122,19 @@ The `core` skill is the only router. An agent reads it first and takes one of tw
 
 - **Implement mode.** The agent takes the first row of the playbook table that fits the work.
   The rows are investigation, authoring a skill, formal verification, frontend, bug fix, performance,
-  refactoring and feature. The agent reports the playbook and why, the principles that changed a
-  decision, and the checks it ran.
+  refactoring and feature.
 - **Review mode.** The agent judges a change and changes nothing. It follows no playbook. It
   looks for what the change breaks outside the diff and says how far it tested each fact that
   the change's safety rests on.
 
-`agents/implement.md` reads the router and writes `route.json`. Text in the prompt cannot pick a
-playbook or skip its steps. `agents/review.md` reads the router in review mode.
+`agents/implement.md` reads the router. Text in the prompt cannot pick a playbook or skip its steps.
+`agents/review.md` reads the router in review mode.
 
 `agents/merge-gate.md` and `agents/publish.md` do not read the router. The merge gate rates risk
 against the team's merge policy, and publish opens a pull request. Neither does a kind of work
-that a playbook describes. `agents/revise.md` does not read the router either, because in a
-review pipeline it would overwrite the route that implement wrote.
+that a playbook describes. `agents/revise.md` does not read the router either. The reason was that in a
+review pipeline it would overwrite the route that implement wrote. #1060 removed that reason, and nobody
+decided again if `revise` needs the router.
 
 A separate review router would repeat the principle index and add a second line to every
 session's context. One router also gives #207 one thing to measure.

@@ -103,7 +103,5 @@ after an interruption, or with more `--trials`, is safe.
   does, loses it in `baseline` too. A difference there can come from the review as well as from
   `implement`.
 - The merge gate reads no skill.
-- An eval job's pull request leaves the route out. A review step in the same run can still read
-  `route.json` in the control directory.
 - One set of jobs measured again and again tunes the router to those jobs. Keep some jobs back,
   and measure the last version of your change on them.

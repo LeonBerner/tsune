@@ -152,7 +152,7 @@ These agents are built into the `tsune` program. To change one, copy it into the
 
 | Agent | What it does |
 | --- | --- |
-| `implement` | Follows the [router](#how-agents-use-skills) and the playbook for the kind of work, runs the checks of the repository, reads its own diff and commits. It writes `route.json`: the playbook, why it fit, the principles that changed a decision and the checks it ran. For a change of a screen, it also writes [`screenshots.json`](step-reference.md#screenshots). It never pushes, opens a pull request or merges |
+| `implement` | Follows the [router](#how-agents-use-skills) and the playbook for the kind of work, runs the checks of the repository, reads its own diff and commits. For a change of a screen, it writes [`screenshots.json`](step-reference.md#screenshots). It never pushes, opens a pull request or merges |
 | `fix-checks` | Fixes the [repository checks](checks.md#repository-checks) that failed, from their output in `checks.json`, and commits. `scripts/check.sh` runs it at most once, and only when a check failed. The script then runs the checks again |
 | `review` | For review pipelines that you add, such as `cross-model-review.yaml`. It reviews the branch in the review mode of the router, without changes, and runs the checks. It writes `review.json`: a verdict of `accepted`, `revision_needed` or `human_decision_needed`, and findings marked unambiguous or not. A repeat review checks what [earlier reviews](pr-steward.md#repeat-reviews) found |
 | `revise` | For review pipelines that you add. It fixes the unambiguous findings and marks them addressed, or gives a reason for each one it leaves. `scripts/revise.sh` runs it only when the verdict is `revision_needed`, and then runs `review` again |
@@ -264,8 +264,7 @@ and the other files of the skill stay the [built-in ones](factory.md#the-built-i
 The playbooks of the router cover work inside a step: bug fix, feature, refactoring,
 performance, investigation, frontend, formal verification and writing a skill. Work that
 pipeline steps do, such as a push or a merge, has no playbook. The shipped `implement` agent
-follows the router and a playbook, and writes `route.json`. `tsune pr open` shows
-`route.json` in the pull request. The `review` agent follows the review mode of the router. A step that
+follows the router and a playbook. The `review` agent follows the review mode of the router. A step that
 starts one of these two agents must name `core`.
 
 No built-in step gives the router to the `merge-gate` and `publish` agents. The merge gate reads untrusted
@@ -295,15 +294,14 @@ skills in the home have one name, the first one in the order above wins.
 
 A skill holds no rule of Tsune's own. Those rules go in `prompts/rules.md` and in the agent
 files. For example, where a skill says to record a choice, the rules say that this means
-`assumptions.md`. Where a skill says to report, `implement.md` says that this means
-`route.json`.
+`assumptions.md`.
 
 ### The publish step
 
 `scripts/publish.sh` first pushes the branch with `tsune push`. When the branch has no
 commits beyond the base branch, the step ends there and the job is done with no change. Else it runs the
 `publish` agent. It then opens the pull request as ready with `tsune pr open`,
-which adds the screenshots that `screenshots.json` lists and the route from `route.json`.
+which adds the screenshots that `screenshots.json` lists.
 
 The `publish` agent reads the form of the title from the contributing guides of the repository,
 its title checks and its recent commit subjects. A Conventional Commit is one such form. Its

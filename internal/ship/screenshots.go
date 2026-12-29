@@ -324,3 +324,23 @@ func escapeMarkdown(text string) string {
 	}
 	return escaped.String()
 }
+
+// codeSpan is text as a Markdown code span that CommonMark reads back as text.
+// Its fence is one backtick longer than the longest run of backticks in text.
+// A space pads text inside the fence when text starts or ends with a backtick.
+func codeSpan(text string) string {
+	longest, run := 0, 0
+	for _, r := range text {
+		if r == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", longest+1)
+	if strings.HasPrefix(text, "`") || strings.HasSuffix(text, "`") {
+		text = " " + text + " "
+	}
+	return fence + text + fence
+}

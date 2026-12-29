@@ -3,6 +3,7 @@ package ship
 import (
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // closingKeywords are the words that GitHub and Forgejo close an issue by. A
@@ -67,4 +68,11 @@ func AddParentJob(body, parentID, link string) string {
 // linkable says whether Markdown reads the two as one link.
 func linkable(text, link string) bool {
 	return text != "" && link != "" && !strings.ContainsAny(link, " \t\r\n()<>[]") && !strings.ContainsAny(text, " \t\r\n[]")
+}
+
+func appendSection(body, section string) string {
+	if body = strings.TrimRightFunc(body, unicode.IsSpace); body != "" {
+		body += "\n\n"
+	}
+	return body + section
 }

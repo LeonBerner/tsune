@@ -6,9 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -59,33 +56,11 @@ var (
 	}
 )
 
-func (p Playbook) Title() string { return playbooks[p] }
-
-func (p Principle) Title() string { return principles[p] }
-
 type Route struct {
 	Playbook   Playbook    `json:"playbook"`
 	Reason     string      `json:"reason"`
 	Principles []Principle `json:"principles"`
 	Checks     []string    `json:"checks"`
-}
-
-var ErrNoRoute = errors.New("the agent wrote no route.json")
-
-func ReadRoute(control string) (Route, error) {
-	body, err := os.ReadFile(filepath.Join(control, RouteFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return Route{}, ErrNoRoute
-	}
-	// The error can reach a pull request, so it leaves out where the
-	// control directory is.
-	if pathErr := (*fs.PathError)(nil); errors.As(err, &pathErr) {
-		return Route{}, fmt.Errorf("route.json cannot be read: %w", pathErr.Err)
-	}
-	if err != nil {
-		return Route{}, err
-	}
-	return ParseRoute(body)
 }
 
 // Whitespace in the reason and in each check collapses to single spaces.

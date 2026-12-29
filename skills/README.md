@@ -41,10 +41,6 @@ The skills never ask a person directly. They say "decide and record the choice",
 environment says what recording means. An interactive session asks you. A headless session writes
 the choice down.
 
-At the end, the agent reports the playbook that it followed and why. It also reports the
-principles that changed a decision, and the checks that it ran. Your environment says where that
-report goes.
-
 ## Credit
 
 These skills take their ideas from [pstack](https://github.com/cursor/plugins/tree/main/pstack)

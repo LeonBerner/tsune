@@ -50,7 +50,7 @@ func newBlameCommand(options *commandOptions) *cobra.Command {
 		Short: "Find the job that brought in each line of a file",
 		Long: "Say which job each line of a file came from, and why that job ran. The command runs git blame in the clone " +
 			"that holds the file. It then asks the control plane which jobs' pull requests brought those commits in. For " +
-			"each job it prints the request, who started the job, the pull request, the agents that ran, the route and the " +
+			"each job it prints the request, who started the job, the pull request, the agents that ran and the " +
 			"cost.\n\n" +
 			"The answer names the job whose pull request brought the line in. People can push to that pull request too, so " +
 			"the answer does not say that an agent wrote the line. \"No job found\" does not say that a person wrote it.\n\n" +
@@ -294,6 +294,7 @@ func findBlamedJobs(ctx context.Context, options *commandOptions, server serverF
 			answer.pulls[found.Commit] = found.PullRequests
 		}
 		for _, job := range response.Msg.Jobs {
+			job.Route = nil
 			answer.jobs[job.GetJob().GetId()] = job
 		}
 	}
@@ -367,16 +368,6 @@ func printBlamedJob(out io.Writer, found *tsunev1.FoundJob, pull *tsunev1.JobPul
 		}
 	}
 	field("Agents", strings.Join(agents, ", "))
-	if route := found.Route; route != nil {
-		title := route.PlaybookTitle
-		if title == "" {
-			title = route.Playbook
-		}
-		if route.Reason != "" {
-			title += ": " + route.Reason
-		}
-		field("Route", termtext.OneLine(title))
-	}
 	if found.CostUsd != nil {
 		field("Cost", fmt.Sprintf("$%.2f", *found.CostUsd))
 	}

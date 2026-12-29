@@ -209,7 +209,8 @@ func TestAScreenshotsFileThatIsNotValidSaysWhyAndPushesNothing(t *testing.T) {
 			"`screenshots.json screen 1 names the screenshot \"../jobs.png\", which is not a PNG file name such as jobs-light.png`"},
 		"a mention and an image": {"{\"\\n\\n`@octocat ![x](https://example.com/a.png)\":1}",
 			"``screenshots.json is not valid JSON: json: unknown field \"\\n\\n`@octocat ![x](https://example.com/a.png)\"``"},
-		"not JSON": {`screens`, "`screenshots.json is not valid JSON: invalid character 's' looking for beginning of value`"},
+		"a longer run of backticks": {"{\"``@octocat\":1}", "```screenshots.json is not valid JSON: json: unknown field \"``@octocat\"```"},
+		"not JSON":                  {`screens`, "`screenshots.json is not valid JSON: invalid character 's' looking for beginning of value`"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			control := t.TempDir()
@@ -219,6 +220,25 @@ func TestAScreenshotsFileThatIsNotValidSaysWhyAndPushesNothing(t *testing.T) {
 				t.Fatalf("body =\n%s\nwant\n%s\ncalls = %v", body, want, calls)
 			}
 		})
+	}
+}
+
+func TestTheReasonForNoScreenshotsLeavesOutThePathOfTheControlDirectory(t *testing.T) {
+	control := t.TempDir()
+	if err := os.Mkdir(filepath.Join(control, contract.ScreenshotsFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want := "Body\n\n## Screenshots\n\nThe screenshots cannot be shown: `screenshots.json cannot be read: is a directory`\n"
+	if body, calls := addWithoutGit(t, control); body != want || len(calls) != 0 {
+		t.Fatalf("body =\n%s\nwant\n%s\ncalls = %v", body, want, calls)
+	}
+}
+
+func TestTheReasonForNoScreenshotsIsShort(t *testing.T) {
+	control := t.TempDir()
+	write(t, filepath.Join(control, contract.ScreenshotsFile), `{"`+strings.Repeat("x", 60<<10)+`":1}`)
+	if body, _ := addWithoutGit(t, control); len(body) > 1000 || !strings.Contains(body, "screenshots.json is not valid JSON") {
+		t.Fatalf("the body has %d bytes: %.200q", len(body), body)
 	}
 }
 

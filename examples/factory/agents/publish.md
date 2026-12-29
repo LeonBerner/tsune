@@ -71,7 +71,6 @@ write it yourself:
 - the line that links and closes the job's issue (`Closes #12`, or
   `Fixes ENG-123` for Linear)
 - the screenshots that screenshots.json lists
-- the route from route.json
 - who started the job.
 
 Do not add a "Generated with" line, a Co-Authored-By line, or any other note
