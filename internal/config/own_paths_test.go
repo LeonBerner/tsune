@@ -34,7 +34,7 @@ func TestEachSettingOfTheServerIsPrivateOrHoldsNoSecretFile(t *testing.T) {
 	tsuneConfig := Config{
 		path:   "/home/me/.tsune/config.yaml",
 		Server: Server{Factory: "/home/me/.tsune", configDir: "/home/me/.tsune", Database: "/secret/jobs.db", TLSCert: "/tls.crt", TLSKey: "/secret/tls.key"},
-		GitHub: GitHub{App: &GitHubApp{PrivateKeyFile: "/secret/app.pem", PrivateKeyCommand: []string{"cat", "/secret/command.pem"}}},
+		GitHub: GitHub{App: &GitHubApp{PrivateKeyFile: "/secret/app.pem", PrivateKeyCommand: []string{"cat", "/secret/command.pem", "--file=/secret/word.pem", "--url=https://example.test"}}},
 	}
 	var got []string
 	for _, place := range tsuneConfig.FactoryFolder().Places {
@@ -42,7 +42,7 @@ func TestEachSettingOfTheServerIsPrivateOrHoldsNoSecretFile(t *testing.T) {
 			got = append(got, place.Path)
 		}
 	}
-	for _, want := range []string{tsuneConfig.path, "/home/me/.tsune/state", "/secret/jobs.db", "/secret/jobs.db-wal", "/secret/tls.key", "/secret/app.pem", "/secret/command.pem"} {
+	for _, want := range []string{tsuneConfig.path, "/home/me/.tsune/state", "/secret/jobs.db", "/secret/jobs.db-wal", "/secret/tls.key", "/secret/app.pem", "/secret/command.pem", "/secret/word.pem"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("the private places are %q, without %s", got, want)
 		}

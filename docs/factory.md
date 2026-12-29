@@ -281,7 +281,7 @@ for:
 - `server.tls_key` and `server.database`. For PostgreSQL, Tsune checks the files that `sslkey`, `passfile` and
   `servicefile` in the URL name, or `PGSSLKEY`, `PGPASSFILE` and `PGSERVICEFILE`
 - `private_key_file` in `github.app`, and each word of `private_key_command` that is an absolute path. Put a script
-  that prints the key outside the factory too.
+  that prints the key outside the factory too. Tsune also finds the path in a word such as `--file=/home/me/app.pem`
 - `data_directory`, `token_file`, `kubernetes.kubeconfig` and each `file` in `credentials` in `runner.yaml`
 - the file of `--commands-token-file`. `tsune setup check` does not know this option, so only `tsune start` checks it
 
@@ -289,7 +289,7 @@ After a change of `config.yaml`, the paths that the running Tsune uses and the o
 `tsune reload`, the factory page and an eval of the files on disk. If `config.yaml` does not load, the page and the eval
 show no factory file.
 
-In the default directory, this closes each folder of the factory, such as `skills/`. In a directory that you name, it
+In the default directory, this rule closes each folder of the factory, such as `skills/`. In a directory that you name, it
 closes the whole directory, also a folder with a dot at the start.
 
 A runner checks its paths against the factory of the `config.yaml` beside its `runner.yaml`, and of the one in `~/.tsune`.
@@ -300,7 +300,11 @@ Tsune cannot see each secret. It does not find:
 - a secret that no setting names, such as a key that you put in `scripts/`
 - a hard link in the factory to a file with a secret
 - a relative path or a shell line in `private_key_command`
-- a path in a `runner.yaml` that does not load
+- a path in `sandbox.deny`. It closes the file to steps, but each run still gets a file that is in the factory
+- a path in a `runner.yaml` that does not load, or that changed after the start. A restart finds it
+- a path that only the running Tsune uses, for `tsune setup check` and `tsune eval start`. They read `config.yaml` as it is
+  now
+- a path in a `config.yaml` that does not load, for `tsune eval start --factory`. It prints a warning
 - a path in the settings of another server on this machine, or of a runner whose settings are in another folder. That
   runner finds the path itself, as above, and the server does not
 - a file that only another program knows, such as one that `KUBECONFIG` or a PostgreSQL service file names

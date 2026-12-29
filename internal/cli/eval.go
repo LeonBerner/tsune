@@ -210,6 +210,9 @@ func loadCandidate(options *commandOptions, directory string, folderOnly bool) (
 	folder := cfg.FactoryFolder()
 	switch {
 	case directory != "":
+		if err != nil {
+			fmt.Fprintf(options.stderr, "tsune: warning: the settings do not load, so Tsune cannot check that %s holds none of their secrets: %s\n", termtext.OneLine(directory), termtext.OneLine(err.Error()))
+		}
 		// An eval on another server needs no config.yaml here.
 		folder = factory.Folder{Path: directory, NamedBy: "--factory", Places: folder.Places}
 	case err != nil:

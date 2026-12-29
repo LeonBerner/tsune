@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/LeonBerner/tsune/internal/database/dsn"
 	"github.com/LeonBerner/tsune/internal/factory"
@@ -68,8 +69,14 @@ func named(path string) []string {
 	return []string{path}
 }
 
+// absolute also finds the path in a word such as --file=/a/key.
 func absolute(words []string) []string {
-	return slices.DeleteFunc(slices.Clone(words), func(word string) bool { return !filepath.IsAbs(word) })
+	var paths []string
+	for _, word := range words {
+		_, value, _ := strings.Cut(word, "=")
+		paths = append(paths, word, value)
+	}
+	return slices.DeleteFunc(paths, func(path string) bool { return !filepath.IsAbs(path) })
 }
 
 func (c Config) ownPlaces() []factory.Place {
