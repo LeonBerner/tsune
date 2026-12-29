@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/forge"
+	"github.com/LeonBerner/tsune/internal/forge/forgetest"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 )
@@ -44,10 +46,12 @@ func TestARunnerIsGivenSeveralRunsAtOnceOldestFirst(t *testing.T) {
 
 func TestARefusedRunLeavesTheOthersClaimedWithIt(t *testing.T) {
 	e := newEngine(t)
-	fakeForge(e)
+	forges := fakeForge(e).Forges()
+	setForges(e, forge.Forges{forge.GitHubHost: forges[forge.GitHubHost], "codeberg.org": forgetest.New()})
 	served := newJob(t, e, record.NewJob{SourceKey: "key:served"})
 	unserved := newJob(t, e, record.NewJob{Repo: "codeberg.org/owner/repo", SourceKey: "key:codeberg"})
 	queueRuns(t, e)
+	setForges(e, forges)
 	var assigned []string
 	_, err := e.AssignMany(t.Context(), "runner-1", runnerv1.Hello{Harnesses: []string{"steps"}}, 5, func(request *runnerv1.RunRequest) {
 		assigned = append(assigned, request.JobID)

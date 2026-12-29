@@ -21,6 +21,9 @@ func (s *Server) getTree(w http.ResponseWriter, r *http.Request, repo *Repo) {
 		args = append(args, "-r", "-t")
 	}
 	output, err := repo.gitBytes(append(args, "--end-of-options", r.PathValue("sha"))...)
+	if repo.Remote == "" && r.PathValue("sha") == emptyCommit {
+		err = nil
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "sha not found ["+r.PathValue("sha")+"]")
 		return

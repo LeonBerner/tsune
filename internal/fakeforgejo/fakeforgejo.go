@@ -474,7 +474,14 @@ func (s *Server) mergePull(w http.ResponseWriter, r *http.Request, repo *Repo, p
 	}
 }
 
+// With no Remote, the default branch has one commit with no files.
+const emptyCommit = "e000000000000000000000000000000000000000"
+
 func (s *Server) getCommit(w http.ResponseWriter, r *http.Request, repo *Repo) {
+	if sha := r.PathValue("sha"); repo.Remote == "" && (sha == "refs/heads/"+repo.DefaultBranch || sha == emptyCommit) {
+		writeJSON(w, http.StatusOK, map[string]any{"sha": emptyCommit, "parents": []any{}})
+		return
+	}
 	commits := strings.Fields(repo.git("rev-list", "--parents", "-n", "1", "--end-of-options", r.PathValue("sha")))
 	if len(commits) == 0 {
 		writeError(w, http.StatusNotFound, "The target couldn't be found.")

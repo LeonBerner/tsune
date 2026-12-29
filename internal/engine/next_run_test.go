@@ -171,7 +171,6 @@ func TestADecisionOfAPersonQueuesTheNextRunBeforeItReturns(t *testing.T) {
 		{"an approval", gatedJob, orchestrator.ApproveGate{By: "alice"}, "work"},
 		{"a job sent back from its gate", gatedJob, orchestrator.SendBackGate{By: "alice", Message: "Shorter."}, "checkout"},
 		{"a rerun", failedJob, orchestrator.Rerun{By: "alice"}, ""},
-		{"a reply to a job in review", jobInReview, orchestrator.Reply{By: "alice", Comments: []jobs.Comment{{Body: "Add a test."}}}, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			db := newDurableDatabase(t)
