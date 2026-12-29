@@ -594,7 +594,7 @@ func TestAJobWithNoPullRequestHandsItsIssueBackWithTheResult(t *testing.T) {
 	if got := p.linear.stateOf("a1"); got != "s-todo" {
 		t.Fatalf("state = %q", got)
 	}
-	want := "Tsune finished without a pull request: Not enough to go on: which page has the broken toast?\n\nReply here to give it more to go on, and it will run again."
+	want := "Tsune finished without a pull request:\n\nNot enough to go on: which page has the broken toast?\n\nReply here to give it more to go on, and it will run again."
 	if got := p.linear.news("a1"); len(got) != 1 || got[0] != want {
 		t.Fatalf("comments = %q", got)
 	}
@@ -788,7 +788,7 @@ func TestNoChangeRerunAfterEndedPRReturnsIssueWithoutRelinkingOldPR(t *testing.T
 				t.Fatalf("issue state = %q, want s-todo (returned)", got)
 			}
 			got := p.linear.news("a1")[before:]
-			want := "Tsune finished without a pull request: Nothing to change\n\nReply here to give it more to go on, and it will run again."
+			want := "Tsune finished without a pull request:\n\nNothing to change\n\nReply here to give it more to go on, and it will run again."
 			if len(got) != 1 || got[0] != want {
 				t.Fatalf("comments after no_change reply = %v, want [%q]", got, want)
 			}
