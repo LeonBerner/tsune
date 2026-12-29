@@ -72,7 +72,8 @@ EVERYTHING = {
 # step and the update of the binary.
 MACOS = (
     "api/runner/sdk/", "cmd/tsune/", "internal/agentrunner/", "internal/dockerrunner/", "internal/egress/",
-    "internal/metrics/prometheus/", "internal/runner/", "internal/runnerconfig/", "internal/sandbox/", "internal/updater/",
+    "internal/harness/", "internal/metrics/prometheus/", "internal/runner/", "internal/runnerconfig/", "internal/sandbox/",
+    "internal/updater/",
 )
 
 # The macOS job of a pull request also tests the commands and the screens, with the terminal of their tests. They
