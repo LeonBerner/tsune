@@ -31,16 +31,7 @@ func TestEachRecipeLoadsInAnEmptyFolderAsTheGuideInstallsIt(t *testing.T) {
 	guide := readDoc(t, "recipes.md")
 	for _, recipe := range recipes {
 		t.Run(recipe.pipeline, func(t *testing.T) {
-			directory := t.TempDir()
-			install := strings.ReplaceAll(blockAfter(t, guide, recipe.heading, "sh"), "<source>", repoRoot(t))
-			command := exec.CommandContext(t.Context(), "/bin/sh", "-e", "-c", install)
-			command.Dir = directory
-			command.Env = []string{"PATH=/usr/bin:/bin"}
-			if output, err := command.CombinedOutput(); err != nil {
-				t.Fatalf("%v: %s\n%s", err, output, install)
-			}
-
-			loaded := loadAsSetupCheck(t, directory, recipe.pipeline)
+			loaded := loadAsSetupCheck(t, installInAnEmptyFolder(t, blockAfter(t, guide, recipe.heading, "sh")), recipe.pipeline)
 			if !slices.Equal(loaded.Folder.Adds, recipe.files) || len(loaded.Folder.Replaces) != 0 {
 				t.Errorf("the folder adds %v and replaces %v, want it to add only %v", loaded.Folder.Adds, loaded.Folder.Replaces, recipe.files)
 			}
@@ -52,6 +43,29 @@ func TestEachRecipeLoadsInAnEmptyFolderAsTheGuideInstallsIt(t *testing.T) {
 			requireCoreForTheAgentsThatFollowIt(t, loaded)
 		})
 	}
+}
+
+func TestTheTemplateLoadsInAnEmptyFolderAsTheGuideInstallsIt(t *testing.T) {
+	guide := readDoc(t, "agents-and-skills.md")
+	loaded := loadAsSetupCheck(t, installInAnEmptyFolder(t, blockAfter(t, guide, "## Use our way of working", "sh")), "default")
+	want := []string{"agents/implement.md", "agents/publish.md", "pipelines/default.yaml"}
+	if !slices.Equal(loaded.Folder.Replaces, want) || len(loaded.Folder.Adds) != 0 {
+		t.Errorf("the folder adds %v and replaces %v, want it to replace only %v", loaded.Folder.Adds, loaded.Folder.Replaces, want)
+	}
+	requireCoreForTheAgentsThatFollowIt(t, loaded)
+}
+
+func installInAnEmptyFolder(t *testing.T, commands string) string {
+	t.Helper()
+	directory := t.TempDir()
+	commands = strings.ReplaceAll(commands, "<source>", repoRoot(t))
+	command := exec.CommandContext(t.Context(), "/bin/sh", "-e", "-c", commands)
+	command.Dir = directory
+	command.Env = []string{"PATH=/usr/bin:/bin"}
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s\n%s", err, output, commands)
+	}
+	return directory
 }
 
 func TestEveryFileInTheRecipesFolderBelongsToATestedRecipe(t *testing.T) {

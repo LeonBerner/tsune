@@ -124,12 +124,11 @@ repository. The template [`templates/playbooks/`](../templates/playbooks) has ou
 - Its `publish` agent also shows the pieces of the plan and the verdict of a review in the pull request.
 - Its `default` pipeline is the built-in one, but the step `implement` names the skill `core`.
 
-1. In the configuration directory, copy the template. `<source>` is a checkout of the Tsune repository, and
-   `-n` keeps each file that you already have. If it keeps one, `cp` can end with exit code 1:
+1. In the [factory directory](factory.md), which is normally `~/.tsune`, copy the template. `<source>` is a checkout of
+   the Tsune repository, and `-n` keeps each file that you already have. If it keeps one, `cp` can end with exit code 1:
 
    ```sh
-   mkdir -p factory
-   cp -Rn <source>/templates/playbooks/. factory/
+   cp -Rn <source>/templates/playbooks/. .
    ```
 
 2. If you already have `agents/implement.md` or `agents/publish.md`, put the prompt of the template under your own
