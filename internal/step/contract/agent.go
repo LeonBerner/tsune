@@ -48,6 +48,13 @@ func ParseAgent(name, body string) (Agent, error) {
 	if err := decoder.Decode(&settings); err != nil && !errors.Is(err, io.EOF) {
 		return Agent{}, fmt.Errorf("front matter: %w", err)
 	}
+	if _, ok := lookupHarness(settings.Harness); !ok {
+		names := make([]string, 0, len(harnesses))
+		for _, each := range harnesses {
+			names = append(names, each.Name)
+		}
+		return Agent{}, unknownHarness(settings.Harness, names)
+	}
 	agent, err := NewAgent(name, agentFileOptions(settings), prompt)
 	if err != nil {
 		return Agent{}, err
@@ -72,11 +79,7 @@ func ParseAgent(name, body string) (Agent, error) {
 // NewAgent is an agent with no program of its own. One on a harness that NeedsCommand cannot run.
 func NewAgent(name string, options AgentOptions, prompt string) (Agent, error) {
 	if _, ok := lookupHarness(options.Harness); !ok {
-		names := make([]string, 0, len(harnesses))
-		for _, each := range harnesses {
-			names = append(names, each.Name)
-		}
-		return Agent{}, OptionError{Rule: "harness must be one of " + strings.Join(names, ", "), Value: options.Harness}
+		return Agent{}, unknownHarness(options.Harness, HarnessNames())
 	}
 	if err := validateForHarness(options); err != nil {
 		return Agent{}, err
@@ -85,4 +88,8 @@ func NewAgent(name string, options AgentOptions, prompt string) (Agent, error) {
 		return Agent{}, errors.New("the prompt after the front matter is empty")
 	}
 	return Agent{Name: name, AgentOptions: options, Prompt: strings.TrimSpace(prompt)}, nil
+}
+
+func unknownHarness(name string, known []string) error {
+	return OptionError{Rule: "harness must be one of " + strings.Join(known, ", "), Value: name}
 }

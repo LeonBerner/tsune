@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -67,6 +68,16 @@ func TestParseAgentRejectsBadFiles(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, test.want)
 			}
 		})
+	}
+}
+
+func TestOnlyAnAgentFileOffersTheHarnessThatNeedsAProgram(t *testing.T) {
+	for _, harness := range []string{"", "gemini"} {
+		_, err := NewAgent("a", AgentOptions{Harness: harness}, "Review.")
+		option, ok := errors.AsType[OptionError](err)
+		if !ok || option.Rule != "harness must be one of agy, claude, codex, pi" || option.Value != harness {
+			t.Errorf("the error for %q is %v, want the harnesses that need no program", harness, err)
+		}
 	}
 }
 
