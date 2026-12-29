@@ -186,6 +186,13 @@ func isLinkBoundary(b byte) bool {
 	return strings.IndexByte(" \t\n([<\"'`*_", b) >= 0
 }
 
+// addCost adds what the harness reported for the tokens that u has. A harness reports 0 for a model that it has no price
+// for, so tokens at no cost are not free.
+func (u *Usage) addCost(dollars float64) {
+	u.Cost += dollars
+	u.CostUnknown = u.Cost == 0 && u.Tokens > 0
+}
+
 func (u Usage) plus(more Usage) *Usage {
 	sum := u
 	sum.Tokens += more.Tokens

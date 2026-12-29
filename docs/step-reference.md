@@ -299,8 +299,10 @@ runner writes them under `$TSUNE_DIR`.
 file name. Nothing that a step writes can stand in for `tsune`. Under the
 [local sandbox](sandbox.md), steps can read these files but not change them.
 
-A run can also carry agents and skills of the repository, in `$TSUNE_DIR/repository/`. No job uses this yet. Only the
-work steps look there. Another step can list the folder, but nothing that Tsune gives it names the folder.
+A run can also carry agents and skills of the repository, in `$TSUNE_DIR/repository/`. No job uses this yet, so the
+folder is empty. Each run has it, so do not use this name for a file of your own. Only the work steps look there. Another
+step can list the files, but nothing that Tsune gives it names the folder.
+
 A step of a repository can also name a skill of yours that none of your steps names. Each run of the job then carries
 that skill, also the merge gate run.
 
@@ -324,7 +326,7 @@ Finished after 12 turns in 3m10s, $0.42
 - An agent with no `model:` shows the model that its harness said it started with.
 
 `tsune agent` also records the tokens and cost that the agent reports, so the job page and
-Insights can count them. Codex and agy report tokens but no cost, and so does Pi for a model that it has no price
-for. An [`acp` agent](agents-and-skills.md#run-any-agent-that-speaks-acp) can report neither. `tsune agent` prices the
-tokens of such an agent from [`prices.yaml`](budgets.md#prices), if it has a price for the model.
+Insights can count them. Codex and agy report tokens but no cost, and so do Claude Code and Pi for a model that
+they have no price for. An [`acp` agent](agents-and-skills.md#run-any-agent-that-speaks-acp) can report neither.
+`tsune agent` prices the tokens of such an agent from [`prices.yaml`](budgets.md#prices), if it has a price for the model.
 If not, its step shows the cost as not reported, and a total that leaves it out ends in `+`.

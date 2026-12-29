@@ -38,8 +38,8 @@ pipeline's, unit by unit. A unit that it leaves out keeps the pipeline's.
 
 ## Price a model
 
-Claude Code reports what an agent cost, and Pi does so for each model that it has a price for. Codex and agy report
-only the tokens. An [`acp` agent](agents-and-skills.md#run-any-agent-that-speaks-acp) reports a cost only if its
+Claude Code and Pi report what an agent cost, for each model that they have a price for. Codex and agy report only the
+tokens. An [`acp` agent](agents-and-skills.md#run-any-agent-that-speaks-acp) reports a cost only if its
 adapter does.
 
 1. Add the model to `~/.tsune/prices.yaml`, under the model name that its harness reports:
@@ -142,9 +142,9 @@ read from the provider's cache at `cached_input`, the rest of the input at `inpu
 at `output`. A cost that the harness reported always stands, and the table never changes it. The
 step log's last line still says what the agent itself reported.
 
-Pi reports a cost of 0 for a model that it has no price for. So tokens with a total cost of 0 from Pi are an unknown
-cost, and `prices.yaml` applies. A cap in dollars can then stop the Pi agent while it works. If the total of Pi is above
-0, it stands.
+Claude Code and Pi can report a cost of 0 for a model that they have no price for. So tokens with a total cost of 0 are
+an unknown cost, and `prices.yaml` applies. A cap in dollars can then stop the agent when it reports its usage. If the
+total is above 0, it stands.
 
 Prices are part of the factory that a run keeps when it is queued. A reload never reprices a run
 that waits.

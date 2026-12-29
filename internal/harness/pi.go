@@ -94,9 +94,7 @@ func formatPi(r io.Reader, w io.Writer, cwd string, meter Meter, now func() time
 			*usage.Input += u.Input + u.CacheRead + u.CacheWrite
 			*usage.CachedInput += u.CacheRead
 			*usage.Output += u.Output
-			usage.Cost += u.Cost.Total
-			// Pi reports a cost of 0 for a model that it has no price for.
-			usage.CostUnknown = usage.Cost == 0 && usage.Tokens > 0
+			usage.addCost(u.Cost.Total)
 			metered(meter, usage)
 			var lines []string
 			for _, block := range e.Message.Content {
