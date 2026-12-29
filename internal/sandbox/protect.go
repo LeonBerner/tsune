@@ -169,6 +169,21 @@ func (o Options) Conflict(folder string) string {
 	return conflict(folder, o.Protect, "which the runner closes to every step")
 }
 
+// ChangedThrough gives the path of Write through which a step can change path or a part of it, or nothing.
+func (o Options) ChangedThrough(path string) string {
+	changeable := NewChangeable(o.Write)
+	if folder := changeable.Folder(path); folder != "" {
+		return folder
+	}
+	path, _, _ = Follow(path)
+	for _, folder := range changeable.folders {
+		if holds(path, folder) {
+			return folder
+		}
+	}
+	return ""
+}
+
 func conflict(folder string, paths []string, reason string) string {
 	folder, _, _ = Follow(folder)
 	for _, path := range named(paths) {

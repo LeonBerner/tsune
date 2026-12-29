@@ -229,3 +229,17 @@ func TestACheckOfTheRunnerMakesNoWriteFolder(t *testing.T) {
 	}
 	wantAll(t, output, "sandbox.write", n.path("work"), "when it starts", "no forge is configured")
 }
+
+func TestACheckOfTheRunnerRefusesALoginThatAStepCanChange(t *testing.T) {
+	n := newNamedFolders(t, nil, nil)
+	skills := filepath.Join(os.Getenv("HOME"), ".claude", "skills")
+	if err := os.MkdirAll(skills, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeConfigFile(t, n.folder, "runner.yaml", "login: {copy: [.claude/skills]}\n"+sandboxedRunnerBody+"  write: ["+filepath.Dir(skills)+"]\n")
+	code, output := run(t, "runner", "check", "--config", n.config, "--repo", "127.0.0.1:1/owner/repo")
+	if code == 0 {
+		t.Error("the check passed")
+	}
+	wantAll(t, output, "login.copy", ".claude/skills", "sandbox.write", filepath.Dir(skills))
+}

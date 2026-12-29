@@ -18,7 +18,7 @@ type HomeSeed struct {
 
 // Claude Code and agy keep their logins in the macOS keychain, and take a token
 // from the runner's environment instead (docs/credentials.md).
-var loginFiles = []string{
+var LoginFiles = []string{
 	".codex/auth.json",
 	".pi/agent/auth.json",
 }
@@ -33,7 +33,7 @@ func seedHome(seed HomeSeed, home string) error {
 		return fmt.Errorf("login: find the user's home directory: %w", err)
 	}
 	budget := int64(maxSeedBytes)
-	for _, relative := range loginFiles {
+	for _, relative := range LoginFiles {
 		if err := copyFromHome(from, home, relative, &budget); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("login: copy ~/%s: %w", relative, err)
 		}

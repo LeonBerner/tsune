@@ -96,10 +96,8 @@ func NewLocal(runnerConfig Settings, log io.Writer) (_ *Local, err error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, path := range runnerConfig.Login.Copy {
-			if conflict := options.Conflict(filepath.Join(options.Home, path)); conflict != "" {
-				return nil, fmt.Errorf("login.copy: %s. Name another path", conflict)
-			}
+		if err := runnerConfig.Login.checkCopies(options); err != nil {
+			return nil, err
 		}
 		if options.Network, err = runnerConfig.network(listener.Addr()); err != nil {
 			return nil, err

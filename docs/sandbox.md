@@ -403,6 +403,8 @@ The runner looks for these links when it starts. If you add one, restart the run
 | --- | --- |
 | `sandbox.write` has a folder around a protected path, or a path in one | It does not start. Name another folder |
 | `login.copy` has a folder around a protected path, or a path in one | It does not start, because a step can read the copy. Name another path |
+| `login.copy` has a path in a folder of `sandbox.write`, or a folder around one | It does not start, because a step can change the path while the runner copies it. Remove one of the two |
+| `login` is on, and `sandbox.write` has `~/.codex`, `~/.pi` or `~/.pi/agent`, or a login file in one | It does not start, for the same reason. Name a folder beside the login file |
 | `sandbox.read` has a protected path, or a path in one | It starts and prints a warning. The path stays closed |
 | `sandbox.read` has a folder around a protected path | It starts. A step can read the rest of the folder |
 
