@@ -26,7 +26,7 @@ func projectPlane(t *testing.T) *planetest.Plane {
 	t.Helper()
 	github, forgejo := forgetest.New(), forgetest.New()
 	forgejo.SetAccount(forge.Account{ID: "9", Login: "tsune"})
-	forgejo.SetAccess(forgejoHost+"/owner/app", forge.Access{DefaultBranch: "main"})
+	forgejo.Hide(forgejoHost + "/owner/hidden")
 	return planetest.Start(t, planetest.Options{
 		Config: func(settings *config.Config) {
 			settings.Forges = []config.Forge{{Host: forgejoHost, Kind: config.ForgeKindForgejo, Handle: "tsune", APIURL: "https://forgejo.test/api/v1", Token: "forgejo-token"}}

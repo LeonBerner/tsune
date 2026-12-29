@@ -282,7 +282,19 @@ case "$method $endpoint" in
   # with $expression reads a file's text, and one with $ref reads a commit
   # and the entry at each $pN.
   remote=$(cat "$dir/remote" 2>/dev/null)
-  if [ -z "$remote" ]; then echo '{"data":{"repository":{"object":null}}}'; exit 0; fi
+  if [ -z "$remote" ]; then
+    # With no remote, the default branch has one commit with no files.
+    empty=e000000000000000000000000000000000000000
+    case "$(field ref)" in refs/heads/main|$empty) ;; *) echo '{"data":{"repository":{"object":null}}}'; exit 0;; esac
+    object="\"oid\":\"$empty\""
+    errors=
+    for name in $(printf '%s' "$fields" | sed -n 's/^\(p[0-9]*\)=.*/\1/p'); do
+      object="$object,\"$name\":null"
+      errors="$errors${errors:+,}{\"type\":\"NOT_FOUND\",\"path\":[\"repository\",\"object\",\"$name\"],\"message\":\"Could not resolve file.\"}"
+    done
+    printf '{"data":{"repository":{"object":{%s}}},"errors":[%s]}\n' "$object" "$errors"
+    echo 'gh: Could not resolve file.' >&2; exit 1
+  fi
   repo() { git --git-dir "$remote" --literal-pathspecs "$@"; }
   # A query with $bN reads the text of blobs. GitHub has no text for a binary
   # one, and does not send bytes that are not UTF-8 as they are.

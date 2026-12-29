@@ -30,14 +30,13 @@ func (f *Forge) SetMode(repo, commit, path, mode string) {
 	f.modes[ref(repo).String()+" "+commit+" "+path] = mode
 }
 
+// EmptyCommit has no files. A default branch that no test set is at this commit.
+const EmptyCommit = "e000000000000000000000000000000000000000"
+
 // SetBranch removes the branch when commit is empty.
 func (f *Forge) SetBranch(repo, branch, commit string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if commit == "" {
-		delete(f.heads, ref(repo).String()+" "+branch)
-		return
-	}
 	f.heads[ref(repo).String()+" "+branch] = commit
 }
 
@@ -54,14 +53,17 @@ func (f *Forge) BranchExists(ctx context.Context, repo forge.RepoRef, name strin
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	_, ok := f.heads[repo.String()+" "+name]
-	return ok, nil
+	return f.heads[repo.String()+" "+name] != "", nil
 }
 
 // Git reads a short name as a tag before it reads it as a branch.
 func (f *Forge) resolve(repo forge.RepoRef, at string) string {
 	if branch, full := strings.CutPrefix(at, "refs/heads/"); full {
-		return f.heads[repo.String()+" "+branch]
+		head, set := f.heads[repo.String()+" "+branch]
+		if !set && branch == f.accessOf(repo).DefaultBranch {
+			return EmptyCommit
+		}
+		return head
 	}
 	return cmp.Or(f.tags[repo.String()+" "+at], f.heads[repo.String()+" "+at], at)
 }
@@ -69,7 +71,7 @@ func (f *Forge) resolve(repo forge.RepoRef, at string) string {
 func (f *Forge) tree(repo forge.RepoRef, at string) (string, map[string]string, error) {
 	commit := f.resolve(repo, at)
 	files, ok := f.trees[repo.String()+" "+commit]
-	if !ok {
+	if !ok && commit != EmptyCommit {
 		return "", nil, notFound("commit " + at + " of " + repo.String())
 	}
 	return commit, files, nil
@@ -99,6 +101,9 @@ func blobID(content string) string {
 }
 
 func (f *Forge) Folder(ctx context.Context, repo forge.RepoRef, at, path string) (string, map[string][]byte, error) {
+	if err := f.readRepository(ctx, RepositoryRead{Call: "Folder", Repo: repo.String(), Ref: at, Path: path}); err != nil {
+		return "", nil, err
+	}
 	if f.FolderFunc != nil {
 		return f.FolderFunc(ctx, repo, at, path)
 	}

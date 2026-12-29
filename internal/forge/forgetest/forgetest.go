@@ -61,7 +61,9 @@ type Forge struct {
 	FolderFunc       func(ctx context.Context, repo forge.RepoRef, ref, path string) (string, map[string][]byte, error)
 	CompareFunc      func(ctx context.Context, repo forge.RepoRef, number int, head string) (forge.Comparison, error)
 	BranchExistsFunc func(ctx context.Context, repo forge.RepoRef, name string) (bool, error)
-	Steps            forge.Endpoint
+	// OnRead runs before each answer of Access and Folder, and an error of it is the answer.
+	OnRead func(ctx context.Context, read RepositoryRead) error
+	Steps  forge.Endpoint
 
 	mu          sync.Mutex
 	prs         map[string]forge.PR
@@ -80,6 +82,32 @@ type Forge struct {
 	modes       map[string]string
 	heads       map[string]string
 	tags        map[string]string
+	hidden      map[string]bool
+	reads       []RepositoryRead
+}
+
+// RepositoryRead is a call of Access or Folder.
+type RepositoryRead struct{ Call, Repo, Ref, Path string }
+
+// RepositoryReads are the calls of Access and Folder, in order.
+func (f *Forge) RepositoryReads() []RepositoryRead {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.reads)
+}
+
+func (f *Forge) readRepository(ctx context.Context, read RepositoryRead) error {
+	f.mu.Lock()
+	f.reads = append(f.reads, read)
+	hidden := f.hidden[read.Repo]
+	f.mu.Unlock()
+	if hidden {
+		return notFound("repository " + read.Repo)
+	}
+	if f.OnRead == nil {
+		return nil
+	}
+	return f.OnRead(ctx, read)
 }
 
 var _ forge.Forge = (*Forge)(nil)
@@ -90,6 +118,7 @@ func New() *Forge {
 		modes:       map[string]string{},
 		heads:       map[string]string{},
 		tags:        map[string]string{},
+		hidden:      map[string]bool{},
 		prs:         map[string]forge.PR{},
 		pulls:       map[string]*Pull{},
 		reviews:     map[string][]forge.Review{},
@@ -173,6 +202,13 @@ func (f *Forge) SetAccess(repo string, access forge.Access) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.access[ref(repo).String()] = access
+}
+
+// Hide makes a repository one that the account cannot see.
+func (f *Forge) Hide(repo string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.hidden[ref(repo).String()] = true
 }
 
 func (f *Forge) Comments() []Comment {
@@ -498,14 +534,21 @@ func (f *Forge) Issue(_ context.Context, repo forge.RepoRef, number int) (forge.
 	return issue, nil
 }
 
-func (f *Forge) Access(_ context.Context, repo forge.RepoRef) (forge.Access, error) {
+// Access answers for a repository that no test set too, so a job in it can read its files.
+func (f *Forge) Access(ctx context.Context, repo forge.RepoRef) (forge.Access, error) {
+	if err := f.readRepository(ctx, RepositoryRead{Call: "Access", Repo: repo.String()}); err != nil {
+		return forge.Access{}, err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	access, ok := f.access[repo.String()]
-	if !ok {
-		return forge.Access{}, notFound("repository " + repo.String())
+	return f.accessOf(repo), nil
+}
+
+func (f *Forge) accessOf(repo forge.RepoRef) forge.Access {
+	if access, ok := f.access[repo.String()]; ok {
+		return access
 	}
-	return access, nil
+	return forge.Access{DefaultBranch: "main"}
 }
 
 func (f *Forge) StepToken(ctx context.Context, repo forge.RepoRef, scope forge.TokenScope) (string, error) {
