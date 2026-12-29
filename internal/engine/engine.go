@@ -216,7 +216,7 @@ func (e *Engine) queueNextRun(ctx context.Context, job record.Job) error {
 		snapshot = e.Snapshots.ForRun(cfg.hash, cfg.body)
 	}
 	part := pipeline.BeforeMergeGate()
-	_, err = e.Store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, snapshot, e.queueTimeout(pipeline), stepList(part))
+	_, err = e.Store.QueueRun(ctx, job.ID, runnerv1.StepsHarness, snapshot, e.queueTimeout(pipeline), stepList(part), "")
 	if left, ok := errors.AsType[*jobs.GateLeftOutError](err); ok {
 		return e.startRefused(ctx, job, part, left)
 	}

@@ -30,7 +30,7 @@ func stepList(text string) []jobs.Step {
 
 func queueWith(t *testing.T, store *Store, jobID, steps string) record.Run {
 	t.Helper()
-	run, err := store.QueueRun(t.Context(), jobID, runnerv1.StepsHarness, nil, 0, stepList(steps))
+	run, err := store.QueueRun(t.Context(), jobID, runnerv1.StepsHarness, nil, 0, stepList(steps), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func openPull(t *testing.T, store *Store, run record.Run) record.Job {
 
 func refusedStart(t *testing.T, store *Store, jobID, steps string, want jobs.GateLeftOutError) {
 	t.Helper()
-	run, err := store.QueueRun(t.Context(), jobID, runnerv1.StepsHarness, nil, 0, stepList(steps))
+	run, err := store.QueueRun(t.Context(), jobID, runnerv1.StepsHarness, nil, 0, stepList(steps), "")
 	if left, ok := errors.AsType[*jobs.GateLeftOutError](err); !ok || *left != want {
 		t.Fatalf("a run with %q = %+v, %v, want it refused with %+v", steps, run, err, want)
 	}
@@ -136,7 +136,7 @@ func TestARefusedStartChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, history := reload(t, store, job.ID), runsOf(t, store, job.ID)
-	_, err := store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, saved.ForRun("new-hash", []byte("body")), 0, stepList(newGate))
+	_, err := store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, saved.ForRun("new-hash", []byte("body")), 0, stepList(newGate), "")
 	left, ok := errors.AsType[*jobs.GateLeftOutError](err)
 	if want := (jobs.GateLeftOutError{Kind: jobs.PipelineChanged, Gate: "new", Step: "new"}); !ok || *left != want {
 		t.Fatalf("err = %v, want %+v", err, want)
@@ -331,7 +331,7 @@ func TestARunWithNoStepsCoversNoGate(t *testing.T) {
 					t.Errorf("run = %+v, want it at %s", again, test.from)
 				}
 			default:
-				_, err := store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, nil, 0, stepList(twoGates))
+				_, err := store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, nil, 0, stepList(twoGates), "")
 				if _, left := errors.AsType[*jobs.GateLeftOutError](err); err == nil || left {
 					t.Errorf("err = %v, want an error of the store", err)
 				}

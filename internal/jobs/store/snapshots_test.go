@@ -23,7 +23,7 @@ func openStoreWithFactory(t *testing.T) (*Store, *factory.Store) {
 
 func queueSnapshotRun(t *testing.T, store *Store, saved *factory.Store, key, hash string, claim, finish bool) record.Run {
 	t.Helper()
-	run, err := store.QueueRun(t.Context(), createJob(t, store, key).ID, "claude", saved.ForRun(hash, []byte(hash+" body")), 0, nil)
+	run, err := store.QueueRun(t.Context(), createJob(t, store, key).ID, "claude", saved.ForRun(hash, []byte(hash+" body")), 0, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,11 +45,11 @@ func TestFactorySnapshotsAreStoredOnceByHash(t *testing.T) {
 		t.Fatalf("missing snapshot err = %v", err)
 	}
 	body := []byte{0, 1, 2, 'x'}
-	first, err := store.QueueRun(t.Context(), createJob(t, store, "first").ID, "claude", saved.ForRun("abc", body), 0, nil)
+	first, err := store.QueueRun(t.Context(), createJob(t, store, "first").ID, "claude", saved.ForRun("abc", body), 0, nil, "")
 	if err != nil || first.FactorySnapshot != "abc" {
 		t.Fatalf("first = %+v, %v", first, err)
 	}
-	if _, err := store.QueueRun(t.Context(), createJob(t, store, "second").ID, "claude", saved.ForRun("abc", []byte("other")), 0, nil); err != nil {
+	if _, err := store.QueueRun(t.Context(), createJob(t, store, "second").ID, "claude", saved.ForRun("abc", []byte("other")), 0, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	got, err := saved.Snapshot(t.Context(), "abc")
@@ -65,7 +65,7 @@ func (hashOnly) Hash() string { return "abc" }
 func TestASnapshotThatTheStoreCannotKeepIsRefused(t *testing.T) {
 	store, _ := openStoreWithFactory(t)
 	job := createJob(t, store, "first")
-	if _, err := store.QueueRun(t.Context(), job.ID, "claude", hashOnly{}, 0, nil); err == nil || !strings.Contains(err.Error(), "cannot keep factory snapshot") {
+	if _, err := store.QueueRun(t.Context(), job.ID, "claude", hashOnly{}, 0, nil, ""); err == nil || !strings.Contains(err.Error(), "cannot keep factory snapshot") {
 		t.Fatalf("QueueRun = %v, want the snapshot refused", err)
 	}
 	if _, _, err := store.CreateJob(t.Context(), evalRequest("eval:abc", job.ID, hashOnly{})); err == nil || !strings.Contains(err.Error(), "cannot keep factory snapshot") {
@@ -78,7 +78,7 @@ func TestASnapshotThatTheStoreCannotKeepIsRefused(t *testing.T) {
 
 func TestARunWithNoSnapshotStoresNone(t *testing.T) {
 	store, saved := openStoreWithFactory(t)
-	run, err := store.QueueRun(t.Context(), createJob(t, store, "none").ID, "claude", nil, 0, nil)
+	run, err := store.QueueRun(t.Context(), createJob(t, store, "none").ID, "claude", nil, 0, nil, "")
 	if err != nil || run.FactorySnapshot != "" {
 		t.Fatalf("run = %+v, %v", run, err)
 	}

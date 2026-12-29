@@ -143,7 +143,7 @@ func TestAReloadChangesOnlyTheRunsQueuedAfterIt(t *testing.T) {
 func TestARunWithoutASnapshotUsesTheCurrentFactory(t *testing.T) {
 	e := newSnapshotEngine(t, loadSources(t, sourcesWith(shipPipeline, "rules one")))
 	job := newJob(t, e, record.NewJob{})
-	if _, err := e.Store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, nil, 0, shipSteps); err != nil {
+	if _, err := e.Store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, nil, 0, shipSteps, ""); err != nil {
 		t.Fatal(err)
 	}
 	var log strings.Builder
@@ -160,7 +160,7 @@ func TestARunWithoutASnapshotUsesTheCurrentFactory(t *testing.T) {
 func TestARunWhoseSnapshotIsUnreadableUsesTheCurrentFactory(t *testing.T) {
 	e := newSnapshotEngine(t, loadSources(t, sourcesWith(shipPipeline, "rules one")))
 	job := newJob(t, e, record.NewJob{})
-	if _, err := e.Store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, e.Snapshots.ForRun("no-such-hash", []byte("not a snapshot")), 0, shipSteps); err != nil {
+	if _, err := e.Store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, e.Snapshots.ForRun("no-such-hash", []byte("not a snapshot")), 0, shipSteps, ""); err != nil {
 		t.Fatal(err)
 	}
 	var log strings.Builder

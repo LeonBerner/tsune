@@ -15,7 +15,7 @@ func TestARunNoRunnerTookInTimeFailsItsJobAndTellsItsTracker(t *testing.T) {
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	store.SetClock(func() time.Time { return now })
 	job := trackerJob(t, store, "issue-1")
-	run, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 30*time.Minute, nil)
+	run, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 30*time.Minute, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestARunNoRunnerTookInTimeFailsItsJobAndTellsItsTracker(t *testing.T) {
 func TestAClaimedRunCannotTimeOutInTheQueue(t *testing.T) {
 	store := openStore(t)
 	job := createJob(t, store, "api:1")
-	run, err := store.QueueRun(t.Context(), job.ID, "claude", nil, time.Minute, nil)
+	run, err := store.QueueRun(t.Context(), job.ID, "claude", nil, time.Minute, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}

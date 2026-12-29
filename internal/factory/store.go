@@ -11,6 +11,7 @@ import (
 
 var (
 	ErrNotFound         = errors.New("not found")
+	ErrDamaged          = errors.New("damaged")
 	ErrAutomationExists = errors.New("an automation with this name already exists")
 )
 

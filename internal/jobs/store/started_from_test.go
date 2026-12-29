@@ -150,7 +150,7 @@ func TestARunThatEndsBeforeItsFirstStepLeavesTheChangeThatItStartedFrom(t *testi
 				if end != nil {
 					end(t, store, change.start(t))
 				} else {
-					queued, err := store.QueueRun(t.Context(), change.job.ID, "claude", nil, time.Minute, resumeSteps(t, store, change.job.ID))
+					queued, err := store.QueueRun(t.Context(), change.job.ID, "claude", nil, time.Minute, resumeSteps(t, store, change.job.ID), "")
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -248,7 +248,7 @@ func TestRetentionCountsFromTheRunThatLeftTheChange(t *testing.T) {
 	store.SetClock(func() time.Time { return now })
 	change := approvedChange(t, store)
 	now = now.Add(DefaultCheckpointRetention + time.Hour)
-	run, err := store.QueueRun(t.Context(), change.job.ID, "claude", nil, 0, resumeSteps(t, store, change.job.ID))
+	run, err := store.QueueRun(t.Context(), change.job.ID, "claude", nil, 0, resumeSteps(t, store, change.job.ID), "")
 	if err != nil {
 		t.Fatal(err)
 	}

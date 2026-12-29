@@ -53,7 +53,7 @@ func finishedJobOf(t *testing.T, intake *Intake, key, pipeline, base string) rec
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := intake.Store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, nil, 0, nil); err != nil {
+	if _, err := intake.Store.QueueRun(t.Context(), job.ID, runnerv1.StepsHarness, nil, 0, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	claim, err := intake.Store.ClaimRun(t.Context(), "runner", []string{runnerv1.StepsHarness}, time.Now().Add(time.Hour), nil, nil)
