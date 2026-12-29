@@ -86,7 +86,7 @@ func yamlProblems(err error, linesBefore int) []string {
 	return problems
 }
 
-// notPlain finds what can hide a key or a value from a reader: an alias, a merge key, a tag or a key that is no text.
+// notPlain finds what can hide a key or a value from a reader, such as an alias, a merge key or a tag.
 // It does not follow an alias, so it visits each node once.
 func notPlain(node *yaml.Node, linesBefore, depth int) string {
 	line := node.Line + linesBefore

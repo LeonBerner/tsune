@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -12,8 +13,9 @@ import (
 )
 
 const (
-	maxRepositoryName = 100
-	maxRepositoryPath = 1024
+	maxRepositoryName   = 100
+	maxRepositoryPath   = 512
+	maxRepositoryLevels = 10
 )
 
 // repository has the files of a repository by what they define. All paths are sorted.
@@ -71,7 +73,22 @@ func skillNameProblem(name string) string {
 	if problem := lengthProblem(name); problem != "" || !strings.Contains(name, "/") && runnerv1.FilePath.MatchString(skillFileOf(name)) {
 		return problem
 	}
-	return "the name " + shown(name) + " of a skill must have only letters, digits, dots, - and _, and start with a letter or a digit"
+	return "the name " + shown(name) + " of a skill must have only letters, digits, - and _, and single dots, and start with a letter or a digit"
+}
+
+// pathProblem looks at the length first, so the other rules read no long path.
+func pathProblem(file string) string {
+	switch {
+	case len(file) > maxRepositoryPath:
+		return fmt.Sprintf("the path has more than %d bytes", maxRepositoryPath)
+	case strings.Count(file, "/") >= maxRepositoryLevels:
+		return fmt.Sprintf("the path has more than %d levels", maxRepositoryLevels)
+	case !runnerv1.FilePath.MatchString(file):
+		return "each name in the path must have only letters, digits, - and _, and single dots, and start with a letter or a digit"
+	case slices.ContainsFunc(strings.Split(file, "/"), func(name string) bool { return len(name) > maxRepositoryName }):
+		return fmt.Sprintf("a name in the path has more than %d characters", maxRepositoryName)
+	}
+	return ""
 }
 
 func lengthProblem(name string) string {
@@ -83,6 +100,10 @@ func lengthProblem(name string) string {
 
 func (r *repository) agent(name string, found *findings) contract.Agent {
 	file := ofRepository(r.agents[name])
+	if strings.Contains(r.files[r.agents[name]], "\x00") {
+		found.add("%s: %s", file, notText)
+		return contract.Agent{}
+	}
 	if problem := nameProblem(name); problem != "" {
 		found.add("%s: %s", file, problem)
 		return contract.Agent{}
@@ -111,9 +132,14 @@ func (r *repository) agent(name string, found *findings) contract.Agent {
 	return agent
 }
 
+const notText = "it has a NUL byte, so it is not a text"
+
 const noProgram = "a repository cannot use the harness acp, because it runs a program that the repository would name"
 
 func skillProblems(folder, body string) []string {
+	if strings.Contains(body, "\x00") {
+		return []string{notText}
+	}
 	front, err := splitSkill(body)
 	if err != nil {
 		return []string{withoutValues(err)}
@@ -148,20 +174,11 @@ func (r *repository) checkSkill(folder string, ofPerson map[string]bool, found *
 		own := target == folder || strings.HasPrefix(target, folder+"/")
 		return r.targets[target] || !own && ofPerson[target]
 	}
-	folded := map[string]string{}
-	for _, file := range r.skills[folder] {
-		if len(file) > maxRepositoryPath || !runnerv1.FilePath.MatchString(file) {
-			found.add("%s: the path must have at most %d characters, and each name in it only letters, digits, dots, - and _, with a letter or a digit first", ofRepository(file), maxRepositoryPath)
-			continue
-		}
-		if other, taken := folded[strings.ToLower(file)]; taken {
-			found.add("%s and %s differ only in case: rename or remove one of them", ofRepository(other), ofRepository(file))
-		}
-		folded[strings.ToLower(file)] = file
+	for _, file := range checkPaths(r.skills[folder], found) {
 		if path.Ext(file) != ".md" {
 			continue
 		}
-		for _, broken := range brokenLinks(strings.TrimPrefix(file, skillsKind.directory+"/"), r.files[file], inside) {
+		for broken := range brokenLinks(strings.TrimPrefix(file, skillsKind.directory+"/"), r.files[file], inside) {
 			if broken.leaves {
 				found.add("%s: line %d has a link that leaves %s/: link only to files in it", ofRepository(file), broken.line, skillsKind.directory)
 			} else {
@@ -169,4 +186,31 @@ func (r *repository) checkSkill(folder string, ofPerson map[string]bool, found *
 			}
 		}
 	}
+}
+
+// checkPaths gives the files with a good path. A Mac takes two names that differ only in case for the same one.
+func checkPaths(files []string, found *findings) []string {
+	var good []string
+	folded, folders := map[string]string{}, map[string]string{}
+	for _, file := range files {
+		if problem := pathProblem(file); problem != "" {
+			found.add("%s: %s", ofRepository(file), problem)
+			continue
+		}
+		good = append(good, file)
+		lower := strings.ToLower(file)
+		if other, taken := folded[lower]; taken {
+			found.add("%s and %s differ only in case: rename or remove one of them", ofRepository(other), ofRepository(file))
+		}
+		folded[lower] = file
+		for folder := path.Dir(lower); folder != "."; folder = path.Dir(folder) {
+			folders[folder] = file
+		}
+	}
+	for _, file := range good {
+		if below, ok := folders[strings.ToLower(file)]; ok {
+			found.add("%s is a file, and %s needs a folder with this name: rename one of them", ofRepository(file), ofRepository(below))
+		}
+	}
+	return good
 }

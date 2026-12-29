@@ -8,7 +8,7 @@ import (
 )
 
 // checkWorkPart keeps each guardrail out of the steps that a repository can replace.
-func checkWorkPart(work []string, steps []rawStep, mergeGateRun string) error {
+func checkWorkPart(work []string, steps []rawStep, mergeGateRun string, sendBackTo map[string]string) error {
 	indexOf := func(name string) int {
 		return slices.IndexFunc(steps, func(step rawStep) bool { return step.name == name })
 	}
@@ -28,6 +28,14 @@ func checkWorkPart(work []string, steps []rawStep, mergeGateRun string) error {
 			return fmt.Errorf("step %s: work cannot name a step of the merge gate run", name)
 		case i > 0 && at != indexOf(work[i-1])+1:
 			return fmt.Errorf("work: step %s must come directly after step %s, because the steps of the work part follow each other", name, work[i-1])
+		}
+	}
+	if len(work) == 0 || work[0] != steps[0].name {
+		return nil
+	}
+	for _, step := range steps {
+		if target := sendBackTo[step.name]; slices.Contains(work, target) {
+			return fmt.Errorf("step %s: the gate sends a job back to step %s of the work part, so the work part cannot start with %s, the first step of the pipeline", step.name, target, work[0])
 		}
 	}
 	return nil

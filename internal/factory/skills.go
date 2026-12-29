@@ -3,6 +3,7 @@ package factory
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"path"
 	"regexp"
@@ -92,13 +93,16 @@ func checkSkillsSize(skills []string, sources map[string]string) error {
 }
 
 // FilesFor gives what a run of the pipeline carries. It has all agents, because
-// a script can start one by a name that nobody can find before.
+// a script can start one by a name that nobody can find before. It has each skill
+// that the person's own pipeline names, because a step can read a skill of a step
+// that a repository replaced.
 func (f *Factory) FilesFor(pipeline Pipeline) map[string]string {
 	files := maps.Clone(f.Files)
+	steps := slices.Concat(pipeline.Steps, f.Pipelines[pipeline.Name].Steps)
 	maps.DeleteFunc(files, func(file, _ string) bool {
 		relative, ok := strings.CutPrefix(file, skillsKind.directory+"/")
 		folder, _, _ := strings.Cut(relative, "/")
-		return ok && !slices.ContainsFunc(pipeline.Steps, func(step runnerv1.Step) bool { return slices.Contains(step.Skills, folder) })
+		return ok && !slices.ContainsFunc(steps, func(step runnerv1.Step) bool { return slices.Contains(step.Skills, folder) })
 	})
 	return files
 }
@@ -144,7 +148,7 @@ func CheckSkills(files map[string]string) []error {
 	for _, relative := range paths {
 		if path.Ext(relative) == ".md" {
 			body := files[skillsKind.directory+"/"+relative]
-			for _, broken := range brokenLinks(relative, body, func(target string) bool { return inside[target] }) {
+			for broken := range brokenLinks(relative, body, func(target string) bool { return inside[target] }) {
 				place := fmt.Sprintf("%s:%d links to %s", where(relative), broken.line, broken.target)
 				if broken.leaves {
 					problems = append(problems, fmt.Errorf("%s, outside %s/: link only to files in it", place, skillsKind.directory))
@@ -174,32 +178,44 @@ type brokenLink struct {
 	leaves bool
 }
 
-func brokenLinks(relative, body string, inside func(target string) bool) []brokenLink {
-	var broken []brokenLink
-	fenced := false
-	for i, line := range strings.Split(body, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
-			fenced = !fenced
-			continue
-		}
-		if fenced {
-			continue
-		}
-		for _, match := range link.FindAllStringSubmatch(codeSpan.ReplaceAllString(line, ""), -1) {
-			target, _, _ := strings.Cut(match[1], "#")
-			if target == "" || scheme.MatchString(target) {
+// brokenLinks gives one link at a time, because a stranger can write any number of them.
+func brokenLinks(relative, body string, inside func(target string) bool) iter.Seq[brokenLink] {
+	return func(yield func(brokenLink) bool) {
+		fenced, number := false, 0
+		for line := range strings.SplitSeq(body, "\n") {
+			number++
+			if strings.HasPrefix(strings.TrimSpace(line), "```") {
+				fenced = !fenced
 				continue
 			}
-			resolved := path.Join(path.Dir(relative), target)
-			switch {
-			case strings.HasPrefix(target, "/") || resolved == ".." || strings.HasPrefix(resolved, "../"):
-				broken = append(broken, brokenLink{i + 1, match[1], true})
-			case !inside(resolved):
-				broken = append(broken, brokenLink{i + 1, match[1], false})
+			if fenced {
+				continue
+			}
+			for written := range linksIn(codeSpan.ReplaceAllString(line, "")) {
+				target, _, _ := strings.Cut(written, "#")
+				if target == "" || scheme.MatchString(target) {
+					continue
+				}
+				resolved := path.Join(path.Dir(relative), target)
+				leaves := strings.HasPrefix(target, "/") || resolved == ".." || strings.HasPrefix(resolved, "../")
+				if (leaves || !inside(resolved)) && !yield(brokenLink{number, written, leaves}) {
+					return
+				}
 			}
 		}
 	}
-	return broken
+}
+
+func linksIn(line string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for {
+			match := link.FindStringSubmatchIndex(line)
+			if match == nil || !yield(line[match[2]:match[3]]) {
+				return
+			}
+			line = line[match[1]:]
+		}
+	}
 }
 
 func where(relative string) string {

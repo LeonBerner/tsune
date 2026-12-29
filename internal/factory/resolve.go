@@ -392,7 +392,7 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 		if err := validateMergeGateRun(steps, done.mergeGateRun); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		if err := checkWorkPart(done.work, done.steps, done.mergeGateRun); err != nil {
+		if err := checkWorkPart(done.work, done.steps, done.mergeGateRun, sendBackTo); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		pipelines[name] = Pipeline{

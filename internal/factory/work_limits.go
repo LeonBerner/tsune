@@ -34,7 +34,7 @@ func (w *workFiller) share(steps []runnerv1.Step) WorkLimits {
 			tokens = capped(tokens, *budget.Tokens)
 		}
 		if allUSD = allUSD && budget.USD != nil; allUSD {
-			usd += *budget.USD
+			usd = min(usd+*budget.USD, math.MaxFloat64)
 		}
 		allTimed = allTimed && step.TimeoutMillis > 0
 		ownTimeout := time.Duration(step.TimeoutMillis) * time.Millisecond
