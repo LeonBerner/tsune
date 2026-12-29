@@ -212,15 +212,29 @@ def check(tsune, factory):
         command = [tsune, "eval", "start", "--dry-run", "--factory", str(factory)]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if result.returncode != 0:
-        problem = result.stderr.strip()
+        problem = result.stderr.strip() or f"{tsune} ended with exit code {result.returncode} and no text"
         if settings.is_file():
-            problem = json.loads(problem.splitlines()[-1])["error"]["message"]
+            problem = field(problem.splitlines()[-1], "error", "message") or problem
         raise SystemExit(f"tsune does not load {factory}, so there is nothing to measure:\n{problem}")
     print(result.stderr, end="", file=sys.stderr)
     if settings.is_file():
-        used = pathlib.Path(json.loads(result.stdout)["folder"]).resolve()
+        folder = field(result.stdout, "folder")
+        if folder is None:
+            raise SystemExit(f"{tsune} setup check does not name the factory folder of {settings}. It printed:\n{result.stdout.strip()}")
+        used = pathlib.Path(folder).resolve()
         if used != factory:
             raise SystemExit(f"{settings} names the factory folder {used}: pass --factory {used}")
+
+
+def field(text, *names):
+    """Returns the text at names in a JSON object, or None if there is none."""
+    try:
+        value = json.loads(text)
+        for name in names:
+            value = value[name]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return value if isinstance(value, str) else None
 
 
 def as_tsune_reads(top=None):

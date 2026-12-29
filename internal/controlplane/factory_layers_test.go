@@ -327,7 +327,7 @@ func TestAReloadAsksForARestartWhenOnlyTheRunningSettingsNameTheSecret(t *testin
 	files.write(t, "ours/README.md", "")
 	files.configure(t, withSections("server:\n  listen: 127.0.0.1:0\n  factory: ours\n"))
 	r.refuses(t, "server.database: "+files.path("ours/jobs.db"))
-	r.refuses(t, "restart Tsune to use the new settings")
+	r.refuses(t, "The new settings alone are correct, so restart Tsune to use them")
 }
 
 func TestSettingsThatDoNotLoadShowNoFileOfTheFactory(t *testing.T) {

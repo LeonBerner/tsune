@@ -269,6 +269,28 @@ class RunTest(unittest.TestCase):
             self.assertTrue(call.startswith("eval start --dry-run --factory ") and call.endswith(" --folder-only"), call)
 
 
+class CheckTest(unittest.TestCase):
+    """Checks a folder with a config.yaml against a tsune that prints no JSON."""
+
+    def test_a_tsune_that_prints_no_json_shows_its_own_text(self):
+        home = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home)
+        (home / "config.yaml").write_text("", encoding="utf-8")
+        tsune = home / "tsune"
+        for script, want in [
+            ("exit 3", "exit code 3 and no text"),
+            ("echo 'killed by the system' >&2; exit 1", "\nkilled by the system"),
+            ("echo '[]' >&2; exit 1", "\n[]"),
+            ("echo 'factory loads'", "It printed:\nfactory loads"),
+        ]:
+            with self.subTest(script):
+                tsune.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
+                tsune.chmod(0o700)
+                with self.assertRaises(SystemExit) as stopped:
+                    measure_router.check(str(tsune), home)
+                self.assertIn(want, str(stopped.exception))
+
+
 @unittest.skipUnless(shutil.which("go"), "needs go to build tsune")
 class LoadTest(unittest.TestCase):
     """Builds tsune and has it load every variant, as eval start would."""

@@ -59,7 +59,7 @@ func (s *Server) Reload(ctx context.Context) (ReloadResult, error) {
 	if err := folder.CheckPlaces(); err != nil {
 		err = fmt.Errorf("load factory: %w", err)
 		if nextConfig.WrittenFactoryFolder().CheckPlaces() == nil {
-			err = fmt.Errorf("%w. Only the running Tsune still uses this path, so restart Tsune to use the new settings", err)
+			err = fmt.Errorf("%w. The new settings alone are correct, so restart Tsune to use them", err)
 		}
 		return ReloadResult{}, invalidReload(err)
 	}

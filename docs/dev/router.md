@@ -15,9 +15,12 @@ variants of a factory, starts an eval of each over the same jobs, and compares t
 
    It reaches the control plane with `$TSUNE_URL` and `$TSUNE_TOKEN`. For a control plane
    with SQLite that runs from `~/.tsune`, it needs neither. The command lays the folder of `--factory` over the
-   built-in files in `examples/factory`, as Tsune does. To measure your own factory, name its folder, such as `~/.tsune`.
-   From the folder of `config.yaml`, the command copies only the factory files. First it checks the folder as
-   `tsune setup check` does, and it stops if the settings name a secret in the factory.
+   built-in files in `examples/factory`, as Tsune does.
+
+   To measure your own factory, name its folder, such as `~/.tsune`. From the folder of `config.yaml`, the command
+   copies only the factory files. First it checks the folder as `tsune setup check` does, and it stops if the settings
+   name a secret in the factory. Set the variables that `config.yaml` needs, such as the one in `token_env`. Without
+   them, the command stops, or it cannot check a named folder for secrets and only prints a warning.
 3. Read the comparison of the variants.
    If the command stops part of the way, run it again. It starts only the trials that are
    missing, then waits and compares again.
