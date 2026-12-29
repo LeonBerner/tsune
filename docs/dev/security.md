@@ -174,8 +174,9 @@ An earlier step can write anything in the workspace, in `.git` and in the contro
   where it is.
 - `StepProgram` takes `sandbox.write` from `TSUNE_WRITE_FOLDERS`. This stops a program that an earlier step left,
   because the runner gives each step the list. It does not stop the step itself, which can change the variable for a
-  command that it starts, but already has the token. The merge step does not use the variable. The runner takes the
-  folders out of its `PATH` by its own settings.
+  command that it starts, but already has the token.
+- The merge step needs that variable too. The runner takes the folders of `sandbox.write` out of its `PATH`. Only the
+  variable stops a program in another folder of `PATH` that is a link into one of them.
 - Outside of a step, start a program of the runner only from `sandbox.Programs`, which leaves out each folder that a
   step can write. `tsune start` and `tsune runner` call `Settings.TakeOwnEnvironment` before their first program. It
   removes these folders from the `PATH` of the process, and the certificate files that a step can write. Give a step the `PATH` from before, and look for a harness there.
@@ -230,8 +231,8 @@ the other.
 | A sandboxed step reads and writes no protected path, and a runner that would let a step move one does not start | `TestSandboxReadOpensNoProtectedPath` and `TestARunnerDoesNotStartWhenAStepCouldMoveAProtectedPath` in `internal/agentrunner`, `TestAStepReadsNeitherTheSettingsNorTheStateBesideThem` in `internal/cli` |
 | A path in `sandbox.read` or `sandbox.write` stays the one that the person named, also after a new start | `TestAFolderOfTheSandboxStaysTheOneThatThePersonNamed` in `internal/cli`, and for macOS `TestAWriteFolderStaysTheSameWhenAStepExchangesItOrUsesAnotherCase`. For Linux also `TestBubblewrapOpensTheOuterOfTwoWritableFoldersAndHoldsTheInner` in `internal/sandbox` |
 | The runner and `tsune start` start no program that a step can change | `TestTheRunnerStartsNoProgramThatAStepMade` in `internal/agentrunner`, `TestStartTakesNoProgramThatAStepCanChange` in `internal/cli` |
-| The merge step and a command of `tsune` with the forge token start no program that an earlier step left in `sandbox.write` | `TestTheProgramsOfAStepWithATokenComeFromNoWriteFolder` in `internal/runner` |
-| The runner copies no login that a step can change | `TestTheRunnerCopiesNoLoginThatAStepCanChange` in `internal/agentrunner`, `TestACheckOfTheRunnerRefusesALoginThatAStepCanChange` in `internal/cli` |
+| The merge step and a command of `tsune` with the forge token start no program that an earlier step left in `sandbox.write` | `TestTheProgramsOfAStepWithATokenComeFromNoWriteFolder` in `internal/runner`, `TestACommandInAStepStartsNoGitHubProgramFromAWriteFolder` in `internal/cli` |
+| The runner copies no login that a step can change | `TestTheRunnerCopiesNoLoginThatAStepCanChange` in `internal/agentrunner`, and for macOS `TestTheRunnerCopiesNoLoginThatHasTwoNamesOnTheDisk`, `TestACheckOfTheRunnerRefusesALoginThatAStepCanChange` in `internal/cli` |
 | A link or a certificate file that a step can change opens no other file | `TestAFolderOfPATHThatAStepCanWriteOpensNoOtherFolder` and `TestTheCertificatesOfARunHoldNoOtherFile` in `internal/agentrunner` |
 | Each new setting is private or holds no secret file | `TestEachSettingOfALocalRunnerIsProtectedOrHoldsNoSecretFile` in `internal/agentrunner`, `TestEachSettingOfTheServerIsPrivateOrHoldsNoSecretFile` in `internal/config` |
 | No call gives a protected path or a container engine a second name | `TestNoCopyOfAFolderHoldsAProtectedPath` and `TestNoCallGivesAContainerEngineAnotherName` in `internal/agentrunner`, on macOS |

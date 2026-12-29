@@ -150,7 +150,7 @@ func TestTheProgramsOfAStepWithATokenComeFromNoWriteFolder(t *testing.T) {
 	)
 	workspace, err := PrepareWorkspace(WorkspaceOptions{
 		Request: request, Root: root, GitHubToken: "token", Environment: []string{"PATH=" + path}, Home: filepath.Join(root, "home"), Programs: programs,
-		Tsune: fakeTsune(t, `printf '%s' "$PATH" > "$TSUNE_DIR/merge"; printf '{"verdict":"accepted"}' >&"$TSUNE_HANDOFF_FD"`),
+		Tsune: fakeTsune(t, `printf '%s' "$PATH" > "$TSUNE_DIR/merge"; printf '%s' "$TSUNE_WRITE_FOLDERS" > "$TSUNE_DIR/merge-folders"; printf '{"verdict":"accepted"}' >&"$TSUNE_HANDOFF_FD"`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -167,6 +167,9 @@ func TestTheProgramsOfAStepWithATokenComeFromNoWriteFolder(t *testing.T) {
 	}
 	if !strings.Contains(said("path"), folder) || strings.Contains(said("merge"), folder) || !strings.Contains(said("merge"), installed) {
 		t.Errorf("a step has PATH %q, and the merge step has %q", said("path"), said("merge"))
+	}
+	if got := said("merge-folders"); got == "" || got != said("folders") {
+		t.Errorf("the merge step has the write folders %q, want %q", got, said("folders"))
 	}
 
 	writeExecutable(t, filepath.Join(folder, "gh"), "#!/bin/sh\n")
