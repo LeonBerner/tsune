@@ -113,6 +113,32 @@ Tsune never signs an agent in. An agent that needs a sign-in fails the step with
 
 [Broken skills](#broken-skills) lists what breaks a skill.
 
+## Use our way of working
+
+The built-in agents do not say how to plan, test or design, because that is your choice and the choice of the
+repository. The template [`templates/playbooks/`](../templates/playbooks) has our own way of working:
+
+- Its `implement` agent follows the [router](#how-agents-use-skills) and a playbook, makes one commit for each
+  piece of a plan, and reads its own diff.
+- Its `publish` agent also shows the pieces of the plan and the verdict of a review in the pull request.
+- Its `default` pipeline is the built-in one, but the step `implement` names the skill `core`.
+
+1. In the configuration directory, copy the template. `<source>` is a checkout of the Tsune repository, and
+   `-n` keeps each file that you already have. If it keeps one, `cp` can end with exit code 1:
+
+   ```sh
+   mkdir -p factory
+   cp -Rn <source>/templates/playbooks/. factory/
+   ```
+
+2. If you already have `agents/implement.md` or `agents/publish.md`, put the prompt of the template under your own
+   front matter. The copy keeps your file, and a prompt that does not name `core` does not follow it.
+3. If you have pipelines of your own with a step that starts `implement`, add `skills: [core]` to that step.
+   A pipeline that inherits the step from `default` needs no change.
+4. Run `tsune setup check`, then `tsune reload`.
+
+The copies are then your files, so an update of Tsune does not change them.
+
 ## Agent file fields
 
 | Field | Required | What it sets |
@@ -152,11 +178,11 @@ These agents are built into the `tsune` program. To change one, copy it into the
 
 | Agent | What it does |
 | --- | --- |
-| `implement` | Follows the [router](#how-agents-use-skills) and the playbook for the kind of work, runs the checks of the repository, reads its own diff and commits. For a change of a screen, it writes [`screenshots.json`](step-reference.md#screenshots). It never pushes, opens a pull request or merges |
+| `implement` | Does what the request asks for, runs the checks of the repository and commits. It names no skill. If the request is not clear enough to start, or wants an answer, it changes nothing and writes `result.md`. For a change that a person sees, it writes [`screenshots.json`](step-reference.md#screenshots). It never pushes, opens a pull request or merges |
 | `fix-checks` | Fixes the [repository checks](checks.md#repository-checks) that failed, from their output in `checks.json`, and commits. `scripts/check.sh` runs it at most once, and only when a check failed. The script then runs the checks again |
 | `review` | For review pipelines that you add, such as `cross-model-review.yaml`. It reviews the branch in the review mode of the router, without changes, and runs the checks. It writes `review.json`: a verdict of `accepted`, `revision_needed` or `human_decision_needed`, and findings marked unambiguous or not. A repeat review checks what [earlier reviews](pr-steward.md#repeat-reviews) found |
 | `revise` | For review pipelines that you add. It fixes the unambiguous findings and marks them addressed, or gives a reason for each one it leaves. `scripts/revise.sh` runs it only when the verdict is `revision_needed`, and then runs `review` again |
-| `publish` | Writes the title of the pull request to `pr-title.txt`, in the form the repository asks for. It writes the body to `pr-body.md`: a summary, testing, assumptions and, only when `review.json` exists, the review. Its token only reads. [The publish step](#the-publish-step) says what the script around it does |
+| `publish` | Writes the title of the pull request to `pr-title.txt`, in the form the repository asks for. It writes the body to `pr-body.md`: a summary, testing, what nobody checked, and assumptions. Its token only reads. [The publish step](#the-publish-step) says what the script around it does |
 | `merge-gate` | Judges the final diff against `.tsune/merge-policy.md` of the default branch, or `prompts/merge-policy.md` when that branch has none. It changes no file and has no forge credentials. It writes `merge-gate.json`: `approve` with `low` risk, or `human_review`. `scripts/merge-gate.sh` gets the commits to compare from the forge. It skips a branch whose review was not accepted, or with no commits beyond the base branch |
 
 ## How it works
@@ -256,16 +282,16 @@ recorded usage look the same either way.
 
 ### How agents use skills
 
-Tsune has a built-in skill, `core`. The step `implement` of the built-in pipeline names it. `core` is the
-router: it sends the agent to a playbook for the kind of work, and to the
-principles that apply. A file in `factory/skills/core/` replaces the built-in file with the same path,
+Tsune has a built-in skill, `core`. The built-in pipeline names no skill, so `core` has no effect until a step
+of yours names it. [Our template](#use-our-way-of-working) does. `core` is the router: it sends the agent to a
+playbook for the kind of work, and to the principles that apply. A file in `factory/skills/core/` replaces the built-in file with the same path,
 and the other files of the skill stay the [built-in ones](factory.md#the-built-in-files-and-the-directory).
 
 The playbooks of the router cover work inside a step: bug fix, feature, refactoring,
 performance, investigation, frontend, formal verification and writing a skill. Work that
-pipeline steps do, such as a push or a merge, has no playbook. The shipped `implement` agent
-follows the router and a playbook. The `review` agent follows the review mode of the router. A step that
-starts one of these two agents must name `core`.
+pipeline steps do, such as a push or a merge, has no playbook. The `implement` agent
+of the template follows the router and a playbook. The built-in `review` agent follows the review mode of the
+router. A step that starts one of these two agents must name `core`.
 
 No built-in step gives the router to the `merge-gate` and `publish` agents. The merge gate reads untrusted
 input, and its narrow prompt is part of its safety.
@@ -293,7 +319,7 @@ skills in the home have one name, the first one in the order above wins.
   [`login.copy`](credentials.md#login-mode) has them.
 
 A skill holds no rule of Tsune's own. Those rules go in `prompts/rules.md` and in the agent
-files. For example, where a skill says to record a choice, the rules say that this means
+files. For example, a skill can say to record a choice, and the rules say that each choice goes in
 `assumptions.md`.
 
 ### The publish step

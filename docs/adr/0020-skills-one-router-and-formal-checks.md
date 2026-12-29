@@ -124,7 +124,8 @@ The `core` skill is the only router. An agent reads it first and takes one of tw
   looks for what the change breaks outside the diff and says how far it tested each fact that
   the change's safety rests on.
 
-`agents/implement.md` reads the router. Text in the prompt cannot pick a playbook or skip its steps.
+The `implement` agent reads the router. Since #1063, this is the one in `templates/playbooks/`, and the built-in one
+names no skill. Text in the prompt cannot pick a playbook or skip its steps.
 `agents/review.md` reads the router in review mode.
 
 `agents/merge-gate.md` and `agents/publish.md` do not read the router. The merge gate rates risk

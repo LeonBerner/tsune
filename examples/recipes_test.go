@@ -172,10 +172,10 @@ func requireCoreForTheAgentsThatFollowIt(t *testing.T, loaded *factory.Factory) 
 	for name, pipeline := range loaded.Pipelines {
 		for _, step := range pipeline.Steps {
 			follows := slices.ContainsFunc(loaded.StepAgents(step), func(agent runnerv1.Agent) bool {
-				return agent.Name == "implement" || agent.Name == "review"
+				return strings.Contains(inOneLine(loaded.Agents[agent.Name].Prompt), "the core skill")
 			})
 			if names := slices.Contains(step.Skills, "core"); names != follows {
-				t.Errorf("pipeline %s: step %s names core: %t, want %t, because only the agents implement and review follow it", name, step.Name, names, follows)
+				t.Errorf("pipeline %s: step %s names core: %t, want %t, as the prompts of its agents say", name, step.Name, names, follows)
 			}
 		}
 	}

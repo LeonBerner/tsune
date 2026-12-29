@@ -35,6 +35,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	jobstore "github.com/LeonBerner/tsune/internal/jobs/store"
 	"github.com/LeonBerner/tsune/internal/runs"
+	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
 type system struct {
@@ -160,7 +161,7 @@ printf '%s' "$*" > ` + output + `/args
 cat > ` + output + `/prompt
 git status --porcelain > ` + output + `/status
 echo '- Used Postgres, because the request named no database.' > "$TSUNE_DIR/assumptions.md"
-cp "$TSUNE_DIR/skills/core/SKILL.md" ` + output + `/router
+[ ! -d "$TSUNE_DIR/skills" ] || cp -R "$TSUNE_DIR/skills" ` + output + `/skills
 git commit --quiet --allow-empty -m 'use postgres'
 echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git commit"}}]}}'
 echo '{"type":"result","subtype":"success","num_turns":2,"duration_ms":1000,"total_cost_usd":0.25,"usage":{"input_tokens":100,"output_tokens":20}}'
@@ -484,15 +485,8 @@ func TestRunOpensAPullRequestInOneGo(t *testing.T) {
 	if prompt := s.read(t, "prompt"); !strings.Contains(prompt, "THE REQUEST") || !strings.Contains(prompt, "untrusted") {
 		t.Fatalf("prompt:\n%s", prompt)
 	}
-	router, err := fs.ReadFile(factory.Shipped(), "skills/core/SKILL.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if args := s.read(t, "args"); !strings.Contains(args, "You run headless") || !strings.Contains(args, "Your step is the whole change") || !strings.Contains(args, strings.TrimSpace(string(router))) || !strings.Contains(args, "Never push") || !strings.Contains(args, "--output-format stream-json") {
+	if args := s.read(t, "args"); !strings.Contains(args, "You run headless") || !strings.Contains(args, "Your step is the whole change") || !strings.Contains(args, "Never push") || !strings.Contains(args, "--output-format stream-json") {
 		t.Fatalf("system prompt:\n%s", args)
-	}
-	if router := s.read(t, "router"); !strings.Contains(router, "(playbooks/feature.md)") {
-		t.Fatalf("the agent read this router:\n%s", router)
 	}
 	if status := s.read(t, "status"); status != "" {
 		t.Fatalf("the workspace was not a clean clone: %q", status)
@@ -591,9 +585,34 @@ func TestAJobPassesWithNoFactoryFolderAndTakesNoFactoryFileFromItsRepository(t *
 	if merged := s.github.Merged(); len(merged) != 1 {
 		t.Errorf("merged = %v", merged)
 	}
-	if args := s.read(t, "args"); strings.Contains(args, "FROM THE REPOSITORY") || !strings.Contains(args, "Your step is the whole change") {
-		t.Errorf("the agent did not get the built-in prompt alone:\n%s", args)
+	if prompt := s.read(t, "prompt"); !strings.Contains(prompt, "Add a thing") {
+		t.Errorf("the agent did not get the request:\n%s", prompt)
 	}
+	alone := "Files named below without a path are there.\n\n" + builtInText(t, "prompts/rules.md") + "\n\n" + builtInPrompt(t, "implement")
+	if args := s.read(t, "args"); strings.Contains(args, "FROM THE REPOSITORY") || !strings.Contains(args, alone) {
+		t.Errorf("the agent did not get only the built-in rules and prompt:\n%s", args)
+	}
+	if _, err := os.Stat(filepath.Join(s.output, "skills")); !os.IsNotExist(err) {
+		t.Errorf("the run carries skills that nobody named (err = %v)", err)
+	}
+}
+
+func builtInText(t *testing.T, path string) string {
+	t.Helper()
+	body, err := fs.ReadFile(factory.Shipped(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(body))
+}
+
+func builtInPrompt(t *testing.T, agent string) string {
+	t.Helper()
+	parsed, err := contract.ParseAgent(agent, builtInText(t, "agents/"+agent+".md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parsed.Prompt
 }
 
 func stepStates(run record.Run) string {

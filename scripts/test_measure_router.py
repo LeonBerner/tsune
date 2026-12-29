@@ -13,7 +13,8 @@ import unittest
 import measure_router
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
-FACTORY = REPO_ROOT / "examples" / "factory"
+BUILT_IN = REPO_ROOT / "examples" / "factory"
+PLAYBOOKS = REPO_ROOT / "templates" / "playbooks"
 SKILLS = REPO_ROOT / "skills"
 
 
@@ -31,23 +32,36 @@ class BuildTest(unittest.TestCase):
     def setUp(self):
         self.out = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.out)
-        self.variants = measure_router.build(FACTORY, SKILLS, self.out, with_prune=True)
+        self.variants = measure_router.build(PLAYBOOKS, SKILLS, self.out, with_prune=True)
         self.router, self.implement, self.baseline = (tree(self.out / name) for name in ("router", "implement", "baseline"))
 
-    def test_the_router_is_the_factory_with_the_skills_given(self):
+    def test_the_router_is_the_built_in_files_under_the_folder_with_the_skills_given(self):
         self.assertEqual(self.variants[0].name, "router")
-        for path, text in tree(FACTORY).items():
-            self.assertEqual(self.router[path], text, path)
-        self.assertEqual(self.router["skills/core/SKILL.md"], (SKILLS / "core" / "SKILL.md").read_text(encoding="utf-8"))
+        skills = {f"skills/core/{path}": text for path, text in tree(SKILLS / "core").items()}
+        self.assertEqual(self.router, tree(BUILT_IN) | tree(PLAYBOOKS) | skills)
+        self.assertIn("follow the core skill", self.router["agents/implement.md"])
 
-    def test_implement_swaps_only_the_prompt_and_keeps_its_front_matter(self):
+    def test_implement_swaps_only_the_prompt_and_its_step_names_no_skill(self):
         changed = {path for path in self.router if self.implement.get(path) != self.router[path]}
-        self.assertEqual(changed, {"agents/implement.md"})
+        self.assertEqual(changed, {"agents/implement.md", "pipelines/default.yaml"})
         head, _ = measure_router.front_matter(self.router["agents/implement.md"])
         self.assertIn("harness: claude", head)
         self.assertEqual(self.implement["agents/implement.md"], head + measure_router.NO_ROUTER_PROMPT.read_text(encoding="utf-8"))
-        self.assertNotIn("skills/core", self.implement["agents/implement.md"])
-        self.assertNotIn("route.json", self.implement["agents/implement.md"])
+        self.assertNotIn("skill", self.implement["agents/implement.md"])
+        self.assertEqual(self.implement["pipelines/default.yaml"], no_skills(self.router["pipelines/default.yaml"]))
+
+    def test_implement_keeps_the_skills_of_a_review_and_the_baseline_does_not(self):
+        folder = self.out / "folder"
+        shutil.copytree(PLAYBOOKS, folder)
+        review = (REPO_ROOT / "examples/pipelines/cross-model-review.yaml").read_text(encoding="utf-8")
+        self.assertIn("    skills: [core]\n", review)
+        (folder / "pipelines/cross-model-review.yaml").write_text(review, encoding="utf-8")
+        out = self.out / "reviewed"
+        out.mkdir()
+        measure_router.build(folder, SKILLS, out, with_prune=False)
+        pipelines = {name: (out / name / "pipelines/cross-model-review.yaml").read_text(encoding="utf-8") for name in ("router", "implement", "baseline")}
+        self.assertEqual(pipelines, {"router": review, "implement": review, "baseline": no_skills(review)})
+        self.assertNotIn("skills:", (out / "implement/pipelines/default.yaml").read_text(encoding="utf-8"))
 
     def test_the_baseline_is_implement_without_skills_and_no_step_names_one(self):
         self.assertIn("skills: [core]", self.router["pipelines/default.yaml"])
@@ -98,15 +112,17 @@ class BuildTest(unittest.TestCase):
     def test_the_same_factory_builds_the_same_variants(self):
         again = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, again)
-        measure_router.build(FACTORY, SKILLS, again, with_prune=True)
+        measure_router.build(PLAYBOOKS, SKILLS, again, with_prune=True)
         self.assertEqual(tree(self.out), tree(again))
 
-    def test_a_factory_without_the_core_skill_needs_skills_given(self):
-        out = pathlib.Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, out)
-        with self.assertRaises(SystemExit) as refused:
-            measure_router.build(FACTORY, None, out, with_prune=False)
-        self.assertIn("--skills", str(refused.exception))
+    def test_a_factory_with_no_router_to_measure_is_refused(self):
+        for factory, skills, why in [(PLAYBOOKS, None, "--skills"), (BUILT_IN, SKILLS, "names core")]:
+            with self.subTest(why):
+                out = pathlib.Path(tempfile.mkdtemp())
+                self.addCleanup(shutil.rmtree, out)
+                with self.assertRaises(SystemExit) as refused:
+                    measure_router.build(factory, skills, out, with_prune=False)
+                self.assertIn(why, str(refused.exception))
 
 
 class HoldoutTest(unittest.TestCase):
@@ -117,13 +133,13 @@ class HoldoutTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.out)
 
     def test_every_variant_ends_its_merge_gate_run_with_the_same_held_out_tests(self):
-        measure_router.build(FACTORY, SKILLS, self.out, with_prune=False, holdout='go test ./... -run "Test.*"')
+        measure_router.build(PLAYBOOKS, SKILLS, self.out, with_prune=False, holdout='go test ./... -run "Test.*"')
         step = '  - name: holdout\n    run: "tsune holdout -- go test ./... -run \\"Test.*\\""\n'
-        default = (FACTORY / "pipelines/default.yaml").read_text(encoding="utf-8")
+        default = (PLAYBOOKS / "pipelines/default.yaml").read_text(encoding="utf-8")
         for variant in ("router", "implement", "baseline"):
             pipelines = tree(self.out / variant / "pipelines")
-            self.assertEqual(pipelines["default.yaml"], (no_skills(default) if variant == "baseline" else default) + step, variant)
-            for name, text in tree(FACTORY / "pipelines").items():
+            self.assertEqual(pipelines["default.yaml"], (default if variant == "router" else no_skills(default)) + step, variant)
+            for name, text in tree(PLAYBOOKS / "pipelines").items():
                 if name != "default.yaml":
                     self.assertEqual(pipelines[name], text, f"{variant}: {name} has no merge gate run of its own")
 
@@ -175,7 +191,7 @@ class RunTest(unittest.TestCase):
 
     def main(self, *args):
         with contextlib.redirect_stdout(io.StringIO()):
-            return measure_router.main(["--factory", str(FACTORY), "--skills", str(SKILLS), "--tsune", str(self.bin / "tsune"), *args])
+            return measure_router.main(["--factory", str(PLAYBOOKS), "--skills", str(SKILLS), "--tsune", str(self.bin / "tsune"), *args])
 
     def test_it_starts_an_eval_of_each_variant_over_the_same_jobs_and_compares_them(self):
         self.assertEqual(self.main("--trials", "3", "--prune", "j_1", "j_2"), 0)
@@ -209,7 +225,7 @@ class LoadTest(unittest.TestCase):
         for extra in ([], ["--holdout-command", "go test ./..."]):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                code = measure_router.main(["--factory", str(FACTORY), "--skills", str(SKILLS), "--prune", "--dry-run", "--tsune", str(tsune), *extra, "j_1"])
+                code = measure_router.main(["--factory", str(PLAYBOOKS), "--skills", str(SKILLS), "--prune", "--dry-run", "--tsune", str(tsune), *extra, "j_1"])
             self.assertEqual(code, 0, out.getvalue())
             self.assertEqual(out.getvalue().count(" loads: "), 12, out.getvalue())
             self.assertIn("Dry run: 12 variants load.", out.getvalue())

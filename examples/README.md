@@ -27,6 +27,10 @@ copy it with [`tsune setup eject`](../docs/factory.md#change-a-built-in-file).
 `default` does not use `review`, `revise` and their scripts. The review pipelines that you add use
 them, such as `pipelines/cross-model-review.yaml`.
 
+These agents name no skill, except `review`. Our own way of working is a template in
+[`templates/playbooks/`](../templates/playbooks). See [Use our way of
+working](../docs/agents-and-skills.md#use-our-way-of-working).
+
 ## Files that you copy by hand
 
 | Path | What it holds |
