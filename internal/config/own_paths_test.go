@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -68,18 +70,50 @@ func TestEachSettingOfTheServerIsPrivateOrHoldsNoSecretFile(t *testing.T) {
 	}
 }
 
-func TestAReloadThatKeepsADatabaseJudgesTheOneThatIsInUse(t *testing.T) {
-	inUse := Config{path: "/home/me/.tsune/config.yaml", Server: Server{Factory: "/home/me/.tsune", Database: "/data/jobs.db"}}
-	next := inUse
-	next.Server.Database = "/home/me/.tsune/skills/jobs.db"
+func TestAReloadJudgesTheDatabaseThatRunsAndTheOneThatIsWritten(t *testing.T) {
+	folder := t.TempDir()
+	path := filepath.Join(folder, "config.yaml")
+	write := func(database string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte("server:\n  database: "+database+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("data/jobs.db")
+	running, err := LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for database, refused := range map[string]bool{"data/other.db": false, "skills/jobs.db": true} {
+		write(database)
+		next, err := running.LoadAgain()
+		if err != nil {
+			t.Fatal(err)
+		}
+		next.Server.Database = running.Server.Database
+		if err := next.FactoryFolder().CheckPlaces(); (err != nil) != refused {
+			t.Errorf("with %s written and the old database kept, the check says %v, want a refusal: %t", database, err, refused)
+		}
+	}
+
+	write("other/jobs.db\n  factory: data")
+	next, err := running.LoadAgain()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := next.FactoryFolder().CheckPlaces(); err == nil {
-		t.Error("a database in skills/ is accepted")
+		t.Error("a factory folder with the database that runs is accepted")
 	}
-	next.Server.Database = inUse.Server.Database
-	if err := next.FactoryFolder().CheckPlaces(); err != nil {
-		t.Errorf("the database that stays is refused: %v", err)
-	}
-	if err := next.WithPlaces(factory.Place{Setting: "token_file", Path: "/home/me/.tsune/scripts/token", Private: true}).FactoryFolder().CheckPlaces(); err == nil {
+	if err := running.WithPlaces(factory.Place{Setting: "token_file", Path: filepath.Join(folder, "scripts", "token"), Private: true}).FactoryFolder().CheckPlaces(); err == nil {
 		t.Error("a token in scripts/ is accepted")
+	}
+
+	write("data/third.db")
+	later, err := next.LoadAgain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(later.FactoryFolder().Places, func(place factory.Place) bool { return place.Path == filepath.Join(folder, "data", "jobs.db") }) {
+		t.Error("a database that no settings name any more still counts")
 	}
 }

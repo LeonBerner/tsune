@@ -281,9 +281,13 @@ for:
 - `server.tls_key` and `server.database`. For PostgreSQL, Tsune checks the files that `sslkey`, `passfile` and
   `servicefile` in the URL name, or `PGSSLKEY`, `PGPASSFILE` and `PGSERVICEFILE`
 - `private_key_file` in `github.app`, and each word of `private_key_command` that is an absolute path. Put a script
-  that prints the key outside the factory too
+  that prints the key outside the factory too.
 - `data_directory`, `token_file`, `kubernetes.kubeconfig` and each `file` in `credentials` in `runner.yaml`
 - the file of `--commands-token-file`. `tsune setup check` does not know this option, so only `tsune start` checks it
+
+After a change of `config.yaml`, the paths that the running Tsune uses and the ones in the file both count, for
+`tsune reload`, the factory page and an eval of the files on disk. If `config.yaml` does not load, the page and the eval
+show no factory file.
 
 In the default directory, this closes each folder of the factory, such as `skills/`. In a directory that you name, it
 closes the whole directory, also a folder with a dot at the start.

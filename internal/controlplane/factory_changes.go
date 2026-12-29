@@ -3,11 +3,13 @@ package controlplane
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 
 	"connectrpc.com/connect"
 
 	tsunev1 "github.com/LeonBerner/tsune/api/tsune/v1"
+	"github.com/LeonBerner/tsune/internal/config"
 	"github.com/LeonBerner/tsune/internal/factory"
 )
 
@@ -26,10 +28,9 @@ func (a pipelineAPI) GetFactoryChanges(context.Context, *connect.Request[tsunev1
 		live = &factory.Factory{}
 	}
 	response := &tsunev1.GetFactoryChangesResponse{RestartToApply: a.role != RoleAll}
-	folder := st.config.FactoryFolder()
-	onDisk, err := factory.ReadLayers(factory.Shipped(), folder)
-	if err != nil {
-		response.Problem = problemOnPage(err, folder)
+	onDisk, problem := readFactoryOnDisk(st.config)
+	if problem != "" {
+		response.Problem = problem
 		return connect.NewResponse(response), nil
 	}
 	if response.Files = factoryFileChanges(live.Sources, onDisk.Sources); len(response.Files) == 0 {
@@ -40,7 +41,7 @@ func (a pipelineAPI) GetFactoryChanges(context.Context, *connect.Request[tsunev1
 		err = candidate.Factory.Validate(st.config.Server.EffectiveDefaultPipeline(), st.config.Repositories())
 	}
 	if err != nil {
-		response.Problem = strings.ToValidUTF8(factory.WithoutDirectory(err, folder.Path), "\uFFFD")
+		response.Problem = strings.ToValidUTF8(factory.WithoutDirectory(err, st.config.FactoryFolder().Path), "\uFFFD")
 		return connect.NewResponse(response), nil
 	}
 	response.Candidate = candidate.Hash
@@ -48,8 +49,16 @@ func (a pipelineAPI) GetFactoryChanges(context.Context, *connect.Request[tsunev1
 	return connect.NewResponse(response), nil
 }
 
-func problemOnPage(err error, folder factory.Folder) string {
-	return strings.ToValidUTF8(factory.PageText(err, folder.Path), "\uFFFD")
+// readFactoryOnDisk gives a problem for each reader of a page, so it shows no text of the settings.
+func readFactoryOnDisk(running config.Config) (onDisk factory.Layers, problem string) {
+	folder, err := running.FactoryOnDisk()
+	if err != nil {
+		return factory.Layers{}, filepath.Base(running.Path()) + " does not load, so Tsune cannot tell which files hold a secret. Run tsune setup check on the machine of the control plane to see why"
+	}
+	if onDisk, err = factory.ReadLayers(factory.Shipped(), folder); err != nil {
+		return factory.Layers{}, strings.ToValidUTF8(factory.PageText(err, folder.Path), "\uFFFD")
+	}
+	return onDisk, ""
 }
 
 func factoryFileChanges(live, candidate map[string]string) []*tsunev1.FactoryFileChange {

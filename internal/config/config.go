@@ -322,6 +322,8 @@ type Config struct {
 	path         string
 	optional     bool
 	others       []factory.Place
+	// runningAndWritten is empty for a config that did not come from LoadAgain.
+	runningAndWritten []factory.Place
 }
 
 func (c Config) Path() string { return c.path }
@@ -332,12 +334,14 @@ func LoadConfig(path string) (Config, error) { return load(path, false) }
 func LoadOptional(path string) (Config, error) { return load(path, true) }
 
 // LoadAgain reads the file as it is now, by the rule that c was read by. The token of the GitHub CLI
-// stays, because the person said yes for as long as the server runs.
+// stays, because the person said yes for as long as the server runs. The paths of c and of the file both count
+// for the factory, also if the caller puts a value of c back.
 func (c Config) LoadAgain() (Config, error) {
 	next, err := load(c.path, c.optional)
 	if err != nil {
 		return Config{}, err
 	}
+	next.runningAndWritten = append(c.ownPlaces(), next.ownPlaces()...)
 	return next.WithGitHubCLI(c.GitHub.cliToken).WithPlaces(c.others...), nil
 }
 
@@ -350,8 +354,19 @@ func (c Config) WithPlaces(places ...factory.Place) Config {
 // FactoryFolder knows each path that a setting names, so that none of them puts a secret in the factory.
 func (c Config) FactoryFolder() factory.Folder {
 	folder := c.Server.factoryFolder()
-	folder.Places = append(c.ownPlaces(), c.others...)
+	folder.Places = slices.Concat(c.ownPlaces(), c.runningAndWritten, c.others)
 	return folder
+}
+
+// FactoryOnDisk is the folder that c reads, and knows the paths that c and the settings on disk name.
+func (c Config) FactoryOnDisk() (factory.Folder, error) {
+	written, err := c.LoadAgain()
+	if err != nil {
+		return factory.Folder{}, err
+	}
+	folder := c.FactoryFolder()
+	folder.Places = written.FactoryFolder().Places
+	return folder, nil
 }
 
 func load(path string, optional bool) (Config, error) {

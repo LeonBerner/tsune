@@ -257,14 +257,77 @@ func TestAPageNamesASecretInTheFactoryOnlyByItsSettingAndItsFolder(t *testing.T)
 	}
 }
 
-func TestAReloadRefusesASecretInTheFactory(t *testing.T) {
+func (r *reloadable) keepsOut(t *testing.T, want, secret string) {
+	t.Helper()
+	changes := r.onDisk(t)
+	if !strings.Contains(changes.Problem, want) || len(changes.Files) != 0 || changes.Candidate != "" || strings.Contains(changes.String(), secret) || strings.Contains(changes.String(), r.files.root) {
+		t.Errorf("the factory page gives %v, want only a problem with %q", changes, want)
+	}
+	if _, err := startEval(t, r.Plane, &tsunev1.StartEvalRequest{CandidateOnDisk: true}); planetest.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), r.files.root) {
+		t.Errorf("an eval of the files on disk = %v, want a refusal that says %q", err, want)
+	}
+}
+
+func TestASecretThatTheWrittenSettingsNameStaysOutOfTheFactory(t *testing.T) {
+	const listen = "server:\n  listen: 127.0.0.1:0\n"
+	app := func(key string) string {
+		return "github:\n  handle: tsune-bot\n  repositories: [owner/alpha]\n  app: {id: 7, " + key + "}\n"
+	}
+	for name, test := range map[string]struct {
+		setting string
+		written func(secret string) string
+	}{
+		"the key of the app":     {"github.app", func(string) string { return app("private_key_file: scripts/secret") }},
+		"the command of the app": {"github.app", func(secret string) string { return app("private_key_command: [cat, " + secret + "]") }},
+		"the key of the server":  {"server.tls_key", func(string) string { return listen + "  tls_cert: tls.crt\n  tls_key: scripts/secret\n" }},
+		"the database":           {"server.database", func(secret string) string { return listen + "  database: " + secret + "\n" }},
+		"the key of a PostgreSQL role": {"server.database", func(secret string) string {
+			return listen + "  database: postgres://me@db.example.test/tsune?sslkey=" + secret + "\n"
+		}},
+	} {
+		for runner, options := range map[string]planetest.Options{"own runner": {BuiltIn: planetest.BuiltIn{Name: builtInName, Token: builtInToken}}, "no runner": {}} {
+			t.Run(name+"/"+runner, func(t *testing.T) {
+				files := factoryFiles{root: t.TempDir()}
+				files.configure(t, withSections(listen))
+				r := &reloadable{Plane: files.start(t, options), files: files}
+				secret := files.path("scripts/secret")
+				files.write(t, "scripts/secret", "the text of the secret")
+				files.configure(t, withSections(listen, test.written(secret)))
+				r.keepsOut(t, test.setting+" is in scripts/", "the text of the secret")
+				r.refuses(t, test.setting+": "+secret)
+				if _, err := planetest.Call(t, r.Operator.Pipelines.Reload, &tsunev1.ReloadRequest{}); strings.Contains(err.Error(), "restart") {
+					t.Errorf("reload = %v, which offers a restart that would also fail", err)
+				}
+
+				files.configure(t, withSections(listen))
+				files.remove(t, "scripts/secret")
+				r.unchanged(t, "after the refused reload")
+			})
+		}
+	}
+}
+
+func TestASecretThatOnlyTheRunningSettingsNameStaysOutOfTheFactory(t *testing.T) {
+	files := factoryFiles{root: t.TempDir()}
+	files.configure(t, withSections("server:\n  listen: 127.0.0.1:0\n  database: data/jobs.db\n"))
+	r := &reloadable{Plane: files.start(t, planetest.Options{BuiltIn: planetest.BuiltIn{Name: builtInName, Token: builtInToken}}), files: files}
+	files.write(t, "data/jobs.db", "the text of the secret")
+	files.configure(t, withSections("server:\n  listen: 127.0.0.1:0\n"))
+	if err := os.Symlink("data", files.path("scripts")); err != nil {
+		t.Fatal(err)
+	}
+	r.keepsOut(t, "server.database is in scripts/", "the text of the secret")
+	r.refuses(t, "scripts")
+}
+
+func TestSettingsThatDoNotLoadShowNoFileOfTheFactory(t *testing.T) {
 	r := startBesideTheSettings(t)
-	r.files.write(t, "scripts/app.pem", "not read")
-	r.files.configure(t, strings.Replace(withSections("server:\n  listen: 127.0.0.1:0\n"), "github:\n", "github:\n  app: {id: 7, private_key_file: scripts/app.pem}\n", 1))
-	r.refuses(t, "github.app: "+r.files.path("scripts/app.pem"))
-	r.files.configure(t, withSections("server:\n  listen: 127.0.0.1:0\n"))
-	r.files.remove(t, "scripts/app.pem")
-	r.unchanged(t, "after the refused reload")
+	r.files.write(t, "scripts/secret", "the text of the secret")
+	r.files.configure(t, "server:\n  tls_key: scripts/secret\n  password: the-password\n")
+	r.keepsOut(t, "config.yaml does not load", "the text of the secret")
+	if problem := r.onDisk(t).Problem; strings.Contains(problem, "password") {
+		t.Errorf("the factory page says %q, which shows a text of the settings", problem)
+	}
 }
 
 func TestAReloadReadsNoFolderBesideTheSettingsThatNowLeadsToANewPlace(t *testing.T) {

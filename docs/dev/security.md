@@ -100,6 +100,9 @@ a request to a host that the credential is bound to
   no other place. For an option of a command, call `Config.WithPlaces`.
 - The loader refuses each path of these lists in a folder of the factory. A page shows only the setting and the name
   of that folder, because a reader must not see a path of the host. Use `factory.PageText` there.
+- While the control plane runs, a path counts if the running settings or `config.yaml` on disk name it.
+  `Config.LoadAgain` puts the two together. Code that reads factory files from the disk takes the folder from there, or
+  from `Config.FactoryOnDisk`, and never from the settings that run.
 - A reload applies no path that the start did not close, also when a link now leads to another place. It does
   not see a link inside the factory, or a script that `private_key_command` names without an absolute path.
   When the control plane gets another address, add it to
@@ -221,6 +224,7 @@ the other.
 | No call gives a protected path or a container engine a second name | `TestNoCopyOfAFolderHoldsAProtectedPath` and `TestNoCallGivesAContainerEngineAnotherName` in `internal/agentrunner`, on macOS |
 | No step can write or make a factory file beside the settings or in `~/.tsune`, or write the program that runs | `TestRunnerStartRefusesToLetAStepWriteTheFactory`, `TestNoRunnerStartsWhenAStepCouldWriteOrMakeAFactoryFileBesideItsSettings`, `TestAStepReadsAFolderOfThePersonThatIsALinkAndWritesNone` and `TestRunnerStartRefusesToLetAStepWriteTsune` in `internal/cli`, `TestNoStepMakesAFactoryFileInTheFolderOfTsune` in `internal/agentrunner` |
 | A setting that names a secret, a database or a run where the loader of the factory reads stops the start | `TestNoSettingPutsASecretOrARunWhereTheLoaderReads` and `TestNoSettingPutsASecretOrARunIntoAFolderThatServerFactoryNames` in `internal/cli` |
+| A reload, the factory page and an eval refuse a factory with a secret that the running or the written settings name | `TestASecretThatTheWrittenSettingsNameStaysOutOfTheFactory` and `TestASecretThatOnlyTheRunningSettingsNameStaysOutOfTheFactory` in `internal/controlplane` |
 | An old `factory/` folder with files stops the start and each reload | `TestAnOldFactoryFolderWithFilesStopsTheStart` in `internal/cli`, `TestAnOldFactoryFolderStopsAReloadUntilTheSettingsNameIt` in `internal/controlplane` |
 | No step uses the SSH agent or takes its place | `TestSandboxWriteGivesNoStepTheSSHAgent` in `internal/agentrunner` |
 | The list of those hosts holds no other host | `TestATokenGoesOnlyToTheHostsOfItsForge` and `TestTheCredentialsOfARunNameTheirHostsAndNoOther` in `internal/runner`, `TestTheRunsTokensReachNoContainerOfThePod` in `internal/kuberunner` |

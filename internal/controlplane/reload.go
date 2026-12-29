@@ -55,7 +55,12 @@ func (s *Server) Reload(ctx context.Context) (ReloadResult, error) {
 			return ReloadResult{}, invalid(err)
 		}
 	}
-	nextFactory, err := factory.LoadFor(nextConfig.FactoryFolder(), nextConfig.Server.EffectiveDefaultPipeline(), nextConfig.Repositories())
+	folder := nextConfig.FactoryFolder()
+	if err := folder.CheckPlaces(); err != nil {
+		// A restart would refuse this too, so the error offers none.
+		return ReloadResult{}, invalidReload(fmt.Errorf("load factory: %w", err))
+	}
+	nextFactory, err := factory.LoadFor(folder, nextConfig.Server.EffectiveDefaultPipeline(), nextConfig.Repositories())
 	if err != nil {
 		return ReloadResult{}, invalid(fmt.Errorf("load factory: %w", err))
 	}
