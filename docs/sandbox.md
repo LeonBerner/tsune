@@ -395,7 +395,9 @@ folder around it, or a path in it:
 
 - each [file and folder of the factory](factory.md), such as `agents/` and `prices.yaml`, beside the settings file and
   in `~/.tsune`. This is so also when it does not exist yet
-- the folder that `server.factory` names in the `config.yaml` beside the settings file, and `~/.tsune/factory`
+- `factory/` in the same two places, because our guide for a [home repository](home-repository.md) uses this name
+- the folder that `server.factory` names in the `config.yaml` beside the settings file. If that `config.yaml` does
+  not load, only a folder with the name `factory` is closed, and one with another name stays open
 - the `tsune` program that runs
 
 A step can read them. The exception is a path in a protected folder, such as `~/.tsune`.

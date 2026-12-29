@@ -168,6 +168,7 @@ The sandbox has these gaps:
   their remedies.
 - **Files of the control plane in other places.** The runner of `tsune start` protects them. A runner that
   starts on its own protects only the folder that `server.factory` names in the `config.yaml` beside its settings.
+  If that `config.yaml` does not load, the runner still protects a folder with the name `factory`, but no other one.
   For it, name a database, a key of a GitHub App or a TLS key outside `state/` in
   [`sandbox.deny`](sandbox.md#close-a-path-to-every-step). Keep the factory folder of another `config.yaml` out of
   `sandbox.write`.

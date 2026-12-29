@@ -104,6 +104,25 @@ func TestRunnerStartRefusesToLetAStepWriteTheFactory(t *testing.T) {
 	})
 }
 
+func TestARunnerClosesTheFactoryOfAHomeRepositoryWhenItsConfigDoesNotLoad(t *testing.T) {
+	for _, write := range []string{"factory", "factory/pipelines", "home"} {
+		t.Run(write, func(t *testing.T) {
+			folder := newRunnerFolder(t)
+			writeConfigFile(t, folder, "config.yaml", namesFactory+"forges:\n  - {host: git.example.test, kind: forgejo, handle: bot, repositories: [a/b], token_env: OUR_UNSET_TOKEN}\n")
+			linkIn(t, "home/factory", filepath.Join(folder, "factory"))
+			writeConfigFile(t, folder, "home/factory/pipelines/default.yaml", "")
+			warnings, err := warningsAtStart(t, folder, "  write: ["+write+"]\n")
+			if !strings.Contains(strings.Join(warnings, ""), "config.yaml does not load") {
+				t.Fatalf("warnings = %q, want a config.yaml that does not load", warnings)
+			}
+			if err == nil {
+				t.Fatalf("the runner starts with sandbox.write: [%s]", write)
+			}
+			wantAll(t, err.Error(), "sandbox.write", filepath.Join(folder, "home", "factory"), "Name another folder")
+		})
+	}
+}
+
 func TestNoRunnerStartsWhenAStepCouldWriteOrMakeAFactoryFileBesideItsSettings(t *testing.T) {
 	for _, name := range append(namesOfTheLoader(t), "factory") {
 		for what, test := range map[string]struct {
