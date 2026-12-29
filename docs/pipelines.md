@@ -432,6 +432,9 @@ below it.
 - A new `harness` drops the inherited model, effort and advisor, and any `command:` in the agent
   file, unless the same place names them too. A value for one harness never goes to another.
 - An agent file of [the repository](repository-files.md) wins over the pipeline. The job and the step still win over it.
+- Your pipeline can name a model, an effort or an advisor, and no `harness`. An agent of the repository then gets them
+  only if it has the harness of your agents in the work part. If these agents have different harnesses, it gets none of
+  them. A work step of yours that names its own harness does not count.
 - An effort or advisor that the harness of an agent does not take stops the factory from loading.
   A job or automation that asks for one is refused.
 - The web app, the choice of a runner and the model metrics of Insights use the `harness`

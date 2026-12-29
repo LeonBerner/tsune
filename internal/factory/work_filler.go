@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -100,8 +101,13 @@ func (w *workFiller) job() JobFactory {
 		}
 	}
 	if replaces || len(agents) > 0 {
-		// The steps have these options already, and here they would win over an agent of the repository.
+		// The steps have all options already. Here, those of the pipeline would win over an agent of the repository. Those
+		// of the agent would come back after another harness dropped them.
 		job.Pipeline.AgentOptions = contract.AgentOptions{}
+		for name, agent := range agents {
+			agent.AgentOptions = contract.AgentOptions{Harness: agent.Harness}
+			agents[name] = agent
+		}
 		job.Pipeline.repositoryAgents = agents
 	}
 	job.Pipeline.Steps = slices.Concat(w.person.Steps[:first], steps, w.person.Steps[first+len(w.person.Work):])
@@ -194,6 +200,7 @@ func (w *workFiller) optionsOf(step runnerv1.Step, agents map[string]contract.Ag
 	agent, ours := agents[name]
 	options := w.person.AgentOptions
 	if ours {
+		options.Harness = cmp.Or(options.Harness, w.harnessOfPerson())
 		options = contract.MergeAgentOptions(options, agent.AgentOptions)
 	} else {
 		agent = w.factory.Agents[name]
@@ -206,6 +213,23 @@ func (w *workFiller) optionsOf(step runnerv1.Step, agents map[string]contract.Ag
 		w.found.add("%s: step %s: agent %s: %s", ofRepository(file), markdown.Code(step.Name), markdown.Code(name), withoutValues(err))
 	}
 	return options
+}
+
+// harnessOfPerson is empty if the work steps that take the options at the top of the pipeline have more than one harness.
+// A step that names its own harness takes none of them.
+func (w *workFiller) harnessOfPerson() string {
+	var harness string
+	for _, step := range w.person.Steps {
+		if !slices.Contains(w.person.Work, step.Name) || w.person.workOptions[step.Name].Harness != "" {
+			continue
+		}
+		own := w.factory.Agents[agentOf(step)].Harness
+		if harness != "" && own != harness {
+			return ""
+		}
+		harness = own
+	}
+	return harness
 }
 
 func (w *workFiller) checkSkillsSizes(steps []runnerv1.Step, file string) {

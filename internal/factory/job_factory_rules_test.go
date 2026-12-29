@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"reflect"
@@ -153,9 +154,9 @@ func TestTheOptionsOfAWorkStepComeFromTheNearestPlace(t *testing.T) {
 		{name: "a step of the person wins over the agent of the repository", top: opus, personStep: "model: sonnet", repositoryAgent: "harness: claude\nmodel: haiku\neffort: low", wantHarness: "claude", wantModel: "sonnet", wantEffort: "low"},
 		{name: "a step of the person with no options leaves them to the agent of the repository", top: opus, repositoryAgent: "harness: claude\nmodel: haiku", wantHarness: "claude", wantModel: "haiku", wantEffort: "high"},
 		{name: "a step of the person with a harness wins over the agent of the repository", top: opus, personStep: "harness: codex", repositoryAgent: "harness: claude\nmodel: haiku", wantHarness: "codex"},
-		{name: "a pipeline with no harness gives nothing to an agent of the repository", top: "model: opus\neffort: high\nadvisor: opus\n", repositoryAgent: "harness: claude", repositoryStep: "{name: build, agent: build}", wantHarness: "claude"},
-		{name: "nor in a step of the person", top: "model: opus\neffort: high\nadvisor: opus\n", repositoryAgent: "harness: claude", wantHarness: "claude"},
-		{name: "nor what the agent of the repository leaves out", top: "model: opus\neffort: high\n", repositoryAgent: "harness: claude\nmodel: haiku", repositoryStep: "{name: build, agent: build, advisor: opus}", wantHarness: "claude", wantModel: "haiku", wantA: "opus"},
+		{name: "a pipeline with no harness gives its options to an agent of the repository with the harness of the person", top: "model: opus\neffort: high\nadvisor: opus\n", repositoryAgent: "harness: claude", repositoryStep: "{name: build, agent: build}", wantHarness: "claude", wantModel: "opus", wantEffort: "high", wantA: "opus"},
+		{name: "also in a step of the person", top: "model: opus\neffort: high\nadvisor: opus\n", repositoryAgent: "harness: claude", wantHarness: "claude", wantModel: "opus", wantEffort: "high", wantA: "opus"},
+		{name: "but only what the agent of the repository leaves out", top: "model: opus\neffort: high\n", repositoryAgent: "harness: claude\nmodel: haiku", repositoryStep: "{name: build, agent: build, advisor: opus}", wantHarness: "claude", wantModel: "haiku", wantEffort: "high", wantA: "opus"},
 		{name: "a pipeline with no harness still gives its options to an agent of the person", top: "model: opus\neffort: high\n", personAgent: "harness: claude\nmodel: haiku", repositoryStep: "{name: build, agent: build}", wantHarness: "claude", wantModel: "opus", wantEffort: "high"},
 		{name: "a step of the person with an agent of the person stays as it is", top: opus, personStep: "effort: low", wantHarness: "claude", wantModel: "opus", wantEffort: "low"},
 	} {
@@ -187,6 +188,65 @@ func TestTheOptionsOfAWorkStepComeFromTheNearestPlace(t *testing.T) {
 				if got := materialsAgent(t, person, job, "build", "build").AgentOptions; got != want {
 					t.Errorf("extended %v: the agent runs with %+v, want %+v", extended, got, want)
 				}
+			}
+		})
+	}
+}
+
+func TestTheOptionsOfAPipelineWithNoHarnessAreForTheHarnessOfTheWorkStepsOfThePerson(t *testing.T) {
+	const (
+		sonnet = "model: sonnet\n"
+		all    = "model: sonnet\neffort: high\nadvisor: opus\n"
+		maker  = "{name: build, agent: maker}"
+	)
+	claude, codex := contract.AgentOptions{Harness: "claude"}, contract.AgentOptions{Harness: "codex"}
+	withSonnet, withHaiku := contract.AgentOptions{Harness: "claude", Model: "sonnet"}, contract.AgentOptions{Harness: "claude", Model: "haiku", Effort: "high", Advisor: "opus"}
+	for _, test := range []struct {
+		name, top           string
+		plan, build, tell   string
+		planStep, buildStep string
+		agent, step         string
+		start, want         contract.AgentOptions
+	}{
+		{name: "the same harness", top: sonnet, agent: "harness: claude", want: withSonnet},
+		{name: "another harness", top: sonnet, agent: "harness: codex", want: codex},
+		{name: "an effort and an advisor", top: all, agent: "harness: claude", want: contract.AgentOptions{Harness: "claude", Model: "sonnet", Effort: "high", Advisor: "opus"}},
+		{name: "an effort and an advisor for another harness", top: all, agent: "harness: codex", want: codex},
+		{name: "the harness that the pipeline names", top: "harness: claude\n" + sonnet, plan: "codex", build: "codex", agent: "harness: claude", want: withSonnet},
+		{name: "another harness than the pipeline names", top: "harness: claude\n" + sonnet, plan: "codex", build: "codex", agent: "harness: codex", want: codex},
+		{name: "agents of the person with different harnesses", top: sonnet, plan: "codex", agent: "harness: claude", want: claude},
+		{name: "the other harness of these agents", top: sonnet, plan: "codex", agent: "harness: codex", want: codex},
+		{name: "an agent outside the work part with another harness", top: sonnet, tell: "codex", agent: "harness: claude", want: withSonnet},
+		{name: "a new agent", top: sonnet, step: maker, agent: "harness: claude", want: withSonnet},
+		{name: "a new agent with another harness", top: sonnet, step: maker, agent: "harness: codex", want: codex},
+		{name: "a new agent that names a model", top: all, step: maker, agent: "harness: claude\nmodel: haiku", want: withHaiku},
+		{name: "a model on the step", top: all, step: "{name: build, agent: maker, model: haiku}", agent: "harness: claude", want: withHaiku},
+		{name: "the same harness on the step", top: sonnet, step: "{name: build, agent: maker, harness: claude}", agent: "harness: claude", want: withSonnet},
+		{name: "another harness on the step", top: sonnet, step: "{name: build, agent: maker, harness: codex}", agent: "harness: claude", want: codex},
+		{name: "a harness that comes back on the step", top: sonnet, step: "{name: build, agent: maker, harness: claude}", agent: "harness: codex", want: claude},
+		{name: "a model at the start", top: all, agent: "harness: claude", start: contract.AgentOptions{Model: "haiku"}, want: withHaiku},
+		{name: "the same harness at the start", top: sonnet, agent: "harness: claude", start: claude, want: withSonnet},
+		{name: "another harness at the start", top: sonnet, agent: "harness: claude", start: codex, want: codex},
+		{name: "a step of the person that names its own harness", top: sonnet, plan: "codex", planStep: "harness: codex", agent: "harness: claude", want: withSonnet},
+		{name: "options that reach no work step of the person", top: sonnet, planStep: "harness: codex", buildStep: "harness: codex", step: maker, agent: "harness: claude", want: claude},
+		{name: "options that never reached the harness of these steps", top: sonnet, planStep: "harness: codex", buildStep: "harness: codex", step: maker, agent: "harness: codex", want: codex},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			agent := func(harness string) string { return agentFile("harness: "+cmp.Or(harness, "claude"), "Mine.") }
+			person := mustFromSources(t, map[string]string{
+				"agents/plan.md": agent(test.plan), "agents/build.md": agent(test.build), "agents/tell.md": agent(test.tell),
+				ownPipeline: "description: Build.\n" + test.top + "work: [plan, build]\nsteps:\n  - {name: checkout, run: checkout.sh}\n" +
+					"  - name: plan\n    agent: plan\n    " + test.planStep + "\n  - name: build\n    agent: build\n    " + test.buildStep + "\n  - {name: tell, agent: tell}\n",
+			})
+			name, files := "build", map[string]string{}
+			if test.step != "" {
+				name, files[ownPipeline] = "maker", stepsOf(test.step)
+			}
+			files["agents/"+name+".md"] = agentFile(test.agent, "Ours.")
+			job := mustTake(t, person, "default", files)
+			job.Pipeline = job.Pipeline.WithAgentOptions(test.start)
+			if got := materialsAgent(t, person, job, "build", name).AgentOptions; got != test.want {
+				t.Errorf("the agent runs with %+v, want %+v", got, test.want)
 			}
 		})
 	}
