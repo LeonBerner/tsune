@@ -205,9 +205,10 @@ func (e *Engine) Blocked(ctx context.Context, online []fleet.Runner) ([]fleet.Ne
 	if err != nil {
 		return nil, err
 	}
+	resolve := e.resolveOnce(ctx)
 	var blocked []fleet.Needs
 	for _, queued := range queue {
-		found := e.resolve(ctx, queued.Run, queued.Job)
+		found := resolve(queued.Run, queued.Job)
 		if found.unread(queued.Job) != nil {
 			continue
 		}

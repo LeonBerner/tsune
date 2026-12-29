@@ -31,10 +31,7 @@ type resolved struct {
 	run, now foundPipeline
 }
 
-type resolvedKey struct {
-	run, job, files, pipeline string
-	eval                      bool
-}
+type resolvedKey struct{ run, job, files, pipeline string }
 
 func (e *Engine) resolve(ctx context.Context, run record.Run, job record.Job) resolved {
 	cfg, fallback := e.resolveConfig(ctx, run)
@@ -45,13 +42,11 @@ func (e *Engine) resolve(ctx context.Context, run record.Run, job record.Job) re
 	return found
 }
 
-// AssignMany calls give for every run that it claimed and could hand over, also
-// when it returns an error. So no claimed run waits for its lease to end. It
-// calls give for one run at a time.
-func (e *Engine) AssignMany(ctx context.Context, runnerName string, hello runnerv1.Hello, most int, give func(*runnerv1.RunRequest)) (int, error) {
+// resolveOnce is for one look at the queue, and reads the factories and files of equal runs once.
+func (e *Engine) resolveOnce(ctx context.Context) func(record.Run, record.Job) resolved {
 	memo := map[resolvedKey]resolved{}
-	resolve := func(run record.Run, job record.Job) resolved {
-		key := resolvedKey{run: run.FactorySnapshot, job: job.FactorySnapshot, files: job.RepositoryFiles, pipeline: job.Agent, eval: job.Eval}
+	return func(run record.Run, job record.Job) resolved {
+		key := resolvedKey{run: run.FactorySnapshot, job: job.FactorySnapshot, files: job.RepositoryFiles, pipeline: job.Agent}
 		found, ok := memo[key]
 		if !ok {
 			found = e.resolve(ctx, run, job)
@@ -59,6 +54,13 @@ func (e *Engine) AssignMany(ctx context.Context, runnerName string, hello runner
 		}
 		return found
 	}
+}
+
+// AssignMany calls give for every run that it claimed and could hand over, also
+// when it returns an error. So no claimed run waits for its lease to end. It
+// calls give for one run at a time.
+func (e *Engine) AssignMany(ctx context.Context, runnerName string, hello runnerv1.Hello, most int, give func(*runnerv1.RunRequest)) (int, error) {
+	resolve := e.resolveOnce(ctx)
 	asking := fleet.Runner{Labels: hello.Labels, Harnesses: hello.Harnesses, Isolation: hello.Isolation, Probed: hello.Probed}
 	accept := func(run record.Run, job record.Job) bool {
 		found := resolve(run, job)

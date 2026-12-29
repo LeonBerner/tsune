@@ -23,7 +23,7 @@ const (
 	filesDoNotFit
 )
 
-// noPipelineError stays until a person acts. Any other error of jobPipeline can go away with a later read.
+// noPipelineError stays until a person acts, except when Tsune cannot read the candidate of an eval job now. Any other error of jobPipeline can go away with a later read.
 type noPipelineError struct {
 	because noPipeline
 	reason  string
