@@ -127,6 +127,8 @@ func TestTheAgentsKeepTheirGuardrails(t *testing.T) {
 			"stops at a question":                      `in these cases:.* The request asks for an answer and not a change\.`,
 			"does what the newest reply says":          `newest`,
 			"keeps the change that a person sent back": `"Sent back gate".*leave the rest of the change as it is`,
+			"keeps the number of the screenshots":      `List at most 10 screens`,
+			"keeps the names of the screenshots":       `Give each file a name of only lowercase letters`,
 		},
 		"fix-checks": {
 			"leaves the push and the merge":  `Never push, open a pull request or merge`,
@@ -140,7 +142,7 @@ func TestTheAgentsKeepTheirGuardrails(t *testing.T) {
 			"leaves the merge":                `do not merge here`,
 			"says what nobody checked":        `\*\*Not checked:\*\*`,
 			"shows the choices to the person": `\*\*Assumptions:\*\* each line of assumptions\.md`,
-			"asks for the form of the title":  `in the form that the repository asks for`,
+			"asks for the form of the title":  `in under 70 characters, in the form that the repository asks for`,
 			"looks for the rule of the title": `Before you write the title, look for the rule in these places: - the agent and contributing guides .* - any workflow .* that checks pull request titles - the subjects of the last commits on the base branch`,
 			"follows Conventional Commits":    `If they use Conventional Commits, write one`,
 			"does not name the writer":        `Do not add a "Generated with" line, a Co-Authored-By line, or any other note about who or what wrote the pull request`,
