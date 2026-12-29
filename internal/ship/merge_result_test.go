@@ -244,15 +244,16 @@ func TestAPersonMergesWhereAForgeCanOnlyRebaseAndTheResultIsNotCertain(t *testin
 	for _, test := range []struct {
 		name, script string
 		state        forge.MergeState
+		why          string
 	}{
-		{"two commits on the tip of the base", edit + `text docs/more.md Job; commit More`, forge.MergeReady},
-		{"one commit, and the base moved another file", edit + `base; move docs/old.md docs/older.md`, forge.MergeReady},
-		{"one commit, and the forge wants a branch that is up to date", edit + `base; echo more > more.txt; commit More`, forge.MergeBehind},
+		{"two commits on the tip of the base", edit + `text docs/more.md Job; commit More`, forge.MergeReady, "the branch has 2 commits"},
+		{"one commit, and the base moved another file", edit + `base; move docs/old.md docs/older.md`, forge.MergeReady, "a file moved or was removed since the branch started"},
+		{"one commit, and the forge wants a branch that is up to date", edit + `base; echo more > more.txt; commit More`, forge.MergeBehind, "the branch is behind its base branch"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			pull, got := settlePull(t, &gitPull{t: t, repo: mergeRepo(t, shared, test.script), way: asRebase, mergeState: test.state})
-			if pull.merged || pull.updates != 0 || got.Outcome != LeftOpen || !strings.Contains(got.Message, "rebase") {
-				t.Errorf("merged = %t after %d updates, look = %+v; want it left open with no update, and a message about the rebase", pull.merged, pull.updates, got)
+			if pull.merged || pull.updates != 0 || got.Outcome != LeftOpen || !strings.Contains(got.Message, "allows only a rebase") || !strings.Contains(got.Message, test.why) {
+				t.Errorf("merged = %t after %d updates, look = %+v; want it left open with no update, because %s", pull.merged, pull.updates, got, test.why)
 			}
 		})
 	}

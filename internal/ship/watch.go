@@ -381,7 +381,7 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		return leaveOpen(pr, pull.Name()+" blocks the merge, such as for an approval that is missing"), nil
 	}
 	if compared.RebaseOnly {
-		return leaveOpen(pr, "the repository allows only a rebase, and Tsune cannot do it safely for this branch"), nil
+		return leaveOpen(pr, "the repository allows only a rebase, and Tsune cannot do it safely because "+whyNoRebase(compared)), nil
 	}
 	if watch.Updates == maxBranchUpdates {
 		return leaveOpen(pr, baseBehindMessage(watch.BaseBranch)), nil
@@ -454,6 +454,21 @@ func diffShowsMerge(compared forge.Comparison) bool {
 		return false
 	}
 	return compared.Behind == 0 || !compared.Merges && !compared.Removed && !compared.Incomplete
+}
+
+func whyNoRebase(compared forge.Comparison) string {
+	switch {
+	case compared.Ahead != 1:
+		return fmt.Sprintf("the branch has %d commits", compared.Ahead)
+	case compared.Merges:
+		return "the branch has a merge commit"
+	case diffShowsMerge(compared):
+		return "the branch is behind its base branch"
+	case compared.Removed:
+		return "a file moved or was removed since the branch started"
+	default:
+		return "the forge did not list each change since the branch started"
+	}
 }
 
 // baseOfUpdate gives the commit of the base branch that a branch update merged

@@ -382,7 +382,7 @@ two and a half minutes with no answer, it leaves the pull request open for a per
 
 A repository can allow only a rebase. An update cannot show what a rebase does, so the control plane does
 not update the branch there. It merges a branch with one commit when the diff shows each file that
-the rebase changes. A person merges the others.
+the rebase changes. A person merges the others, and the message says why.
 
 An update also cannot give a pull request an approval that it needs, and it can make the forge dismiss one. So
 if GitHub says that the merge is blocked, the control plane does not update the branch, and a person merges.
