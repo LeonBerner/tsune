@@ -188,13 +188,16 @@ func (w *workFiller) sameButForCase(name, other string, place func(name string) 
 }
 
 // optionsOf joins what each place sets, from the lowest one to the step. The agent file of a person stays below all
-// of them, so it is not in here.
+// of them, so it is not in here. The pipeline file of the repository is empty if the step is one of the person.
 func (w *workFiller) optionsOf(step runnerv1.Step, agents map[string]contract.Agent, file string) contract.AgentOptions {
 	name := agentOf(step)
 	agent, ours := agents[name]
 	options := w.person.AgentOptions
-	if ours {
+	stepNamesHarness := file != "" && step.Harness != ""
+	if ours || stepNamesHarness {
 		options.Harness = cmp.Or(options.Harness, w.harnessOfPerson())
+	}
+	if ours {
 		options = contract.MergeAgentOptions(options, agent.AgentOptions)
 	} else {
 		agent = w.factory.Agents[name]

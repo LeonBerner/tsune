@@ -252,6 +252,45 @@ func TestTheOptionsOfAPipelineWithNoHarnessAreForTheHarnessOfTheWorkStepsOfThePe
 	}
 }
 
+func TestAStepOfTheRepositoryWithTheHarnessOfThePersonKeepsTheOptionsOfThePipeline(t *testing.T) {
+	const sonnet, all = "model: sonnet\n", "model: sonnet\neffort: high\nadvisor: opus\n"
+	unused := map[string]string{"agents/unused.md": workAgent}
+	ofRepository := func(step string) map[string]string { return map[string]string{ownPipeline: stepsOf(step)} }
+	claude, codex := contract.AgentOptions{Harness: "claude"}, contract.AgentOptions{Harness: "codex"}
+	withSonnet, withAll := contract.AgentOptions{Harness: "claude", Model: "sonnet"}, contract.AgentOptions{Harness: "claude", Model: "sonnet", Effort: "high", Advisor: "opus"}
+	for _, test := range []struct {
+		name, top, plan, buildStep string
+		files                      map[string]string
+		agent                      string
+		want                       contract.AgentOptions
+	}{
+		{name: "the same harness", top: all, files: ofRepository("{name: build, agent: build, harness: claude}"), agent: "build", want: withAll},
+		{name: "the same harness and a model", top: all, files: ofRepository("{name: build, agent: build, harness: claude, model: haiku}"), agent: "build", want: contract.AgentOptions{Harness: "claude", Model: "haiku", Effort: "high", Advisor: "opus"}},
+		{name: "another harness", top: all, files: ofRepository("{name: build, agent: build, harness: codex}"), agent: "build", want: codex},
+		{name: "agents of the person with different harnesses", top: sonnet, plan: "codex", files: ofRepository("{name: build, agent: build, harness: claude}"), agent: "build", want: claude},
+		{name: "an agent from outside the work part on the harness of the work steps", top: sonnet, files: ofRepository("{name: build, agent: tell, harness: claude}"), agent: "tell", want: withSonnet},
+		{name: "an agent from outside the work part on its own harness", top: sonnet, files: ofRepository("{name: build, agent: tell, harness: codex}"), agent: "tell", want: codex},
+		{name: "an agent from outside the work part and no harness on the step", top: sonnet, files: ofRepository("{name: build, agent: tell}"), agent: "tell", want: contract.AgentOptions{Harness: "codex", Model: "sonnet"}},
+		{name: "a step of the person with no files", top: sonnet, buildStep: "harness: claude", agent: "build", want: claude},
+		{name: "a step of the person with an unused file", top: sonnet, buildStep: "harness: claude", files: unused, agent: "build", want: claude},
+		{name: "a step of the person beside an agent of the repository", top: sonnet, buildStep: "harness: claude", files: map[string]string{"agents/plan.md": workAgent}, agent: "build", want: claude},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			person := mustFromSources(t, map[string]string{
+				"agents/plan.md":  agentFile("harness: "+cmp.Or(test.plan, "claude"), "Mine."),
+				"agents/build.md": agentFile("harness: claude", "Mine."),
+				"agents/tell.md":  agentFile("harness: codex", "Mine."),
+				ownPipeline: "description: Build.\n" + test.top + "work: [plan, build]\nsteps:\n  - {name: checkout, run: checkout.sh}\n" +
+					"  - {name: plan, agent: plan}\n  - name: build\n    agent: build\n    " + test.buildStep + "\n  - {name: tell, agent: tell, harness: codex}\n",
+			})
+			job := mustTake(t, person, "default", test.files)
+			if got := materialsAgent(t, person, job, "build", test.agent).AgentOptions; got != test.want {
+				t.Errorf("the agent runs with %+v, want %+v", got, test.want)
+			}
+		})
+	}
+}
+
 func TestTheAgentsOfTheJobDecideWhichOptionsAPersonCanGiveAtItsStart(t *testing.T) {
 	build := func(harness string) string { return agentFile("harness: "+harness, "Build it.") }
 	sources := func(harness string) map[string]string {

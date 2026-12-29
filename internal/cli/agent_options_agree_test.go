@@ -47,33 +47,39 @@ func jobRequest(person *factory.Factory, job factory.JobFactory, start contract.
 func TestTheControlPlaneAndTheRunnerComeToTheSameOptionsOfAnAgent(t *testing.T) {
 	const plain = "---\nharness: claude\n---\nBuild.\n"
 	const full = "---\nharness: claude\nmodel: opus\neffort: high\nadvisor: fable\n---\nBuild.\n"
-	for _, ofStep := range []string{"", "harness: codex", "harness: codex\n    model: gpt-5.2-codex", "model: haiku", "effort: low"} {
+	for _, ofStep := range []string{"", "harness: claude", "harness: codex", "harness: codex\n    model: gpt-5.2-codex", "model: haiku", "effort: low"} {
 		t.Run(ofStep, func(t *testing.T) {
 			t.Parallel()
 			runs := newRecordedRuns(t)
 			for _, each := range []struct{ top, file string }{{"", full}, {"model: sonnet\neffort: low\nadvisor: opus\n", plain}} {
 				folder := t.TempDir()
+				steps := "steps:\n  - name: implement\n    agent: build\n    " + ofStep + "\n"
 				writeFiles(t, folder, map[string]string{
 					"agents/build.md":     each.file,
-					"pipelines/ours.yaml": "description: Ours.\n" + each.top + "work: [implement]\nsteps:\n  - name: implement\n    agent: build\n    " + ofStep + "\n",
+					"pipelines/ours.yaml": "description: Ours.\n" + each.top + "work: [implement]\n" + steps,
 				})
 				person, err := factory.Load(folder)
 				if err != nil {
 					t.Fatal(err)
 				}
 				for _, start := range []contract.AgentOptions{{}, {Harness: "claude"}, {Harness: "codex"}, {Model: "sonnet"}, {Harness: "claude", Effort: "low"}} {
-					for place, files := range map[string]map[string]string{"the person": nil, "the repository": {"agents/build.md": each.file}} {
+					for place, files := range map[string]map[string]string{
+						"the person":                             nil,
+						"the person in a step of the repository": {"pipelines/ours.yaml": steps},
+						"the repository":                         {"agents/build.md": each.file},
+					} {
+						ofRepository := files["agents/build.md"] != ""
 						job, err := person.WithRepositoryFiles("ours", files)
 						if err != nil {
 							t.Fatal(err)
 						}
 						request := jobRequest(person, job, start)
 						want := request.Steps[0].AgentOptions
-						if files == nil {
+						if !ofRepository {
 							want = contract.AgentOptions(person.StepAgents(request.Steps[0])[0].ReportedOptions)
 						}
 						name := fmt.Sprintf("the agent file of %s, the pipeline with %q, the step with %q and the job with %+v", place, each.top, ofStep, start)
-						if files != nil && ofStep == "harness: codex" && start == (contract.AgentOptions{Harness: "claude"}) && want != start {
+						if ofRepository && ofStep == "harness: codex" && start == (contract.AgentOptions{Harness: "claude"}) && want != start {
 							t.Errorf("%s: the control plane comes to %+v, want no model", name, want)
 						}
 						whole := job.Pipeline.WithAgentOptions(start)
