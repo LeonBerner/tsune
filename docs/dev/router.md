@@ -103,6 +103,9 @@ after an interruption, or with more `--trials`, is safe.
   the `core` skill, which it does not get. Compare `router` with `built-in` too, because that agent names no skill.
 - `built-in` has none of the harnesses, models, prices and prompts of the factory. If your own factory changes these,
   a difference can come from them as well as from the router.
+- `built-in` has only the pipeline `default`. The control plane refuses its eval if a job ran another pipeline. It also
+  refuses it if your own `default` needs a stronger `isolation`, or a `runs_on` label. So choose jobs that ran `default`.
+  The command starts this eval first, and stops if it is refused, so that you pay for no eval that it cannot compare.
 - The command finds a step that starts `implement` by `agent: implement`. It does not find one that starts the
   agent in a script.
 - A pipeline with a review step that follows the core skill in review mode, as `agents/review.md`

@@ -327,7 +327,8 @@ def main(argv=None):
             print(f"\nDry run: {len(variants)} variants load. Without --dry-run, each replays {jobs} in {trials}.")
             return 0
         names = {}
-        for variant in variants:
+        # The control plane can refuse built-in for the pipeline of a job, and then no other eval must run for nothing.
+        for variant in sorted(variants, key=lambda variant: variant.name != "built-in"):
             started = run([args.tsune, "eval", "start", "--factory", str(temporary / variant.name), "--folder-only", "--trials", str(args.trials), *args.job_ids], temporary)
             match = STARTED.search(started)
             if match is None:

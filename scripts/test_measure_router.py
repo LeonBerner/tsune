@@ -258,6 +258,14 @@ class RunTest(unittest.TestCase):
         self.assertEqual(compares[1], "eval compare --wait router=hash-router prune-attack-the-premise=hash-prune-attack-the-premise")
         self.assertEqual(len(compares), 1 + 9)
 
+    def test_a_refused_built_in_variant_starts_no_other_eval(self):
+        fake = self.bin / "tsune"
+        fake.write_text(fake.read_text(encoding="utf-8").replace("  echo", '  if [ "$(basename "$2")" = built-in ]; then exit 1; fi\n  echo'), encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            self.main("j_1")
+        starts = [call for call in self.calls.read_text(encoding="utf-8").splitlines() if call.startswith("eval start --factory")]
+        self.assertEqual(len(starts), 1, starts)
+
     def test_a_dry_run_only_checks_each_variant(self):
         self.assertEqual(self.main("--dry-run", "j_1"), 0)
         calls = self.calls.read_text(encoding="utf-8").splitlines()
