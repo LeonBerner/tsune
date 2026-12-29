@@ -305,6 +305,8 @@ func queueWait(wait engine.Wait) *tsunev1.QueueWait {
 			sent.Reason = &tsunev1.WaitReason_UsageLimit{UsageLimit: &tsunev1.UsageLimit{Harness: reason.Harness, RetryAt: timestamp(reason.At)}}
 		case engine.CandidateUnread:
 			sent.Reason = &tsunev1.WaitReason_CandidateUnread{CandidateUnread: &tsunev1.CandidateUnread{}}
+		case engine.RepositoryFilesUnread:
+			sent.Reason = &tsunev1.WaitReason_RepositoryFilesUnread{RepositoryFilesUnread: &tsunev1.RepositoryFilesUnread{}}
 		}
 		message.Reasons = append(message.Reasons, sent)
 	}
