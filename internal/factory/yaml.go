@@ -31,6 +31,8 @@ type rawPipeline struct {
 	pushGuard    PushGuard
 	mergeGateRun string
 	budget       *runnerv1.Budget
+	work         []string
+	hasWork      bool
 	steps        []rawStep
 }
 
@@ -390,6 +392,7 @@ type rawStep struct {
 	before            string
 	after             string
 	run               string
+	agent             string
 	hasCommand        bool
 	gate              *rawGate
 	trigger           *rawTrigger
@@ -399,6 +402,25 @@ type rawStep struct {
 	skills            []string
 	hasSkills         bool
 	budget            *runnerv1.Budget
+}
+
+// listedNames takes a list that is empty, but not one with no value.
+func listedNames(list *yaml.Node, key, example string) ([]string, error) {
+	var items []*string
+	if err := list.Decode(&items); err != nil {
+		return nil, fmt.Errorf("line %d: %s must be a list of names, such as [%s]", list.Line, key, example)
+	}
+	if items == nil {
+		return nil, fmt.Errorf("%s has no value: write %s: [] for none", key, key)
+	}
+	names := make([]string, 0, len(items))
+	for _, item := range items {
+		if item == nil {
+			return nil, fmt.Errorf("%s has an item with no value: write a name or remove the item", key)
+		}
+		names = append(names, *item)
+	}
+	return names, nil
 }
 
 func checkedOptions(raw contract.AgentOptions) (contract.AgentOptions, error) {

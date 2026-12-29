@@ -12,6 +12,10 @@
 description: In a home repository, plan a change across its projects, wait for a person to approve the jobs, then start one linked job in each repository the change touches.
 timeout: 60m
 
+# The steps that the home repository will be able to replace with steps of its
+# own. No job reads the files of a repository yet.
+work: [plan]
+
 steps:
   - name: checkout
     timeout: 5m

@@ -1,6 +1,8 @@
 package strictyaml
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,4 +73,32 @@ type ownMessage string
 
 func (*ownMessage) UnmarshalYAML(node *yaml.Node) error {
 	return &yaml.TypeError{Errors: []string{"line 1: cannot take " + node.Value}}
+}
+
+func TestTheProblemsOfAnErrorNameOnlyKeys(t *testing.T) {
+	for _, test := range []struct {
+		name, body string
+		want       []Problem
+	}{
+		{"an unknown key", "run: make\nkeys: SECRET\n", []Problem{{Line: 2, Key: "keys"}}},
+		{"an unknown key with a space and a new line", "\"a b\\nc\": SECRET\n", []Problem{{Line: 1, Key: "a b\nc"}}},
+		{"a key that names the message", "\"x not found in type y\": SECRET\n", []Problem{{Line: 1, Key: "x not found in type y"}}},
+		{"a key twice", "run: SECRET\nrun: test\n", []Problem{{Line: 2, Key: "run", Twice: true}}},
+		{"a value of another type", "run: make\ncount: SECRET\n", []Problem{{Line: 2}}},
+		{"a value that looks like a problem", "count: 'field SECRET not found in type x'\n", []Problem{{Line: 1}}},
+		{"an anchor that does not exist", "run: *SECRET\n", []Problem{{}}},
+		{"two problems", "keys: 1\ncount: SECRET\n", []Problem{{Line: 1, Key: "keys"}, {Line: 2}}},
+		{"a second document", "run: make\n---\nrun: SECRET\n", []Problem{{}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var target struct {
+				Run   string `yaml:"run"`
+				Count int    `yaml:"count"`
+			}
+			refused, ok := errors.AsType[*Error](Decode("setup.yaml", []byte(test.body), &target))
+			if !ok || !slices.Equal(refused.Problems, test.want) {
+				t.Fatalf("Decode = %+v, want the problems %+v", refused, test.want)
+			}
+		})
+	}
 }

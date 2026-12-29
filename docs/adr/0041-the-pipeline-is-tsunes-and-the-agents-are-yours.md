@@ -80,7 +80,8 @@ These rules keep the guardrails out of reach:
 - **No step joins by itself.** A pipeline with `extends:` inherits the list and can set its own. A step that it inserts
   is not in the list. So `review` and `revise` of the recipe `cross-model-review` stay with the person.
 - **A send back stays in the work part.** If a gate sends a job back to a step that the repository replaced, the job
-  goes back to the first step of the repository.
+  goes back to the first step of the repository. No gate can send a job back to the
+  first step of the pipeline. So a work part that a gate goes back to cannot start with that step.
 
 A list of what is allowed says what a repository can write in these three folders. Each other key is an error, so a new
 key of a pipeline is closed to repositories until somebody opens it.
@@ -113,6 +114,9 @@ for [skills](https://code.claude.com/docs/en/skills). One rule for both is easie
 Both versions of a name can be in one run. So the run carries the files of the repository in a folder of their own,
 `repository/`, beside those of the person. Only a step of the work part looks there, and it looks there first.
 
+A run always carries each skill that the pipeline of the person names, also if the repository replaced the step that
+named it. A review or a script outside the work part can read this skill, and it must find the one of the person.
+
 For a step with an agent of the repository, the first of these places that sets an option wins:
 
 1. the options that a person gave when they started the job
@@ -138,8 +142,9 @@ A list of all skills, from which an agent opens those that fit, did not work. In
 - **Size.** The `SKILL.md` texts of one step are at most 64 KiB together. The instructions are one argument of the
   command for Claude Code, Pi and `agy`. Linux limits one argument to 32 pages, which is usually 128 KiB
   ([execve](https://man7.org/linux/man-pages/man2/execve.2.html)).
-- **What a run carries.** A run carries only the skills that its pipeline names, but all agents of the person. A script
-  can start an agent by a name that nobody can find before the script runs. An agent that no step starts does nothing.
+- **What a run carries.** A run carries only the skills that the pipeline of the person or a work step names, but all agents
+  of the person. A script can start an agent by a name that nobody can find before the script runs. An agent that no
+  step starts does nothing.
 
 This is a choice of instructions and not a wall. Three limits stay:
 
@@ -192,6 +197,9 @@ holds for three kinds of limit: tokens, US dollars and `timeout`. If each step g
   pipeline, the job and the day still hold.
 - Each work step of a repository gets the longest `idle_timeout` of the person's work steps, or the default of 15
   minutes. This limit finds an agent that hangs, so the steps do not share it.
+- Each work step of a repository also gets the longest single `timeout` of the person's work steps. If one of these
+  steps has none, it gets none. The sum for each step could be longer than a token of a GitHub App lives, and Tsune would then
+  refuse the job.
 
 ### Files that do not work
 
@@ -199,6 +207,8 @@ holds for three kinds of limit: tokens, US dollars and `timeout`. If each step g
 | --- | --- |
 | A file that the job uses is broken | The job fails, with the name of the file and the reason. This is so also if the person has a file of the same name |
 | A work step names an agent or a skill that exists at neither level | The job fails, with the name and the reason |
+| A name differs only in case from the name of an agent or a skill that the job uses, at one level or at both | The job fails, with both names. A Mac can take the two for one file |
+| The files in `agents/`, `skills/` and `pipelines/` have more than 4 MiB together | The job fails, with the name of the largest file |
 | A file that the job does not use is broken | The job goes on, and its output names the file |
 | A file is for a pipeline that the person does not have, or for one with no work part | The job goes on without the file, and its output says so |
 | The forge refuses to give the files | The job fails at once, with the reason |
@@ -207,7 +217,8 @@ holds for three kinds of limit: tokens, US dollars and `timeout`. If each step g
 A job uses the file of its own pipeline, and the agents and skills that its work steps name. If it went on without one
 of these, it would do other work than the repository asks for.
 
-No other file can fail a job, because the repository of a team can have files for several people. If the job failed, each
+A name that differs only in case and the limit of 4 MiB count also for files that the job does not use. No other such file
+can fail a job, because the repository of a team can have files for several people. If the job failed, each
 of them would have to add pipelines that they do not use, or repair files that they do not use.
 
 ### What does not exist yet
@@ -216,8 +227,7 @@ The program of today differs from the decision in these points. A row goes when 
 
 | Point | Today |
 | --- | --- |
-| `work:` in a pipeline | The loader refuses the key |
-| Agents, skills and pipelines in `.tsune/` | Tsune does not read them. The store can keep them with a job |
+| Agents, skills and pipelines in `.tsune/` | Tsune does not read them. The store can keep them with a job, and `internal/factory` can fill the work part with them, but no job uses this |
 
 ## Alternatives
 

@@ -131,7 +131,7 @@ type RunRequest struct {
 	Inputs    map[string]string `json:"inputs,omitempty"`
 	Prompt    string            `json:"prompt"`
 	// Files are the factory's agents, prompts and scripts, and the skills that
-	// a step of the pipeline names. The key is a path that FilePath matches,
+	// the pipeline of the person or a work step names. The key is a path that FilePath matches,
 	// such as prompts/plan.md or skills/money/SKILL.md. They are written to the
 	// control directory.
 	Files map[string]string `json:"files,omitempty"`
@@ -286,11 +286,12 @@ type StartedBy struct {
 	From string `json:"from,omitempty"`
 }
 
-const fileName = `[A-Za-z0-9][A-Za-z0-9_.-]*`
+const fileName = `[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*\.?`
 
 // FilePath is the form of a factory file a run carries. It is a file in
 // agents/, prompts/ or scripts/, or a file at any depth in one skill's folder
-// under skills/, such as skills/money/references/rounding.md.
+// under skills/, such as skills/money/references/rounding.md. No name has two
+// dots in a row, so no path leaves its folder.
 var FilePath = regexp.MustCompile(`^((agents|prompts|scripts)/` + fileName + `|skills/` + fileName + `(/` + fileName + `)+)$`)
 
 // ValidRunID reports whether value has the form run_ and 24 hex characters.

@@ -201,6 +201,7 @@ func TestAProblemWithANameSaysWhichNamesAreValid(t *testing.T) {
 		"prompt/rules.md":     "agents/, automations/, pipelines/, prices.yaml, prompts/, scripts/, skills/",
 		"agents/two words.md": "agents/two words.md: invalid file name: use letters, digits, - and _",
 		"scripts/two words":   "scripts/two words: invalid file name: use letters, digits, dots, - and _",
+		"scripts/a..b":        "never put two dots in a row",
 	} {
 		if _, err := ReadLayers(builtInFiles(), Folder{Path: writeFiles(t, map[string]string{path: "x"})}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %q", path, err, want)

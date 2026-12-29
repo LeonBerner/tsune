@@ -34,12 +34,12 @@ func (p Pipeline) BeforeMergeGate() Pipeline {
 // MergeGate starts in a fresh workspace at the pull request's head, so what it
 // judges and hands over is its own.
 func (p Pipeline) MergeGate() (Pipeline, bool) {
-	start := p.mergeGateStart()
-	if start < 0 {
+	start, checkout := p.mergeGateStart(), slices.IndexFunc(p.Steps, isCheckout)
+	if start < 0 || checkout < 0 {
 		return Pipeline{}, false
 	}
 	part := p
-	part.Steps = append([]runnerv1.Step{p.Steps[slices.IndexFunc(p.Steps, isCheckout)]}, p.Steps[start:]...)
+	part.Steps = append([]runnerv1.Step{p.Steps[checkout]}, p.Steps[start:]...)
 	return part, true
 }
 

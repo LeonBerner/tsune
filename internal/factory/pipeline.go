@@ -59,6 +59,8 @@ type Pipeline struct {
 	Retry        Retry
 	PushGuard    PushGuard
 	MergeGateRun string
+	// Work names the steps of the work part, in their order.
+	Work []string
 	// SendBackTo is, for each gate step, the step before it where a job that a
 	// person sends back resumes. A gate with no entry sends no job back.
 	SendBackTo map[string]string
@@ -71,6 +73,9 @@ type Pipeline struct {
 	inheritedNonEmpty map[string]string
 	nonEmptyComputed  bool
 	factory           *Factory
+	workOptions       map[string]contract.AgentOptions
+	// repositoryAgents win over those of the factory, but only in a work step.
+	repositoryAgents map[string]contract.Agent
 }
 
 func (p Pipeline) RequiredInputs() []string {

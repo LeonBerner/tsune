@@ -100,7 +100,9 @@ change of their own.
    `internal/controlplane/agent_options.go`.
 6. In `web/src`, add it to `shared/agent-options.ts` and `components/agent-option-fields.tsx`. If only
    some harnesses take it, add that rule to `shared/harnesses.ts`.
-7. Document it in `docs/agents-and-skills.md`, `docs/pipelines.md`, `docs/automations.md`,
+7. Decide if a repository can set it. If so, add it to `repositoryStepYAML` and `repositoryAgentYAML` in
+   `internal/factory/repository_yaml.go`, and to the two places that read them. Until then, it is closed.
+8. Document it in `docs/agents-and-skills.md`, `docs/pipelines.md`, `docs/automations.md`,
    `docs/run-api.md` and `docs/step-reference.md`.
 
 Three places show only some of the options. Decide if the new one belongs there:

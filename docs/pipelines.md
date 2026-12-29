@@ -249,6 +249,7 @@ retry:
 | `push_guard` | What `tsune push` holds. See [Push guard](push-guard.md) | the defaults |
 | `merge_gate_run` | The step where the [merge gate run](merging.md#merge-gate) starts | none |
 | `budget` | What a run can spend. See [Budgets](budgets.md) | no limit |
+| `work` | A list of the steps that a repository will be able to replace, such as `[implement]`. See [Work part](#work-part) | none |
 | `steps` | The list of steps | none |
 
 ## Step settings
@@ -271,11 +272,47 @@ A step has exactly one of `run`, `agent`, `gate` or `trigger`. A `gate` or `trig
 set `timeout`, `idle_timeout`, `harness`, `model`, `effort`, `advisor`, `skills` or `budget`. Put a gate's
 timeout inside `gate:`.
 
+## Work part
+
+The **work part** is the steps that a repository will be able to replace with steps of its own, from
+`.tsune/pipelines/<name>.yaml`. No job reads the files of a repository yet, so `work:` changes no job today. You can
+already name the steps in your own pipelines.
+
+```yaml
+# pipelines/plan-first.yaml
+description: Plan the job, and then run the default steps.
+extends: default
+work: [plan, implement]
+
+steps:
+  - name: plan
+    before: implement
+    agent: plan
+```
+
+This example needs an agent of your own in `agents/plan.md`.
+
+The built-in pipeline has `work: [implement]`. A pipeline with no `work:`, or with `work: []`, has no work part. A
+repository can then replace none of its steps.
+
+The factory does not load if the list breaks one of these rules. The error names the pipeline and the step:
+
+- Each step of the list is an `agent:` step. A step with `run:`, a gate or a trigger is refused, also if its command
+  only starts an agent.
+- The steps follow each other in the pipeline, and the list has them in the same order. Each step is in it once.
+- All steps come before the [merge gate run](merging.md#merge-gate-run).
+- The step `checkout` is not in the list.
+- If a [gate](gates.md) sends a job back to a step of the list, the list does not start with the first step of the pipeline.
+
+These rules keep your checks, gates and scripts out of the reach of a repository.
+[ADR 0041](adr/0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md#a-repository-fills-only-the-work-part) has the
+reasons, and says what does not exist yet.
+
 ## Extends
 
 A pipeline with `extends` inherits its steps from its base pipeline. It also inherits `timeout`,
 `queue_timeout`, `harness`, `model`, `effort`, `advisor`, `runs_on`, `isolation`, `inputs`,
-`on_merge`, `retry`, `push_guard`, `merge_gate_run` and `budget`. It inherits `description` too,
+`on_merge`, `retry`, `push_guard`, `merge_gate_run`, `budget` and `work`. It inherits `description` too,
 if it sets none. You can chain `extends` across pipelines.
 
 | To | Set on the child pipeline |
@@ -287,6 +324,8 @@ if it sets none. You can chain `extends` across pipelines.
 | Replace the inherited merge triggers | `on_merge:` with the new triggers |
 | Clear the inherited merge triggers | `on_merge: []` |
 | Add an input, or change the `description` or `default` of an inherited one | `inputs:` |
+| Replace the inherited [work part](#work-part) | `work:` with the whole new list |
+| Let a repository replace no step | `work: []` |
 | Change one field of `retry` | that field only. Each field and kind that the child leaves out keeps the inherited value |
 
 Rules for new steps:
@@ -299,6 +338,8 @@ Rules for new steps:
   [`pipelines/feature.yaml`](#add-steps-to-an-inherited-pipeline), `review` and `revise` go
   directly after `implement`, in that order. Two steps with `before: implement` go directly before
   `implement`, in their order.
+- A new step is not in the inherited `work:` list by itself. If it is between two steps of the list, the factory does
+  not load until you set a `work:` of your own.
 - A new step must have `run`, `agent`, `gate` or `trigger`. It goes at its `before:` or `after:`
   anchor, or at the end.
 

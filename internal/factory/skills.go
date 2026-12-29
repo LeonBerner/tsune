@@ -3,6 +3,7 @@ package factory
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"path"
 	"regexp"
@@ -22,21 +23,32 @@ type Skill struct {
 	Description string
 }
 
-func ParseSkill(body string) (Skill, error) {
+func splitSkill(body string) (front string, err error) {
 	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
 	end := -1
 	if lines[0] == "---" {
 		end = slices.Index(lines[1:], "---")
 	}
 	if end < 0 {
-		return Skill{}, errors.New("has no front matter: open it with a --- line, then name and description, then a --- line")
+		return "", errors.New("has no front matter: open it with a --- line, then name and description, then a --- line")
+	}
+	return strings.Join(lines[1:end+1], "\n"), nil
+}
+
+// The text of an error that wraps errFrontMatter can quote the file.
+var errFrontMatter = errors.New("front matter")
+
+func ParseSkill(body string) (Skill, error) {
+	text, err := splitSkill(body)
+	if err != nil {
+		return Skill{}, err
 	}
 	var front struct {
 		Name        string `yaml:"name"`
 		Description string `yaml:"description"`
 	}
-	if err := yaml.Unmarshal([]byte(strings.Join(lines[1:end+1], "\n")), &front); err != nil {
-		return Skill{}, fmt.Errorf("front matter: %w", err)
+	if err := yaml.Unmarshal([]byte(text), &front); err != nil {
+		return Skill{}, fmt.Errorf("%w: %w", errFrontMatter, err)
 	}
 	skill := Skill{Name: strings.TrimSpace(front.Name), Description: strings.Join(strings.Fields(front.Description), " ")}
 	switch {
@@ -50,44 +62,47 @@ func ParseSkill(body string) (Skill, error) {
 
 // stepSkills gives each name once, at its first place.
 func stepSkills(list *yaml.Node, sources map[string]string) ([]string, error) {
-	var names []*string
-	if err := list.Decode(&names); err != nil {
-		return nil, fmt.Errorf("line %d: skills must be a list of names, such as [testing]", list.Line)
-	}
-	if names == nil {
-		return nil, errors.New("skills has no value: write skills: [] for none")
+	names, err := listedNames(list, "skills", "testing")
+	if err != nil {
+		return nil, err
 	}
 	var skills []string
-	total := 0
-	for _, item := range names {
-		if item == nil {
-			return nil, errors.New("skills has an item with no value: write a name or remove the item")
-		}
-		name := *item
+	for _, name := range names {
 		if slices.Contains(skills, name) {
 			continue
 		}
-		body, ok := sources[skillsKind.directory+"/"+name+"/SKILL.md"]
-		if !ok || strings.Contains(name, "/") {
+		if _, ok := sources[skillFileOf(name)]; !ok || strings.Contains(name, "/") {
 			return nil, fmt.Errorf("skill %q is not in %s/", name, skillsKind.directory)
 		}
 		skills = append(skills, name)
-		total += len(body)
+	}
+	return skills, checkSkillsSize(skills, sources)
+}
+
+func skillFileOf(name string) string { return skillsKind.directory + "/" + name + "/SKILL.md" }
+
+func checkSkillsSize(skills []string, sources map[string]string) error {
+	total := 0
+	for _, name := range skills {
+		total += len(sources[skillFileOf(name)])
 	}
 	if total > maxStepSkills {
-		return nil, fmt.Errorf("the SKILL.md files of its skills are %d bytes together, and a step takes at most %d KiB", total, maxStepSkills>>10)
+		return fmt.Errorf("the SKILL.md files of its skills are %d bytes together, and a step takes at most %d KiB", total, maxStepSkills>>10)
 	}
-	return skills, nil
+	return nil
 }
 
 // FilesFor gives what a run of the pipeline carries. It has all agents, because
-// a script can start one by a name that nobody can find before.
+// a script can start one by a name that nobody can find before. It has each skill
+// that the person's own pipeline names, because a step can read a skill of a step
+// that a repository replaced.
 func (f *Factory) FilesFor(pipeline Pipeline) map[string]string {
 	files := maps.Clone(f.Files)
+	steps := slices.Concat(pipeline.Steps, f.Pipelines[pipeline.Name].Steps)
 	maps.DeleteFunc(files, func(file, _ string) bool {
 		relative, ok := strings.CutPrefix(file, skillsKind.directory+"/")
 		folder, _, _ := strings.Cut(relative, "/")
-		return ok && !slices.ContainsFunc(pipeline.Steps, func(step runnerv1.Step) bool { return slices.Contains(step.Skills, folder) })
+		return ok && !slices.ContainsFunc(steps, func(step runnerv1.Step) bool { return slices.Contains(step.Skills, folder) })
 	})
 	return files
 }
@@ -102,7 +117,6 @@ var (
 // another skill, whose files a run has only if its pipeline names that skill too.
 func CheckSkills(files map[string]string) []error {
 	var paths []string
-	inside := map[string]bool{".": true}
 	folders := map[string]bool{}
 	for name := range files {
 		relative, ok := strings.CutPrefix(name, skillsKind.directory+"/")
@@ -110,9 +124,6 @@ func CheckSkills(files map[string]string) []error {
 			continue
 		}
 		paths = append(paths, relative)
-		for directory := relative; directory != "."; directory = path.Dir(directory) {
-			inside[directory] = true
-		}
 		if folder, _, nested := strings.Cut(relative, "/"); nested {
 			folders[folder] = true
 		}
@@ -133,40 +144,78 @@ func CheckSkills(files map[string]string) []error {
 		}
 	}
 	slices.Sort(paths)
+	inside := linkTargets(paths)
 	for _, relative := range paths {
 		if path.Ext(relative) == ".md" {
-			problems = append(problems, checkLinks(relative, files[skillsKind.directory+"/"+relative], inside)...)
+			body := files[skillsKind.directory+"/"+relative]
+			for broken := range brokenLinks(relative, body, func(target string) bool { return inside[target] }) {
+				place := fmt.Sprintf("%s:%d links to %s", where(relative), broken.line, broken.target)
+				if broken.leaves {
+					problems = append(problems, fmt.Errorf("%s, outside %s/: link only to files in it", place, skillsKind.directory))
+				} else {
+					problems = append(problems, fmt.Errorf("%s, which is not in %s/: fix the link or add the file", place, skillsKind.directory))
+				}
+			}
 		}
 	}
 	return problems
 }
 
-func checkLinks(relative, body string, inside map[string]bool) []error {
-	var problems []error
-	fenced := false
-	for i, line := range strings.Split(body, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
-			fenced = !fenced
-			continue
+// linkTargets are the files with these paths in skills/, and each folder around them.
+func linkTargets(paths []string) map[string]bool {
+	inside := map[string]bool{".": true}
+	for _, relative := range paths {
+		for directory := relative; !inside[directory]; directory = path.Dir(directory) {
+			inside[directory] = true
 		}
-		if fenced {
-			continue
-		}
-		for _, match := range link.FindAllStringSubmatch(codeSpan.ReplaceAllString(line, ""), -1) {
-			target, _, _ := strings.Cut(match[1], "#")
-			if target == "" || scheme.MatchString(target) {
+	}
+	return inside
+}
+
+type brokenLink struct {
+	line   int
+	target string
+	leaves bool
+}
+
+// brokenLinks gives one link at a time, because a stranger can write any number of them.
+func brokenLinks(relative, body string, inside func(target string) bool) iter.Seq[brokenLink] {
+	return func(yield func(brokenLink) bool) {
+		fenced, number := false, 0
+		for line := range strings.SplitSeq(body, "\n") {
+			number++
+			if strings.HasPrefix(strings.TrimSpace(line), "```") {
+				fenced = !fenced
 				continue
 			}
-			resolved := path.Join(path.Dir(relative), target)
-			switch {
-			case strings.HasPrefix(target, "/") || resolved == ".." || strings.HasPrefix(resolved, "../"):
-				problems = append(problems, fmt.Errorf("%s:%d links to %s, outside %s/: link only to files in it", where(relative), i+1, match[1], skillsKind.directory))
-			case !inside[resolved]:
-				problems = append(problems, fmt.Errorf("%s:%d links to %s, which is not in %s/: fix the link or add the file", where(relative), i+1, match[1], skillsKind.directory))
+			if fenced {
+				continue
+			}
+			for written := range linksIn(codeSpan.ReplaceAllString(line, "")) {
+				target, _, _ := strings.Cut(written, "#")
+				if target == "" || scheme.MatchString(target) {
+					continue
+				}
+				resolved := path.Join(path.Dir(relative), target)
+				leaves := strings.HasPrefix(target, "/") || resolved == ".." || strings.HasPrefix(resolved, "../")
+				if (leaves || !inside(resolved)) && !yield(brokenLink{number, written, leaves}) {
+					return
+				}
 			}
 		}
 	}
-	return problems
+}
+
+func linksIn(line string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for {
+			match := link.FindStringSubmatchIndex(line)
+			if match == nil || !yield(line[match[2]:match[3]]) {
+				return
+			}
+			line = line[match[1]:]
+		}
+	}
 }
 
 func where(relative string) string {

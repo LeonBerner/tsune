@@ -31,42 +31,47 @@ func ParseTimeout(field, value string) (time.Duration, error) {
 	return timeout, nil
 }
 
+type pipelineYAML struct {
+	Description  string    `yaml:"description"`
+	Extends      string    `yaml:"extends"`
+	Timeout      string    `yaml:"timeout"`
+	QueueTimeout string    `yaml:"queue_timeout"`
+	RunsOn       *[]string `yaml:"runs_on"`
+	Isolation    *string   `yaml:"isolation"`
+	Inputs       map[string]struct {
+		Description string  `yaml:"description"`
+		Default     *string `yaml:"default"`
+	} `yaml:"inputs"`
+	OnMerge      yaml.Node        `yaml:"on_merge"`
+	Retry        retryYAML        `yaml:"retry"`
+	PushGuard    pushGuardYAML    `yaml:"push_guard"`
+	MergeGateRun string           `yaml:"merge_gate_run"`
+	Budget       *runnerv1.Budget `yaml:"budget"`
+	Work         yaml.Node        `yaml:"work"`
+
+	contract.AgentOptions `yaml:",inline"`
+
+	Steps []stepYAML `yaml:"steps"`
+}
+
+type stepYAML struct {
+	Name        string           `yaml:"name"`
+	Before      string           `yaml:"before"`
+	After       string           `yaml:"after"`
+	Run         string           `yaml:"run"`
+	Agent       string           `yaml:"agent"`
+	Gate        rawGateYAML      `yaml:"gate"`
+	Trigger     rawTriggerYAML   `yaml:"trigger"`
+	Timeout     string           `yaml:"timeout"`
+	IdleTimeout string           `yaml:"idle_timeout"`
+	Skills      yaml.Node        `yaml:"skills"`
+	Budget      *runnerv1.Budget `yaml:"budget"`
+
+	contract.AgentOptions `yaml:",inline"`
+}
+
 func parsePipeline(name, body string, agents map[string]contract.Agent, sources map[string]string) (rawPipeline, error) {
-	var settings struct {
-		Description  string    `yaml:"description"`
-		Extends      string    `yaml:"extends"`
-		Timeout      string    `yaml:"timeout"`
-		QueueTimeout string    `yaml:"queue_timeout"`
-		RunsOn       *[]string `yaml:"runs_on"`
-		Isolation    *string   `yaml:"isolation"`
-		Inputs       map[string]struct {
-			Description string  `yaml:"description"`
-			Default     *string `yaml:"default"`
-		} `yaml:"inputs"`
-		OnMerge      yaml.Node        `yaml:"on_merge"`
-		Retry        retryYAML        `yaml:"retry"`
-		PushGuard    pushGuardYAML    `yaml:"push_guard"`
-		MergeGateRun string           `yaml:"merge_gate_run"`
-		Budget       *runnerv1.Budget `yaml:"budget"`
-
-		contract.AgentOptions `yaml:",inline"`
-
-		Steps []struct {
-			Name        string           `yaml:"name"`
-			Before      string           `yaml:"before"`
-			After       string           `yaml:"after"`
-			Run         string           `yaml:"run"`
-			Agent       string           `yaml:"agent"`
-			Gate        rawGateYAML      `yaml:"gate"`
-			Trigger     rawTriggerYAML   `yaml:"trigger"`
-			Timeout     string           `yaml:"timeout"`
-			IdleTimeout string           `yaml:"idle_timeout"`
-			Skills      yaml.Node        `yaml:"skills"`
-			Budget      *runnerv1.Budget `yaml:"budget"`
-
-			contract.AgentOptions `yaml:",inline"`
-		} `yaml:"steps"`
-	}
+	var settings pipelineYAML
 	if err := strictyaml.Decode(name, []byte(body), &settings); err != nil {
 		return rawPipeline{}, err
 	}
@@ -135,6 +140,13 @@ func parsePipeline(name, body string, agents map[string]contract.Agent, sources 
 	if err := CheckBudget("budget", settings.Budget); err != nil {
 		return rawPipeline{}, err
 	}
+	var work []string
+	hasWork := !settings.Work.IsZero()
+	if hasWork {
+		if work, err = listedNames(&settings.Work, "work", "implement"); err != nil {
+			return rawPipeline{}, err
+		}
+	}
 	pipeline := rawPipeline{
 		name:         name,
 		extends:      settings.Extends,
@@ -153,6 +165,8 @@ func parsePipeline(name, body string, agents map[string]contract.Agent, sources 
 		pushGuard:    pushGuard,
 		mergeGateRun: strings.TrimSpace(settings.MergeGateRun),
 		budget:       settings.Budget,
+		work:         work,
+		hasWork:      hasWork,
 	}
 	if pipeline.extends == "" && len(settings.Steps) == 0 {
 		return rawPipeline{}, errors.New("a pipeline needs at least one step")
@@ -279,6 +293,7 @@ func parsePipeline(name, body string, agents map[string]contract.Agent, sources 
 			before:            step.Before,
 			after:             step.After,
 			run:               run,
+			agent:             step.Agent,
 			hasCommand:        hasCommand,
 			gate:              gate,
 			trigger:           trigger,

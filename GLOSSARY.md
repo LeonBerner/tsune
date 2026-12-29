@@ -174,6 +174,21 @@ The agents, skills and pipelines in the `.tsune/` of a repository, as they were 
 default branch. A job that has them keeps them apart from its factory snapshot. No job reads them yet.
 _Avoid_: overlay, repository snapshot
 
+**Work part**:
+The steps of a pipeline that a repository can replace with steps of its own. The pipeline names them with
+`work:`. They follow each other, each one is an `agent:` step, and all of them come before the merge gate run.
+_Avoid_: work section, agent phase
+
+**Work step**:
+A step of the work part. It takes an agent or a skill from the repository files first, and then from the
+factory. Each other step takes them only from the factory.
+_Avoid_: repository step, custom step
+
+**Job factory**:
+A pipeline of the factory for one job, after the repository files filled its work part. It has the files that the
+work steps take from the repository. It also has the limits that the steps of the repository share.
+_Avoid_: merged factory, overlay
+
 ## Skills
 
 **Skill**:

@@ -232,6 +232,9 @@ So the factory does not load in these cases, and the error names each path:
 
 - **A name that nothing reads** in a folder of the factory, such as `pipelines/default.yml`. In a directory that
   you name, this is also so at the top, such as for `prompt/rules.md` or a `docs/` folder.
+- **A name with other characters.** In `scripts/`, `prompts/` and `skills/`, use only letters, digits, dots, `-` and `_`
+  in each name. Start it with a letter or a digit, and never put two dots in a row. The name of an agent, a pipeline or
+  an automation has no dot before its extension.
 - **A name at the top that is right except for its case**, such as `Prompts/`.
 - **Two paths that differ only in case**, such as `prompts/Rules.md` beside the built-in
   `prompts/rules.md`. On some disks, they are one file.
