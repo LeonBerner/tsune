@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -219,6 +220,30 @@ type RepositoryWork struct {
 	// TimeoutMillis is how long the work steps may run together in this run. Zero
 	// sets no shared limit.
 	TimeoutMillis int64 `json:"timeout_millis,omitempty"`
+}
+
+// Validate refuses a path that a repository cannot have and a work step that is not in steps.
+func (w *RepositoryWork) Validate(steps []Step) error {
+	if w == nil {
+		return nil
+	}
+	for _, name := range w.Steps {
+		if !slices.ContainsFunc(steps, func(step Step) bool { return step.Name == name }) {
+			return fmt.Errorf("the run has no step %q, which repository_work names as a work step", name)
+		}
+	}
+	folded := map[string]string{}
+	for _, path := range slices.Sorted(maps.Keys(w.Files)) {
+		if !FilePath.MatchString(path) || !strings.HasPrefix(path, "agents/") && !strings.HasPrefix(path, "skills/") {
+			return fmt.Errorf("invalid repository file %q: a run takes only agents and skills", path)
+		}
+		lower := strings.ToLower(path)
+		if other, taken := folded[lower]; taken {
+			return fmt.Errorf("the repository files %q and %q differ only in case", other, path)
+		}
+		folded[lower] = path
+	}
+	return nil
 }
 
 // ReadRepository is a repository other than the job's own that a run may read.

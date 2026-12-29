@@ -99,6 +99,9 @@ type Workspace struct {
 
 func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 	request := options.Request
+	if err := request.RepositoryWork.Validate(request.Steps); err != nil {
+		return Workspace{}, err
+	}
 	if err := os.MkdirAll(options.Home, 0o700); err != nil {
 		return Workspace{}, err
 	}
@@ -129,6 +132,13 @@ func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 	if err := writeFiles(workspace.Control, request.Files); err != nil {
 		return Workspace{}, err
 	}
+	if work := request.RepositoryWork; work != nil {
+		for path, body := range work.Files {
+			if err := writeFile(filepath.Join(workspace.Control, contract.RepositoryFolder), path, body, 0o600); err != nil {
+				return Workspace{}, fmt.Errorf("write the repository files: %w", err)
+			}
+		}
+	}
 	tsune, err := linkTsune(workspace.Control, options.Tsune)
 	if err != nil {
 		return Workspace{}, err
@@ -141,7 +151,7 @@ func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 		}
 		options.Environment = environment
 	}
-	for _, name := range []string{"bin", "agents", "prompts", "scripts", "skills", certificates} {
+	for _, name := range []string{"bin", "agents", "prompts", "scripts", "skills", contract.RepositoryFolder, certificates} {
 		workspace.ReadOnly = append(workspace.ReadOnly, filepath.Join(workspace.Control, name))
 	}
 	environment, err := stepEnvironment(options, workspace.Control)
@@ -210,15 +220,19 @@ func writeFiles(control string, files map[string]string) error {
 		if strings.HasPrefix(path, "scripts/") {
 			mode = 0o700
 		}
-		target := filepath.Join(control, filepath.FromSlash(path))
-		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-			return err
-		}
-		if err := os.WriteFile(target, []byte(body), mode); err != nil {
+		if err := writeFile(control, path, []byte(body), mode); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func writeFile(folder, path string, body []byte, mode os.FileMode) error {
+	target := filepath.Join(folder, filepath.FromSlash(path))
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(target, body, mode)
 }
 
 func linkTsune(control, tsune string) (string, error) {
