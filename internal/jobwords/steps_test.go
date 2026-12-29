@@ -61,6 +61,7 @@ func TestTheReasonOfAQuestion(t *testing.T) {
 	hold := func(text string) *tsunev1.GetJobResponse { return &tsunev1.GetJobResponse{Hold: text} }
 	failed := &tsunev1.Job{State: tsunev1.JobState_JOB_STATE_FAILED, Group: tsunev1.JobGroup_JOB_GROUP_FAILED}
 	over := &tsunev1.Job{State: tsunev1.JobState_JOB_STATE_FAILED, Group: tsunev1.JobGroup_JOB_GROUP_FAILED, OverBudget: &tsunev1.OverBudget{Scope: "job", Unit: "usd", Limit: 5, Spent: 7}}
+	overWork := &tsunev1.Job{State: tsunev1.JobState_JOB_STATE_FAILED, Group: tsunev1.JobGroup_JOB_GROUP_FAILED, OverBudget: &tsunev1.OverBudget{Scope: "work", Unit: "usd", Limit: 5, Spent: 7, Step: "implement"}}
 	gate := &tsunev1.Job{State: tsunev1.JobState_JOB_STATE_WAITING, Gate: &tsunev1.Gate{Message: "Read it.", WaitingSince: timestamppb.Now()}}
 	broke := &tsunev1.GetJobResponse{Runs: []*tsunev1.Run{{FailedStep: "check", Steps: []*tsunev1.StepResult{{Name: "check", Error: "2 tests failed"}}}}}
 	const noGate, red = "The pull request is ready. No merge gate judged it.", "Left open: the check build failed."
@@ -71,9 +72,10 @@ func TestTheReasonOfAQuestion(t *testing.T) {
 		more  string
 		has   bool
 	}{
-		"a failure before GetJob":                  {failed, nil, nil, "", true},
-		"a failure":                                {failed, broke, nil, "2 tests failed", true},
-		"a job over its budget":                    {over, broke, []string{"It spent 7 of 5 usd of the job budget"}, "", false},
+		"a failure before GetJob":                 {failed, nil, nil, "", true},
+		"a failure":                               {failed, broke, nil, "2 tests failed", true},
+		"a job over its budget":                   {over, broke, []string{"It spent 7 of 5 usd of the job budget"}, "", false},
+		"a job over the budget of its work steps": {overWork, broke, []string{"It spent 7 of 5 usd of the budget that the work steps share at step implement"}, "", false},
 		"a gate":                                   {gate, broke, []string{"Read it."}, "", false},
 		"no merge gate, before GetJob":             {pull(nil), nil, nil, noGate, true},
 		"no merge gate, and a hold":                {pull(nil), hold(red), nil, red, true},
