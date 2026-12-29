@@ -31,6 +31,8 @@ type rawPipeline struct {
 	pushGuard    PushGuard
 	mergeGateRun string
 	budget       *runnerv1.Budget
+	work         []string
+	hasWork      bool
 	steps        []rawStep
 }
 
@@ -390,6 +392,7 @@ type rawStep struct {
 	before            string
 	after             string
 	run               string
+	agent             string
 	hasCommand        bool
 	gate              *rawGate
 	trigger           *rawTrigger

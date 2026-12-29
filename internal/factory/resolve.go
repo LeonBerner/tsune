@@ -51,10 +51,14 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 			pushGuard:    current.pushGuard.over(base.pushGuard),
 			mergeGateRun: base.mergeGateRun,
 			budget:       OverrideBudget(base.budget, current.budget),
+			work:         base.work,
 			steps:        append([]rawStep(nil), base.steps...),
 		}
 		if current.mergeGateRun != "" {
 			merged.mergeGateRun = current.mergeGateRun
+		}
+		if current.hasWork {
+			merged.work = current.work
 		}
 		if current.description != "" {
 			merged.description = current.description
@@ -145,7 +149,7 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 						copiedGate := *override.gate
 						existing.gate = &copiedGate
 						existing.trigger = nil
-						existing.run = ""
+						existing.run, existing.agent = "", ""
 						existing.hasCommand = false
 						existing.timeoutMillis = 0
 						existing.idleTimeoutMillis = 0
@@ -181,7 +185,7 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 					} else {
 						existing.trigger = cloneRawTrigger(override.trigger)
 						existing.gate = nil
-						existing.run = ""
+						existing.run, existing.agent = "", ""
 						existing.hasCommand = false
 						existing.timeoutMillis = 0
 						existing.idleTimeoutMillis = 0
@@ -192,7 +196,7 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 				case override.hasCommand:
 					existing.gate = nil
 					existing.trigger = nil
-					existing.run = override.run
+					existing.run, existing.agent = override.run, override.agent
 					existing.hasCommand = true
 					if override.timeoutMillis > 0 {
 						existing.timeoutMillis = override.timeoutMillis
@@ -388,6 +392,9 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 		if err := validateMergeGateRun(steps, done.mergeGateRun); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
+		if err := checkWorkPart(done.work, done.steps, done.mergeGateRun); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
 		pipelines[name] = Pipeline{
 			Name:         done.name,
 			Description:  done.description,
@@ -402,9 +409,11 @@ func resolvePipelines(raw map[string]rawPipeline) (map[string]Pipeline, error) {
 			Retry:        done.retry,
 			PushGuard:    done.pushGuard,
 			MergeGateRun: done.mergeGateRun,
+			Work:         slices.Clone(done.work),
 			SendBackTo:   sendBackTo,
 			Budget:       done.budget,
 			Steps:        steps,
+			workOptions:  optionsOfWork(done.work, done.steps),
 		}
 	}
 	if err := validateTriggers(pipelines, names); err != nil {

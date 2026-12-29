@@ -16,6 +16,9 @@ timeout: 60m
 # harness and model overrides do not apply to it.
 merge_gate_run: merge-gate
 
+# The steps that a repository can replace with steps of its own.
+work: [implement]
+
 steps:
   - name: checkout
     timeout: 5m

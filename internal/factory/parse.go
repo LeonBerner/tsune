@@ -47,6 +47,7 @@ type pipelineYAML struct {
 	PushGuard    pushGuardYAML    `yaml:"push_guard"`
 	MergeGateRun string           `yaml:"merge_gate_run"`
 	Budget       *runnerv1.Budget `yaml:"budget"`
+	Work         yaml.Node        `yaml:"work"`
 
 	contract.AgentOptions `yaml:",inline"`
 
@@ -139,6 +140,13 @@ func parsePipeline(name, body string, agents map[string]contract.Agent, sources 
 	if err := CheckBudget("budget", settings.Budget); err != nil {
 		return rawPipeline{}, err
 	}
+	var work []string
+	hasWork := !settings.Work.IsZero()
+	if hasWork {
+		if work, err = listedNames(&settings.Work, "work", "implement"); err != nil {
+			return rawPipeline{}, err
+		}
+	}
 	pipeline := rawPipeline{
 		name:         name,
 		extends:      settings.Extends,
@@ -157,6 +165,8 @@ func parsePipeline(name, body string, agents map[string]contract.Agent, sources 
 		pushGuard:    pushGuard,
 		mergeGateRun: strings.TrimSpace(settings.MergeGateRun),
 		budget:       settings.Budget,
+		work:         work,
+		hasWork:      hasWork,
 	}
 	if pipeline.extends == "" && len(settings.Steps) == 0 {
 		return rawPipeline{}, errors.New("a pipeline needs at least one step")
@@ -283,6 +293,7 @@ func parsePipeline(name, body string, agents map[string]contract.Agent, sources 
 			before:            step.Before,
 			after:             step.After,
 			run:               run,
+			agent:             step.Agent,
 			hasCommand:        hasCommand,
 			gate:              gate,
 			trigger:           trigger,

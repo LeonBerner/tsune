@@ -73,6 +73,9 @@ type Pipeline struct {
 	inheritedNonEmpty map[string]string
 	nonEmptyComputed  bool
 	factory           *Factory
+	workOptions       map[string]contract.AgentOptions
+	// repositoryAgents win over those of the factory, but only in a work step.
+	repositoryAgents map[string]contract.Agent
 }
 
 func (p Pipeline) RequiredInputs() []string {
