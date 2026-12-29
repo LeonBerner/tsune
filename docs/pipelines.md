@@ -249,7 +249,7 @@ retry:
 | `push_guard` | What `tsune push` holds. See [Push guard](push-guard.md) | the defaults |
 | `merge_gate_run` | The step where the [merge gate run](merging.md#merge-gate) starts | none |
 | `budget` | What a run can spend. See [Budgets](budgets.md) | no limit |
-| `work` | A list of the steps that a repository will be able to replace, such as `[implement]`. See [Work part](#work-part) | none |
+| `work` | A list of the steps that a repository can replace, such as `[implement]`. See [Work part](#work-part) | none |
 | `steps` | The list of steps | none |
 
 ## Step settings
@@ -274,10 +274,7 @@ timeout inside `gate:`.
 
 ## Work part
 
-The **work part** is the steps that a repository will be able to replace with steps of its own, from
-`.tsune/pipelines/<name>.yaml`. No job reads the files of a repository yet, so `work:` changes no job today. You can
-already name the steps in your own pipelines, and
-[check the files of a repository](factory.md#check-the-files-of-a-repository) against them.
+The **work part** is the steps that a repository can replace with steps of its own. A pipeline of yours names them:
 
 ```yaml
 # pipelines/plan-first.yaml
@@ -295,6 +292,45 @@ This example needs an agent of your own in `agents/plan.md`.
 
 The built-in pipeline has `work: [implement]`. A pipeline with no `work:`, or with `work: []`, has no work part. A
 repository can then replace none of its steps.
+
+A repository gives its steps in `.tsune/pipelines/<name>.yaml`, where `<name>` is the name of your pipeline:
+
+```yaml
+# .tsune/pipelines/default.yaml
+steps:
+  - name: write-tests
+    agent: tester
+    skills: [testing]
+  - name: implement
+    agent: implement
+```
+
+The agents are in `.tsune/agents/` and the skills in `.tsune/skills/`. A repository with only these two folders keeps
+your steps, and your work steps use its files first. Each step outside the work part stays yours, with your agents and
+skills. [Check the files of a repository](factory.md#check-the-files-of-a-repository) says how to try them.
+
+### When a job reads the files of its repository
+
+Tsune reads the three folders before the first run of a job, always from the default branch and from one commit. A
+change on the branch of the job counts only after its merge, and only for new jobs. The job keeps the files for its later
+runs. If somebody replies to a job that ended, or runs it again from the first step, Tsune reads them again.
+
+- **A file that does not work** fails the job if the job uses it. The reason names the file.
+- **A file that does not count** changes nothing. The output of the first step starts with a line for it:
+  ``Note: `.tsune/pipelines/nightly.yaml` does not count, because the factory has no pipeline with this name``.
+- **The forge** has 2 minutes to send all files. If it refuses or does not answer, the job fails and says so. Run the job
+  again later.
+
+### What a repository can do in a run
+
+A person who can change the default branch chooses what the work steps do. Your sandbox, your limits and the steps outside
+the work part still hold. But a process that a work step left running can change files for the next steps of the same
+run. It can write in the workspace and in the control directory. This is so on macOS, in a
+[container](runner-security.md#the-runner-in-a-container), and on a runner with no sandbox. Only
+[the sandbox on Linux](sandbox.md#how-a-step-sees-the-sandbox-on-linux) ends each process of a step with the step. If you
+do not trust a repository, start its jobs with a pipeline that has `work: []`.
+
+### The rules for the list
 
 The factory does not load if the list breaks one of these rules. The error names the pipeline and the step:
 

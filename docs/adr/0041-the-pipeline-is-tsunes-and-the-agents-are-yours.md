@@ -233,12 +233,11 @@ of them would have to add pipelines that they do not use, or repair files that t
 
 ### What does not exist yet
 
-The program of today differs from the decision in these points. A row goes when its part is built:
+The program of today differs from the decision in this point. The row goes when its part is built:
 
 | Point | Today |
 | --- | --- |
-| Agents, skills and pipelines in `.tsune/` | Tsune does not read them. The store can keep them with a job, and `internal/factory` can fill the work part with them, but no job uses this. Only `tsune setup check --repository` shows the result, for a clone |
-| Files and limits of a repository in a run | A runner can put the files in `repository/`, and holds the shared limits. The control plane sends it neither |
+| The forge does not answer | The job fails at once, and says that the forge did not answer. It does not try again |
 
 ## Alternatives
 

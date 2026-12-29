@@ -182,7 +182,7 @@ with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdou
 | `TSUNE_EFFORT` | The effort for the step, set and read the same way |
 | `TSUNE_ADVISOR` | The advisor for the step, set and read the same way |
 | `TSUNE_SKILLS` | The [skills](agents-and-skills.md#how-agents-use-skills) of the step, with a space between them. `tsune agent` gives their text to the agent. Unset when the step names none |
-| `TSUNE_REPOSITORY_WORK` | Only in a [work step](pipelines.md#work-part) of a job that uses the files of its repository. `tsune agent` then takes the agent and the skills from the repository first. It is `step` when the repository gave the step, and `files` otherwise. No job uses such files yet |
+| `TSUNE_REPOSITORY_WORK` | Only in a [work step](pipelines.md#work-part) of a job that uses the files of its repository. `tsune agent` then takes the agent and the skills from the repository first. It is `step` when the repository gave the step, and `files` otherwise |
 | `TSUNE_PUSH_GUARD` | The [push guard](push-guard.md) of the pipeline as JSON, for `tsune push` |
 | `TSUNE_PRICES` | The [prices](budgets.md#prices) of the factory as JSON, or empty when it has none, for `tsune agent` |
 | `TSUNE_BUDGET` | What the step can still spend as JSON, such as `{"tokens":400000}`, for `tsune agent`. Unset when no [budget](budgets.md) caps it |
@@ -299,8 +299,8 @@ runner writes them under `$TSUNE_DIR`.
 file name. Nothing that a step writes can stand in for `tsune`. Under the
 [local sandbox](sandbox.md), steps can read these files but not change them.
 
-A run can also carry agents and skills of the repository, in `$TSUNE_DIR/repository/`. No job uses this yet, so the
-folder is empty. Each run has it, so do not use this name for a file of your own. Only the work steps look there. Another
+A run also carries the agents and skills of the repository that its work steps use, in `$TSUNE_DIR/repository/`. Each run
+has this folder, also when it is empty. So do not use this name for a file of your own. Only the work steps look there. Another
 step can list the files, but nothing that Tsune gives it names the folder.
 
 A step of a repository can also name a skill of yours that none of your steps names. Each run of the job then carries

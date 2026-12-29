@@ -95,8 +95,8 @@ and Evals, before you press **Reload**.
 
 ## Check the files of a repository
 
-A repository will be able to bring agents, skills and the steps of the [work part](pipelines.md#work-part) in its
-`.tsune/`. No job reads these files yet, but you can already check them.
+A repository can bring agents, skills and the steps of the [work part](pipelines.md#work-part) in its `.tsune/`. Each
+new job reads them from the default branch. Check them before you merge them.
 
 1. In a clone of the repository, write the files in `.tsune/agents/`, `.tsune/skills/` and `.tsune/pipelines/`.
    [ADR 0041](adr/0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md#a-repository-fills-only-the-work-part) says what
@@ -109,7 +109,7 @@ A repository will be able to bring agents, skills and the steps of the [work par
    only the built-in files are in effect: /home/you/.tsune does not exist
 
    The agents, skills and pipelines in /home/you/shop/.tsune, as they are on the disk now.
-   A job will read them from the default branch. No job reads them yet.
+   A job reads them from the default branch, so a change counts after its merge.
 
    Pipeline default
      checkout           your pipeline

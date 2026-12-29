@@ -171,7 +171,7 @@ _Avoid_: pin, version
 
 **Repository files**:
 The agents, skills and pipelines in the `.tsune/` of a repository, as they were at one commit of its
-default branch. A job that has them keeps them apart from its factory snapshot. No job reads them yet.
+default branch. Tsune reads them for each new job. The job keeps them apart from its factory snapshot.
 _Avoid_: overlay, repository snapshot
 
 **Work part**:
