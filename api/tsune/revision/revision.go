@@ -30,6 +30,7 @@ var changes = [...]string{
 	16: "The server lists the events of a job.",
 	17: "The change at a gate has the mode of each file before and after.",
 	18: "A run and a found job have no route.",
+	19: "GetJob says when a job waits for a forge that does not send the files of its repository.",
 }
 
 const (

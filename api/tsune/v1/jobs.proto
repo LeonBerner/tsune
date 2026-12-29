@@ -772,8 +772,8 @@ message FoundJob {
 message QueueWait {
   // reasons hold the job back, what lasts longest first: at most one of
   // no_runner_online, runner_lacks, runners_busy, retry_backoff,
-  // candidate_unread and repository_files_unread, and project_cap when that
-  // holds too. It is empty when nothing holds the job back, and a runner takes
+  // candidate_unread, repository_files_unread and no_forge_answer, and
+  // project_cap when that holds too. It is empty when nothing holds the job back, and a runner takes
   // it within seconds.
   repeated WaitReason reasons = 1;
   // fails_at is when the job fails if no runner took its run by then, the
@@ -811,6 +811,9 @@ message WaitReason {
     // repository could not be read yet. No runner gets its run until Tsune can
     // read them.
     RepositoryFilesUnread repository_files_unread = 8;
+    // no_forge_answer is set while the forge does not send the files that the
+    // job takes from its repository, before its first run is queued.
+    NoForgeAnswer no_forge_answer = 9;
   }
 }
 
@@ -859,6 +862,16 @@ message CandidateUnread {}
 // RepositoryFilesUnread says that the files that a job took from its
 // repository could not be read yet.
 message RepositoryFilesUnread {}
+
+// NoForgeAnswer is a job's wait for a forge that does not send the .tsune/ of
+// its repository. Tsune tries again by itself.
+message NoForgeAnswer {
+  // repository is the job's project, as "owner/name".
+  string repository = 1;
+  // fails_at is when the wait is over. The first try that ends after it with
+  // no answer fails the job.
+  google.protobuf.Timestamp fails_at = 2;
+}
 
 // UsageLimit is a job's wait for a harness's usage limit to reset.
 message UsageLimit {

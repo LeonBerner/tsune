@@ -201,6 +201,25 @@ func TestAPageSaysWhyARunWhoseFilesNobodyCanReadWaits(t *testing.T) {
 	}
 }
 
+func TestAPageSaysWhichForgeAJobWaitsForAndUntilWhen(t *testing.T) {
+	at := newRepositoryPlane(t)
+	job, _, err := at.Stores.Jobs.CreateJob(t.Context(), record.NewJob{Repo: planetest.Repository, Agent: "default", Source: "api", SourceKey: "silent", Title: "Draft it", Body: "Draft it.", CreatedBy: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := at.Stores.Jobs.FilesUnanswered(t.Context(), job, "The forge did not answer."); err != nil {
+		t.Fatal(err)
+	}
+	waits, err := at.Stores.Jobs.Job(t.Context(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reasons := at.Job(t, job.ID).GetWait().GetReasons()
+	if len(reasons) != 1 || reasons[0].GetNoForgeAnswer().GetRepository() != job.Repo || !reasons[0].GetNoForgeAnswer().GetFailsAt().AsTime().Equal(*waits.FilesFailAt()) {
+		t.Errorf("the page gives the reasons %v, want the forge of %s until %s", reasons, job.Repo, waits.FilesFailAt())
+	}
+}
+
 func TestEachPageShowsTheStepsThatItsRunHas(t *testing.T) {
 	at := newRepositoryPlane(t)
 	r := rand.New(rand.NewPCG(7, 17))

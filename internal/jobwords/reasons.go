@@ -62,6 +62,9 @@ func WaitReason(reason *tsunev1.WaitReason) string {
 		return "Tsune could not read the candidate factory of this eval yet"
 	case reason.GetRepositoryFilesUnread() != nil:
 		return "Tsune could not read the files that the job took from its repository yet"
+	case reason.GetNoForgeAnswer() != nil:
+		silent := reason.GetNoForgeAnswer()
+		return fmt.Sprintf("The forge does not send the .tsune/ of %s. Tsune tries again until %s, and then the job fails", silent.GetRepository(), Time(silent.GetFailsAt()))
 	case reason.GetUsageLimit() != nil:
 		limit := reason.GetUsageLimit()
 		return fmt.Sprintf("The usage limit of %s resets at %s", cmp.Or(limit.GetHarness(), "a harness"), Time(limit.GetRetryAt()))

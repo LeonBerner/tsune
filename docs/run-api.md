@@ -204,6 +204,10 @@ curl -sS -G "$TSUNE_URL/api/tsune.v1.JobService/GetJob" \
 [Job states](#job-states) says what each `state` means, and [Job sources](#job-sources) says what
 each `source` means.
 
+`wait` says what keeps the job from its next run. While the forge does not send the `.tsune/` of the
+repository, the reason is `noForgeAnswer`. It has the `repository`. The first
+try that ends after `failsAt` with no answer fails the job.
+
 `progress` says how far the job is in the steps of its pipeline, in order, also while a run works. So
 you need no run events to show the steps. The `steps` of a run stay empty until that run ends.
 
