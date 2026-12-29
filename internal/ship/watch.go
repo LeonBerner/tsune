@@ -22,9 +22,10 @@ import (
 // StartGrace is how long checks have to appear, on a new pull request or on
 // an updated branch, before a repository counts as having none. It is also
 // how long an updated branch has to show its new head commit. It is how long
-// the forge has to finish computing mergeability when it reports MergeUnknown,
-// and how long it can report MergeBlocked for a branch that needs an update. And
-// it is how long the forge can fail to give the comparison or the diff.
+// the forge has to finish computing mergeability when it reports MergeUnknown.
+// It is how long the forge can report MergeBlocked for a branch that needs an
+// update. And it is how long the forge can fail to give the comparison or the
+// diff.
 const StartGrace = 150 * time.Second
 
 // PendingLimit is how long one check may stay pending before the pull request
@@ -66,10 +67,12 @@ type Watch struct {
 	Head       string `json:"head,omitempty"`
 	BaseBranch string `json:"base_branch,omitempty"`
 	// UnknownSince is when the merge state began to hold a merge whose checks
-	// passed, because it is unknown, or blocks a merge that needs an update.
+	// passed. The state is unknown, or it is blocked and the branch needs an
+	// update.
 	UnknownSince time.Time `json:"unknown_since,omitzero"`
 	// UnreadSince is when looks began to get no comparison or no diff from the
-	// forge. A look that ends in any other way clears it.
+	// forge. A look that reads the pull request and ends in any other way
+	// clears it.
 	UnreadSince time.Time `json:"unread_since,omitzero"`
 	// Rerun is a check to run again at Head, or the one run again until its
 	// new result shows.
