@@ -2,6 +2,7 @@ package harness
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"math"
@@ -49,9 +50,14 @@ func requireUnknownCostError(t *testing.T, code int, err error, harness, model s
 	}
 }
 
-func TestPiReportsACostOfZeroOnlyWhenItIsKnown(t *testing.T) {
+func claudeResult(cost string) string {
+	return `{"type":"result","subtype":"success","num_turns":1,` + cost + `"usage":{"input_tokens":1000000,"output_tokens":0}}`
+}
+
+func TestAnAgentReportsACostOfZeroOnlyWhenItIsKnown(t *testing.T) {
 	priced := []runnerv1.Price{{Model: localModel, Input: 2, Output: 10}}
 	for name, test := range map[string]struct {
+		harness  string
 		messages []string
 		prices   []runnerv1.Price
 		cost     float64
@@ -63,9 +69,13 @@ func TestPiReportsACostOfZeroOnlyWhenItIsKnown(t *testing.T) {
 		"a cost in a later message and a price":         {messages: []string{piMessage(1000000, 0), piMessage(1000000, 0.2)}, prices: priced, cost: 0.2},
 		"a cost before a message at no cost, no price":  {messages: []string{piMessage(1000000, 0.2), piMessage(1000000, 0)}, cost: 0.2},
 		"a message with no tokens and a cost, no price": {messages: []string{piMessage(0, 0), piMessage(1000000, 0.2)}, cost: 0.2},
+		"claude, tokens and no cost":                    {harness: "claude", messages: []string{claudeMessage, claudeResult("")}, unknown: true},
+		"claude, tokens at no cost and no price":        {harness: "claude", messages: []string{claudeResult(`"total_cost_usd":0,`)}, unknown: true},
+		"claude, tokens at no cost and a price":         {harness: "claude", messages: []string{claudeResult(`"total_cost_usd":0,`)}, prices: priced, cost: 2},
+		"claude, tokens at no cost, a price of zero":    {harness: "claude", messages: []string{claudeResult(`"total_cost_usd":0,`)}, prices: []runnerv1.Price{{Model: localModel}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			agent := scripted(t, "pi", "", test.messages...)
+			agent := scripted(t, cmp.Or(test.harness, "pi"), "", test.messages...)
 			agent.Prices, agent.Budget, agent.DollarsMustHold = test.prices, &runnerv1.Budget{USD: new(50.0)}, !test.unknown
 			usagePath := filepath.Join(t.TempDir(), contract.UsageFile)
 			if code, err := agent.Run(t.Context(), "system", "task", 0, io.Discard, io.Discard, usagePath, noACP); err != nil || code != 0 {
@@ -104,10 +114,11 @@ func TestAnAgentThatEndsAtAnUnknownCostFailsOnlyForARepository(t *testing.T) {
 		harness string
 		reports []string
 	}{
-		"claude":                      {"claude", []string{claudeMessage}},
-		"claude that reports nothing": {"claude", nil},
-		"acp":                         {harness: "acp"},
-		"pi":                          {"pi", []string{piMessage(1000, 0)}},
+		"claude":                          {"claude", []string{claudeMessage}},
+		"claude that reports nothing":     {"claude", nil},
+		"claude with a result at no cost": {"claude", []string{claudeResult(`"total_cost_usd":0,`)}},
+		"acp":                             {harness: "acp"},
+		"pi":                              {"pi", []string{piMessage(1000, 0)}},
 	} {
 		for _, ofRepository := range []bool{true, false} {
 			if name == "pi" && ofRepository {
@@ -138,6 +149,41 @@ func TestAnAgentThatEndsAtAnUnknownCostFailsOnlyForARepository(t *testing.T) {
 					t.Errorf("code = %d, err = %v, want the agent of a person to work to its end", code, err)
 				}
 			})
+		}
+	}
+}
+
+func TestAnACPAgentAtACostOfZeroNeedsAPriceForItsTokens(t *testing.T) {
+	custom, title := acpAgent(t, "acp", "")
+	claude := Agent{Agent: contract.Agent{Name: "implement", AgentOptions: contract.AgentOptions{Harness: "claude"}}}
+	// The fake adapter says that it runs this model.
+	const model = "opus"
+	priced := []runnerv1.Price{{Model: model, Input: 2, Output: 10}}
+	for name, test := range map[string]struct {
+		turn    string
+		prices  []runnerv1.Price
+		cost    float64
+		unknown bool
+	}{
+		"no price":                         {turn: "no_cost", unknown: true},
+		"a price":                          {turn: "no_cost", prices: priced, cost: 2},
+		"a price and tokens with no split": {turn: "no_cost_no_split", prices: priced, unknown: true},
+	} {
+		for title, agent := range map[string]Agent{title: custom, contract.HarnessTitle("claude"): claude} {
+			for _, ofRepository := range []bool{true, false} {
+				t.Run(fmt.Sprintf("%s, %s, of a repository %t", agent.Harness, name, ofRepository), func(t *testing.T) {
+					agent.Prices, agent.Budget, agent.DollarsMustHold = test.prices, &runnerv1.Budget{USD: new(5.0)}, ofRepository
+					result, err := acpRun(t, agent, test.turn)
+					if result.usage.Tokens != 1000000 || math.Abs(result.usage.Cost-test.cost) > 1e-9 || result.usage.CostUnknown != test.unknown {
+						t.Errorf("usage = %+v, want a cost of %v, unknown %t", result.usage, test.cost, test.unknown)
+					}
+					if ofRepository && test.unknown {
+						requireUnknownCostError(t, result.code, err, title, model)
+					} else if result.code != 0 || err != nil {
+						t.Errorf("code = %d, err = %v, want the agent to work to its end", result.code, err)
+					}
+				})
+			}
 		}
 	}
 }

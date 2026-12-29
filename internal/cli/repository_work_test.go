@@ -254,6 +254,9 @@ func TestARunWithRepositoryFilesGivesEachOtherStepWhatARunWithoutThemGivesIt(t *
 			folder := runs.repositoryFolder(t)
 			for i := range without {
 				if slices.Contains(workTurns, i) {
+					if !strings.Contains(with[i].given(), "The repository builds.") {
+						t.Errorf("work step %d does not get the agent of the repository", i)
+					}
 					continue
 				}
 				if !reflect.DeepEqual(with[i], without[i]) {

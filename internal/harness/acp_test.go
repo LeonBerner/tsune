@@ -211,6 +211,14 @@ func playACPAgent(turn, logPath string) int {
 				update(`{"sessionUpdate":"usage_update","used":1,"size":1000,"cost":{"amount":0.01,"currency":"USD"}}`)
 				answer(`{"stopReason":"end_turn"}`)
 				continue
+			case "no_cost", "no_cost_no_split":
+				update(`{"sessionUpdate":"usage_update","used":1,"size":1000,"cost":{"amount":0,"currency":"USD"}}`)
+				split := ""
+				if turn == "no_cost" {
+					split = `"inputTokens":1000000,"outputTokens":0,`
+				}
+				answer(`{"stopReason":"end_turn","usage":{` + split + `"totalTokens":1000000}}`)
+				continue
 			case "usage_limit":
 				update(`{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"You've hit your session limit · resets 3:45pm"}}`)
 				send(`{"jsonrpc":"2.0","id":%s,"error":{"code":-32603,"message":"Internal error"}}`, request.ID)

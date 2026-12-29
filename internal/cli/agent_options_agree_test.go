@@ -37,11 +37,9 @@ func jobRequest(person *factory.Factory, job factory.JobFactory, start contract.
 	}
 	request := personRun("claude")
 	request.Budget, request.Steps, request.Files = nil, steps, person.FilesFor(pipeline)
-	if len(job.Files) > 0 {
-		request.RepositoryWork = &runnerv1.RepositoryWork{Steps: pipeline.Work, Files: map[string][]byte{}}
-		for file, body := range job.Files {
-			request.RepositoryWork.Files[file] = []byte(body)
-		}
+	request.RepositoryWork = &runnerv1.RepositoryWork{Steps: pipeline.Work, Files: map[string][]byte{}}
+	for file, body := range job.Files {
+		request.RepositoryWork.Files[file] = []byte(body)
 	}
 	return request
 }

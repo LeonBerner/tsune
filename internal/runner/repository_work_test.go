@@ -45,16 +45,16 @@ func TestEachKindOfStepOutsideTheWorkPartGetsWhatARunWithoutRepositoryFilesGives
 	base := t.TempDir()
 	seen := filepath.Join(base, "seen")
 	record := func(name string) string {
-		return `{ env | sort | grep -v '^` + contract.ProcessOwnerEnv + `='; find "$TSUNE_DIR" -path "$TSUNE_DIR/repository" -prune -o -exec ls -ldn {} + | awk '{print $1, $3, $4, $9}'; find "$TSUNE_DIR" -path "$TSUNE_DIR/repository" -prune -o -type f -exec cksum {} +; command -v tone.sh || echo no tone.sh; cat; } > ` + strconv.Quote(filepath.Join(seen, name)) + ` 2>&1; `
+		return `{ env | sort | grep -v '^` + contract.ProcessOwnerEnv + `='; find "$TSUNE_DIR" -path "$TSUNE_DIR/repository/*" -prune -o -exec ls -ldn {} + | awk '{print $1, $3, $4, $9}'; find "$TSUNE_DIR" -path "$TSUNE_DIR/repository" -prune -o -type f -exec cksum {} +; command -v tone.sh || echo no tone.sh; cat; } > ` + strconv.Quote(filepath.Join(seen, name)) + ` 2>&1; `
 	}
 	tsune := filepath.Join(base, "tsune")
 	if err := os.WriteFile(tsune, []byte("#!/bin/sh\n"+record("$1")+"true\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	request := stepsRequest(
-		runnerv1.Step{Name: "before", Run: record("before") + "true", Budget: tokensBudget(50)},
+		runnerv1.Step{Name: "Implement", Run: record("Implement") + "true", Budget: tokensBudget(50)},
 		runnerv1.Step{Name: "implement", Run: spend(300, "0.5"), Budget: tokensBudget(400)},
-		runnerv1.Step{Name: "after", Run: record("after") + "true", Skills: []string{"writing"}, AgentOptions: runnerv1.AgentOptions{Harness: "codex", Model: "gpt-5"}},
+		runnerv1.Step{Name: "implement2", Run: record("implement2") + "true", Skills: []string{"writing"}, AgentOptions: runnerv1.AgentOptions{Harness: "codex", Model: "gpt-5"}},
 		runnerv1.Step{Name: "start", Trigger: &runnerv1.Trigger{Pipeline: "docs"}},
 		runnerv1.Step{Name: "merge", Run: "tsune merge --require-gate", Budget: usd(3)},
 		runnerv1.Step{Name: "approve", Gate: &runnerv1.Gate{Message: "Go on?"}},
@@ -76,7 +76,7 @@ func TestEachKindOfStepOutsideTheWorkPartGetsWhatARunWithoutRepositoryFilesGives
 			t.Fatalf("completion = %+v", completion)
 		}
 		found := map[string]string{}
-		for _, name := range []string{"before", "after", "merge"} {
+		for _, name := range []string{"Implement", "implement2", "merge"} {
 			body, err := os.ReadFile(filepath.Join(seen, name))
 			if err != nil {
 				t.Fatal(err)
@@ -97,7 +97,7 @@ func TestEachKindOfStepOutsideTheWorkPartGetsWhatARunWithoutRepositoryFilesGives
 		if got[name] != want[name] {
 			t.Errorf("step %s got\n%s\nwithout the files of the repository it got\n%s", name, got[name], want[name])
 		}
-		if strings.Contains(got[name], filepath.Join("control", "repository")) {
+		if strings.Contains(got[name], filepath.Join("control", "repository")+"/") {
 			t.Errorf("step %s learns of the files of the repository:\n%s", name, got[name])
 		}
 	}
@@ -173,16 +173,8 @@ func TestTheRunnerWritesNoRepositoryFileOutsideItsAgentsAndSkills(t *testing.T) 
 			if err == nil || !strings.Contains(err.Error(), strings.Trim(fmt.Sprintf("%q", path), `"`)) {
 				t.Errorf("error = %v, want one that names the file", err)
 			}
-			if walkErr := filepath.WalkDir(root, func(each string, entry fs.DirEntry, err error) error {
-				if err != nil || !entry.Type().IsRegular() {
-					return err
-				}
-				if body, err := os.ReadFile(each); err != nil || bytes.Contains(body, []byte("evil")) {
-					t.Errorf("the runner wrote %s, err = %v", each, err)
-				}
-				return nil
-			}); walkErr != nil {
-				t.Error(walkErr)
+			if left, err := os.ReadDir(root); err != nil || len(left) > 0 {
+				t.Errorf("the refused run left %v, err = %v", left, err)
 			}
 		})
 	}
@@ -226,10 +218,11 @@ func TestTwoRepositoryFilesWhosePathsDifferOnlyInCaseAreAnError(t *testing.T) {
 	}
 }
 
-func TestAWorkStepThatTheRunDoesNotHaveIsAnErrorBeforeTheFirstStep(t *testing.T) {
-	for _, name := range []string{"Implement", "gone", "", "implement ", "../implement"} {
+func TestAWorkStepThatTheRunDoesNotHaveOnceIsAnErrorBeforeTheFirstStep(t *testing.T) {
+	for _, name := range []string{"Implement", "gone", "", "implement ", "../implement", "twice"} {
 		root := t.TempDir()
-		request := workOf(stepsRequest(runnerv1.Step{Name: "first", Run: "touch " + strconv.Quote(filepath.Join(root, "ran"))}, runnerv1.Step{Name: "implement", Run: "true"}), runnerv1.RepositoryWork{Steps: []string{"implement", name}})
+		twice := runnerv1.Step{Name: "twice", Run: "true"}
+		request := workOf(stepsRequest(runnerv1.Step{Name: "first", Run: "touch " + strconv.Quote(filepath.Join(root, "ran"))}, runnerv1.Step{Name: "implement", Run: "true"}, twice, twice), runnerv1.RepositoryWork{Steps: []string{"implement", name}})
 		message := ""
 		workspace, err := PrepareWorkspace(WorkspaceOptions{Request: request, Root: root, GitHubToken: "token", Environment: []string{"PATH=" + os.Getenv("PATH")}, Home: filepath.Join(root, "home")})
 		if err != nil {
@@ -351,7 +344,7 @@ func TestTheWorkStepsShareTheirTime(t *testing.T) {
 		request.TimeoutMillis = run
 		work := runnerv1.RepositoryWork{TimeoutMillis: shared}
 		for _, step := range steps {
-			if step.Name == "plan" || step.Name == "implement" {
+			if slices.Contains([]string{"plan", "implement", "review"}, step.Name) {
 				work.Steps = append(work.Steps, step.Name)
 			}
 		}
@@ -359,14 +352,15 @@ func TestTheWorkStepsShareTheirTime(t *testing.T) {
 		return request, prepare(t, request)
 	}
 
-	t.Run("a step gets only what the step before it left", func(t *testing.T) {
-		request, workspace := timed(t, tenMinutes, 4000,
-			runnerv1.Step{Name: "plan", Run: "sleep 2.5"},
-			runnerv1.Step{Name: "implement", Run: "sleep 3.5"},
+	t.Run("a step gets only what all the steps before it left", func(t *testing.T) {
+		request, workspace := timed(t, tenMinutes, 5000,
+			runnerv1.Step{Name: "plan", Run: "sleep 2.25"},
+			runnerv1.Step{Name: "implement", Run: "sleep 2.25"},
+			runnerv1.Step{Name: "review", Run: "sleep 2.3"},
 			runnerv1.Step{Name: "after", Run: "true"},
 		)
 		completion := RunSteps(t.Context(), request, workspace, t.TempDir())
-		if completion.State != StateTimedOut || completion.Stages[2].State != runnerv1.StageSkipped {
+		if completion.State != StateTimedOut || completion.Stages[3].State != runnerv1.StageSkipped {
 			t.Errorf("completion = %+v, want the shared time to stop the work steps", completion)
 		}
 	})
