@@ -343,6 +343,9 @@ because Tsune reads the three folders for each job:
 - more than 100 files in one of the three folders
 - more than 4 MiB in the three folders together
 
+The files that a job uses have a smaller limit. All agents and skills of the repository that one run carries must have at
+most 1 MiB together. If they have more, the job fails.
+
 ### What a repository can do in a run
 
 A person who can change the default branch chooses what the work steps do. Your sandbox, your limits and the steps outside
@@ -601,7 +604,8 @@ limit.
 
 - A pipeline has no branches, loops or parallel steps. To review and then fix, write the review
   step and then the fix step.
-- The factory files that a run carries must add up to less than 4 MiB.
+- The factory files that a run carries must add up to less than 4 MiB. The files of the repository are not in this sum,
+  and they have [a limit of 1 MiB](#when-a-job-reads-the-files-of-its-repository).
 - Loop detection shows nothing for a harness whose stream holds no tool results. Examples are
   the stream of Pi, and the stream of Codex for a web search.
 - A usage limit that needs a person to buy credits, or a spend cap, does not reset by itself. It

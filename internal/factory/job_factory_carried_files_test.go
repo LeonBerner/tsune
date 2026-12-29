@@ -1,8 +1,6 @@
 package factory
 
 import (
-	"fmt"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -117,30 +115,6 @@ func TestTheRunnerCanWriteEachFileThatARunCarries(t *testing.T) {
 		files := map[string]string{"skills/a..b/SKILL.md": skillFile("a..b", "Ours."), ownPipeline: stepsOf("{name: build, agent: plan, skills: [a..b]}")}
 		mustRefuse(t, person, "default", files, "a..b")
 	})
-}
-
-func TestARunCarriesAtMost1000Files(t *testing.T) {
-	person := mustFromSources(t, guardedFactory())
-	files := map[string]string{
-		"agents/implement.md":     workAgent,
-		"skills/testing/SKILL.md": skillFile("testing", "Ours."),
-		"skills/writing/SKILL.md": skillFile("writing", "Ours."),
-		"skills/house/SKILL.md":   skillFile("house", "Ours."),
-	}
-	for i := range 997 {
-		files[fmt.Sprintf("skills/%s/part-%d", []string{"testing", "writing"}[i%2], i)] = ""
-	}
-	for i := range 1500 {
-		files[fmt.Sprintf("skills/house/part-%d", i)] = ""
-	}
-	if job := mustTake(t, person, "default", files); len(job.Files) != 1000 {
-		t.Errorf("the run carries %d files, want 1000", len(job.Files))
-	}
-	files["skills/writing/more"] = ""
-	_, err := person.WithRepositoryFiles("default", files)
-	if err == nil || !regexp.MustCompile(`1,?00[01]\b`).MatchString(err.Error()) {
-		t.Errorf("err = %v, want it to name the number of files", err)
-	}
 }
 
 func TestManyBrokenLinksAreCountedAndNotKept(t *testing.T) {

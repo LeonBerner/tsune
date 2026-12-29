@@ -618,7 +618,7 @@ func TestARunCarriesAtMostOneMebibyteOfTheRepository(t *testing.T) {
 		t.Errorf("the run carries %q", slices.Sorted(maps.Keys(job.Files)))
 	}
 	files[large] += "x"
-	mustRefuse(t, person, "default", files, large)
+	mustRefuse(t, person, "default", files, large, "at most 1024 KiB")
 }
 
 func TestTheSkillsOfAStepHaveTheirLimitAcrossBothPlaces(t *testing.T) {

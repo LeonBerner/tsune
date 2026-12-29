@@ -11,10 +11,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
-const (
-	maxCarriedBytes = 1 << 20
-	maxCarriedFiles = 1000
-)
+const maxCarriedBytes = 1 << 20
 
 // workFiller fills the work part of one pipeline for one job. Its problems are in found.
 type workFiller struct {
@@ -83,9 +80,6 @@ func (w *workFiller) job() JobFactory {
 	w.carry(job.Files)
 	if err := checkRepositorySize("the files of the repository that a run uses", job.Files, maxCarriedBytes); err != nil {
 		w.found.add("%s", err)
-	}
-	if len(job.Files) > maxCarriedFiles {
-		w.found.add("a run can use at most %d files of the repository, and this one needs %d", maxCarriedFiles, len(job.Files))
 	}
 	if replaces {
 		job.OwnSteps = true
