@@ -198,7 +198,7 @@ func makeWritable(root *os.Root) {
 
 func writeFiles(control string, files map[string]string) error {
 	for path, body := range files {
-		if !runnerv1.FilePath.MatchString(path) || strings.Contains(path, "..") {
+		if !runnerv1.FilePath.MatchString(path) {
 			return fmt.Errorf("invalid factory file %q", path)
 		}
 		mode := os.FileMode(0o600)

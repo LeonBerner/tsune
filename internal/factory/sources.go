@@ -119,7 +119,7 @@ func checkName(kind sourceKind, relative string) error {
 		return fmt.Errorf("%s: invalid file name: use letters, digits, - and _, and start with a letter or a digit", relative)
 	}
 	if kind.carried && !runnerv1.FilePath.MatchString(relative) {
-		return fmt.Errorf("%s: invalid file name: use letters, digits, dots, - and _, and start with a letter or a digit", relative)
+		return fmt.Errorf("%s: invalid file name: use letters, digits, dots, - and _, start with a letter or a digit, and never put two dots in a row", relative)
 	}
 	return nil
 }
