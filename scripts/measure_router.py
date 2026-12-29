@@ -40,6 +40,7 @@ import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 BUILT_IN = HERE.parent / "examples/factory"
+FACTORY_NAMES = ("agents", "automations", "pipelines", "prices.yaml", "prompts", "scripts", "skills")
 NO_ROUTER_PROMPT = HERE / "implement-without-router.txt"
 IMPLEMENT = pathlib.Path("agents/implement.md")
 CORE = pathlib.Path("skills/core")
@@ -201,6 +202,18 @@ def with_holdout(factory, command):
     return changed
 
 
+def not_of_the_factory(factory):
+    """Returns the ignore function of copytree. The folder of config.yaml also holds secrets and state,
+    so only the factory names of it are copied, as tsune reads it."""
+    shared = (factory / "config.yaml").is_file()
+
+    def ignored(folder, names):
+        others = set(names) - set(FACTORY_NAMES) if shared and pathlib.Path(folder) == factory else set()
+        return others | {".git"}
+
+    return ignored
+
+
 def build(factory, skills, out, with_prune, holdout=None):
     """Builds each variant of factory in a folder of out named after it, and returns them. With
     holdout, every variant runs the held-out tests with that command."""
@@ -208,7 +221,7 @@ def build(factory, skills, out, with_prune, holdout=None):
         raise SystemExit(f"{factory} is not a folder")
     router = out / "router"
     shutil.copytree(BUILT_IN, router)
-    shutil.copytree(factory, router, ignore=shutil.ignore_patterns(".git"), dirs_exist_ok=True)
+    shutil.copytree(factory, router, ignore=not_of_the_factory(factory), dirs_exist_ok=True)
     about = "the factory over the built-in files"
     if skills:
         for skill in sorted(path.parent for path in skills.glob("*/SKILL.md")):

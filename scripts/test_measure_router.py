@@ -3,12 +3,14 @@ each one loads with tsune's own check."""
 
 import contextlib
 import io
+import os
 import pathlib
 import shutil
 import stat
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 import measure_router
 
@@ -21,6 +23,18 @@ SKILLS = REPO_ROOT / "skills"
 def tree(root):
     """Each file under root by its relative path, with its text."""
     return {str(path.relative_to(root)): path.read_text(encoding="utf-8") for path in sorted(root.rglob("*")) if path.is_file()}
+
+
+PRICES = "prices: [{model: ours, input: 1, output: 2}]\n"
+
+
+def folder_of_a_person(folder):
+    """The playbooks beside config.yaml and the state, as in ~/.tsune."""
+    shutil.copytree(PLAYBOOKS, folder)
+    for path, text in {"config.yaml": "", "runner.yaml": "", "state/commands.token": "not a real token\n", "prices.yaml": PRICES}.items():
+        (folder / path).parent.mkdir(exist_ok=True)
+        (folder / path).write_text(text, encoding="utf-8")
+    return folder
 
 
 def no_skills(pipeline):
@@ -40,6 +54,21 @@ class BuildTest(unittest.TestCase):
         skills = {f"skills/core/{path}": text for path, text in tree(SKILLS / "core").items()}
         self.assertEqual(self.router, tree(BUILT_IN) | tree(PLAYBOOKS) | skills)
         self.assertIn("follow the core skill", self.router["agents/implement.md"])
+
+    def test_the_folder_of_config_yaml_gives_only_its_factory_files(self):
+        out = self.out / "of-a-person"
+        out.mkdir()
+        measure_router.build(folder_of_a_person(self.out / "home"), SKILLS, out, with_prune=False)
+        self.assertEqual(tree(out / "router"), self.router | {"prices.yaml": PRICES})
+
+    def test_another_folder_keeps_a_name_that_tsune_then_refuses(self):
+        folder, out = self.out / "named", self.out / "of-named"
+        shutil.copytree(PLAYBOOKS, folder)
+        (folder / "agent").mkdir()
+        (folder / "agent/implement.md").write_text("Misplaced.\n", encoding="utf-8")
+        out.mkdir()
+        measure_router.build(folder, SKILLS, out, with_prune=False)
+        self.assertIn("agent/implement.md", tree(out / "router"))
 
     def test_implement_swaps_only_the_prompt_and_its_step_names_no_skill(self):
         changed = {path for path in self.router if self.implement.get(path) != self.router[path]}
@@ -217,19 +246,38 @@ class RunTest(unittest.TestCase):
 class LoadTest(unittest.TestCase):
     """Builds tsune and has it load every variant, as eval start would."""
 
+    def setUp(self):
+        self.folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        self.tsune = self.folder / "tsune"
+        subprocess.run(["go", "build", "-o", str(self.tsune), "./cmd/tsune"], cwd=REPO_ROOT, check=True)
+        # tsune also reads the config.yaml in the home of a person.
+        home = mock.patch.dict(os.environ, {"HOME": str(self.folder / "home")})
+        home.start()
+        self.addCleanup(home.stop)
+
+    def dry_run(self, factory, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = measure_router.main(["--factory", str(factory), "--skills", str(SKILLS), "--dry-run", "--tsune", str(self.tsune), *args, "j_1"])
+        self.assertEqual(code, 0, out.getvalue())
+        return out.getvalue()
+
     def test_every_variant_loads_with_and_without_held_out_tests(self):
-        binary = pathlib.Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, binary)
-        tsune = binary / "tsune"
-        subprocess.run(["go", "build", "-o", str(tsune), "./cmd/tsune"], cwd=REPO_ROOT, check=True)
         for extra in ([], ["--holdout-command", "go test ./..."]):
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                code = measure_router.main(["--factory", str(PLAYBOOKS), "--skills", str(SKILLS), "--prune", "--dry-run", "--tsune", str(tsune), *extra, "j_1"])
-            self.assertEqual(code, 0, out.getvalue())
-            self.assertEqual(out.getvalue().count(" loads: "), 12, out.getvalue())
-            self.assertIn("Dry run: 12 variants load.", out.getvalue())
-            self.assertEqual(out.getvalue().count(" and 0 files in skills/"), 1, out.getvalue())
+            out = self.dry_run(PLAYBOOKS, "--prune", *extra)
+            self.assertEqual(out.count(" loads: "), 12, out)
+            self.assertIn("Dry run: 12 variants load.", out)
+            self.assertEqual(out.count(" and 0 files in skills/"), 1, out)
+
+    def test_the_folder_of_a_person_loads_and_the_names_are_those_of_tsune(self):
+        folder = folder_of_a_person(self.folder / "home/.tsune")
+        self.assertIn("Dry run: 3 variants load.", self.dry_run(folder))
+        unknown = self.folder / "unknown"
+        (unknown / "notes").mkdir(parents=True)
+        refused = subprocess.run([self.tsune, "eval", "start", "--dry-run", "--factory", unknown, "--folder-only"], stderr=subprocess.PIPE, text=True)
+        names = refused.stderr.splitlines()[0].partition("holds only ")[2].replace("/", "").split(", ")
+        self.assertEqual(sorted(names), sorted(measure_router.FACTORY_NAMES), refused.stderr)
 
 
 if __name__ == "__main__":
