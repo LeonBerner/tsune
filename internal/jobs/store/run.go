@@ -54,8 +54,11 @@ func (s *Store) QueueRun(ctx context.Context, jobID, harness string, snapshot re
 		if err != nil {
 			return err
 		}
+		if err := job.CheckSeen(jobs.Seen{RepositoryFiles: repositoryFiles}); err != nil {
+			return err
+		}
 		now := s.now()
-		if err := mayQueueRun(ctx, tx, job, jobs.Seen{RepositoryFiles: repositoryFiles}, now); err != nil {
+		if err := mayQueueRun(ctx, tx, job, now); err != nil {
 			return err
 		}
 		if err := mayStart(ctx, tx, job, steps); err != nil {

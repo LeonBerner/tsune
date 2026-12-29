@@ -149,11 +149,14 @@ func (s *Store) applyLocked(ctx context.Context, jobID string, now time.Time, ev
 }
 
 // CannotRun changes nothing when another server queued the job's run first, or when
-// the job holds other repository files than seen.
+// the job is another one than seen by Job.CheckLook.
 func (s *Store) CannotRun(ctx context.Context, seen record.Job, reason string) error {
 	now := s.now()
 	_, err := s.applyLocked(ctx, seen.ID, now, func(tx transaction, job record.Job) (jobs.Event, error) {
-		return jobs.CannotRun{Reason: reason}, mayQueueRun(ctx, tx, job, jobs.Seen{RepositoryFiles: seen.RepositoryFiles}, now)
+		if err := job.CheckLook(seen.Job); err != nil {
+			return nil, err
+		}
+		return jobs.CannotRun{Reason: reason}, mayQueueRun(ctx, tx, job, now)
 	})
 	if errors.Is(err, jobs.ErrNotWorking) || errors.Is(err, jobs.ErrNoRunDue) {
 		return nil

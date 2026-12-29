@@ -307,7 +307,8 @@ field has none.
 | `warm` | | Asks the runner to start the run from a [warm workspace](#warm-workspaces) |
 | `prices` | `TSUNE_PRICES` | The factory's [price table](budgets.md#prices), as JSON: each model's `input`, `cached_input` and `output` price, in US dollars per million tokens. `tsune agent` uses it to price an agent whose harness reports no cost |
 | `budget` | `TSUNE_BUDGET` | What is left of the job's [budget](budgets.md), in `tokens`, `usd` or both. Absent when nothing caps the job. See [Budgets in a run](#budgets-in-a-run) |
-| `repository_work` | `TSUNE_REPOSITORY_WORK` | What the job takes from the `.tsune/` folder of its repository, as [Repository work](#repository-work) says. Absent when it takes nothing. The control plane sends none yet |
+| `repository_work` | `TSUNE_REPOSITORY_WORK` | What the job takes from the `.tsune/` folder of its repository, as [Repository work](#repository-work) says. Absent when it takes nothing |
+| `notes` | | Lines about files of the repository that do not count, as [Notes](#notes) says. Absent when there are none |
 | `job_steps` | | The steps, as [Steps](#steps) says |
 | `read` | | The other repositories that the run can read, as [Repositories to read](#repositories-to-read) says |
 | `unreadable` | `TSUNE_UNREADABLE_REPOS` | The projects left out of `read`, because whoever the job acts for cannot read them, or the control plane got no token for them |
@@ -371,6 +372,14 @@ it does not start.
 
 A work step gets the smallest of three limits: its own, what is left of the shared one, and what is left of the run.
 This holds for tokens, for dollars and for the time. The shared time counts only while a work step runs.
+
+#### Notes
+
+The runner writes `notes` at the start of the output of the first step, before the output of the step itself. Each note has a
+line of its own, in the order of the list. A note has names that a stranger chose, so the runner starts each line with
+`Note: `. It writes a space for each character that nobody can print, such as a line break or an escape.
+
+`notes` can be there with no `repository_work`. A merge gate run has none.
 
 #### Steps
 

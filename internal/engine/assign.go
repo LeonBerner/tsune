@@ -285,6 +285,9 @@ func (e *Engine) runRequest(ctx context.Context, claim record.Claim, claimed res
 		Prices:         cfg.factory.Prices,
 		Budget:         contract.Left(budget, contract.Spend(claim.Job.Spent)),
 	}
+	if claim.Run.Head == "" {
+		request.Notes = claimed.run.Notes
+	}
 	if err := e.withLinks(ctx, request, claim.Job, pipeline); err != nil {
 		return nil, e.refuse(ctx, claim.Run.ID, "Tsune could not read the issue this job works on.")
 	}

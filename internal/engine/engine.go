@@ -188,7 +188,10 @@ type cannotRunError struct{ reason string }
 func (e *cannotRunError) Error() string { return e.reason }
 
 func (e *Engine) advance(ctx context.Context, job record.Job) error {
-	err := e.queueNextRun(ctx, job)
+	job, err := e.takeRepositoryFiles(ctx, job)
+	if err == nil {
+		err = e.queueNextRun(ctx, job)
+	}
 	if cannot, ok := errors.AsType[*cannotRunError](err); ok {
 		return e.cannotRun(ctx, job, cannot.reason)
 	}
@@ -196,9 +199,10 @@ func (e *Engine) advance(ctx context.Context, job record.Job) error {
 }
 
 // Any server can call queueNextRun, so it returns a cannotRunError and leaves
-// it to the leader to fail the job.
+// it to the leader to fail the job. A request can call it too, so it never waits
+// for the forge. It leaves a job that owes its files to the workflow of the job.
 func (e *Engine) queueNextRun(ctx context.Context, job record.Job) error {
-	if _, waits := e.waitsToRetry(job); waits {
+	if _, waits := e.waitsToRetry(job); waits || e.owesFiles(job) {
 		return nil
 	}
 	cfg, err := e.configForJob(ctx, job)

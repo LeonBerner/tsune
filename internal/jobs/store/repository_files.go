@@ -18,11 +18,19 @@ func (s *Store) KeepRepositoryFiles(ctx context.Context, seen record.Job, files 
 		if job, err = loadJobForUpdate(ctx, tx, seen.ID); err != nil || job.RepositoryFiles != "" {
 			return err
 		}
+		if err := job.CheckLook(seen.Job); err != nil {
+			return err
+		}
+		now := s.now()
+		// The run of a job has the steps of the files that the job held when Tsune queued it.
+		if err := mayQueueRun(ctx, tx, job, now); err != nil {
+			return err
+		}
 		hash, err := keep(ctx, tx, files)
 		if err != nil {
 			return err
 		}
-		job, err = s.decide(ctx, tx, job, jobs.FilesRead{Hash: hash, Commit: commit}, linked{}, s.now())
+		job, err = s.decide(ctx, tx, job, jobs.FilesRead{Hash: hash, Commit: commit}, linked{}, now)
 		return err
 	})
 	if err != nil {

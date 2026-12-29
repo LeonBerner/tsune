@@ -69,7 +69,7 @@ func TestSetupCheckShowsTheStepsOfEachPipelineWithTheFilesOfAClone(t *testing.T)
 		"src/main.go":                    "package main\n",
 	})
 	want := "The agents, skills and pipelines in " + clone + `/.tsune, as they are on the disk now.
-A job will read them from the default branch. No job reads them yet.
+A job reads them from the default branch, so a change counts after its merge.
 
 Pipeline default
   checkout           your pipeline
