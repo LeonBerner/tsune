@@ -131,7 +131,7 @@ type RunRequest struct {
 	Inputs    map[string]string `json:"inputs,omitempty"`
 	Prompt    string            `json:"prompt"`
 	// Files are the factory's agents, prompts and scripts, and the skills that
-	// a step of the pipeline names. The key is a path that FilePath matches,
+	// the pipeline of the person or a work step names. The key is a path that FilePath matches,
 	// such as prompts/plan.md or skills/money/SKILL.md. They are written to the
 	// control directory.
 	Files map[string]string `json:"files,omitempty"`

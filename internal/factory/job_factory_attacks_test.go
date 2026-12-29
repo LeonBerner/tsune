@@ -39,6 +39,16 @@ func TestYAMLWithManyKeysDoesNotHoldUpTheControlPlane(t *testing.T) {
 	}
 }
 
+func TestAPathWithVeryManyLevelsDoesNotHoldUpTheControlPlane(t *testing.T) {
+	person := mustFromSources(t, guardedFactory())
+	const skill = "skills/testing/"
+	start := time.Now()
+	mustRefuse(t, person, "default", map[string]string{skill + "SKILL.md": skillFile("testing", "Ours."), skill + strings.Repeat("a/", 200_000) + "a": ""}, skill+"a/a")
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("the path took %s", took)
+	}
+}
+
 func TestAMappingOfARepositoryHasAtMost100Keys(t *testing.T) {
 	person := mustFromSources(t, guardedFactory())
 	const skill = "skills/testing/SKILL.md"

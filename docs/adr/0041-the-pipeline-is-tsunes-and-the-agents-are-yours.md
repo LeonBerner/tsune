@@ -142,8 +142,9 @@ A list of all skills, from which an agent opens those that fit, did not work. In
 - **Size.** The `SKILL.md` texts of one step are at most 64 KiB together. The instructions are one argument of the
   command for Claude Code, Pi and `agy`. Linux limits one argument to 32 pages, which is usually 128 KiB
   ([execve](https://man7.org/linux/man-pages/man2/execve.2.html)).
-- **What a run carries.** A run carries only the skills that its pipeline names, but all agents of the person. A script
-  can start an agent by a name that nobody can find before the script runs. An agent that no step starts does nothing.
+- **What a run carries.** A run carries only the skills that the pipeline of the person or a work step names, but all agents
+  of the person. A script can start an agent by a name that nobody can find before the script runs. An agent that no
+  step starts does nothing.
 
 This is a choice of instructions and not a wall. Three limits stay:
 
