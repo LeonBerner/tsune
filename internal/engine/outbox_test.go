@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -206,6 +207,24 @@ func TestDeliverTruncatesLongMessages(t *testing.T) {
 	body := (*posts)[1].body
 	if len(body) > longestPost+40 || !strings.HasSuffix(body, "[truncated]\n\n"+forge.Marker) || !strings.HasPrefix(body, "é") {
 		t.Fatalf("length = %d", len(body))
+	}
+}
+
+func TestATruncatedMessageLeavesNoCodeOpen(t *testing.T) {
+	const code = "`@octocat ![x](evil.example)`"
+	e := newEngine(t)
+	posts := recordPosts(e)
+	for inside := 1; inside < len(code); inside++ {
+		job := newJob(t, e, record.NewJob{Source: "github", IssueNumber: inside, SourceKey: fmt.Sprintf("github:comment:%d", inside)})
+		reason := strings.Repeat("a", longestPost-inside) + code + strings.Repeat(" b", 20)
+		if err := e.Store.CannotRun(t.Context(), job, reason); err != nil {
+			t.Fatal(err)
+		}
+		deliver(t, e)
+		body := (*posts)[len(*posts)-1].body
+		if kept, _, cut := strings.Cut(body, "\n[truncated]"); !cut || strings.Trim(kept, "a") != "" {
+			t.Fatalf("a cut after %d characters of the code gives a comment that ends with %q", inside, body[len(body)-100:])
+		}
 	}
 }
 

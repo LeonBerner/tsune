@@ -81,6 +81,26 @@ func TestAnErrorOfTheForgeFailsTheJobWithItsReason(t *testing.T) {
 	}
 }
 
+func TestTheLogOfAFailedReadShowsNoSecret(t *testing.T) {
+	for name, secret := range map[string]string{
+		"a token":                 "token " + tokenOfTheForge,
+		"an address with a login": "clone " + urlWithALogin,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, fake := forgeEngine(t, workPipeline)
+			log := &engineLog{}
+			e.Log = log
+			failsOnCall(fake, 1, forge.Classify(forge.Permanent, errors.New("refused\ntsune: "+secret)))
+			job := newJob(t, e, record.NewJob{})
+			stopsSaying(t, e, job, "access")
+			leaksNothing(t, log.String())
+			if line := log.String(); !strings.Contains(line, job.ID) || !strings.Contains(line, "refused") || strings.Count(line, "\n") != 1 {
+				t.Errorf("the log is %q, want one line with the job and the reason", line)
+			}
+		})
+	}
+}
+
 func TestFilesThatTsuneCannotTakeFailTheJobWithTheirName(t *testing.T) {
 	big := contentOfAFile + strings.Repeat("a", forge.MaxFolderFileBytes)
 	most := contentOfAFile + strings.Repeat("a", forge.MaxFolderFileBytes-len(contentOfAFile)-1)
