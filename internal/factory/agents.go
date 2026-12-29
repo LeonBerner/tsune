@@ -57,7 +57,10 @@ func (f *Factory) StepScripts(step runnerv1.Step) []StepScript {
 }
 
 func (f *Factory) StepAgents(step runnerv1.Step) []runnerv1.Agent {
-	resolved := f.stepResolvedAgents(step)
+	return reportedAgents(f.stepResolvedAgents(step))
+}
+
+func reportedAgents(resolved []contract.Agent) []runnerv1.Agent {
 	agents := make([]runnerv1.Agent, 0, len(resolved))
 	for _, agent := range resolved {
 		agents = append(agents, runnerv1.Agent{Name: agent.Name, ReportedOptions: runnerv1.ReportedOptions(agent.AgentOptions)})

@@ -44,6 +44,13 @@ func (j JobFactory) FilesOfWorkStep(step runnerv1.Step) (agent StepFile, skills 
 // Needs is about a part of the pipeline of the job, such as its merge gate run.
 func (j JobFactory) Needs(part Pipeline) []string { return j.Pipeline.factory.Needs(part) }
 
+func (j JobFactory) StepAgents(part Pipeline, step runnerv1.Step) []runnerv1.Agent {
+	step = part.EffectiveStep(step)
+	return reportedAgents(resolvedAgents(j.Pipeline.factory.agentsOf(part, step), step))
+}
+
+func (j JobFactory) UsesRepository() bool { return j.OwnSteps || len(j.Files) > 0 }
+
 // WithRepositoryFiles takes the files by their path in .tsune/, and its error names the file but shows no value of it.
 func (f *Factory) WithRepositoryFiles(pipeline string, files map[string]string) (JobFactory, error) {
 	person, ok := f.Pipeline(pipeline)
