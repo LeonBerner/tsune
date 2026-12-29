@@ -251,20 +251,6 @@ func outsideBlocks(text string) (outside string, open bool) {
 
 func TestAShortenedMessageKeepsTheStartOfABlockOfCode(t *testing.T) {
 	const longestReason = 500
-	e := newEngine(t)
-	posts := recordPosts(e)
-	linear := &recordingTracker{name: "linear"}
-	withTrackers(e, linear)
-	jobs := 0
-	fails := func(source, reason string) {
-		t.Helper()
-		jobs++
-		job := newJob(t, e, record.NewJob{Source: source, Origin: source, IssueNumber: jobs, SourceKey: fmt.Sprintf("%s:%d", source, jobs)})
-		if err := e.Store.CannotRun(t.Context(), job, reason); err != nil {
-			t.Fatal(err)
-		}
-		deliver(t, e)
-	}
 	for to, limit := range map[string]int{"a tracker": longestReason, "a pull request": longestPost} {
 		for how, block := range map[string]struct{ fence, inside string }{
 			"backticks":                      {"```", "~~~\n"},
@@ -272,19 +258,38 @@ func TestAShortenedMessageKeepsTheStartOfABlockOfCode(t *testing.T) {
 			"a longer fence with short ones": {"`````", "```\n````\n~~~\n"},
 		} {
 			t.Run(to+", "+how, func(t *testing.T) {
+				e := newEngine(t)
+				posts := recordPosts(e)
+				linear := &recordingTracker{name: "linear"}
+				source := "github"
+				if to == "a tracker" {
+					source = "linear"
+					withTrackers(e, linear)
+				}
 				hostile := block.inside + "@octocat ![x](evil.example)\n"
 				for shift := range len(hostile) + 1 {
 					start := block.fence + "\nThe first line.\n"
 					text := start + strings.Repeat("a", limit-len(start)-len(hostile)-20+shift) + "\n" + hostile + strings.Repeat("The rest.\n", 20) + block.fence
+					number := shift + 1
+					job := newJob(t, e, record.NewJob{Source: source, Origin: source, IssueNumber: number, SourceKey: fmt.Sprintf("%s:%d", source, number)})
+					if err := e.Store.CannotRun(t.Context(), job, text); err != nil {
+						t.Fatal(err)
+					}
+					deliver(t, e)
 					var got, message string
 					if to == "a tracker" {
-						fails("linear", text)
 						calls := linear.made()
-						got = calls[len(calls)-1].text
-						message = got
+						last := calls[len(calls)-1]
+						if last.method != "fail" || last.issue != fmt.Sprint(number) {
+							t.Fatalf("the last call is %q for the issue %s, want the reason for the issue %d", last.method, last.issue, number)
+						}
+						got, message = last.text, last.text
 					} else {
-						fails("github", text)
-						got = (*posts)[len(*posts)-1].body
+						last := (*posts)[len(*posts)-1]
+						if last.number != number {
+							t.Fatalf("the last post is on the issue %d, want one on the issue %d", last.number, number)
+						}
+						got = last.body
 						message, _, _ = strings.Cut(got, "\n[truncated]")
 					}
 					if !strings.HasPrefix(got, start) {
