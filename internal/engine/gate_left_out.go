@@ -140,19 +140,11 @@ func (e *Engine) startRefused(ctx context.Context, job record.Job, part factory.
 // changedInQueue says why a runner must not start a queued run, or it is empty. When Tsune lost the snapshot
 // of the run, the runner would get the steps of claimed, so these must be equal to the list.
 func (e *Engine) changedInQueue(ctx context.Context, claim record.Claim, claimed resolved) (string, error) {
-	now, snapshotLost := claimed.cfg, claimed.fallback != nil
-	if !snapshotLost {
-		var err error
-		if now, err = e.configForJob(ctx, claim.Job); err != nil {
-			return candidateRefusal(err), nil
-		}
+	if claimed.now.err != nil {
+		return noPipelineInQueue(claim, claimed.now), nil
 	}
-	pipeline, ok := now.factory.Pipeline(claim.Job.Agent)
-	if !ok {
-		return "", nil
-	}
-	part := pipeline.BeforeMergeGate()
-	reason := queuedReason(claim.Run.Steps, stepList(part), snapshotLost)
+	part := claimed.now.Pipeline.BeforeMergeGate()
+	reason := queuedReason(claim.Run.Steps, stepList(part), claimed.fallback != nil)
 	switch {
 	case reason == "":
 		return "", nil
@@ -163,6 +155,22 @@ func (e *Engine) changedInQueue(ctx context.Context, claim record.Claim, claimed
 	}
 	work, err := e.workThatStarted(ctx, claim.Run)
 	return reason + " " + wayToRerun(part, work), err
+}
+
+// noPipelineInQueue lets a run go on without the pipeline of now only if that has no gate that the run could leave out.
+func noPipelineInQueue(claim record.Claim, now foundPipeline) string {
+	none, stays := errors.AsType[*noPipelineError](now.err)
+	switch {
+	case stays && none.because == pipelineMissing:
+		return ""
+	case stays && none.because == candidateRefused:
+		return none.reason
+	case stays && none.because == filesDoNotFit && !hasGate(stepList(now.ofPerson(claim.Job).BeforeMergeGate())):
+		return ""
+	case claim.Run.Head != "":
+		return noPipelineReason(now.err) + " " + nothingJudgedIt
+	}
+	return noPipelineReason(now.err) + " Run the job again."
 }
 
 func queuedReason(list, now []jobs.Step, snapshotLost bool) string {

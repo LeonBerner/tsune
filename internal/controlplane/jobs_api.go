@@ -226,19 +226,19 @@ func (a jobAPI) GetJob(ctx context.Context, request *connect.Request[tsunev1.Get
 	if err != nil {
 		return nil, apicall.Error(err)
 	}
-	loaded := a.engine.FactoryForJob(ctx, record, history)
+	pipeline := a.engine.PipelineOf(ctx, record, history)
 	decisions, err := a.store.GateDecisions(ctx, record.ID)
 	if err != nil {
 		return nil, apicall.Error(err)
 	}
-	steps, err := a.stepsOf(ctx, loaded, record, history, decisions[record.ID])
+	steps, err := a.stepsOf(ctx, pipeline, record, history, decisions[record.ID])
 	if err != nil {
 		return nil, apicall.Error(err)
 	}
 	response := &tsunev1.GetJobResponse{
-		Job:         a.jobMessage(record, jobStateOf(record.State, anyRunning(history)), effectiveRunsOnFrom(loaded, record)),
+		Job:         a.jobMessage(record, jobStateOf(record.State, anyRunning(history)), engine.EffectiveRunsOn(pipeline.Pipeline, record.RunsOn)),
 		Figures:     figuresMessage(figures),
-		Steps:       pipelineSteps(pipelineStepsFrom(loaded, record.Agent, record.AgentOptions)),
+		Steps:       pipelineSteps(stepViews(pipeline, record.AgentOptions)),
 		Children:    children,
 		Hold:        engine.HoldOf(record, entries),
 		Compared:    compared,
@@ -412,7 +412,7 @@ func (v jobViews) jobFor(ctx context.Context, record record.Job) (*tsunev1.Job, 
 	if err != nil {
 		return nil, err
 	}
-	return v.jobMessage(record, jobStateOf(record.State, anyRunning(history)), effectiveRunsOnFrom(v.engine.FactoryForJob(ctx, record, history), record)), nil
+	return v.jobMessage(record, jobStateOf(record.State, anyRunning(history)), engine.EffectiveRunsOn(v.engine.PipelineOf(ctx, record, history).Pipeline, record.RunsOn)), nil
 }
 
 func anyRunning(history []record.Run) bool {

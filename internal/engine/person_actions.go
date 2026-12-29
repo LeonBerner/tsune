@@ -4,7 +4,6 @@ import (
 	"context"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
-	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	"github.com/LeonBerner/tsune/internal/orchestrator"
@@ -32,7 +31,6 @@ type JobSignals interface {
 }
 
 type JobJudge interface {
-	JobFactory(ctx context.Context, job record.Job) (*factory.Factory, error)
 	// Answers is what Tsune would take from a person now.
 	Answers(ctx context.Context, job record.Job) (Answers, error)
 }
@@ -46,15 +44,6 @@ type Answers struct {
 	RerunSteps []string
 	// RerunFrom is the one of RerunSteps that the text of Tsune names, or empty for a run from the first step.
 	RerunFrom string
-}
-
-// JobFactory gives a *RefusedError when nobody can read the candidate factory of an eval job.
-func (e *Engine) JobFactory(ctx context.Context, job record.Job) (*factory.Factory, error) {
-	cfg, err := e.configForJob(ctx, job)
-	if err != nil {
-		return nil, refused(StateForbids, "%s", small(candidateRefusal(err)))
-	}
-	return cfg.factory, nil
 }
 
 func (e *Engine) Answers(ctx context.Context, job record.Job) (Answers, error) {

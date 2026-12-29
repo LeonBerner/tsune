@@ -83,7 +83,7 @@ func (v jobViews) childJobs(ctx context.Context, parentID string) ([]*tsunev1.Ch
 		for _, later := range child.LaterJobs {
 			view.Later = append(view.Later, &tsunev1.LaterJob{Repo: later.Repo, Title: later.Title, When: later.When, WillNotStart: later.WillNotStart})
 		}
-		steps, err := v.stepsOf(ctx, v.engine.FactoryForJob(ctx, child.Job, history), child.Job, history, decisions[child.ID])
+		steps, err := v.stepsOf(ctx, v.engine.PipelineOf(ctx, child.Job, history), child.Job, history, decisions[child.ID])
 		if err != nil {
 			return nil, err
 		}
@@ -96,18 +96,15 @@ func (v jobViews) childJobs(ctx context.Context, parentID string) ([]*tsunev1.Ch
 	return views, nil
 }
 
+// effectiveRunsOnFrom takes the factory of the person, because no repository can change the labels.
 func effectiveRunsOnFrom(loaded *factory.Factory, job record.Job) []string {
-	var pipeline factory.Pipeline
-	if loaded != nil {
-		pipeline, _ = loaded.Pipeline(job.Agent)
-	}
+	pipeline, _ := loaded.Pipeline(job.Agent)
 	return engine.EffectiveRunsOn(pipeline, job.RunsOn)
 }
 
-func (v jobViews) stepsOf(ctx context.Context, loaded *factory.Factory, job record.Job, history []record.Run, decisions map[string]jobs.GateDecision) ([]engine.StepState, error) {
-	pipeline, _ := loaded.Pipeline(job.Agent)
+func (v jobViews) stepsOf(ctx context.Context, pipeline factory.JobFactory, job record.Job, history []record.Run, decisions map[string]jobs.GateDecision) ([]engine.StepState, error) {
 	var names []string
-	for _, step := range pipeline.Steps {
+	for _, step := range pipeline.Pipeline.Steps {
 		names = append(names, step.Name)
 	}
 	var last record.Progress
@@ -118,17 +115,6 @@ func (v jobViews) stepsOf(ctx context.Context, loaded *factory.Factory, job reco
 		}
 	}
 	return engine.StepsOf(names, job, history, last, decisions), nil
-}
-
-func pipelineStepsFrom(loaded *factory.Factory, name string, options contract.AgentOptions) []stepView {
-	if loaded == nil {
-		return []stepView{}
-	}
-	pipeline, ok := loaded.Pipeline(name)
-	if !ok {
-		return []stepView{}
-	}
-	return stepViews(loaded, pipeline.WithAgentOptions(options))
 }
 
 func truncateUTF8(value string, limit int) string {
@@ -147,10 +133,11 @@ type stepView struct {
 	Agents []runnerv1.Agent
 }
 
-func stepViews(loaded *factory.Factory, pipeline factory.Pipeline) []stepView {
-	steps := make([]stepView, 0, len(pipeline.Steps))
-	for _, step := range pipeline.Steps {
-		steps = append(steps, stepView{Name: step.Name, Agents: loaded.StepAgents(pipeline.EffectiveStep(step))})
+func stepViews(pipeline factory.JobFactory, options contract.AgentOptions) []stepView {
+	whole := pipeline.Pipeline.WithAgentOptions(options)
+	steps := make([]stepView, 0, len(whole.Steps))
+	for _, step := range whole.Steps {
+		steps = append(steps, stepView{Name: step.Name, Agents: pipeline.StepAgents(whole, step)})
 	}
 	return steps
 }

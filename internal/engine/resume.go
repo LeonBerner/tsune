@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/LeonBerner/tsune/internal/factory"
@@ -15,7 +16,7 @@ type judgedJob struct {
 	work keptWork
 	// pipeline is empty when it is not in the factory.
 	pipeline factory.Pipeline
-	// unread says why nobody can read the factory of the job.
+	// unread says why nobody can tell the steps of the job.
 	unread error
 }
 
@@ -31,12 +32,22 @@ func (e *Engine) judge(ctx context.Context, jobID string) (judgedJob, error) {
 		return judgedJob{}, err
 	}
 	judged := judgedJob{job: job, work: work}
-	loaded, err := e.JobFactory(ctx, job)
-	if err != nil {
-		judged.unread = err
-		return judged, nil
+	next := e.nextPipeline(ctx, job)
+	none, stays := errors.AsType[*noPipelineError](next.err)
+	switch {
+	case next.err == nil:
+		judged.pipeline = next.Pipeline
+	case !stays:
+		return judgedJob{}, next.err
+	case none.because == candidateRefused:
+		judged.unread = refused(StateForbids, "%s", small(none.reason))
+	case none.because != pipelineMissing:
+		way := "Run the job again from its first step."
+		if job.State == jobs.Waiting {
+			way = "Deny the gate, or cancel the job. Then run it again from its first step."
+		}
+		judged.unread = refused(StateForbids, "%s %s", small(none.reason), way)
 	}
-	judged.pipeline, _ = loaded.Pipeline(job.Agent)
 	return judged, nil
 }
 

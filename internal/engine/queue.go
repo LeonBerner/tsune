@@ -12,29 +12,36 @@ import (
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 )
 
-// A run whose pipeline, or whose merge gate run, is gone needs nothing, because
+// A run whose pipeline, files or merge gate run are gone needs nothing, because
 // it is claimed only to fail.
-func runNeeds(cfg *runConfig, job record.Job, run record.Run) fleet.Needs {
-	if cfg.factory == nil {
+func (r resolved) needs(job record.Job, run record.Run) fleet.Needs {
+	if r.run.cfg.factory == nil {
 		return fleet.Needs{Labels: job.RunsOn}
 	}
-	pipeline, ok := cfg.factory.Pipeline(job.Agent)
-	if !ok {
+	if r.run.err != nil {
 		return fleet.Needs{}
 	}
+	pipeline := r.run.Pipeline
 	part, ok := runPart(pipeline.WithAgentOptions(job.AgentOptions), run)
 	if !ok {
 		return fleet.Needs{}
 	}
 	return fleet.Needs{
-		Harnesses: cfg.factory.Needs(part),
+		Harnesses: r.run.Needs(part),
 		Labels:    EffectiveRunsOn(pipeline, job.RunsOn),
 		Isolation: pipeline.Isolation,
 	}
 }
 
-func candidateUnread(job record.Job, fallback error) bool {
-	return job.Eval && fallback != nil && candidateLost(fallback) == ""
+// unread says why the run waits, unclaimed, for a later read, or it is nil.
+func (r resolved) unread(job record.Job) WaitReason {
+	switch {
+	case job.Eval && r.fallback != nil && candidateLost(r.fallback) == "":
+		return CandidateUnread{}
+	case mayReadLater(r.run.err) || mayReadLater(r.now.err):
+		return RepositoryFilesUnread{}
+	}
+	return nil
 }
 
 type Wait struct {
@@ -72,19 +79,25 @@ type UsageLimit struct {
 
 type CandidateUnread struct{}
 
-func (NoRunnerOnline) waitReason()  {}
-func (RunnerLacks) waitReason()     {}
-func (ProjectCap) waitReason()      {}
-func (RunnersBusy) waitReason()     {}
-func (RetryBackoff) waitReason()    {}
-func (UsageLimit) waitReason()      {}
-func (CandidateUnread) waitReason() {}
+type RepositoryFilesUnread struct{}
+
+func (NoRunnerOnline) waitReason()        {}
+func (RunnerLacks) waitReason()           {}
+func (ProjectCap) waitReason()            {}
+func (RunnersBusy) waitReason()           {}
+func (RetryBackoff) waitReason()          {}
+func (UsageLimit) waitReason()            {}
+func (CandidateUnread) waitReason()       {}
+func (RepositoryFilesUnread) waitReason() {}
 
 func (NoRunnerOnline) String() string { return "no runner was online" }
 func (r RunnerLacks) String() string  { return "no online runner has " + r.Needs.String() }
 func (RunnersBusy) String() string    { return "every online runner that could take it was busy" }
 func (CandidateUnread) String() string {
 	return "its candidate factory could not be read"
+}
+func (RepositoryFilesUnread) String() string {
+	return "the files that it took from its repository could not be read"
 }
 func (r RetryBackoff) String() string {
 	return "it waits to retry until " + r.At.UTC().Format(time.RFC3339)
@@ -155,11 +168,11 @@ func (e *Engine) runnerReason(ctx context.Context, job record.Job, run record.Ru
 	if len(online) == 0 {
 		return NoRunnerOnline{}, nil
 	}
-	cfg, fallback := e.resolveConfig(ctx, run)
-	if candidateUnread(job, fallback) {
-		return CandidateUnread{}, nil
+	found := e.resolve(ctx, run, job)
+	if unread := found.unread(job); unread != nil {
+		return unread, nil
 	}
-	needs := runNeeds(cfg, job, run)
+	needs := found.needs(job, run)
 	if lacks := fleet.Lacking(online, needs); lacks.Count() > 0 {
 		return RunnerLacks{lacks}, nil
 	}
@@ -194,11 +207,11 @@ func (e *Engine) Blocked(ctx context.Context, online []fleet.Runner) ([]fleet.Ne
 	}
 	var blocked []fleet.Needs
 	for _, queued := range queue {
-		cfg, fallback := e.resolveConfig(ctx, queued.Run)
-		if candidateUnread(queued.Job, fallback) {
+		found := e.resolve(ctx, queued.Run, queued.Job)
+		if found.unread(queued.Job) != nil {
 			continue
 		}
-		if lacks := fleet.Lacking(online, runNeeds(cfg, queued.Job, queued.Run)); lacks.Count() > 0 {
+		if lacks := fleet.Lacking(online, found.needs(queued.Job, queued.Run)); lacks.Count() > 0 {
 			blocked = append(blocked, lacks)
 		}
 	}
