@@ -132,9 +132,14 @@ func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 	if err := writeFiles(workspace.Control, request.Files); err != nil {
 		return Workspace{}, err
 	}
+	// The folder is there in each run, so that a step cannot use its name only in a run without repository files.
+	repository := filepath.Join(workspace.Control, contract.RepositoryFolder)
+	if err := os.MkdirAll(repository, 0o700); err != nil {
+		return Workspace{}, err
+	}
 	if work := request.RepositoryWork; work != nil {
 		for path, body := range work.Files {
-			if err := writeFile(filepath.Join(workspace.Control, contract.RepositoryFolder), path, body, 0o600); err != nil {
+			if err := writeFile(repository, path, body, 0o600); err != nil {
 				return Workspace{}, fmt.Errorf("write the repository files: %w", err)
 			}
 		}

@@ -113,7 +113,8 @@ for [skills](https://code.claude.com/docs/en/skills). One rule for both is easie
 
 Both versions of a name can be in one run. So the run carries the files of the repository in a folder of their own,
 `repository/`, beside those of the person. Only a step of the work part looks there, and it looks there first. Another
-step can list the folder, but no variable, argument or `PATH` that Tsune gives it names the folder.
+step can list the files, but no variable, argument or `PATH` that Tsune gives it names the folder. The folder is there in
+each run, also with no files. So a step that uses its name for something else fails in each job, and not only in some.
 
 The runner checks these files again, because it is the last place that can. It takes only agents and skills, and gives
 none of them the right to run. An agent of the repository starts only a harness that Tsune knows.

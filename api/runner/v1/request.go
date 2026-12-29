@@ -225,14 +225,20 @@ type RepositoryWork struct {
 // HasStep reports whether the step is a work step. A run without repository work has none.
 func (w *RepositoryWork) HasStep(name string) bool { return w != nil && slices.Contains(w.Steps, name) }
 
-// Validate refuses a path that a repository cannot have and a work step that is not in steps.
+// Validate refuses a path that a repository cannot have, and a work step that is not exactly one of steps.
 func (w *RepositoryWork) Validate(steps []Step) error {
 	if w == nil {
 		return nil
 	}
 	for _, name := range w.Steps {
-		if !slices.ContainsFunc(steps, func(step Step) bool { return step.Name == name }) {
-			return fmt.Errorf("the run has no step %q, which repository_work names as a work step", name)
+		found := 0
+		for _, step := range steps {
+			if step.Name == name {
+				found++
+			}
+		}
+		if found != 1 {
+			return fmt.Errorf("repository_work names the work step %q, and the run has %d steps with this name, not one", name, found)
 		}
 	}
 	folded := map[string]string{}

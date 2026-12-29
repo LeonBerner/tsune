@@ -358,11 +358,12 @@ The runner starts no step and fails the run in each of these cases:
   `api/runner/v1` matches.
 - Two paths in `files` differ only in case.
 - A path in `files` is a file and also a folder of another file.
-- A name in `steps` is no step of the run.
+- A name in `steps` is no step of the run, or the name of more than one.
 
-The runner writes the files to `$TSUNE_DIR/repository/`. It gives none of them the right to run, and puts no folder of
-them on `PATH`. Only a work step gets `TSUNE_REPOSITORY_WORK`. The value is `step` when `own_steps` is set, and `files`
-otherwise. No other step gets this variable, also not from `vars` or from the environment of the runner.
+The runner writes the files to `$TSUNE_DIR/repository/`, a folder that it makes in each run. It gives none of them the
+right to run, and puts no folder of them on `PATH`. Only a work step gets `TSUNE_REPOSITORY_WORK`. The value is `step`
+when `own_steps` is set, and `files` otherwise. No other step gets this variable, also not from `vars` or from the
+environment of the runner.
 
 A work step takes its agent and each of its skills from `repository/` first. A skill comes whole from one of the two
 places. An agent of the repository starts only a harness that Tsune knows. If its file has `harness: acp` or `command:`,
