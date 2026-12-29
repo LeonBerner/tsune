@@ -36,6 +36,7 @@ type gateShape struct {
 	sendBack map[string]string
 	retries  int
 	merge    bool
+	work     []string
 }
 
 func gated(steps string) gateShape { return gateShape{steps: steps} }
@@ -55,11 +56,16 @@ func (p gateShape) yaml() string {
 	if p.merge {
 		b.WriteString("merge_gate_run: merge\n")
 	}
+	if len(p.work) > 0 {
+		fmt.Fprintf(&b, "work: [%s]\n", strings.Join(p.work, ", "))
+	}
 	b.WriteString("steps:\n")
 	for _, step := range strings.Fields(p.steps) {
 		name := stepName(step)
 		fmt.Fprintf(&b, "  - name: %s\n", name)
 		switch {
+		case slices.Contains(p.work, name):
+			b.WriteString("    agent: worker\n")
 		case strings.HasSuffix(step, "!"):
 			b.WriteString("    trigger: other\n")
 		case !strings.HasSuffix(step, "?"):
@@ -81,6 +87,7 @@ func (p gateShape) load(t *testing.T) *factory.Factory {
 	t.Helper()
 	files := sourcesWith(p.yaml(), "rules")
 	files["pipelines/other.yaml"] = "description: Other.\nsteps:\n  - name: go\n    run: go.sh\n"
+	files["agents/worker.md"] = agentText("claude", "The work of the person.")
 	return loadSources(t, files)
 }
 

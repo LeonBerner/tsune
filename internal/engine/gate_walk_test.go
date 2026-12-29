@@ -3,6 +3,7 @@ package engine_test
 import (
 	"maps"
 	"math/rand/v2"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -37,8 +38,34 @@ func (w savedWork) clone() savedWork {
 
 type loadedPipeline struct {
 	steps   []string
+	work    []string
 	factory *factory.Factory
 }
+
+// with has no steps when a step of the repository has the name of a step outside the work part.
+func (p loadedPipeline) with(repository []string) []string {
+	if len(repository) == 0 {
+		return p.steps
+	}
+	var joined []string
+	for _, step := range p.steps {
+		switch at := slices.Index(p.work, step); {
+		case at == 0:
+			joined = append(joined, repository...)
+		case at < 0 && slices.Contains(repository, stepName(step)):
+			return nil
+		case at < 0:
+			joined = append(joined, step)
+		}
+	}
+	return joined
+}
+
+func (p loadedPipeline) hasGate() bool {
+	return slices.ContainsFunc(p.steps, func(step string) bool { return strings.HasSuffix(step, "?") })
+}
+
+var repositoriesOfTheWalk = [][]string{nil, {"draft", "polish"}, {"compile"}, {"spec"}, {"spec", "draft"}, {"build"}, {"new"}, {"polish", "g1b"}}
 
 type walk struct {
 	*testing.T
@@ -47,6 +74,9 @@ type walk struct {
 	r         *rand.Rand
 	pipelines []loadedPipeline
 	changes   bool
+	hasFiles  bool
+	files     string
+	ofFiles   []string
 	now       int
 	clock     int
 	work      map[string]savedWork
@@ -55,7 +85,7 @@ type walk struct {
 	log       []string
 }
 
-func (w *walk) steps() []string { return w.pipelines[w.now].steps }
+func (w *walk) steps() []string { return w.pipelines[w.now].with(w.ofFiles) }
 
 func (w *walk) note(event string) { w.log = append(w.log, event) }
 
@@ -66,13 +96,22 @@ func (w *walk) wrong(format string, args ...any) {
 
 func (w *walk) use(pipeline int) {
 	w.now = pipeline
-	w.note("now " + strings.Join(w.steps(), " "))
+	w.note("now " + strings.Join(w.pipelines[pipeline].steps, " "))
 	reload(w.e, w.pipelines[pipeline].factory, time.Hour, "bot-one")
 }
 
 func (w *walk) maybeChange(one int) {
 	if w.changes && w.r.IntN(one) == 0 {
 		w.use(w.r.IntN(len(w.pipelines)))
+	}
+}
+
+func (w *walk) changeToAMisfit() {
+	for _, pipeline := range w.r.Perm(len(w.pipelines)) {
+		if w.pipelines[pipeline].with(w.ofFiles) == nil {
+			w.use(pipeline)
+			return
+		}
 	}
 }
 
@@ -93,8 +132,35 @@ func (w *walk) tell(s orchestrator.Signal, what string) {
 	}
 }
 
+func (w *walk) runAgainFromTheFirstStep() {
+	w.Helper()
+	w.tell(orchestrator.Rerun{By: "alice"}, "run again")
+	w.files, w.ofFiles = "", nil
+}
+
+func (w *walk) takeFiles() {
+	w.Helper()
+	w.ofFiles = repositoriesOfTheWalk[w.r.IntN(len(repositoriesOfTheWalk))]
+	for !w.changes && w.steps() == nil {
+		w.ofFiles = repositoriesOfTheWalk[w.r.IntN(len(repositoriesOfTheWalk))]
+	}
+	files := map[string]string{}
+	if len(w.ofFiles) > 0 {
+		steps := make([]string, len(w.ofFiles))
+		for i, name := range w.ofFiles {
+			steps[i] = "{name: " + name + ", agent: worker}"
+		}
+		files[repositoryPipeline] = repositorySteps(steps...)
+	}
+	w.note("take the steps " + strings.Join(w.ofFiles, " "))
+	w.files = takeFiles(w.T, w.e, w.job, files).RepositoryFiles
+}
+
 func (w *walk) step(got record.Job) bool {
 	w.Helper()
+	if got.RepositoryFiles != w.files {
+		w.wrong("the job holds the files %q, want %q", got.RepositoryFiles, w.files)
+	}
 	switch got.State {
 	case jobs.Waiting:
 		w.answer(got)
@@ -113,7 +179,13 @@ func (w *walk) answer(got record.Job) {
 	if sha := w.savedSHA(); sha != w.kept {
 		w.wrong("the job waits with the change %q, want %q", sha, w.kept)
 	}
+	if w.changes && w.r.IntN(4) == 0 {
+		w.changeToAMisfit()
+	}
 	answers := answersOf(w.T, w.e, w.job)
+	if w.steps() == nil && answers.ApprovalRefused == "" {
+		w.wrong("an approval counts, and the files of the job do not fit")
+	}
 	if answers.ApprovalRefused != "" {
 		w.counts["refused approvals"]++
 		if !w.changes {
@@ -132,6 +204,14 @@ func (w *walk) answer(got record.Job) {
 		}
 		w.work[w.kept].approvals[got.Gate.Step] = approval{saw: saw, at: w.clock}
 		w.tell(orchestrator.ApproveGate{By: "alice"}, "approve "+got.Gate.Step)
+	case w.steps() == nil && w.r.IntN(2) == 0:
+		w.counts["files that no longer fit at a gate"]++
+		if answers.SendBackTo != "" {
+			w.wrong("the job can go back to %q, and its files do not fit", answers.SendBackTo)
+		}
+		w.tell(orchestrator.DenyGate{By: "alice"}, "deny "+got.Gate.Step)
+		w.kept = w.savedSHA()
+		w.runAgainFromTheFirstStep()
 	case answers.SendBackTo != "":
 		w.tell(orchestrator.SendBackGate{By: "alice", Message: "No."}, "send back to "+answers.SendBackTo)
 		if next := reloaded(w.T, w.e, w.job); next.ResumeFromStep != answers.SendBackTo {
@@ -172,6 +252,11 @@ func (w *walk) runAgain(got record.Job) {
 	if (answers.RerunFrom == "") != (len(answers.RerunSteps) == 0) || answers.RerunFrom != "" && !slices.Contains(answers.RerunSteps, answers.RerunFrom) {
 		w.wrong("the job runs again from %q, and Tsune offers %v", answers.RerunFrom, answers.RerunSteps)
 	}
+	for _, step := range answers.RerunSteps {
+		if stepAt(w.steps(), step) < 0 {
+			w.wrong("the job can run again from %s, and it has the steps %v", step, w.steps())
+		}
+	}
 	for _, step := range w.steps() {
 		if slices.Contains(answers.RerunSteps, stepName(step)) {
 			continue
@@ -183,7 +268,7 @@ func (w *walk) runAgain(got record.Job) {
 	}
 	if len(answers.RerunSteps) == 0 {
 		w.counts["reruns from the first step"]++
-		w.tell(orchestrator.Rerun{By: "alice"}, "run again")
+		w.runAgainFromTheFirstStep()
 		return
 	}
 	from := answers.RerunSteps[w.r.IntN(len(answers.RerunSteps))]
@@ -206,9 +291,16 @@ func (w *walk) start(got record.Job) {
 	w.Helper()
 	w.maybeChange(6)
 	later(w.e, time.Minute)
+	if w.hasFiles && w.files == "" {
+		w.takeFiles()
+	}
 	queueRuns(w.T, w.e)
 	if state(w.T, w.e, w.job.ID) == jobs.Failed {
 		w.stopped("when the run is made")
+		return
+	}
+	if w.steps() == nil {
+		w.wrong("a run is made, and the files of the job do not fit")
 		return
 	}
 	queued := w.now
@@ -226,6 +318,7 @@ func (w *walk) start(got record.Job) {
 		w.stopped("at the claim")
 		return
 	}
+	w.checkSteps(run, w.pipelines[queued])
 	w.checkClaim(run)
 	w.checkStart(run, from, queued)
 	if !w.Failed() {
@@ -234,8 +327,36 @@ func (w *walk) start(got record.Job) {
 	}
 }
 
+func (w *walk) checkSteps(run *runnerv1.RunRequest, of loadedPipeline) {
+	w.Helper()
+	want := slices.Clone(of.with(w.ofFiles))
+	for i, step := range want {
+		want[i] = stepName(step)
+	}
+	if got := stepList(run); got != strings.Join(want, " ") {
+		w.wrong("the run has the steps %s, want %s", got, strings.Join(want, " "))
+	}
+	var ofRepository []string
+	if run.RepositoryWork != nil {
+		w.counts["runs with steps of a repository"]++
+		ofRepository = run.RepositoryWork.Steps
+	}
+	if !slices.Equal(ofRepository, w.ofFiles) {
+		w.wrong("the runner takes %v for the steps of the repository, want %v", ofRepository, w.ofFiles)
+	}
+	person := of.factory.Pipelines["default"]
+	for _, step := range person.Steps {
+		if at := stepOf(run, step.Name); !slices.Contains(of.work, step.Name) && (at < 0 || !reflect.DeepEqual(run.Steps[at], person.EffectiveStep(step))) {
+			w.wrong("the run changes step %s of the person", step.Name)
+		}
+	}
+}
+
 func (w *walk) checkClaim(run *runnerv1.RunRequest) {
 	w.Helper()
+	if w.steps() == nil && w.pipelines[w.now].hasGate() {
+		w.wrong("a run of %s starts, and the files of the job do not fit now", stepList(run))
+	}
 	for i, gate := range w.steps() {
 		if !strings.HasSuffix(gate, "?") {
 			continue
@@ -351,6 +472,14 @@ func (w *walk) end(run *runnerv1.RunRequest) {
 
 func saveNothing(c *runnerv1.Completion) { c.Checkpoint = nil }
 
+func workPartOf(steps []string) []string {
+	outside := func(step string) bool {
+		return strings.HasSuffix(step, "?") || strings.HasSuffix(step, "!") || slices.Contains([]string{"setup", "checkout", "deploy"}, step)
+	}
+	first := slices.IndexFunc(steps, func(step string) bool { return !outside(step) })
+	return steps[first : first+slices.IndexFunc(steps[first:], outside)]
+}
+
 func TestNoOrderOfEventsLeavesOutAGateOrLosesSavedWork(t *testing.T) {
 	var pipelines []loadedPipeline
 	for _, steps := range []string{
@@ -374,6 +503,7 @@ func TestNoOrderOfEventsLeavesOutAGateOrLosesSavedWork(t *testing.T) {
 	} {
 		names := strings.Fields(steps)
 		back := map[string]string{}
+		work := workPartOf(names)
 		for i, gate := range names {
 			spec := stepAt(names, "spec")
 			if strings.HasSuffix(gate, "?") && spec > 0 && spec < i && !strings.Contains(strings.Join(names[spec:i], " "), "!") {
@@ -381,8 +511,8 @@ func TestNoOrderOfEventsLeavesOutAGateOrLosesSavedWork(t *testing.T) {
 			}
 		}
 		for _, to := range []map[string]string{back, nil} {
-			shape := gateShape{steps: steps, sendBack: to, retries: 2}
-			pipelines = append(pipelines, loadedPipeline{steps: names, factory: shape.load(t)})
+			shape := gateShape{steps: steps, sendBack: to, retries: 2, work: work}
+			pipelines = append(pipelines, loadedPipeline{steps: names, work: work, factory: shape.load(t)})
 		}
 	}
 	for name, mode := range map[string]struct {
@@ -390,8 +520,8 @@ func TestNoOrderOfEventsLeavesOutAGateOrLosesSavedWork(t *testing.T) {
 		orders  uint64
 		least   map[string]int
 	}{
-		"the pipeline stays":   {false, 25, map[string]int{"starts from a step": 200}},
-		"the pipeline changes": {true, 75, map[string]int{"starts from a step": 200, "stops when the run is made": 30, "stops at the claim": 30, "refused approvals": 30, "stops that name a step": 30}},
+		"the pipeline stays":   {false, 25, map[string]int{"starts from a step": 200, "runs with steps of a repository": 100}},
+		"the pipeline changes": {true, 75, map[string]int{"starts from a step": 200, "runs with steps of a repository": 100, "files that no longer fit at a gate": 5, "stops when the run is made": 30, "stops at the claim": 30, "refused approvals": 30, "stops that name a step": 30}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			counts, orders := map[string]int{}, mode.orders
@@ -402,7 +532,7 @@ func TestNoOrderOfEventsLeavesOutAGateOrLosesSavedWork(t *testing.T) {
 				r := rand.New(rand.NewPCG(order, 17))
 				now := r.IntN(len(pipelines))
 				e := gatesOn(t, databasetest.OpenSQLite(t), gated(bothGates))
-				w := &walk{T: t, e: e, r: r, pipelines: pipelines, changes: mode.changes, work: map[string]savedWork{}, counts: counts}
+				w := &walk{T: t, e: e, r: r, pipelines: pipelines, changes: mode.changes, hasFiles: order%2 == 1, work: map[string]savedWork{}, counts: counts}
 				w.use(now)
 				w.job = newJob(t, e, record.NewJob{})
 				for range 30 {
