@@ -202,16 +202,46 @@ def with_holdout(factory, command):
     return changed
 
 
-def not_of_the_factory(factory):
-    """Returns the ignore function of copytree. The folder of config.yaml also holds secrets and state,
-    so only the factory names of it are copied, as tsune reads it."""
-    shared = (factory / "config.yaml").is_file()
+def check(tsune, factory):
+    """Stops if tsune would not load the factory, such as for a secret that the settings name in it.
+    It must run before the copy, because tsune does not know the paths of a copy."""
+    settings = factory / "config.yaml"
+    if settings.is_file():
+        command = [tsune, "setup", "check", "--json", "--config", str(settings)]
+    else:
+        command = [tsune, "eval", "start", "--dry-run", "--factory", str(factory)]
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if result.returncode != 0:
+        problem = result.stderr.strip()
+        if settings.is_file():
+            problem = json.loads(problem.splitlines()[-1])["error"]["message"]
+        raise SystemExit(f"tsune does not load {factory}, so there is nothing to measure:\n{problem}")
+    print(result.stderr, end="", file=sys.stderr)
+    if settings.is_file():
+        used = pathlib.Path(json.loads(result.stdout)["folder"]).resolve()
+        if used != factory:
+            raise SystemExit(f"{settings} names the factory folder {used}: pass --factory {used}")
+
+
+def as_tsune_reads(top=None):
+    """Returns the ignore function of copytree. It leaves out hidden names, and refuses a link, except directly in top.
+    The folder of config.yaml also holds secrets and state, so only the factory names of it are copied."""
+    shared = top is not None and (top / "config.yaml").is_file()
 
     def ignored(folder, names):
-        others = set(names) - set(FACTORY_NAMES) if shared and pathlib.Path(folder) == factory else set()
-        return others | {".git"}
+        at_top = pathlib.Path(folder) == top
+        others = {name for name in names if name.startswith(".") or (shared and at_top and name not in FACTORY_NAMES)}
+        for name in sorted(set(names) - others):
+            if not at_top:
+                refuse_link(pathlib.Path(folder, name))
+        return others
 
     return ignored
+
+
+def refuse_link(path):
+    if path.is_symlink():
+        raise SystemExit(f"{path} is a link, and tsune reads no link in a folder of the factory: put the file itself there")
 
 
 def build(factory, skills, out, with_prune, holdout=None):
@@ -221,12 +251,13 @@ def build(factory, skills, out, with_prune, holdout=None):
         raise SystemExit(f"{factory} is not a folder")
     router = out / "router"
     shutil.copytree(BUILT_IN, router)
-    shutil.copytree(factory, router, ignore=not_of_the_factory(factory), dirs_exist_ok=True)
+    shutil.copytree(factory, router, ignore=as_tsune_reads(factory), dirs_exist_ok=True)
     about = "the factory over the built-in files"
     if skills:
         for skill in sorted(path.parent for path in skills.glob("*/SKILL.md")):
+            refuse_link(skill)
             shutil.rmtree(router / "skills" / skill.name, ignore_errors=True)
-            shutil.copytree(skill, router / "skills" / skill.name)
+            shutil.copytree(skill, router / "skills" / skill.name, ignore=as_tsune_reads())
         about += f", with the skills in {os.path.relpath(skills)}"
     if not (router / CORE / "SKILL.md").is_file():
         raise SystemExit(f"{factory} has no {CORE}/SKILL.md to measure: pass --skills with the repository's skills folder")
@@ -285,9 +316,11 @@ def main(argv=None):
     parser.add_argument("job_ids", nargs="+", metavar="JOB_ID", help="the past jobs every variant replays")
     args = parser.parse_args(argv)
 
+    factory = args.factory.resolve()
+    check(args.tsune, factory)
     with tempfile.TemporaryDirectory(prefix="tsune-router-") as folder:
         temporary = pathlib.Path(folder)
-        variants = build(args.factory.resolve(), args.skills.resolve() if args.skills else None, temporary, args.prune, args.holdout_command)
+        variants = build(factory, args.skills.resolve() if args.skills else None, temporary, args.prune, args.holdout_command)
         width = max(len(variant.name) for variant in variants)
         for variant in variants:
             print(f"{variant.name:<{width}}  {variant.about}")
