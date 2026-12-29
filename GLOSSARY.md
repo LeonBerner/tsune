@@ -191,8 +191,8 @@ _Avoid_: context budget, prompt size
 **Plan**:
 `plan.md` in the control directory: a job's change cut into numbered pieces, `T1`, `T2` and on,
 in build order. Each piece is small enough to review in a few minutes. A plan step writes it before
-`implement`, which builds one commit per piece, so a person can review the pull request commit by
-commit.
+`implement`. The `implement` agent in `templates/playbooks/` builds one commit per piece, so a person can review
+the pull request commit by commit. The built-in one does not read a plan.
 _Avoid_: spec, task list
 
 **Transcript**:

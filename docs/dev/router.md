@@ -50,8 +50,9 @@ variants of a factory, starts an eval of each over the same jobs, and compares t
      j_3f9a2c1d7b6e4a00 j_8c1d0e2f4a5b6c7d j_51d2a8e09c3b7f41
    ```
 
-   The `router` and `implement` variants carry the pull request's skills in place of the
-   factory's own. The `baseline` variant has no skills, so it makes the same eval as before and
+   The runs of the `router` variant carry the pull request's skills in place of the factory's own. The folder of
+   the `implement` variant has them too, so it starts a new eval. But its runs carry only the skills that a step
+   still names. The `baseline` variant has no skills, so it makes the same eval as before and
    starts nothing new. Only the variants that the pull request changed run again.
 3. Read whether the router with the new skills still beats the variants without it.
 
@@ -97,6 +98,9 @@ after an interruption, or with more `--trials`, is safe.
 
 - The `implement` variant is not the built-in `implement` agent. It has the prompt from before the router, which
   also says how to plan and test.
+- With `templates/playbooks`, the `implement` and `baseline` variants measure the same thing. No step names a skill in
+  either of them, and a run carries only the skills that a step names. They differ only for a factory with another step
+  that names a skill, such as a review.
 - The command finds a step that starts `implement` by `agent: implement`. It does not find one that starts the
   agent in a script.
 - A pipeline with a review step that follows the core skill in review mode, as `agents/review.md`

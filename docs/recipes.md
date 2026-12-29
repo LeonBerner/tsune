@@ -47,7 +47,7 @@ it.
 
 The built-in `publish` agent writes nothing about a review. If the pull request must show the verdict,
 copy the `publish` agent of [our template](agents-and-skills.md#use-our-way-of-working) too. `-n` keeps an
-`agents/publish.md` that you already have:
+`agents/publish.md` that you already have. If you have one, put the prompt of the template under your own front matter:
 
 ```sh
 mkdir -p factory/agents

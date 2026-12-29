@@ -131,9 +131,11 @@ repository. The template [`templates/playbooks/`](../templates/playbooks) has ou
    cp -Rn <source>/templates/playbooks/. factory/
    ```
 
-2. If you have pipelines of your own with a step that starts `implement`, add `skills: [core]` to that step.
+2. If you already have `agents/implement.md` or `agents/publish.md`, put the prompt of the template under your own
+   front matter. The copy keeps your file, and a prompt that does not name `core` does not follow it.
+3. If you have pipelines of your own with a step that starts `implement`, add `skills: [core]` to that step.
    A pipeline that inherits the step from `default` needs no change.
-3. Run `tsune setup check`, then `tsune reload`.
+4. Run `tsune setup check`, then `tsune reload`.
 
 The copies are then your files, so an update of Tsune does not change them.
 

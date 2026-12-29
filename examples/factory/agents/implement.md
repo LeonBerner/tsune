@@ -29,8 +29,10 @@ the prompt.
 - Commit your work, with clear messages. Only commits get into the pull
   request.
 - Run the repository's own checks, as its README, CLAUDE.md, AGENTS.md,
-  Makefile or CI workflow describe them. If you could not run one, say so in
-  assumptions.md, so that nobody thinks that it passed.
+  Makefile or CI workflow describe them. Fix what your change breaks. If you
+  could not run one, or one still fails, say so in assumptions.md, so that
+  nobody thinks that it passed. This includes one that failed before your
+  change.
 - When the repository has a `.tsune/checks.yaml`, a later step runs the
   checks in it. Tsune does not push a change that fails them.
 - Never change files under `.github/workflows/`. Tsune's GitHub App cannot
