@@ -31,6 +31,18 @@ func (j Job) CheckSeen(seen Seen) error {
 	return nil
 }
 
+// CheckLook is CheckSeen for a look that knows the whole job, as seen. A job with no files has no hash that tells one turn from
+// the next, so each change since then refuses the look.
+func (j Job) CheckLook(seen Job) error {
+	if err := j.CheckSeen(Seen{RepositoryFiles: seen.RepositoryFiles}); err != nil {
+		return err
+	}
+	if j.RepositoryFiles == "" && !j.UpdatedAt.Equal(seen.UpdatedAt) {
+		return ErrNoRunDue
+	}
+	return nil
+}
+
 func (j Job) WaitsToRetry(now time.Time) (time.Duration, bool) {
 	if j.RetryAt == nil {
 		return 0, false

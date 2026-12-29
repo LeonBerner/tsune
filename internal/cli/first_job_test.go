@@ -30,8 +30,11 @@ func TestAPersonGetsFromStartToAJobWithWhatEachCommandSays(t *testing.T) {
 	start := next(said, "tsune job start")
 	said = requireAnswer(t, runCommand(t, append(start, "Fix the toast")...))
 	show := next(said, "tsune job show")
-	said = requireAnswer(t, runCommand(t, show...))
-	requireSays(t, said, "Fix the toast", "owner/repo", "No runner is online")
+	waitFor(t, "the reason that the job waits", func() bool {
+		said = requireAnswer(t, runCommand(t, show...))
+		return strings.Contains(said, "No runner is online")
+	})
+	requireSays(t, said, "Fix the toast", "owner/repo")
 }
 
 func requireRefusedStart(t *testing.T) string {

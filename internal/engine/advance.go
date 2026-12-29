@@ -80,6 +80,12 @@ func (e *Engine) queueRun(ctx context.Context, job record.Job) (time.Duration, e
 	if left, waits := e.waitsToRetry(job); waits && awaits {
 		return min(left, e.Recheck), nil
 	}
+	if awaits {
+		// Somebody changed the job during this look, so it awaits a run again.
+		if awaits, err = e.Store.AwaitsRun(ctx, job.ID); err != nil || awaits {
+			return tickInterval, err
+		}
+	}
 	return e.expireQueue(ctx, job.ID)
 }
 

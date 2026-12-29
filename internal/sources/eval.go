@@ -94,7 +94,8 @@ func (i *Intake) StartEval(ctx context.Context, request EvalRequest) ([]EvalPair
 		if err := i.runsWhereItMay(original.Agent, tried); err != nil {
 			return nil, fmt.Errorf("%w: job %s: %w", ErrInvalidEval, id, err)
 		}
-		if err := tried.CheckAgentOptions(original.AgentOptions); err != nil {
+		// With files of a repository, only the start of the run knows the agents that the options are for.
+		if err := tried.CheckAgentOptions(original.AgentOptions); err != nil && original.RepositoryFiles == "" {
 			return nil, fmt.Errorf("%w: job %s: %w", ErrInvalidEval, id, err)
 		}
 		base := changes[id].FirstBaseSHA

@@ -327,7 +327,7 @@ func (l *Linear) Fail(ctx context.Context, issue, reason, key string) error {
 	if err := l.move(ctx, issue, state); err != nil {
 		return err
 	}
-	return l.Comment(ctx, issue, "Tsune's job failed: "+reason+"\n\nReply here to tell it what to change, and it will run again.", key)
+	return l.Comment(ctx, issue, "Tsune's job failed:\n\n"+reason+"\n\nReply here to tell it what to change, and it will run again.", key)
 }
 
 func (l *Linear) Return(ctx context.Context, issue, comment, key string) error {

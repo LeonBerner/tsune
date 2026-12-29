@@ -190,6 +190,10 @@ func (e *Engine) sendWork(ctx context.Context, row record.Delivery) error {
 // public: workDone only counts them.
 func (e *Engine) workDone(ctx context.Context, repo string, work []record.Job) (string, error) {
 	issuePrivate, err := e.private(ctx, repo)
+	if forge.KindOf(err) == forge.Permanent {
+		// A person can give the access back, so the delivery waits for it.
+		return "", forge.Classify(forge.Transient, err)
+	}
 	if err != nil {
 		return "", err
 	}

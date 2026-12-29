@@ -1,12 +1,21 @@
 package engine_test
 
 import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/fakegh"
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/forge/forgetest"
+	"github.com/LeonBerner/tsune/internal/forge/github"
+	"github.com/LeonBerner/tsune/internal/githubapp"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	"github.com/LeonBerner/tsune/internal/runs"
 )
@@ -82,6 +91,49 @@ func TestTheLastMergeOfTheWorkCommentsOnItsIssueOnce(t *testing.T) {
 	advance(t, s.eng, storefront.ID)
 	if comments := s.issueComments(t); len(comments) != 1 {
 		t.Fatalf("the issue heard %d comments", len(comments))
+	}
+}
+
+func refusalOfTheApp(t *testing.T) error {
+	t.Helper()
+	fakegh.Install(t, "tsune-bot")
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	_, err = github.New(githubapp.New(1, key).WithBaseURL(server.URL, server.Client())).Access(t.Context(), forge.RepoRef{Host: forge.GitHubHost, Owner: "acme", Name: "home"})
+	if err == nil {
+		t.Fatal("GitHub gave the access of a repository to an App that it refuses")
+	}
+	return err
+}
+
+func TestTheCommentOnFinishedWorkWaitsForAnAppThatGitHubRefuses(t *testing.T) {
+	s := newLinkedSetup(t)
+	s.issue = 12
+	parent, err := s.plan(t, runs.Succeeded, runnerv1.LinkedJob{Repo: "acme/storefront", Title: "Show the currency", Prompt: "Show it."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.mergeAs(t, s.only(t, parent.ID), 31)
+	refused, asked := refusalOfTheApp(t), 0
+	s.forge.OnRead = func(_ context.Context, read forgetest.RepositoryRead) error {
+		if read.Repo != "acme/home" {
+			return nil
+		}
+		asked++
+		return refused
+	}
+	if comments := s.issueComments(t); len(comments) != 0 || asked == 0 {
+		t.Fatalf("the issue heard %+v after %d questions, want a refused question and no comment", comments, asked)
+	}
+
+	s.forge.OnRead = nil
+	*s.clock = s.clock.Add(time.Hour)
+	if comments := s.issueComments(t); len(comments) != 1 {
+		t.Fatalf("the issue heard %+v after the App got its access back, want the comment on the finished work", comments)
 	}
 }
 

@@ -219,6 +219,7 @@ holds for three kinds of limit: tokens, US dollars and `timeout`. If each step g
 | A work step names an agent or a skill that exists at neither level | The job fails, with the name and the reason |
 | A name differs only in case from the name of an agent or a skill that the job uses, at one level or at both | The job fails, with both names. A Mac can take the two for one file |
 | The files in `agents/`, `skills/` and `pipelines/` have more than 4 MiB together | The job fails, with the name of the largest file |
+| One of the three folders has a link, a submodule, a file of more than 1 MiB or more than 100 files | The job fails, with the name of the file or the folder. Tsune takes the files of a folder only as a whole |
 | A file that the job does not use is broken | The job goes on, and its output names the file |
 | A file is for a pipeline that the person does not have, or for one with no work part | The job goes on without the file, and its output says so |
 | The forge refuses to give the files | The job fails at once, with the reason |
@@ -227,18 +228,20 @@ holds for three kinds of limit: tokens, US dollars and `timeout`. If each step g
 A job uses the file of its own pipeline, and the agents and skills that its work steps name. If it went on without one
 of these, it would do other work than the repository asks for.
 
-A name that differs only in case and the limit of 4 MiB count also for files that the job does not use. No other such file
-can fail a job, because the repository of a team can have files for several people. If the job failed, each
-of them would have to add pipelines that they do not use, or repair files that they do not use.
+A name that differs only in case counts also in a file that the job does not use. The same is so for the limit of 4 MiB,
+and for a folder that Tsune cannot take as a whole. The last two also fail a job whose pipeline has no work part, because
+Tsune reads the folders for each job.
+
+No other such file can fail a job, because the repository of a team can have files for several people. If the job failed,
+each of them would have to add pipelines that they do not use, or repair files that they do not use.
 
 ### What does not exist yet
 
-The program of today differs from the decision in these points. A row goes when its part is built:
+The program of today differs from the decision in this point. The row goes when its part is built:
 
 | Point | Today |
 | --- | --- |
-| Agents, skills and pipelines in `.tsune/` | Tsune does not read them. The store can keep them with a job, and `internal/factory` can fill the work part with them, but no job uses this. Only `tsune setup check --repository` shows the result, for a clone |
-| Files and limits of a repository in a run | A runner can put the files in `repository/`, and holds the shared limits. The control plane sends it neither |
+| The forge does not answer | The job fails at once, and says that the forge did not answer. It does not try again |
 
 ## Alternatives
 

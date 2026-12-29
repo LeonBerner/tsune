@@ -421,3 +421,39 @@ func TestTheWorkStepsShareTheirTime(t *testing.T) {
 		}
 	})
 }
+
+func TestTheOutputOfARunBeginsWithItsNotes(t *testing.T) {
+	step := func(name string) runnerv1.Step { return runnerv1.Step{Name: name, Run: "echo the output of " + name} }
+	const notes = "pipelines/a.yaml does not count\npipelines/b.yaml does not count\n"
+	for name, warm := range map[string]string{"a cold start": "", "a warm start": "Warm workspace\n"} {
+		t.Run(name, func(t *testing.T) {
+			request := stepsRequest(step("checkout"), step("build"))
+			request.Notes = strings.Split(strings.TrimSpace(notes), "\n")
+			workspace, data := prepare(t, request), t.TempDir()
+			workspace.Warm = warm
+			if result := RunSteps(t.Context(), request, workspace, data); result.State != StateSucceeded {
+				t.Fatalf("result = %+v", result)
+			}
+			events := EventsPath(data, request.RunID)
+			first := stepOutput(t, events, "checkout")
+			before, own, found := strings.Cut(first, "the output of checkout\n")
+			if !found || own != "" {
+				t.Errorf("the first step says %q, want the notes before its own output", first)
+			}
+			at := 0
+			for _, note := range request.Notes {
+				next := strings.Index(before[at:], note)
+				if next < 0 || strings.Count(first, note) != 1 {
+					t.Fatalf("the first step says %q, want each note once and in order", first)
+				}
+				at += next + len(note)
+				if !strings.HasPrefix(before[at:], "\n") {
+					t.Errorf("the first step says %q, want one line for each note", first)
+				}
+			}
+			if got := stepOutput(t, events, "build"); got != "the output of build\n" {
+				t.Errorf("the second step says %q, want only its own output", got)
+			}
+		})
+	}
+}

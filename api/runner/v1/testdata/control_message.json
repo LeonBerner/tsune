@@ -47,6 +47,9 @@
       },
       "timeout_millis": 1800000
     },
+    "notes": [
+      "pipelines/plan.yaml does not count."
+    ],
     "job_steps": [
       {
         "name": "plan",

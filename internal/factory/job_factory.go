@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/platform/markdown"
 )
 
 // JobFactory is a pipeline of the person after the repository files filled its work part.
@@ -55,7 +56,7 @@ func (j JobFactory) UsesRepository() bool { return j.OwnSteps || len(j.Files) > 
 func (f *Factory) WithRepositoryFiles(pipeline string, files map[string]string) (JobFactory, error) {
 	person, ok := f.Pipeline(pipeline)
 	if !ok {
-		return JobFactory{}, errors.New("the pipeline " + shown(pipeline) + " is not in the factory")
+		return JobFactory{}, errors.New("the pipeline " + markdown.Code(pipeline) + " is not in the factory")
 	}
 	if err := checkRepositorySize("the agents, skills and pipelines in .tsune/", files, MaxRepositoryFiles); err != nil {
 		return JobFactory{}, err

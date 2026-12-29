@@ -594,7 +594,7 @@ func TestAJobWithNoPullRequestHandsItsIssueBackWithTheResult(t *testing.T) {
 	if got := p.linear.stateOf("a1"); got != "s-todo" {
 		t.Fatalf("state = %q", got)
 	}
-	want := "Tsune finished without a pull request: Not enough to go on: which page has the broken toast?\n\nReply here to give it more to go on, and it will run again."
+	want := "Tsune finished without a pull request:\n\nNot enough to go on: which page has the broken toast?\n\nReply here to give it more to go on, and it will run again."
 	if got := p.linear.news("a1"); len(got) != 1 || got[0] != want {
 		t.Fatalf("comments = %q", got)
 	}
@@ -631,8 +631,21 @@ func TestAFailedJobMovesItsIssueBackWithTheReason(t *testing.T) {
 	if got := p.linear.stateOf("a1"); got != "s-todo" {
 		t.Fatalf("state = %q", got)
 	}
-	if got := p.linear.news("a1"); len(got) != 1 || got[0] != "Tsune's job failed: The tests would not pass.\n\nReply here to tell it what to change, and it will run again." {
+	if got := p.linear.news("a1"); len(got) != 1 || got[0] != "Tsune's job failed:\n\nThe tests would not pass.\n\nReply here to tell it what to change, and it will run again." {
 		t.Fatalf("comments = %v", got)
+	}
+}
+
+func TestTheReasonOfAFailedJobCanStartWithABlockOfCode(t *testing.T) {
+	const reason = "```\nexit 1\n```"
+	p := newPolling(t)
+	if err := p.store.CannotRun(t.Context(), p.started(t), reason); err != nil {
+		t.Fatal(err)
+	}
+	p.poll(t)
+	p.poll(t)
+	if got := p.linear.news("a1"); len(got) != 1 || !strings.Contains(got[0], "\n\n"+reason+"\n\nReply here") {
+		t.Fatalf("comments = %q, want the block on lines of its own", got)
 	}
 }
 
@@ -788,7 +801,7 @@ func TestNoChangeRerunAfterEndedPRReturnsIssueWithoutRelinkingOldPR(t *testing.T
 				t.Fatalf("issue state = %q, want s-todo (returned)", got)
 			}
 			got := p.linear.news("a1")[before:]
-			want := "Tsune finished without a pull request: Nothing to change\n\nReply here to give it more to go on, and it will run again."
+			want := "Tsune finished without a pull request:\n\nNothing to change\n\nReply here to give it more to go on, and it will run again."
 			if len(got) != 1 || got[0] != want {
 				t.Fatalf("comments after no_change reply = %v, want [%q]", got, want)
 			}

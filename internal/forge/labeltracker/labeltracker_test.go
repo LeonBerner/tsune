@@ -406,7 +406,7 @@ func TestMilestonesMoveTheIssue(t *testing.T) {
 	if err := tracker.Fail(ctx, reference, "Tests failed in pkg/foo", ""); err != nil {
 		t.Fatal(err)
 	}
-	check("fail", Todo, []string{trigger}, true, "Tsune's job failed: Tests failed in pkg/foo")
+	check("fail", Todo, []string{trigger}, true, "Tsune's job failed:\n\nTests failed in pkg/foo")
 	if err := tracker.Start(ctx, reference, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -419,6 +419,19 @@ func TestMilestonesMoveTheIssue(t *testing.T) {
 	}
 	if bodies := comments(issue); bodies[len(bodies)-1] != "Hello.\n\n"+forge.Marker {
 		t.Fatalf("comment = %q", bodies[len(bodies)-1])
+	}
+}
+
+func TestTheReasonOfAFailedJobCanStartWithABlockOfCode(t *testing.T) {
+	const reason = "```\nexit 1\n```"
+	host := newMemHost()
+	issue := host.add(repo, 1, "Ship it", at(1))
+	tracker, _ := newTracker(t, host, nil)
+	if err := tracker.Fail(t.Context(), "code.test/owner/app#1", reason, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := comments(issue); len(got) != 1 || !strings.Contains(got[0], "\n\n"+reason+"\n\nReply here") {
+		t.Fatalf("comments = %q, want the block on lines of its own", got)
 	}
 }
 

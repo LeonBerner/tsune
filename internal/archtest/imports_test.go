@@ -19,6 +19,7 @@ var shared = []string{
 	"internal/ship",
 	"internal/database/dsn",
 	"internal/platform/appletools",
+	"internal/platform/markdown",
 	"internal/platform/mask",
 	"internal/platform/redirect",
 	"internal/step/contract",
@@ -170,8 +171,8 @@ var rules = []rule{
 	},
 	{
 		from:    cores,
-		mayOnly: append([]string{"api/runner/v1", "api/events/v1"}, cores...),
-		why:     "a lifecycle is pure: it reads the contract and other lifecycles, and nothing that does I/O",
+		mayOnly: append([]string{"api/runner/v1", "api/events/v1", "internal/platform/markdown"}, cores...),
+		why:     "a lifecycle is pure: it reads the contract, other lifecycles and how to show a text of a stranger, and nothing that does I/O",
 	},
 	{
 		from:    []string{"internal/database/..."},

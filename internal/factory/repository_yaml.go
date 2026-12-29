@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/LeonBerner/tsune/internal/platform/markdown"
 	"github.com/LeonBerner/tsune/internal/strictyaml"
 	"go.yaml.in/yaml/v3"
 )
@@ -74,9 +75,9 @@ func yamlProblems(err error, linesBefore int) []string {
 		line := problem.Line + linesBefore
 		switch {
 		case problem.Twice:
-			problems = append(problems, fmt.Sprintf("line %d: the key %s is there twice", line, shown(problem.Key)))
+			problems = append(problems, fmt.Sprintf("line %d: the key %s is there twice", line, markdown.Code(problem.Key)))
 		case problem.Key != "":
-			problems = append(problems, fmt.Sprintf("line %d: a repository cannot use the key %s here", line, shown(problem.Key)))
+			problems = append(problems, fmt.Sprintf("line %d: a repository cannot use the key %s here", line, markdown.Code(problem.Key)))
 		case problem.Line > 0:
 			problems = append(problems, fmt.Sprintf("line %d: this is not valid YAML, or a value has the wrong form", line))
 		default:
@@ -103,7 +104,7 @@ func notPlain(node *yaml.Node, linesBefore, depth int) string {
 	for i, child := range node.Content {
 		isKey := node.Kind == yaml.MappingNode && i%2 == 0
 		if isKey && child.Kind == yaml.ScalarNode && (child.ShortTag() != "!!str" || child.Style&yaml.TaggedStyle != 0) {
-			return fmt.Sprintf("line %d: the key %s is not a plain word", child.Line+linesBefore, shown(child.Value))
+			return fmt.Sprintf("line %d: the key %s is not a plain word", child.Line+linesBefore, markdown.Code(child.Value))
 		}
 		if isKey && child.Kind != yaml.ScalarNode && child.Kind != yaml.AliasNode {
 			return fmt.Sprintf("line %d: a key is not a plain word", child.Line+linesBefore)

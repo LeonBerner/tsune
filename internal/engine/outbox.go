@@ -11,6 +11,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/jobs/access"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
+	"github.com/LeonBerner/tsune/internal/platform/markdown"
 	"github.com/LeonBerner/tsune/internal/traces"
 )
 
@@ -218,7 +219,7 @@ func (e *Engine) sendMessage(ctx context.Context, row record.Delivery) error {
 	}
 	body := message.Body
 	if len(body) > maxPostBytes {
-		body = strings.ToValidUTF8(body[:maxPostBytes], "") + "\n[truncated]"
+		body = strings.ToValidUTF8(markdown.Cut(body, maxPostBytes, "\n[truncated]"), "")
 	}
 	return postComment(ctx, e.forges(), message.Repo, message.Number, body)
 }

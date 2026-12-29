@@ -57,6 +57,11 @@ func TestAPullRequestOfWorkAcrossRepositoriesNeverClosesItsIssue(t *testing.T) {
 			child := newJob(t, e, record.NewJob{Repo: "acme/storefront", ParentJobID: planner.ID, Source: "trigger", SourceKey: "trigger:1"})
 			grandchild := newJob(t, e, record.NewJob{Repo: test.projectRepo, ParentJobID: child.ID, Source: "trigger", SourceKey: "trigger:2"})
 
+			if test.private == nil {
+				queueRuns(t, e)
+				fake.Hide("acme/home")
+				fake.Hide("acme/storefront")
+			}
 			sent := runsOf(t, e)
 			request, planned := sent[grandchild.ID], sent[planner.ID]
 			if request == nil || planned == nil {

@@ -174,9 +174,10 @@ func (e *Engine) PipelineOfRunning(ctx context.Context, running record.RunnerJob
 	return e.pipelineFrom(ctx, e.currentConfig(), job).shown(job)
 }
 
-// checkStartOptions is for a run from the first step. The intake checked the options only against the agents of the person.
+// checkStartOptions is for a run from the first step. The intake checked the options only against the agents of the person, and not
+// at all for an eval of a job that holds files.
 func checkStartOptions(job record.Job, pipeline factory.JobFactory) error {
-	if !pipeline.UsesRepository() || job.ResumeFromStep != "" || job.MergeGateHead != "" {
+	if !job.Eval && !pipeline.UsesRepository() || job.ResumeFromStep != "" || job.MergeGateHead != "" {
 		return nil
 	}
 	if err := pipeline.Pipeline.CheckAgentOptions(job.AgentOptions); err != nil {

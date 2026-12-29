@@ -221,7 +221,7 @@ func TestALostSnapshotNeedsTheSameSteps(t *testing.T) {
 	} {
 		lose := func(t *testing.T, db *database.DB, e *engine.Engine, merge bool) *engine.Engine {
 			t.Helper()
-			if _, err := databasetest.SQL(db).ExecContext(t.Context(), `DELETE FROM factory_snapshots`); err != nil {
+			if _, err := databasetest.SQL(db).ExecContext(t.Context(), `DELETE FROM factory_snapshots WHERE hash NOT IN (SELECT repository_files FROM jobs)`); err != nil {
 				t.Fatal(err)
 			}
 			other := restartedOn(t, e, gateShape{steps: test.now, merge: merge, retries: 1}.load(t), time.Hour, "bot-one")

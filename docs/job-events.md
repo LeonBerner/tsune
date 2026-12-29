@@ -53,7 +53,7 @@ Each `body` has `to`, and each one except that of `job.created` has `from`. The 
 | `checks.seen` | The checks of the pull request, or what its merge waits for, changed | `result`, `awaits` |
 | `steward.requeued` | [PR Steward](pr-steward.md) runs the job again, after a failed check or a conflict | `retry`, `retry_at` |
 | `pr.commented` | A comment on the pull request asked for something | `act`, `through`, `comments`, `bot`, `retry`, `retry_at` |
-| `repository_files.read` | Tsune read the agents, skills and pipelines in the `.tsune/` of the repository for the job. No job does this yet | `hash`, `commit` |
+| `repository_files.read` | Tsune read the agents, skills and pipelines in the `.tsune/` of the repository for the job. `commit` is the one that it read | `hash`, `commit` |
 
 ## Fields of the body
 

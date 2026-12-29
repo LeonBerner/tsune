@@ -7,6 +7,7 @@ import (
 	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/platform/markdown"
 	"github.com/LeonBerner/tsune/internal/runs"
 )
 
@@ -854,7 +855,10 @@ func checksSeen(job Job, e ChecksSeen, now time.Time) (Job, []Effect, error) {
 const maxMessageFindings = 5
 
 func (h PushHeld) message() string {
-	named := h.Findings[:min(len(h.Findings), maxMessageFindings)]
+	var named []string
+	for _, finding := range h.Findings[:min(len(h.Findings), maxMessageFindings)] {
+		named = append(named, markdown.Code(finding))
+	}
 	message := "Push held: " + strings.Join(named, "; ")
 	if more := len(h.Findings) - len(named); more > 0 {
 		message += fmt.Sprintf("; and %d more", more)

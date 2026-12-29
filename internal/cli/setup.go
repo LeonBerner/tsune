@@ -222,8 +222,8 @@ func newSetupCheckCommand(options *commandOptions) *cobra.Command {
 			"With --repository, also check agents/, skills/ and pipelines/ in .tsune/ of a clone, before you commit\n" +
 			"them. The command prints the steps of each of your pipelines that has a work part, and where each agent\n" +
 			"and skill of the work part comes from: the repository, your folder or the program. It prints each problem\n" +
-			"that would stop a job, and then exits with 1. It leaves out the files that git ignores. No job reads these\n" +
-			"files of a repository yet.",
+			"that would stop a job, and then exits with 1. It leaves out the files that git ignores. A job reads the\n" +
+			"files from the default branch, so a change counts after its merge.",
 		Example: "  tsune setup check\n  tsune setup check --repository .",
 		Args:    cobra.NoArgs,
 	}

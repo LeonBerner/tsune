@@ -66,7 +66,7 @@ func checkRepositorySize(what string, files map[string]string, limit int) error 
 	if size <= limit {
 		return nil
 	}
-	return fmt.Errorf("%s must have at most %d KiB together, names included, and they have %d KiB: the largest file is \"%s\" with %d KiB",
+	return fmt.Errorf("%s must have at most %d KiB together, names included, and they have %d KiB: the largest file is %s with %d KiB",
 		what, limit>>10, kibibytes(size), ofRepository(largest), kibibytes(len(files[largest])))
 }
 

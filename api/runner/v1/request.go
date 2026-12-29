@@ -139,6 +139,9 @@ type RunRequest struct {
 	// RepositoryWork is nil when the job uses nothing from the .tsune/ folder of
 	// its repository.
 	RepositoryWork *RepositoryWork `json:"repository_work,omitempty"`
+	// Notes are lines that the runner writes at the start of the output of the first step. Each one names a file of
+	// the repository that does not count.
+	Notes []string `json:"notes,omitempty"`
 	// Steps had the key "run_steps" before RepositoryWork, so an older Tsune in a
 	// runner image finds no step to run.
 	Steps         []Step `json:"job_steps"`

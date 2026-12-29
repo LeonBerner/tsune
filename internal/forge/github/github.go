@@ -246,7 +246,7 @@ func (f *Forge) Issue(ctx context.Context, repo forge.RepoRef, number int) (forg
 func (f *Forge) Access(ctx context.Context, repo forge.RepoRef) (forge.Access, error) {
 	found, err := f.client.RepositoryAccess(ctx, repo.Path())
 	if err != nil {
-		return forge.Access{}, classify(err)
+		return forge.Access{}, classifyRead(err)
 	}
 	return forge.Access{DefaultBranch: found.DefaultBranch, Private: found.Private, Protected: found.Protected, Admin: found.Admin}, nil
 }

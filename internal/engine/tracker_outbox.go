@@ -9,6 +9,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
+	"github.com/LeonBerner/tsune/internal/platform/markdown"
 	"github.com/LeonBerner/tsune/internal/platform/mask"
 	"github.com/LeonBerner/tsune/internal/tracker"
 )
@@ -39,7 +40,7 @@ func (e *Engine) sendTracker(ctx context.Context, row record.Delivery) error {
 	case jobs.MilestoneClosed:
 		err = target.Comment(ctx, issue, "Tsune's pull request was closed without merging: "+e.forges().PRURL(message.Repo, message.PR), key)
 	case jobs.MilestoneFinished:
-		err = target.Return(ctx, issue, "Tsune finished without a pull request: "+clip(message.Text, "Every step passed.")+"\n\nReply here to give it more to go on, and it will run again.", key)
+		err = target.Return(ctx, issue, "Tsune finished without a pull request:\n\n"+clip(message.Text, "Every step passed.")+"\n\nReply here to give it more to go on, and it will run again.", key)
 	case jobs.MilestoneFailed:
 		err = target.Fail(ctx, issue, clip(message.Text, "The job failed."), key)
 	default:
@@ -69,7 +70,7 @@ func clip(text, fallback string) string {
 		return fallback
 	}
 	if runes := []rune(text); len(runes) > maxReason {
-		return string(runes[:maxReason-1]) + "…"
+		return markdown.Cut(text, len(string(runes[:maxReason-1])), "…")
 	}
 	return text
 }
@@ -79,7 +80,7 @@ func gateComment(jobID, message, publicURL string) string {
 	msg := clip(message, "Approval required.")
 	if base := strings.TrimRight(strings.TrimSpace(publicURL), "/"); base != "" {
 		link := base + "/#/jobs/" + url.PathEscape(jobID)
-		return "Tsune is waiting for approval: " + msg + "\n\nApprove or deny this job in Tsune: " + link
+		return "Tsune is waiting for approval:\n\n" + msg + "\n\nApprove or deny this job in Tsune: " + link
 	}
-	return "Tsune is waiting for approval: " + msg + "\n\nApprove or deny job " + jobID + " in Tsune."
+	return "Tsune is waiting for approval:\n\n" + msg + "\n\nApprove or deny job " + jobID + " in Tsune."
 }

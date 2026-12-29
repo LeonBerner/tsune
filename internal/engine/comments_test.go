@@ -32,7 +32,12 @@ type reviewed struct {
 
 func newReviewed(t *testing.T) *reviewed {
 	t.Helper()
-	e, pull, job := handedOver(t, true, approved(""))
+	return reviewedOn(t, newMergingEngine(t))
+}
+
+func reviewedOn(t *testing.T, e *engine.Engine) *reviewed {
+	t.Helper()
+	e, pull, job := handedOverOn(t, e, true, approved("sha1"))
 	r := &reviewed{T: t, e: e, pull: pull, job: job, now: time.Now().UTC().Truncate(time.Second)}
 	clockAt(e, &r.now)
 	e.PublicURL = "https://tsune.example.test"

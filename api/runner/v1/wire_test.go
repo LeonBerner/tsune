@@ -84,6 +84,7 @@ var runRequest = RunRequest{
 		Budget:        &Budget{Tokens: new(int64(900_000)), USD: new(7.5)},
 		TimeoutMillis: 1_800_000,
 	},
+	Notes: []string{"pipelines/plan.yaml does not count."},
 	Steps: []Step{{
 		Name:              "plan",
 		Run:               "claude -p",

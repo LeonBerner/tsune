@@ -94,6 +94,7 @@ var cases = []struct {
 	{"a run with a repository file outside agents/ and skills/ runs no step", true, badRepositoryFile},
 	{"a run with a work step that it does not have runs no step", true, unknownWorkStep},
 	{"the time of the work steps stops one of them and no step outside", true, sharedWorkTime},
+	{"the output of the first step begins with the notes of the run", true, notesOfTheRun},
 }
 
 func newRun(steps ...runnerv1.Step) runnerv1.RunRequest {

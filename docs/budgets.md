@@ -160,7 +160,7 @@ that waits.
 
 ### The shared budget of the work steps
 
-No job uses this yet. A repository can give the steps of the [work part](pipelines.md#work-part). In each run, these
+A repository can give the steps of the [work part](pipelines.md#work-part). In each run, these
 steps together get at most what your own work steps have together. This holds for tokens, for dollars and for the time.
 A step that goes past the shared budget fails the run, and the job says so:
 `Over budget: the work steps spent $5.50 of the $5.00 that they have together in a run, and implement went past it.`

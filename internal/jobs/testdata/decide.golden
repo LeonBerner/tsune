@@ -122,10 +122,10 @@ working | run ended: push held, patch saved | -> failed
     set PushHeld = "{run_2 publish [changes protected path go.mod]}"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","push_held":{"step":"publish","findings":["changes protected path go.mod"]}}
-    do  post "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  post "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
     do  drop checkpoints but this run's
     do  notify failed
-    do  tell failed "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  tell failed "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
 working | run ended: usage limit | -> working
     set Retried = {usage_limit:1}
     set RetryAt = 2026-01-02T15:01:00Z
@@ -373,10 +373,10 @@ working (automation) | run ended: push held, patch saved | -> failed
     set PushHeld = "{run_2 publish [changes protected path go.mod]}"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","push_held":{"step":"publish","findings":["changes protected path go.mod"]}}
-    do  post "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  post "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
     do  drop checkpoints but this run's
     do  notify failed
-    do  tell failed "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  tell failed "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
 working (automation) | run ended: usage limit | -> working
     set Retried = {usage_limit:1}
     set RetryAt = 2026-01-02T15:01:00Z
@@ -648,10 +648,10 @@ working (retries used up) | run ended: push held, patch saved | -> failed
     set HoldsPlace = "false"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","push_held":{"step":"publish","findings":["changes protected path go.mod"]}}
-    do  post "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  post "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
     do  drop checkpoints but this run's
     do  notify failed
-    do  tell failed "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  tell failed "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
 working (retries used up) | run ended: usage limit | -> working
     set Retried = {runner_lost:2 run_failed:2 usage_limit:1}
     set RetryAt = 2026-01-02T15:01:00Z
@@ -916,7 +916,7 @@ working (replied) | run ended: push held, patch saved | -> working
     set Replied = "false"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"working","run":"run_2","status":"failed","push_held":{"step":"publish","findings":["changes protected path go.mod"]}}
-    do  post "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  post "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
     do  drop checkpoints but this run's
 working (replied) | run ended: usage limit | -> working
     set Retried = {runner_lost:2 run_failed:2 usage_limit:1}
@@ -1154,7 +1154,7 @@ working (replied, merge gate run next) | run ended: push held, patch saved | -> 
     set Replied = "false"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"working","run":"run_2","status":"failed","pr_number":7,"push_held":{"step":"publish","findings":["changes protected path go.mod"]}}
-    do  post "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  post "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
     do  drop checkpoints but this run's
 working (replied, merge gate run next) | run ended: usage limit | -> working
     set Retried = {usage_limit:1}
@@ -3317,10 +3317,10 @@ working (push allowed) | run ended: push held, patch saved | -> failed
     set PushAllowed = "[]"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","push_held":{"step":"publish","findings":["changes protected path go.mod"]}}
-    do  post "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  post "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
     do  drop checkpoints but this run's
     do  notify failed
-    do  tell failed "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  tell failed "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
 working (push allowed) | run ended: usage limit | -> working
     set Retried = {usage_limit:1}
     set RetryAt = 2026-01-02T15:01:00Z
@@ -3924,10 +3924,10 @@ working (traced) | run ended: push held, patch saved | -> failed
     set PushHeld = "{run_2 publish [changes protected path go.mod]}"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","push_held":{"step":"publish","findings":["changes protected path go.mod"]}}
-    do  post "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  post "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
     do  drop checkpoints but this run's
     do  notify failed
-    do  tell failed "Push held: changes protected path go.mod. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  tell failed "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
     do  trace run run_2
     do  trace the job
 working (traced) | run ended: usage limit | -> working

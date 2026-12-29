@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/step/contract"
@@ -32,7 +33,7 @@ func RunSteps(ctx context.Context, request runnerv1.RunRequest, workspace Worksp
 	if err != nil {
 		return runnerv1.Completion{State: StateFailed, Error: err.Error()}
 	}
-	log.opening = workspace.Warm
+	log.opening = opening(workspace.Warm, request.Notes)
 
 	run := stepsRun{
 		request:       request,
@@ -65,6 +66,23 @@ func RunSteps(ctx context.Context, request runnerv1.RunRequest, workspace Worksp
 		}
 	}
 	return run.finish()
+}
+
+// opening keeps each note on one line that starts with a word of Tsune, because a stranger chose the names in it.
+func opening(warm string, notes []string) string {
+	var lines []string
+	if warm != "" {
+		lines = append(lines, warm)
+	}
+	for _, note := range notes {
+		lines = append(lines, "Note: "+strings.Map(func(r rune) rune {
+			if unicode.IsPrint(r) {
+				return r
+			}
+			return ' '
+		}, note))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func stagesOf(steps []runnerv1.Step) []runnerv1.StageResult {

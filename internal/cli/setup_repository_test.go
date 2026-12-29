@@ -69,7 +69,7 @@ func TestSetupCheckShowsTheStepsOfEachPipelineWithTheFilesOfAClone(t *testing.T)
 		"src/main.go":                    "package main\n",
 	})
 	want := "The agents, skills and pipelines in " + clone + `/.tsune, as they are on the disk now.
-A job will read them from the default branch. No job reads them yet.
+A job reads them from the default branch, so a change counts after its merge.
 
 Pipeline default
   checkout           your pipeline
@@ -80,8 +80,8 @@ Pipeline default
   merge-gate         your pipeline
   merge              your pipeline
   Notes
-    .tsune/pipelines/nightly.yaml does not count, because the factory has no pipeline with this name
-    .tsune/agents/unused.md: must start with --- YAML front matter that names its harness. This job does not use it
+    ` + "`.tsune/pipelines/nightly.yaml`" + ` does not count, because the factory has no pipeline with this name
+    ` + "`.tsune/agents/unused.md`" + `: must start with --- YAML front matter that names its harness. This job does not use it
 
 Pipeline ours
   checkout           your pipeline
@@ -98,8 +98,8 @@ Pipeline ours
   merge              your pipeline
   In each run, the steps of the repository share these limits: 2k tokens and $5.00, 30m
   Notes
-    .tsune/pipelines/nightly.yaml does not count, because the factory has no pipeline with this name
-    .tsune/agents/unused.md: must start with ---`
+    ` + "`.tsune/pipelines/nightly.yaml`" + ` does not count, because the factory has no pipeline with this name
+    ` + "`.tsune/agents/unused.md`" + `: must start with ---`
 	for _, path := range []string{clone, filepath.Join(clone, "src")} {
 		_, got, _ := strings.Cut(requireSetup(t, "check", "--repository", path), "\n\n")
 		if !strings.HasPrefix(got, want) {
@@ -148,9 +148,9 @@ func TestSetupCheckNamesEachProblemOfEachPipelineWithTheFilesOfAClone(t *testing
 		".tsune/pipelines/ours.yaml":    "steps:\n  - name: check\n    agent: gone\n",
 	})
 	requireRepositoryFails(t, clone,
-		"tsune: a job would fail:\npipeline default: .tsune/pipelines/default.yaml: ", `[2Jun`,
-		"\npipeline ours: .tsune/pipelines/ours.yaml: step check: a step outside the work part has this name",
-		"\npipeline ours: .tsune/pipelines/ours.yaml: step check: agent gone is not in agents/ of the repository or of the factory\n")
+		"tsune: a job would fail:\npipeline default: `.tsune/pipelines/default.yaml`: ", `[2Jun`,
+		"\npipeline ours: `.tsune/pipelines/ours.yaml`: step `check`: a step outside the work part has this name",
+		"\npipeline ours: `.tsune/pipelines/ours.yaml`: step `check`: agent `gone` is not in agents/ of the repository or of the factory\n")
 
 	writeConfigFile(t, clone, ".tsune/pipelines/default.yaml", "steps:\n  - name: implement\n    agent: implement\n")
 	exitCode, stdout, _ := setup(t, "check", "--repository", clone)

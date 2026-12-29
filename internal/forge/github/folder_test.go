@@ -72,7 +72,7 @@ func TestFolderTellsARefusalOfGitHubFromNoAnswer(t *testing.T) {
 	}
 }
 
-func TestFolderTellsARefusalOfTheAppFromNoAnswer(t *testing.T) {
+func TestAReadTellsARefusalOfTheAppFromNoAnswer(t *testing.T) {
 	fakegh.Install(t, "tsune")
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -104,6 +104,9 @@ func TestFolderTellsARefusalOfTheAppFromNoAnswer(t *testing.T) {
 		app := githubapp.New(1, key).WithBaseURL(server.URL, server.Client())
 		if _, files, err := New(app).Folder(t.Context(), repo, "main", ".tsune"); forge.KindOf(err) != each.want || files != nil {
 			t.Errorf("%s: Folder = %q, %v of the kind %q; want %q", each.name, files, err, forge.KindOf(err), each.want)
+		}
+		if _, err := New(app).Access(t.Context(), repo); err == nil || forge.IsPermanent(err) != (each.want == forge.Permanent) {
+			t.Errorf("%s: Access = %v of the kind %q; want %q", each.name, err, forge.KindOf(err), each.want)
 		}
 	}
 }

@@ -20,7 +20,7 @@ func (f *Forge) Folder(ctx context.Context, repo forge.RepoRef, ref, path string
 	case forge.KindOf(err) != "" || forge.IsTransient(err):
 		return "", nil, err
 	case errors.Is(err, errLongAnswer):
-		return "", nil, forge.Classify(forge.Permanent, err)
+		return "", nil, forge.RefusePath(path, "is too large, because "+errLongAnswer.Error())
 	}
 	// What is left is an answer that is not Forgejo's, such as the page of a proxy.
 	return "", nil, forge.Classify(forge.Transient, err)

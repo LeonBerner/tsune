@@ -41,7 +41,7 @@ func (f *Forge) Folder(ctx context.Context, repo forge.RepoRef, ref, path string
 		return "", nil, classifyRead(err)
 	}
 	if truncated {
-		return "", nil, forge.Classify(forge.Permanent, fmt.Errorf("%q has more files than GitHub lists", path))
+		return "", nil, forge.RefusePath(path, "has more files than GitHub lists")
 	}
 	listing := forge.NewListing(path)
 	for _, entry := range found {

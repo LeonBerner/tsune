@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"strconv"
 	"strings"
 )
 
@@ -58,7 +59,7 @@ func (e TreeEntry) Holds(content []byte) bool {
 // FoldersTo returns each folder on the way to path, with path itself last.
 func FoldersTo(path string) ([]string, error) {
 	if path == "." || !fs.ValidPath(path) {
-		return nil, unreadable("%q is not the path of a folder in a repository", path)
+		return nil, RefusePath(path, "is not the path of a folder in a repository")
 	}
 	var folders []string
 	for index, letter := range path {
@@ -74,7 +75,7 @@ func CheckFolder(path string, entry TreeEntry) error {
 	if entry.isFolder() {
 		return nil
 	}
-	return unreadable("%q is %s and not a folder", path, entry.kind())
+	return RefusePath(path, "is "+entry.kind()+" and not a folder")
 }
 
 // Listing collects the files of a folder before anybody reads them, and stops at
@@ -95,20 +96,20 @@ func (l *Listing) Add(entry TreeEntry) error {
 	path := l.folder + "/" + entry.Path
 	switch {
 	case !fs.ValidPath(entry.Path) || entry.Path == ".":
-		return unreadable("%q is not a path that Tsune can read", path)
+		return RefusePath(path, "is not a path that Tsune can read")
 	case entry.isFolder():
 		return nil
 	case !entry.isFile():
-		return unreadable("%q is %s and not a file", path, entry.kind())
+		return RefusePath(path, "is "+entry.kind()+" and not a file")
 	case l.seen[entry.Path]:
-		return unreadable("%q is in the list of the forge twice", path)
+		return RefusePath(path, "is in the list of the forge twice")
 	case entry.Size > MaxFolderFileBytes:
-		return unreadable("%q has %d bytes, and Tsune reads at most %d MiB of a file", path, entry.Size, MaxFolderFileBytes>>20)
+		return RefusePath(path, fmt.Sprintf("has %d bytes, and Tsune reads at most %d MiB of a file", entry.Size, MaxFolderFileBytes>>20))
 	case len(l.files) == MaxFolderFiles:
-		return unreadable("%q has more than %d files", l.folder, MaxFolderFiles)
+		return RefusePath(l.folder, fmt.Sprintf("has more than %d files", MaxFolderFiles))
 	}
 	if l.bytes += entry.Size; l.bytes > MaxFolderBytes {
-		return unreadable("the files in %q have more than %d MiB together", l.folder, MaxFolderBytes>>20)
+		return Classify(Permanent, &PathError{"the files in ", l.folder, fmt.Sprintf("have more than %d MiB together", MaxFolderBytes>>20)})
 	}
 	l.seen[entry.Path] = true
 	l.files = append(l.files, entry)
@@ -134,13 +135,24 @@ func (l *Listing) Files(read map[string][]byte) (map[string][]byte, error) {
 	for _, file := range l.files {
 		content := read[file.ID]
 		if !file.Holds(content) {
-			return nil, unreadable("the forge did not send the whole file %q", l.folder+"/"+file.Path)
+			return nil, RefusePath(l.folder+"/"+file.Path, "is not whole in the answer of the forge")
 		}
 		files[file.Path] = content
 	}
 	return files, nil
 }
 
-func unreadable(format string, args ...any) error {
-	return Classify(Permanent, fmt.Errorf(format, args...))
+// PathError says why Tsune does not read what is at a path. A stranger can choose the path.
+type PathError struct{ what, path, problem string }
+
+func (e *PathError) Error() string { return e.Text(strconv.Quote) }
+
+// Text takes how to show the path.
+func (e *PathError) Text(show func(path string) string) string {
+	return e.what + show(e.path) + " " + e.problem
+}
+
+// RefusePath takes a problem that has no text of a stranger.
+func RefusePath(path, problem string) error {
+	return Classify(Permanent, &PathError{path: path, problem: problem})
 }

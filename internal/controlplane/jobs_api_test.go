@@ -118,11 +118,17 @@ func TestCreateJobTakesEveryOptionForBothKindsOfWork(t *testing.T) {
 		if _, hasRepo := job.Inputs["repo"]; hasRepo {
 			t.Fatalf("%s: inputs carry the repository: %v", name, job.Inputs)
 		}
-		if fetched := p.Job(t, job.Id).Job; !proto.Equal(fetched, job) {
+		// The workflow of the job keeps the files of its repository meanwhile.
+		sameJob := func(later *tsunev1.Job) bool {
+			later = proto.CloneOf(later)
+			later.UpdatedAt = job.UpdatedAt
+			return proto.Equal(later, job)
+		}
+		if fetched := p.Job(t, job.Id).Job; !sameJob(fetched) {
 			t.Fatalf("%s: GetJob = %v, want %v", name, fetched, job)
 		}
 		list := listed(t, p, &tsunev1.ListJobsRequest{}).Jobs
-		if i := slices.IndexFunc(list, func(l *tsunev1.Job) bool { return l.Id == job.Id }); i < 0 || !proto.Equal(list[i], job) {
+		if i := slices.IndexFunc(list, func(l *tsunev1.Job) bool { return l.Id == job.Id }); i < 0 || !sameJob(list[i]) {
 			t.Fatalf("%s: ListJobs = %v, want %v", name, list, job)
 		}
 	}

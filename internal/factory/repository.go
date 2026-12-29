@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/platform/markdown"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
@@ -72,14 +73,14 @@ func nameProblem(name string) string {
 	if problem := lengthProblem(name); problem != "" || ValidName(name) {
 		return problem
 	}
-	return "the name " + shown(name) + " must have only letters, digits, - and _, and start with a letter or a digit"
+	return "the name " + markdown.Code(name) + " must have only letters, digits, - and _, and start with a letter or a digit"
 }
 
 func skillNameProblem(name string) string {
 	if problem := lengthProblem(name); problem != "" || !strings.Contains(name, "/") && runnerv1.FilePath.MatchString(skillFileOf(name)) {
 		return problem
 	}
-	return "the name " + shown(name) + " of a skill must have only letters, digits, - and _, and single dots, and start with a letter or a digit"
+	return "the name " + markdown.Code(name) + " of a skill must have only letters, digits, - and _, and single dots, and start with a letter or a digit"
 }
 
 // pathProblem looks at the length first, so the other rules read no long path.
@@ -99,7 +100,7 @@ func pathProblem(file string) string {
 
 func lengthProblem(name string) string {
 	if utf8.RuneCountInString(name) > maxRepositoryName {
-		return "the name " + shown(name) + " has more than 100 characters"
+		return "the name " + markdown.Code(name) + " has more than 100 characters"
 	}
 	return ""
 }

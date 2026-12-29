@@ -164,8 +164,7 @@ The control plane starts one eval job for each trial of each job. An eval job ha
 repository, pipeline, inputs, overrides and `TSUNE_MERGE_SHA` as its job. It has no
 `TSUNE_PARENT_JOB_ID`, because an eval job is not a linked job. It uses the candidate factory for
 every run, and starts from the commit that the job started from (`TSUNE_BASE_SHA`). If its job holds
-[repository files](../GLOSSARY.md), the eval job gets the same ones, and never reads newer ones. No job reads these
-files yet.
+[repository files](../GLOSSARY.md), the eval job gets the same ones, and never reads newer ones.
 
 The control plane checks every job first, and starts none when one cannot be replayed:
 

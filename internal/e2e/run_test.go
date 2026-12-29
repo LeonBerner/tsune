@@ -559,14 +559,16 @@ func TestRunOpensAPullRequestInOneGo(t *testing.T) {
 	}
 }
 
-func TestAJobPassesWithNoFactoryFolderAndTakesNoFactoryFileFromItsRepository(t *testing.T) {
+func TestAJobPassesWithNoFactoryFolderAndTakesNoPromptOrScriptFromItsRepository(t *testing.T) {
 	s := startWith(t, options{claude: claudeScript, noFactory: true})
 	seed := t.TempDir()
 	git(t, seed, "clone", "--quiet", s.remote, ".")
 	for _, folder := range []string{"factory", ".tsune/factory", ".tsune"} {
-		writeFile(t, filepath.Join(seed, folder, "agents", "implement.md"), "---\nharness: claude\n---\nFROM THE REPOSITORY\n", 0o600)
 		writeFile(t, filepath.Join(seed, folder, "prompts", "rules.md"), "FROM THE REPOSITORY\n", 0o600)
 		writeFile(t, filepath.Join(seed, folder, "scripts", "check.sh"), "#!/bin/sh\nexit 1\n", 0o700)
+	}
+	for _, folder := range []string{"factory", ".tsune/factory"} {
+		writeFile(t, filepath.Join(seed, folder, "agents", "implement.md"), "---\nharness: claude\n---\nFROM THE REPOSITORY\n", 0o600)
 		writeFile(t, filepath.Join(seed, folder, "pipelines", "default.yaml"), "description: From the repository.\nsteps:\n  - name: bad\n    run: exit 1\n", 0o600)
 	}
 	git(t, seed, "add", ".")

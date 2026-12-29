@@ -172,6 +172,47 @@ func TestEveryMilestoneIsOneCallOnTheTracker(t *testing.T) {
 	}
 }
 
+func TestABlockOfCodeInATrackerCommentLeavesTheTextAfterItOutside(t *testing.T) {
+	const publicURL = "https://tsune.example.com"
+	for name, row := range map[string]struct {
+		publicURL string
+		ending    func(text string) jobs.RunEnded
+		after     func(jobID string) string
+	}{
+		"a gate with a public address": {publicURL, waitsWith, func(id string) string { return "Approve or deny this job in Tsune: " + publicURL + "/#/jobs/" + id }},
+		"a gate with no address":       {"", waitsWith, func(id string) string { return "Approve or deny job " + id + " in Tsune." }},
+		"a finished job":               {publicURL, finishesWith, func(string) string { return "Reply here to give it more to go on, and it will run again." }},
+	} {
+		for size, lines := range map[string]int{"short": 1, "above the limit": 100} {
+			t.Run(name+", "+size, func(t *testing.T) {
+				e := newEngine(t)
+				fakeForge(e)
+				linear := &recordingTracker{name: "linear"}
+				withTrackers(e, linear)
+				e.PublicURL = row.publicURL
+				job := trackerJob(t, e, "linear", "issue-1")
+				storetest.EndRun(t, storeOf(e), job.ID, row.ending("```\n"+strings.Repeat("@octocat\n", lines)+"```"))
+				deliver(t, e)
+
+				calls := linear.made()
+				got := calls[len(calls)-1].text
+				outside, open := outsideBlocks(got)
+				if open || !strings.Contains(outside, row.after(job.ID)) || strings.Contains(outside, "octocat") || !strings.Contains(got, "octocat") {
+					t.Fatalf("the block stays open: %t, and outside of it is %q", open, outside)
+				}
+			})
+		}
+	}
+}
+
+func waitsWith(text string) jobs.RunEnded {
+	return jobs.RunEnded{Status: runs.Waiting, Ending: jobs.Ending{Gate: &jobs.Pause{Step: "approve", Message: text, Timeout: time.Hour}}}
+}
+
+func finishesWith(text string) jobs.RunEnded {
+	return jobs.RunEnded{Status: runs.Succeeded, Ending: jobs.Ending{Report: &runnerv1.Report{Outcome: runnerv1.OutcomeNoChange, Summary: text}}}
+}
+
 func reloaded(t *testing.T, e *engine.Engine, job record.Job) record.Job {
 	t.Helper()
 	got, err := e.Store.Job(t.Context(), job.ID)

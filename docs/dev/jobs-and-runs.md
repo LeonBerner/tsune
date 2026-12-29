@@ -119,13 +119,17 @@ Each job is one DBOS workflow ([ADR 0013](../adr/0013-durable-execution-with-dbo
 `Advance` times out a queued run or a gate, looks at a pull request, or fails a job that cannot run.
 
 - `Durable.Start` and `Durable.Signal` queue the next run themselves, so a job does not wait for its
-  workflow after a person acts. The run keeps the factory of the server that answered. If they cannot
+  workflow after a person acts. They leave a job that holds no repository files yet to its workflow, so no request waits
+  for the forge. The run keeps the factory of the server that answered. If they cannot
   queue it, they log the cause and leave the job to its workflow.
 - Two looks can queue a run for one job at the same moment. `QueueRun` asks `Job.MayQueueRun` under
   the lock of the job's row, so the later look queues nothing.
 - A look can also end after somebody cancelled the job and ran it again. `Job.CheckSeen` compares the repository files
   that the look read with those that the job holds now. `QueueRun` and `CannotRun` ask it under the same lock. So when
   the job holds other files now, a late look neither queues a run with old steps nor fails the new turn.
+- A job that holds no files has no hash that differs. So `Job.CheckLook` also compares `UpdatedAt` then. `KeepRepositoryFiles`
+  and `CannotRun` ask it, and a read of the forge decides nothing about a turn that began after it.
+- A look can end with no run because the job changed during it. The next one comes after `tickInterval`, not after `Recheck`.
 - The run after a report of a runner, such as the merge gate run, waits for the workflow.
 - The workflow holds no job state. The store does.
 - DBOS replays the workflow's code after a crash, so that code must be deterministic. Put each store
@@ -168,8 +172,13 @@ guard. Two more places ask the same rule:
 
 `Engine.configForJob` says which factory is the one of now. For an eval job, it is the candidate.
 
-The agents, skills and pipelines in the `.tsune/` of a repository stay apart from the factory of a run. No job
-reads them yet. A job holds their hash in `Job.RepositoryFiles`, and an empty hash says that nobody read them. No files
+The agents, skills and pipelines in the `.tsune/` of a repository stay apart from the factory of a run.
+`Engine.takeRepositoryFiles` reads them, and only the workflow of the job calls it. It holds no lock and no transaction
+during the read, which has 2 minutes for all calls. The first folder is of the default branch by its full name, and the
+other two are of the commit that this call returned. `unanswered` tells a forge that gives no answer from one that refuses.
+With no forge or no store for snapshots, a job reads nothing and runs with the pipeline of the person.
+
+A job holds their hash in `Job.RepositoryFiles`, and an empty hash says that nobody read them. No files
 have a hash too. `runAgain` in `internal/jobs` has the one rule for when a job lets the hash go
 ([ADR 0041](../adr/0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md#when-tsune-reads-the-files-of-a-repository)).
 

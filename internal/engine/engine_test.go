@@ -358,9 +358,11 @@ func TestAssignFailsTheJobWhenNoTokenCanBeMade(t *testing.T) {
 
 func TestAssignFailsTheJobWhenNoForgeServesItsRepository(t *testing.T) {
 	e := newEngine(t)
-	fakeForge(e)
+	served := fakeForge(e).Forges()
+	setForges(e, forge.Forges{forge.GitHubHost: served[forge.GitHubHost], "codeberg.org": forgetest.New()})
 	job := newJob(t, e, record.NewJob{Repo: "codeberg.org/owner/repo", SourceKey: "key:codeberg"})
 	queueRuns(t, e)
+	setForges(e, served)
 	if request, err := e.Assign(t.Context(), "runner-1", runnerv1.Hello{Harnesses: []string{"steps"}}); err != nil || request != nil {
 		t.Fatalf("request = %+v, err = %v", request, err)
 	}

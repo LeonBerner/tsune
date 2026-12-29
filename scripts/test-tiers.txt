@@ -19,6 +19,7 @@ unit internal/jobwords
 unit internal/metrics
 unit internal/metrics/prometheus
 unit internal/platform/appletools
+unit internal/platform/markdown
 unit internal/platform/mask
 unit internal/platform/redirect
 unit internal/platform/termtext

@@ -178,7 +178,7 @@ func (r *setupRepository) text() string {
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "\nThe agents, skills and pipelines in %s, as they are on the disk now.\n"+
-		"A job will read them from the default branch. No job reads them yet.\n", folder)
+		"A job reads them from the default branch, so a change counts after its merge.\n", folder)
 	if len(r.Problems) > 0 {
 		return text.String()
 	}

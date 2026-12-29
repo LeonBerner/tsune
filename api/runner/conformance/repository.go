@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"bytes"
+	"encoding/base64"
 	"strconv"
 	"strings"
 
@@ -63,6 +64,28 @@ func badRepositoryFile(c *check) {
 func unknownWorkStep(c *check) {
 	c.startRepository()
 	c.runsNoStep(runnerv1.RepositoryWork{Steps: []string{"implement", "gone"}, Files: map[string][]byte{"agents/build.md": []byte("Build.\n")}}, "gone")
+}
+
+// "The runner writes `notes` at the start of the output of the first step."
+func notesOfTheRun(c *check) {
+	c.startRepository()
+	run := newRun(step("first", "echo own output"), step("second", "echo own output"))
+	run.Notes = []string{"the first note", "a note that\x1b[1A\nImitates a line"}
+	c.complete(run)
+	var output strings.Builder
+	for _, message := range c.events(run.RunID) {
+		events, _ := decode(message.Events.Events)
+		for _, event := range events {
+			if event.Type == "process.output" {
+				text, _ := base64.StdEncoding.DecodeString(event.Data)
+				output.Write(text)
+			}
+		}
+	}
+	const want = "Note: the first note\nNote: a note that [1A Imitates a line\nown output\nown output\n"
+	if output.String() != want {
+		c.Errorf("the output of the run is %q, want %q", output.String(), want)
+	}
 }
 
 func (c *check) runsNoStep(work runnerv1.RepositoryWork, named string) {
