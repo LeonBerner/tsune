@@ -204,7 +204,7 @@ func TestAHeldPushIsNeverRetriedAndAPersonAllowsIt(t *testing.T) {
 	if job.State != Failed || !reflect.DeepEqual(job.PushHeld, &PushHeld{Run: "run_1", Step: "publish", Findings: held.Findings}) || job.Retried[RunFailed] != 0 || job.RetryAt != nil {
 		t.Fatalf("job = %+v, want failed with the held push and no retry", job)
 	}
-	if got := posts(effects); !slices.Equal(got, []string{"Push held: a; b; c; d; e; and 2 more. " + PatchSaved}) {
+	if got := posts(effects); !slices.Equal(got, []string{"Push held: `a`; `b`; `c`; `d`; `e`; and 2 more. " + PatchSaved}) {
 		t.Fatalf("posts = %q", got)
 	}
 

@@ -9,6 +9,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
+	"github.com/LeonBerner/tsune/internal/platform/markdown"
 	"github.com/LeonBerner/tsune/internal/platform/mask"
 	"github.com/LeonBerner/tsune/internal/tracker"
 )
@@ -69,7 +70,7 @@ func clip(text, fallback string) string {
 		return fallback
 	}
 	if runes := []rune(text); len(runes) > maxReason {
-		return string(runes[:maxReason-1]) + "…"
+		return text[:markdown.CutAt(text, len(string(runes[:maxReason-1])))] + "…"
 	}
 	return text
 }

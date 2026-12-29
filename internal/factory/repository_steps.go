@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/platform/markdown"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
@@ -48,7 +49,7 @@ func (w *workFiller) repositorySteps(pipeline Pipeline, found *findings) []runne
 			add("step %d: %s", i+1, problem)
 			continue
 		}
-		problem := func(text string) { add("step %s: %s", written.Name, text) }
+		problem := func(text string) { add("step %s: %s", markdown.Code(written.Name), text) }
 		if reason, ok := taken[strings.ToLower(written.Name)]; ok {
 			problem(reason)
 		}
@@ -69,7 +70,7 @@ func (s repositoryStepYAML) checkedAgent(exists func(string) bool, problem func(
 	} else if wrong := nameProblem(s.Agent); wrong != "" {
 		problem("agent: " + wrong)
 	} else if !exists(s.Agent) {
-		problem("agent " + s.Agent + " is not in agents/ of the repository or of the factory")
+		problem("agent " + markdown.Code(s.Agent) + " is not in agents/ of the repository or of the factory")
 	}
 	return s.Agent
 }
@@ -103,7 +104,7 @@ func (s repositoryStepYAML) checkedSkills(exists func(string) bool, problem func
 		if wrong := skillNameProblem(name); wrong != "" {
 			problem("skills: " + wrong)
 		} else if !exists(name) {
-			problem("skill " + name + " is not in skills/ of the repository or of the factory")
+			problem("skill " + markdown.Code(name) + " is not in skills/ of the repository or of the factory")
 		}
 		skills = append(skills, name)
 	}

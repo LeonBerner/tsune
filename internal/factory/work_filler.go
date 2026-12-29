@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"github.com/LeonBerner/tsune/internal/platform/markdown"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
@@ -181,7 +182,7 @@ func (w *workFiller) sameButForCase(name, other string, place func(name string) 
 		if ours {
 			return ofRepository(file)
 		}
-		return shown(file) + " of the factory"
+		return markdown.Code(file) + " of the factory"
 	}
 	w.found.add("%s and %s differ only in case, and the job uses one of them: rename one", text(name), text(other))
 }
@@ -202,7 +203,7 @@ func (w *workFiller) optionsOf(step runnerv1.Step, agents map[string]contract.Ag
 		if file == "" {
 			file = w.repository.agents[name]
 		}
-		w.found.add("%s: step %s: agent %s: %s", ofRepository(file), step.Name, name, withoutValues(err))
+		w.found.add("%s: step %s: agent %s: %s", ofRepository(file), markdown.Code(step.Name), markdown.Code(name), withoutValues(err))
 	}
 	return options
 }
@@ -226,11 +227,11 @@ func (w *workFiller) checkSkillsSizes(steps []runnerv1.Step, file string) {
 		switch {
 		case err == nil:
 		case file == "":
-			w.found.add("%s: step %s: %s", ofRepository(largest), step.Name, err)
+			w.found.add("%s: step %s: %s", ofRepository(largest), markdown.Code(step.Name), err)
 		case largest == "":
-			w.found.add("%s: step %s: %s", ofRepository(file), step.Name, err)
+			w.found.add("%s: step %s: %s", ofRepository(file), markdown.Code(step.Name), err)
 		default:
-			w.found.add("%s: step %s: %s. The largest one of the repository is %s", ofRepository(file), step.Name, err, ofRepository(largest))
+			w.found.add("%s: step %s: %s. The largest one of the repository is %s", ofRepository(file), markdown.Code(step.Name), err, ofRepository(largest))
 		}
 	}
 }

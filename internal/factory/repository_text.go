@@ -3,28 +3,12 @@ package factory
 import (
 	"errors"
 	"fmt"
-	"strconv"
 
+	"github.com/LeonBerner/tsune/internal/platform/markdown"
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
-const maxShown = 100
-
-// shown is a name that a stranger chose, short and with no character that changes the output around it.
-func shown(name string) string {
-	count, rest := 0, ""
-	for at := range name {
-		if count == maxShown {
-			name, rest = name[:at], "..."
-			break
-		}
-		count++
-	}
-	quoted := strconv.Quote(name)
-	return quoted[1:len(quoted)-1] + rest
-}
-
-func ofRepository(file string) string { return ".tsune/" + shown(file) }
+func ofRepository(file string) string { return markdown.Code(".tsune/" + file) }
 
 // withoutValues is the text of an error about a file of a repository.
 func withoutValues(err error) string {
