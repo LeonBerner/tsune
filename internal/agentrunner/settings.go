@@ -92,6 +92,8 @@ type Sandbox struct {
 	Deny    []string `yaml:"deny"`
 	// Unwritable is for the program that starts the runner, and not a setting of a person.
 	Unwritable []string `yaml:"-"`
+	// OnlyCheck is for a check, which makes no folder of Write.
+	OnlyCheck bool `yaml:"-"`
 }
 
 func (s Settings) Token() (string, error) {
@@ -305,22 +307,21 @@ func (s *Settings) applySandboxDefaults(directory string) error {
 		return fmt.Errorf("sandbox: the sandbox needs macOS or Linux, and this host runs %s. Set sandbox.enabled: false in runner.yaml to run the steps without it", goos)
 	}
 	for _, list := range []struct {
-		name    string
-		paths   []string
-		resolve func(path, directory string) (string, error)
-	}{
-		{"read", s.Sandbox.Read, canonicalPath},
-		{"write", s.Sandbox.Write, canonicalPath},
-		// The sandbox needs the links in these paths, because a step could change one.
-		{"deny", s.Sandbox.Deny, absolutePath},
-	} {
+		name  string
+		paths []string
+	}{{"read", s.Sandbox.Read}, {"write", s.Sandbox.Write}, {"deny", s.Sandbox.Deny}} {
 		for index, path := range list.paths {
-			resolved, err := list.resolve(path, directory)
+			absolute, err := absolutePath(path, directory)
 			if err != nil {
 				return fmt.Errorf("sandbox.%s: %w", list.name, err)
 			}
-			list.paths[index] = resolved
+			list.paths[index] = absolute
 		}
+	}
+	// The links in deny stay, because the sandbox closes them too.
+	var err error
+	if s.Sandbox.Read, s.Sandbox.Write, err = sandbox.ResolveOpen(s.Sandbox.Read, s.Sandbox.Write); err != nil {
+		return err
 	}
 	return s.checkReach()
 }
@@ -332,19 +333,6 @@ func (s *Settings) checkReach() error {
 	}
 	s.Sandbox.Reach = reach
 	return nil
-}
-
-// canonicalPath names the file the sandbox sees: /tmp is /private/tmp on macOS.
-func canonicalPath(path, directory string) (string, error) {
-	absolute, err := absolutePath(path, directory)
-	if err != nil {
-		return "", err
-	}
-	resolved, _, err := sandbox.Follow(absolute)
-	if err != nil {
-		return "", fmt.Errorf("resolve %q: %w", path, err)
-	}
-	return resolved, nil
 }
 
 func absolutePath(path, directory string) (string, error) {

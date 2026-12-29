@@ -104,6 +104,10 @@ func NewLocal(runnerConfig Settings, log io.Writer) (_ *Local, err error) {
 		if options.Network, err = runnerConfig.network(listener.Addr()); err != nil {
 			return nil, err
 		}
+		if err := options.CheckWrite(); err != nil {
+			return nil, err
+		}
+		options.Write = openWriteFolders(options.Write, runnerConfig.Sandbox.OnlyCheck, log)
 		warnAboutClosedPaths(log, options)
 		own.warn(log, runnerConfig)
 		// Seatbelt opens the folder of a run only by its usual name.

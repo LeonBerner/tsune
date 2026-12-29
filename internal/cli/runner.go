@@ -71,6 +71,7 @@ func newRunnerCommand(options *commandOptions) *cobra.Command {
 			if err := prepareRunnerState(options, runnerConfig); err != nil {
 				return err
 			}
+			runnerConfig.Sandbox.OnlyCheck = true
 			if runnerConfig, err = runnerConfig.TakeOwnEnvironment("gh"); err != nil {
 				return err
 			}

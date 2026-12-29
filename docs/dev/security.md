@@ -168,9 +168,13 @@ An earlier step can write anything in the workspace, in `.git` and in the contro
 - Give git the whole name of a ref, such as `refs/remotes/origin/main`, because a tag wins over a short name.
   Show a person the short one, through `contract.ShownRef`.
 - In a step, start a program that gets a token, and the scanner of the push guard, only from `runner.StepProgram`.
-  It leaves out the folder of the job, the home of the run, a link to one of them and each relative folder of `PATH`.
+  It leaves out the folder of the job, the home of the run and `sandbox.write`. It also leaves out a link to one of
+  them and each relative folder of `PATH`.
   It gives an error for a program that is not on the rest. Start each `gh` in an empty folder, because it starts git
   where it is.
+- Outside of a step, start a program of the runner only from `sandbox.Programs`, which leaves out each folder that a
+  step can write. `tsune start` and `tsune runner` call `Settings.TakeOwnEnvironment` before their first program. It
+  removes these folders from the `PATH` of the process, and the certificate files that a step can write. Give a step the `PATH` from before, and look for a harness there.
 - Start the scanner in `/`, with one new empty folder for its home and its temporary files. Pass on only
   `scannerVariables` in `internal/cli`, and add none that names a file that a step can write.
 - Compare for the push guard only in `ship.GenuineObjects`, which gives each object the ID of its content. The
@@ -220,6 +224,9 @@ the other.
 | A checkpoint is an error when one of its Git commands does not start | `TestACheckpointIsAnErrorWhenOneOfItsGitCommandsDoesNotStart` in `internal/runner` |
 | On macOS, a step does not start when the runner cannot see which ports are in use | `TestAStepStartsOnlyWhenTheRunnerSeesThePortsInUse` in `internal/sandbox` |
 | A sandboxed step reads and writes no protected path, and a runner that would let a step move one does not start | `TestSandboxReadOpensNoProtectedPath` and `TestARunnerDoesNotStartWhenAStepCouldMoveAProtectedPath` in `internal/agentrunner`, `TestAStepReadsNeitherTheSettingsNorTheStateBesideThem` in `internal/cli` |
+| A path in `sandbox.read` or `sandbox.write` stays the one that the person named, also after a new start | `TestAFolderOfTheSandboxStaysTheOneThatThePersonNamed` in `internal/cli`, and for macOS `TestAWriteFolderStaysTheSameWhenAStepExchangesItOrUsesAnotherCase`. For Linux also `TestBubblewrapOpensTheOuterOfTwoWritableFoldersAndHoldsTheInner` in `internal/sandbox` |
+| Tsune starts no program that a step can change | `TestTheRunnerStartsNoProgramThatAStepMade` in `internal/agentrunner`, `TestStartTakesNoProgramThatAStepCanChange` in `internal/cli`, `TestTheProgramsOfAStepWithATokenComeFromNoWriteFolder` in `internal/runner` |
+| A link or a certificate file that a step can change opens no other file | `TestAFolderOfPATHThatAStepCanWriteOpensNoOtherFolder` and `TestTheCertificatesOfARunHoldNoOtherFile` in `internal/agentrunner` |
 | Each new setting is private or holds no secret file | `TestEachSettingOfALocalRunnerIsProtectedOrHoldsNoSecretFile` in `internal/agentrunner`, `TestEachSettingOfTheServerIsPrivateOrHoldsNoSecretFile` in `internal/config` |
 | No call gives a protected path or a container engine a second name | `TestNoCopyOfAFolderHoldsAProtectedPath` and `TestNoCallGivesAContainerEngineAnotherName` in `internal/agentrunner`, on macOS |
 | No step can write or make a factory file beside the settings or in `~/.tsune`, or write the program that runs | `TestRunnerStartRefusesToLetAStepWriteTheFactory`, `TestNoRunnerStartsWhenAStepCouldWriteOrMakeAFactoryFileBesideItsSettings`, `TestAStepReadsAFolderOfThePersonThatIsALinkAndWritesNone` and `TestRunnerStartRefusesToLetAStepWriteTsune` in `internal/cli`, `TestNoStepMakesAFactoryFileInTheFolderOfTsune` in `internal/agentrunner` |
@@ -300,6 +307,8 @@ when you change `internal/sandbox`, `internal/egress` or a connector:
 - The sandbox closes a path by its name. So a step must not give that path, or a folder above it, a second
   name. If you allow a new operation on files, add it to `folderCalls` in the tests of
   `internal/agentrunner`.
+- Resolve `Sandbox.Read` and `Sandbox.Write` only with `sandbox.ResolveOpen`. It refuses a link that a step can change.
+  `Policy.Held` keeps each path of `Write`, and the folders between two of them, in its place.
 - `Sandbox.Unwritable` has the paths that a step can read but not write. A command that knows
   `server.factory` adds it there. A new file that decides what Tsune does belongs in this list.
 - When the loader gets a new name at the top of the factory, add it to `factoryNames` in `internal/agentrunner`

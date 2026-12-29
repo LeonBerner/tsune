@@ -219,3 +219,13 @@ func TestTheFoldersOfAPersonWorkAfterEachStart(t *testing.T) {
 		t.Errorf("the file in sandbox.write has %q (%v)", body, err)
 	}
 }
+
+func TestACheckOfTheRunnerMakesNoWriteFolder(t *testing.T) {
+	n := newNamedFolders(t, nil, []string{"work"})
+	// No forge has this address, so the check ends before it reaches one.
+	_, output := run(t, "runner", "check", "--config", n.config, "--repo", "127.0.0.1:1/owner/repo")
+	if _, err := os.Lstat(n.path("work")); err == nil {
+		t.Errorf("the check made %s", n.path("work"))
+	}
+	wantAll(t, output, "sandbox.write", n.path("work"), "when it starts", "no forge is configured")
+}
