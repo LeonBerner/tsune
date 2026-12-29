@@ -155,6 +155,20 @@ func TestShowStartsAFailedJobWithTheReason(t *testing.T) {
 	requireSays(t, text, "tsune job log "+jobID)
 }
 
+func TestShowSendsNobodyToTheOutputOfAJobWithNoRun(t *testing.T) {
+	page := jobIn(jobID, stateFailed, inFailed)
+	page.Runs = []*tsunev1.Run{failedAt("test", "exit status 2")}
+	const output = "Read the output. Then run the job again"
+	wantAll(t, requireAnswer(t, planeWith(page).run(t, "show", jobID)), output)
+
+	page.Runs = nil
+	text := requireAnswer(t, planeWith(page).run(t, "show", jobID))
+	wantAll(t, text, "Next          Correct what the reason names. Then run the job again\n")
+	if strings.Contains(text, output) {
+		t.Errorf("the job has no output, and show says\n%s", text)
+	}
+}
+
 func TestShowDoesNotAskForADecisionThatIsMade(t *testing.T) {
 	page := atAGate()
 	page.Job.State, page.Job.Group = stateRunning, inWorking
