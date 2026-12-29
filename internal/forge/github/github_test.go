@@ -365,3 +365,17 @@ func TestPullDiffOverTheLimitIsAPermanentError(t *testing.T) {
 		t.Fatalf("PullDiff of an oversized diff = %d bytes, %v", len(got), err)
 	}
 }
+
+func TestPullDiffOver20000LinesIsAPermanentError(t *testing.T) {
+	const others = 6 // the header of the file and of the hunk, and the removed line
+	_, history := historyOf(t, fakegh.Install(t, "bot"), map[string]string{"a": "a\n"},
+		map[string]string{"a": strings.Repeat("x\n", 20000-others)}, map[string]string{"a": strings.Repeat("x\n", 20001-others)})
+	host := New(nil)
+	if got, err := host.PullDiff(t.Context(), repo, 7, history[0], history[1]); err != nil || strings.Count(got, "\n") != 20000 {
+		t.Fatalf("PullDiff = %d lines, %v; want 20000", strings.Count(got, "\n"), err)
+	}
+	got, err := host.PullDiff(t.Context(), repo, 7, history[0], history[2])
+	if got != "" || !forge.IsPermanent(err) || forge.IsTransient(err) || !strings.Contains(err.Error(), "exceeded the maximum number of lines (20000)") {
+		t.Fatalf("PullDiff of 20001 lines = %d bytes, %v; want a permanent error that names the limit", len(got), err)
+	}
+}

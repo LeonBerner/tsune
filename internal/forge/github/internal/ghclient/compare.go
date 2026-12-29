@@ -1,6 +1,7 @@
 package ghclient
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -12,6 +13,10 @@ import (
 
 // maxComparedFiles is where GitHub ends the list of files of a comparison, with no word about the rest.
 const maxComparedFiles = 300
+
+// maxDiffLines is where GitHub refuses the diff of a pull request. It has no such limit for a comparison,
+// so Tsune keeps it, and a person merges a larger change.
+const maxDiffLines = 20000
 
 type comparison struct {
 	AheadBy  *int `json:"ahead_by"`
@@ -110,12 +115,15 @@ func (c *Client) branchCommit(ctx context.Context, repository, branch string) (s
 	return found.Object.SHA, err
 }
 
-// Diff never truncates a diff. GitHub refuses to send one that is over its limits, and one over
-// maxOutputBytes is an ErrorTooLarge.
+// Diff never truncates a diff. One over maxDiffLines or maxOutputBytes is an ErrorTooLarge.
 func (c *Client) Diff(ctx context.Context, repository, base, head string) (string, error) {
 	if err := validRepository(repository); err != nil {
 		return "", err
 	}
-	output, err := c.run(ctx, repository, "read diff", nil, "api", "--method", http.MethodGet, "-H", "Accept: application/vnd.github.diff", comparePath(repository, base, head))
+	const operation = "read diff"
+	output, err := c.run(ctx, repository, operation, nil, "api", "--method", http.MethodGet, "-H", "Accept: application/vnd.github.diff", comparePath(repository, base, head))
+	if err == nil && bytes.Count(output, []byte("\n")) > maxDiffLines {
+		return "", &Error{Kind: ErrorTooLarge, Operation: operation, Detail: fmt.Sprintf("the diff exceeded the maximum number of lines (%d)", maxDiffLines)}
+	}
 	return string(output), err
 }
