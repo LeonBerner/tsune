@@ -22,19 +22,20 @@ func (s *Store) RunningJobs(ctx context.Context) ([]record.RunnerJob, error) {
 			return nil, err
 		}
 		jobs = append(jobs, record.RunnerJob{
-			Runner:        run.Runner,
-			RunID:         run.RunID,
-			JobID:         run.JobID,
-			Repo:          job.Repo,
-			Title:         job.Title,
-			Kind:          run.Kind,
-			Reviewer:      run.Reviewer,
-			StartedAt:     run.StartedAt,
-			Step:          run.Step,
-			StepStartedAt: run.StepStartedAt,
-			Action:        run.Action,
-			Pipeline:      job.Agent,
-			AgentOptions:  job.AgentOptions,
+			Runner:          run.Runner,
+			RunID:           run.RunID,
+			JobID:           run.JobID,
+			Repo:            job.Repo,
+			Title:           job.Title,
+			Kind:            run.Kind,
+			Reviewer:        run.Reviewer,
+			StartedAt:       run.StartedAt,
+			Step:            run.Step,
+			StepStartedAt:   run.StepStartedAt,
+			Action:          run.Action,
+			Pipeline:        job.Agent,
+			AgentOptions:    job.AgentOptions,
+			RepositoryFiles: job.RepositoryFiles,
 		})
 	}
 	return jobs, nil
