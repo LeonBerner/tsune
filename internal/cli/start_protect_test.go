@@ -134,3 +134,23 @@ func TestStartRefusesToLetAStepWriteItsSettingsFileWithAnotherName(t *testing.T)
 	}
 	wantAll(t, output, "sandbox.write", path, "Name another folder")
 }
+
+func TestStartMakesNoFactoryFolderForAStepBesideItsSettings(t *testing.T) {
+	newMachineWithASandbox(t)
+	for setting, factory := range map[string]string{"the usual factory": "", "a factory in another place": "server:\n  factory: elsewhere\n"} {
+		for _, name := range append(namesOfTheLoader(t), "factory") {
+			t.Run(setting+", "+name, func(t *testing.T) {
+				folder := canonicalFolder(t)
+				path := writeConfigFile(t, folder, "config.yaml", factory)
+				writeConfigFile(t, folder, "elsewhere/pipelines/README.md", "")
+				writeConfigFile(t, folder, "runner.yaml", "sandbox:\n  write: ["+name+"]\n")
+				code, output := run(t, "start", "--config", path)
+				if code == 0 || strings.Contains(output, "listening on") {
+					t.Errorf("code = %d, want no server:\n%s", code, output)
+				}
+				wantAll(t, output, "sandbox.write", filepath.Join(folder, name), "Name another folder")
+				wantAbsent(t, filepath.Join(folder, name))
+			})
+		}
+	}
+}
