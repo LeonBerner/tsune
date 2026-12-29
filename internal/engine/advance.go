@@ -81,6 +81,12 @@ func (e *Engine) queueRun(ctx context.Context, job record.Job) (time.Duration, e
 		return min(left, e.Recheck), nil
 	}
 	if awaits {
+		if job, err = e.Store.Job(ctx, job.ID); err != nil {
+			return tickInterval, err
+		}
+		if job.UnansweredSince != nil {
+			return unansweredRetry, nil
+		}
 		// Somebody changed the job during this look, so it awaits a run again.
 		if awaits, err = e.Store.AwaitsRun(ctx, job.ID); err != nil || awaits {
 			return tickInterval, err

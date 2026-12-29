@@ -378,7 +378,9 @@ _Avoid_: daily cap (a **project cap** counts jobs, not spend), quota
 **Project cap**:
 How many of a project's jobs can run at once, set with `max_running_jobs`. A job holds one of its
 project's places from when a runner claims its run until it stops working or waiting at a gate.
-So the later runs of the same work never wait for a place.
+So the later runs of the same work do not wait for a place. A job gives its place up early
+while it waits for a forge that does not answer. It also does so if a usage limit resets in
+more than an hour.
 _Avoid_: concurrency limit, quota
 
 **Observe mode**:

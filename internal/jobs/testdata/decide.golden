@@ -250,6 +250,10 @@ working | repository files read | -> working
     set RepositoryFiles = "hash-2"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
+working | repository files unanswered | -> working
+    set UnansweredSince = 2026-01-02T12:00:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.unanswered by tsune {"from":"working","to":"working","reason":"The forge did not answer.","fails_at":"2026-01-02T12:10:00Z"}
 
 ## working (automation)
 working (automation) | run started | -> working
@@ -501,6 +505,10 @@ working (automation) | repository files read | -> working
     set RepositoryFiles = "hash-2"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
+working (automation) | repository files unanswered | -> working
+    set UnansweredSince = 2026-01-02T12:00:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.unanswered by tsune {"from":"working","to":"working","reason":"The forge did not answer.","fails_at":"2026-01-02T12:10:00Z"}
 
 ## working (retries used up)
 working (retries used up) | run started | -> working
@@ -798,6 +806,11 @@ working (retries used up) | repository files read | -> working
     set RepositoryFiles = "hash-2"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
+working (retries used up) | repository files unanswered | -> working
+    set HoldsPlace = "false"
+    set UnansweredSince = 2026-01-02T12:00:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.unanswered by tsune {"from":"working","to":"working","reason":"The forge did not answer.","fails_at":"2026-01-02T12:10:00Z"}
 
 ## working (replied)
 working (replied) | run started | -> working
@@ -1047,6 +1060,11 @@ working (replied) | repository files read | -> working
     set RepositoryFiles = "hash-2"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
+working (replied) | repository files unanswered | -> working
+    set HoldsPlace = "false"
+    set UnansweredSince = 2026-01-02T12:00:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.unanswered by tsune {"from":"working","to":"working","reason":"The forge did not answer.","fails_at":"2026-01-02T12:10:00Z"}
 
 ## working (replied, merge gate run next)
 working (replied, merge gate run next) | run started | -> working
@@ -1286,6 +1304,289 @@ working (replied, merge gate run next) | repository files read | -> working
     set RepositoryFiles = "hash-2"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
+working (replied, merge gate run next) | repository files unanswered | -> working
+    set HoldsPlace = "false"
+    set UnansweredSince = 2026-01-02T12:00:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.unanswered by tsune {"from":"working","to":"working","reason":"The forge did not answer.","fails_at":"2026-01-02T12:10:00Z"}
+
+## working (no answer about its repository files)
+working (no answer about its repository files) | run started | -> working
+    set HoldsPlace = "true"
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.started by tsune {"from":"working","to":"working","run":"run_1"}
+working (no answer about its repository files) | run ended: runner lost | -> working
+    set Retried = {runner_lost:1}
+    set RetryAt = 2026-01-02T12:00:10Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"working","run":"run_2","status":"interrupted","retry":1,"retry_at":"2026-01-02T12:00:10Z"}
+working (no answer about its repository files) | run ended: waiting at a gate with a timeout | -> waiting
+    set Gate = {Run:"run_2" Step:"approve" Message:"Check the plan." Details:"plan.md" WaitingSince:2026-01-02T12:00:00Z TimeoutAt:2026-01-02T13:00:00Z}
+    set RemainingTimeoutMillis = "300000"
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"waiting","run":"run_2","status":"waiting","gate":{"step":"approve","message":"Check the plan.","timeout_at":"2026-01-02T13:00:00Z"}}
+    do  drop checkpoints but this run's
+    do  notify gate
+    do  tell gate "Check the plan."
+working (no answer about its repository files) | run ended: waiting at a gate without a timeout | -> waiting
+    set Gate = {Run:"run_2" Step:"approve" WaitingSince:2026-01-02T12:00:00Z}
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"waiting","run":"run_2","status":"waiting","gate":{"step":"approve"}}
+    do  drop checkpoints but this run's
+    do  notify gate
+    do  tell gate
+working (no answer about its repository files) | run ended: pull request ready and open | -> pr_ready
+    set PRNumber = "7"
+    set PRState = "open"
+    set PRStateAt = 2026-01-02T12:00:00Z
+    set PROpenedAt = 2026-01-02T10:00:00Z
+    set Shipping = "watch-2"
+    set MergeGateDecision = "approve"
+    set MergeGateRisk = "low"
+    set MergeGateReason = "small"
+    set MergeGateAt = 2026-01-02T12:00:00Z
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"pr_ready","run":"run_2","status":"succeeded","outcome":"pr_ready","pr_number":7,"merge_gate":{"decision":"approve","risk":"low","reason":"small"}}
+    do  report "pr_ready: Opened a fix."
+    do  post "Opened a PR: https://forge.test/pr/7"
+    do  drop checkpoints
+    do  tell pr
+working (no answer about its repository files) | run ended: pull request for the merge gate run | -> working
+    set PRNumber = "7"
+    set PROpenedAt = 2026-01-02T10:00:00Z
+    set MergeGateHead = "abc123"
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"working","run":"run_2","status":"succeeded","outcome":"pr_ready","pr_number":7,"merge_gate_head":"abc123"}
+    do  report "pr_ready: Opened a fix."
+    do  post "Opened a PR: https://forge.test/pr/7"
+    do  drop checkpoints
+    do  tell pr
+working (no answer about its repository files) | run ended: pull request ready but none open | -> failed
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"succeeded","outcome":"pr_ready"}
+    do  report "pr_ready: Opened a fix."
+    do  post "Reported a PR but none is open for this branch."
+    do  drop checkpoints
+    do  notify failed
+    do  tell failed "Reported a PR but none is open for this branch."
+working (no answer about its repository files) | run ended: no change | -> done
+    set Spent = "{1000 0.25}"
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"done","run":"run_2","status":"succeeded","outcome":"no_change","spent_tokens":1000,"spent_usd":0.25}
+    do  report "no_change: Nothing to do."
+    do  post "Nothing to do."
+    do  drop checkpoints
+    do  tell finished "Nothing to do."
+working (no answer about its repository files) | run ended: no change, pull request left open | -> pr_ready
+    set PRNumber = "7"
+    set PRState = "open"
+    set PRStateAt = 2026-01-02T12:00:00Z
+    set PROpenedAt = 2026-01-02T10:00:00Z
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"pr_ready","run":"run_2","status":"succeeded","outcome":"no_change","pr_number":7}
+    do  report "pr_ready: Left it for review."
+    do  post "Left it for review."
+    do  drop checkpoints
+    do  notify pr_ready
+    do  tell pr
+working (no answer about its repository files) | run ended: no change, pull request merged | -> done
+    set PRNumber = "7"
+    set PRState = "merged"
+    set PRStateAt = 2026-01-02T12:00:00Z
+    set PROpenedAt = 2026-01-02T10:00:00Z
+    set MergedAt = 2026-01-02T11:00:00Z
+    set Reviews = {Count:1 First:2026-01-02T10:30:00Z}
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"done","run":"run_2","status":"succeeded","outcome":"no_change","pr_number":7}
+    do  report "merged: Merged it."
+    do  post "Merged it."
+    do  drop checkpoints
+    do  start triggered jobs
+    do  start on_merge jobs
+    do  tell pr
+    do  tell merged
+working (no answer about its repository files) | run ended: reported failed, patch saved | -> failed
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"succeeded","outcome":"failed"}
+    do  report "failed: Tests fail"
+    do  post "Tests fail. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  drop checkpoints
+    do  notify failed
+    do  tell failed "Tests fail. The change is saved as a patch: download it from the job page and apply it with git am."
+working (no answer about its repository files) | run ended: no report | -> failed
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"succeeded"}
+    do  post "The run ended without a report: result.json is missing"
+    do  drop checkpoints
+    do  notify failed
+    do  tell failed "The run ended without a report: result.json is missing"
+working (no answer about its repository files) | run ended: step failed | -> working
+    set Retried = {run_failed:1}
+    set RetryAt = 2026-01-02T12:01:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"working","run":"run_2","status":"failed","outcome":"failed","retry":1,"retry_at":"2026-01-02T12:01:00Z"}
+    do  report "failed: Lint failed."
+    do  post "Lint failed. Retry 1 of 2 starts in 1m."
+working (no answer about its repository files) | run ended: push held, patch saved | -> failed
+    set PushHeld = "{run_2 publish [changes protected path go.mod]}"
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","push_held":{"step":"publish","findings":["changes protected path go.mod"]}}
+    do  post "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
+    do  drop checkpoints but this run's
+    do  notify failed
+    do  tell failed "Push held: `changes protected path go.mod`. The change is saved as a patch: download it from the job page and apply it with git am."
+working (no answer about its repository files) | run ended: usage limit | -> working
+    set Retried = {usage_limit:1}
+    set RetryAt = 2026-01-02T15:01:00Z
+    set UsageLimit = "{Claude Code 2026-01-02 15:00:00 +0000 UTC}"
+    set RemainingTimeoutMillis = "300000"
+    set ResumeFromStep = "review"
+    set ResumeCheckpointRun = "run_2"
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"working","run":"run_2","status":"failed","retry":1,"retry_at":"2026-01-02T15:01:00Z","usage_limit":{"harness":"Claude Code","resets_at":"2026-01-02T15:00:00Z"},"resume_from_step":"review"}
+    do  post "Claude Code hit its usage limit. Resuming at review at 15:01 UTC (1 of 3)."
+working (no answer about its repository files) | run ended: timed out | -> working
+    set Retried = {run_failed:1}
+    set RetryAt = 2026-01-02T12:01:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"working","run":"run_2","status":"timed_out","retry":1,"retry_at":"2026-01-02T12:01:00Z"}
+    do  post "The run ended without a report: timed_out. Retry 1 of 2 starts in 1m."
+working (no answer about its repository files) | run ended: over its step's budget | -> failed
+    set Spent = "{600000 1.5}"
+    set OverBudget = "{step tokens 500000 600000 implement}"
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","spent_tokens":600000,"spent_usd":1.5,"over_budget":{"scope":"step","unit":"tokens","limit":500000,"spent":600000,"step":"implement"}}
+    do  post "Over budget: implement spent 600k tokens of its own 500k tokens. Run again with a higher budget to carry on."
+    do  drop checkpoints but this run's
+    do  notify failed
+    do  tell failed "Over budget: implement spent 600k tokens of its own 500k tokens. Run again with a higher budget to carry on."
+working (no answer about its repository files) | run ended: over the job's budget | -> failed
+    set Spent = "{900 2.5}"
+    set OverBudget = "{job usd 2 2.5 implement}"
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","spent_tokens":900,"spent_usd":2.5,"over_budget":{"scope":"job","unit":"usd","limit":2,"spent":2.5,"step":"implement"}}
+    do  post "Over budget: implement spent $2.50 of the job's $2.00. Run again with a higher budget to carry on."
+    do  drop checkpoints but this run's
+    do  notify failed
+    do  tell failed "Over budget: implement spent $2.50 of the job's $2.00. Run again with a higher budget to carry on."
+working (no answer about its repository files) | run ended: refused, budget spent | -> failed
+    set OverBudget = "{job tokens 2e+06 2.1e+06 }"
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","refused":"Over budget.","over_budget":{"scope":"job","unit":"tokens","limit":2000000,"spent":2100000}}
+    do  post "Over budget: the job has spent 2.1M tokens of its 2M tokens, so the run did not start. Run again with a higher budget to carry on."
+    do  drop checkpoints but this run's
+    do  notify failed
+    do  tell failed "Over budget: the job has spent 2.1M tokens of its 2M tokens, so the run did not start. Run again with a higher budget to carry on."
+working (no answer about its repository files) | run ended: refused | -> failed
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append run.ended by tsune {"from":"working","to":"failed","run":"run_2","status":"failed","refused":"Tsune could not load the saved checkpoint for this run."}
+    do  post "Tsune could not load the saved checkpoint for this run."
+    do  drop checkpoints but this run's
+    do  notify failed
+    do  tell failed "Tsune could not load the saved checkpoint for this run."
+working (no answer about its repository files) | cannot run | -> failed
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append job.cannot_run by tsune {"from":"working","to":"failed","reason":"Pipeline \"fix\" is not in the factory."}
+    do  post "Pipeline \"fix\" is not in the factory."
+    do  notify failed
+    do  tell failed "Pipeline \"fix\" is not in the factory."
+working (no answer about its repository files) | queue timed out | -> failed
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append queue.timed_out by tsune {"from":"working","to":"failed","run":"run_2","reason":"no online runner has label gpu"}
+    do  post "No runner took the run within its 30m queue timeout, because no online runner has label gpu."
+    do  notify failed
+    do  tell failed "No runner took the run within its 30m queue timeout, because no online runner has label gpu."
+working (no answer about its repository files) | reply | -> working
+    set Replied = "true"
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append input.added by ana {"from":"working","to":"working","kind":"reply"}
+    do  note from ana "Also fix the docs."
+    do  record reply by ana
+working (no answer about its repository files) | reply, still busy | -> working
+    set Replied = "true"
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append input.added by ana {"from":"working","to":"working","kind":"reply"}
+    do  note from ana "Also fix the docs."
+    do  record reply by ana
+working (no answer about its repository files) | gate approved | illegal: the job is not waiting at a gate
+working (no answer about its repository files) | gate approved, no checkpoint | illegal: the job is not waiting at a gate
+working (no answer about its repository files) | gate approved, by someone who read it | illegal: the job is not waiting at a gate
+working (no answer about its repository files) | gate approved, by someone who read another run's gate | illegal: the job is not waiting at a gate
+working (no answer about its repository files) | gate denied | illegal: the job is not waiting at a gate
+working (no answer about its repository files) | gate denied, by someone who read it | illegal: the job is not waiting at a gate
+working (no answer about its repository files) | gate denied, by someone who read another run's gate | illegal: the job is not waiting at a gate
+working (no answer about its repository files) | gate sent back | illegal: the job is not waiting at a gate
+working (no answer about its repository files) | gate sent back, no message | illegal: the job is not waiting at a gate
+working (no answer about its repository files) | gate sent back, no checkpoint | illegal: the job is not waiting at a gate
+working (no answer about its repository files) | gate timed out | illegal: the job is not waiting at a gate
+working (no answer about its repository files) | cancel | -> cancelled
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append job.cancelled by ana {"from":"working","to":"cancelled"}
+    do  stop runs
+    do  post "Cancelled by ana"
+    do  drop checkpoints
+working (no answer about its repository files) | run again | illegal: the job is still running
+working (no answer about its repository files) | run again from a step | illegal: the job is still running
+working (no answer about its repository files) | run again from a step, no checkpoint | illegal: the job is still running
+working (no answer about its repository files) | run again from a step, allowing the held push with no run | illegal: the job is still running
+working (no answer about its repository files) | run again from a step, allowing the held push that the person read | illegal: the job is still running
+working (no answer about its repository files) | run again from a step, allowing the held push of another run | illegal: the job is still running
+working (no answer about its repository files) | run again from a step, allowing the held push with the change of another run | illegal: the job is still running
+working (no answer about its repository files) | run again from another step, allowing the held push | illegal: the job is still running
+working (no answer about its repository files) | run again from a step with a higher budget | illegal: the job is still running
+working (no answer about its repository files) | run again, still busy | illegal: the job is still running
+working (no answer about its repository files) | pull request seen open | illegal: the job changed since it was listed
+working (no answer about its repository files) | pull request seen merged | illegal: the job changed since it was listed
+working (no answer about its repository files) | pull request seen merged, with no person's commit | illegal: the job changed since it was listed
+working (no answer about its repository files) | pull request seen merged, with a person's commit | illegal: the job changed since it was listed
+working (no answer about its repository files) | pull request seen closed | illegal: the job changed since it was listed
+working (no answer about its repository files) | pull request seen, job changed since listed | illegal: the job changed since it was listed
+working (no answer about its repository files) | checks seen merged | illegal: the job changed since it was listed
+working (no answer about its repository files) | checks seen failed | illegal: the job changed since it was listed
+working (no answer about its repository files) | checks seen still running | illegal: the job changed since it was listed
+working (no answer about its repository files) | checks seen unchanged | illegal: the job changed since it was listed
+working (no answer about its repository files) | checks seen passed, merge awaits another job | illegal: the job changed since it was listed
+working (no answer about its repository files) | checks seen, the awaited job merged | illegal: the job changed since it was listed
+working (no answer about its repository files) | steward requeue | illegal: the job changed since it was listed
+working (no answer about its repository files) | steward requeue, retries used up | illegal: the job changed since it was listed
+working (no answer about its repository files) | pull request comments, a person's fix | illegal: the job changed since it was listed
+working (no answer about its repository files) | pull request comments, a person's stop | illegal: the job changed since it was listed
+working (no answer about its repository files) | pull request comments, a person's retry | illegal: the job changed since it was listed
+working (no answer about its repository files) | pull request comments, a person's retry while a run is going | illegal: the job changed since it was listed
+working (no answer about its repository files) | pull request comments, a bot's fix | illegal: the job changed since it was listed
+working (no answer about its repository files) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
+working (no answer about its repository files) | repository files read | -> working
+    set RepositoryFiles = "hash-2"
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
+working (no answer about its repository files) | repository files unanswered | -> failed
+    set UnansweredSince = nil
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.unanswered by tsune {"from":"working","to":"failed","reason":"The forge did not answer."}
+    do  post "The forge did not answer. The first try was 2h ago. Run the job again later."
+    do  notify failed
+    do  tell failed "The forge did not answer. The first try was 2h ago. Run the job again later."
 
 ## waiting
 waiting | run started | illegal: the job is not working
@@ -1425,6 +1726,7 @@ waiting | pull request comments, a person's retry while a run is going | illegal
 waiting | pull request comments, a bot's fix | illegal: the job changed since it was listed
 waiting | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
 waiting | repository files read | illegal: the job is not working
+waiting | repository files unanswered | illegal: the job is not working
 
 ## pr_ready
 pr_ready | run started | illegal: the job is not working
@@ -1683,6 +1985,7 @@ pr_ready | pull request comments, a bot's fix with its retries used up | -> pr_r
     do  post "Review rounds used up (0 of 0). Left for a person."
     do  notify pr_ready
 pr_ready | repository files read | illegal: the job is not working
+pr_ready | repository files unanswered | illegal: the job is not working
 
 ## pr_ready (verdict allows)
 pr_ready (verdict allows) | run started | illegal: the job is not working
@@ -1968,6 +2271,7 @@ pr_ready (verdict allows) | pull request comments, a bot's fix with its retries 
     do  post "Review rounds used up (0 of 0). Left for a person."
     do  notify pr_ready
 pr_ready (verdict allows) | repository files read | illegal: the job is not working
+pr_ready (verdict allows) | repository files unanswered | illegal: the job is not working
 
 ## pr_ready (verdict holds)
 pr_ready (verdict holds) | run started | illegal: the job is not working
@@ -2253,6 +2557,7 @@ pr_ready (verdict holds) | pull request comments, a bot's fix with its retries u
     do  post "Review rounds used up (0 of 0). Left for a person."
     do  notify pr_ready
 pr_ready (verdict holds) | repository files read | illegal: the job is not working
+pr_ready (verdict holds) | repository files unanswered | illegal: the job is not working
 
 ## pr_ready (merge awaits another job)
 pr_ready (merge awaits another job) | run started | illegal: the job is not working
@@ -2533,6 +2838,7 @@ pr_ready (merge awaits another job) | pull request comments, a bot's fix with it
     do  post "Review rounds used up (0 of 0). Left for a person."
     do  notify pr_ready
 pr_ready (merge awaits another job) | repository files read | illegal: the job is not working
+pr_ready (merge awaits another job) | repository files unanswered | illegal: the job is not working
 
 ## done
 done | run started | illegal: the job is not working
@@ -2654,6 +2960,7 @@ done | pull request comments, a person's retry while a run is going | illegal: t
 done | pull request comments, a bot's fix | illegal: the job changed since it was listed
 done | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
 done | repository files read | illegal: the job is not working
+done | repository files unanswered | illegal: the job is not working
 
 ## failed
 failed | run started | illegal: the job is not working
@@ -2810,6 +3117,7 @@ failed | pull request comments, a person's retry while a run is going | illegal:
 failed | pull request comments, a bot's fix | illegal: the job changed since it was listed
 failed | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
 failed | repository files read | illegal: the job is not working
+failed | repository files unanswered | illegal: the job is not working
 
 ## failed (over budget)
 failed (over budget) | run started | illegal: the job is not working
@@ -2979,6 +3287,7 @@ failed (over budget) | pull request comments, a person's retry while a run is go
 failed (over budget) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 failed (over budget) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
 failed (over budget) | repository files read | illegal: the job is not working
+failed (over budget) | repository files unanswered | illegal: the job is not working
 
 ## failed (push held)
 failed (push held) | run started | illegal: the job is not working
@@ -3151,6 +3460,7 @@ failed (push held) | pull request comments, a person's retry while a run is goin
 failed (push held) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 failed (push held) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
 failed (push held) | repository files read | illegal: the job is not working
+failed (push held) | repository files unanswered | illegal: the job is not working
 
 ## working (push allowed)
 working (push allowed) | run started | -> working
@@ -3475,6 +3785,10 @@ working (push allowed) | repository files read | -> working
     set RepositoryFiles = "hash-2"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
+working (push allowed) | repository files unanswered | -> working
+    set UnansweredSince = 2026-01-02T12:00:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.unanswered by tsune {"from":"working","to":"working","reason":"The forge did not answer.","fails_at":"2026-01-02T12:10:00Z"}
 
 ## failed (with repository files)
 failed (with repository files) | run started | illegal: the job is not working
@@ -3633,6 +3947,7 @@ failed (with repository files) | pull request comments, a person's retry while a
 failed (with repository files) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 failed (with repository files) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
 failed (with repository files) | repository files read | illegal: the job is not working
+failed (with repository files) | repository files unanswered | illegal: the job is not working
 
 ## cancelled
 cancelled | run started | illegal: the job is not working
@@ -3785,6 +4100,7 @@ cancelled | pull request comments, a person's retry while a run is going | illeg
 cancelled | pull request comments, a bot's fix | illegal: the job changed since it was listed
 cancelled | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
 cancelled | repository files read | illegal: the job is not working
+cancelled | repository files unanswered | illegal: the job is not working
 
 ## working (traced)
 working (traced) | run started | -> working
@@ -4067,6 +4383,10 @@ working (traced) | repository files read | -> working
     set RepositoryFiles = "hash-2"
     set UpdatedAt = 2026-01-02T12:00:00Z
     do  append repository_files.read by tsune {"from":"working","to":"working","hash":"hash-2","commit":"abc123"}
+working (traced) | repository files unanswered | -> working
+    set UnansweredSince = 2026-01-02T12:00:00Z
+    set UpdatedAt = 2026-01-02T12:00:00Z
+    do  append repository_files.unanswered by tsune {"from":"working","to":"working","reason":"The forge did not answer.","fails_at":"2026-01-02T12:10:00Z"}
 
 ## pr_ready (traced)
 pr_ready (traced) | run started | illegal: the job is not working
@@ -4310,6 +4630,7 @@ pr_ready (traced) | pull request comments, a bot's fix with its retries used up 
     do  post "Review rounds used up (0 of 0). Left for a person."
     do  notify pr_ready
 pr_ready (traced) | repository files read | illegal: the job is not working
+pr_ready (traced) | repository files unanswered | illegal: the job is not working
 
 ## failed (traced)
 failed (traced) | run started | illegal: the job is not working
@@ -4469,3 +4790,4 @@ failed (traced) | pull request comments, a person's retry while a run is going |
 failed (traced) | pull request comments, a bot's fix | illegal: the job changed since it was listed
 failed (traced) | pull request comments, a bot's fix with its retries used up | illegal: the job changed since it was listed
 failed (traced) | repository files read | illegal: the job is not working
+failed (traced) | repository files unanswered | illegal: the job is not working

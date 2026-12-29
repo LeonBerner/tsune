@@ -590,7 +590,9 @@ waits for its project's cap.
 A job holds its place from when a runner takes its run until it stops working or waiting at a
 gate. Its retries, its resume after a gate and its merge gate run never wait for a place. A job
 that waits more than an hour for a [usage limit](pipelines.md#usage-limits) to reset gives its
-place up. It takes a place again when a runner takes its next run.
+place up. A job also gives it up while it waits for a forge that does not send the
+[files of its repository](pipelines.md#when-a-job-reads-the-files-of-its-repository). Both take a
+place again when a runner takes their next run.
 
 ### Webhook posts
 

@@ -41,6 +41,7 @@ var jobIn = []struct {
 	{"working (replied, merge gate run next)", Job{
 		State: Working, Replied: true, MergeGateHead: "abc123", PRNumber: 7, PROpenedAt: at(t0), HoldsPlace: true, UpdatedAt: t0,
 	}},
+	{"working (no answer about its repository files)", Job{State: Working, UnansweredSince: at(t0), UpdatedAt: t0}},
 	{"waiting", Job{
 		State:                  Waiting,
 		Gate:                   &Gate{Run: "run_1", Step: "approve", Message: "Check the plan.", WaitingSince: at(t0), TimeoutAt: at(t0.Add(time.Hour))},
@@ -306,6 +307,7 @@ var events = []struct {
 		return PRComments{Listed: j.Generation(), CommentBatch: CommentBatch{Through: now, Act: PRFix, By: "lint[bot]", Bot: true, Findings: "A bot found this.", Answer: "Working on it."}}
 	}},
 	{"repository files read", func(Job) Event { return FilesRead{Hash: "hash-2", Commit: "abc123"} }},
+	{"repository files unanswered", func(Job) Event { return FilesUnanswered{Reason: "The forge did not answer."} }},
 }
 
 func TestDecideMatchesTheGoldenTable(t *testing.T) {

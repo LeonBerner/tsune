@@ -24,6 +24,9 @@ func Decide(job Job, event Event, now time.Time) (Job, []Effect, error) {
 	if err != nil {
 		return job, nil, err
 	}
+	if next.State != Working || next.RepositoryFiles != "" {
+		next.UnansweredSince = nil
+	}
 	next.HoldsPlace = holdsPlace(job, next, event, now)
 	if next.State != Working && next.State != Waiting {
 		next.FixingCheck = nil
@@ -46,6 +49,9 @@ func Decide(job Job, event Event, now time.Time) (Job, []Effect, error) {
 
 func holdsPlace(job, next Job, event Event, now time.Time) bool {
 	if next.State != Working && next.State != Waiting {
+		return false
+	}
+	if next.UnansweredSince != nil {
 		return false
 	}
 	if next.UsageLimit != nil && next.RetryAt != nil && next.RetryAt.Sub(now) > placeHeld {
@@ -136,6 +142,7 @@ func transition(job Job, event Event, now time.Time) (Job, []Effect, error) {
 		}
 		next := job
 		next.UpdatedAt = now
+		next.UnansweredSince = nil
 		// Every run but the merge gate run reads the job's whole log, replies and all.
 		if job.MergeGateHead == "" {
 			next.Replied = false
@@ -178,6 +185,16 @@ func transition(job Job, event Event, now time.Time) (Job, []Effect, error) {
 		next.RepositoryFiles = event.Hash
 		next.UpdatedAt = now
 		return next, nil, nil
+
+	case FilesUnanswered:
+		switch failsAt := job.FilesFailAt(); {
+		case job.State != Working:
+			return illegal(ErrNotWorking)
+		case job.RepositoryFiles != "", failsAt != nil && now.Before(*failsAt):
+			return illegal(ErrNoChange)
+		}
+		next, effects := filesUnanswered(job, event, now)
+		return next, effects, nil
 
 	case Reply:
 		again := RunAgain{By: event.By, ActsFor: event.ActsFor, Touch: TouchReply, Comments: event.Comments}

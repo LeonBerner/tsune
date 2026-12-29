@@ -53,6 +53,8 @@ function rowOf({ reason }: WaitReason, known: Harnesses, now: number): WaitRow |
       return { kind: reason.case, says: "Tsune could not read this eval’s candidate factory yet", fix: "It reads it again when a runner asks for work", act: false };
     case "repositoryFilesUnread":
       return { kind: reason.case, says: "Tsune could not read the files that the job took from its repository yet", fix: "It reads them again when a runner asks for work", act: false };
+    case "noForgeAnswer":
+      return { kind: reason.case, says: `The forge does not send the .tsune/ of ${reason.value.repository}`, fix: `Tsune tries again until ${clockTime(reason.value.failsAt, now)}, and then the job fails`, act: false };
     case "usageLimit":
       return { kind: reason.case, says: `Waits for ${usageLimitOf(reason.value.harness)} to reset at ${clockTime(reason.value.retryAt, now)}`, fix: "It resumes at the step that hit it, holding no runner meanwhile", act: false };
     default:
@@ -74,6 +76,7 @@ export function waitLine(wait: QueueWait | undefined, known: Harnesses, now = Da
     case "retryBackoff": return `Waiting to retry at ${clockTime(reason.value.retryAt, now)}`;
     case "candidateUnread": return "Waiting for its candidate factory";
     case "repositoryFilesUnread": return "Waiting for the files of its repository";
+    case "noForgeAnswer": return `Waiting for the forge until ${clockTime(reason.value.failsAt, now)}`;
     case "usageLimit": return `Waiting for ${usageLimitOf(reason.value.harness)} to reset at ${clockTime(reason.value.retryAt, now)}`;
     default: return "Waiting for a runner";
   }

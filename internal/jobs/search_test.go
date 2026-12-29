@@ -28,22 +28,23 @@ const (
 
 // legal is written apart from Decide, so that it can catch a mistake in Decide.
 var legal = map[string]map[jobs.State][]jobs.State{
-	"run started":           {working: {working}},
-	"run ended":             {working: {working, waiting, prReady, done, failed}},
-	"cannot run":            {working: {failed}},
-	"queue timed out":       {working: {failed}},
-	"reply":                 {working: {working}, waiting: {waiting}, prReady: {working}, done: {working}, failed: {working}, cancelled: {working}},
-	"gate approved":         {waiting: {working}},
-	"gate denied":           {waiting: {cancelled}},
-	"gate sent back":        {waiting: {working}},
-	"gate timed out":        {waiting: {cancelled}},
-	"cancel":                {working: {cancelled}, waiting: {cancelled}, prReady: {cancelled}},
-	"run again":             {prReady: {working}, done: {working}, failed: {working}, cancelled: {working}},
-	"pull request seen":     {prReady: {prReady, done}, failed: {failed, done}, cancelled: {cancelled}},
-	"checks seen":           {prReady: {prReady, done, failed}},
-	"steward requeue":       {prReady: {working}},
-	"pull request comments": {prReady: {prReady, working, cancelled}, failed: {failed, working}, cancelled: {cancelled, working}},
-	"repository files read": {working: {working}},
+	"run started":                 {working: {working}},
+	"run ended":                   {working: {working, waiting, prReady, done, failed}},
+	"cannot run":                  {working: {failed}},
+	"queue timed out":             {working: {failed}},
+	"reply":                       {working: {working}, waiting: {waiting}, prReady: {working}, done: {working}, failed: {working}, cancelled: {working}},
+	"gate approved":               {waiting: {working}},
+	"gate denied":                 {waiting: {cancelled}},
+	"gate sent back":              {waiting: {working}},
+	"gate timed out":              {waiting: {cancelled}},
+	"cancel":                      {working: {cancelled}, waiting: {cancelled}, prReady: {cancelled}},
+	"run again":                   {prReady: {working}, done: {working}, failed: {working}, cancelled: {working}},
+	"pull request seen":           {prReady: {prReady, done}, failed: {failed, done}, cancelled: {cancelled}},
+	"checks seen":                 {prReady: {prReady, done, failed}},
+	"steward requeue":             {prReady: {working}},
+	"pull request comments":       {prReady: {prReady, working, cancelled}, failed: {failed, working}, cancelled: {cancelled, working}},
+	"repository files read":       {working: {working}},
+	"repository files unanswered": {working: {working, failed}},
 }
 
 var (
@@ -434,6 +435,7 @@ func explore() searched {
 	seen := map[string]bool{}
 	var queue []node
 	visit := func(n node) {
+		n.job.RepositoryFiles = ""
 		key := shape(n)
 		if !seen[key] && len(seen) < maxStates {
 			seen[key] = true
@@ -570,6 +572,8 @@ func mustRefuse(job jobs.Job, event jobs.Event, now time.Time) string {
 		}
 	case jobs.FilesRead:
 		return mustRefuseFiles(job, e)
+	case jobs.FilesUnanswered:
+		return mustRefuseSilence(job, now)
 	}
 	return ""
 }
@@ -607,6 +611,8 @@ func wellFormed(job jobs.Job) string {
 		return fmt.Sprintf("a %s job that resumes from %q has its push allowed", job.State, job.ResumeFromStep)
 	case (job.PushAllowedBy == "") != (len(job.PushAllowed) == 0):
 		return fmt.Sprintf("%q allowed a push with the findings %q", job.PushAllowedBy, job.PushAllowed)
+	case job.UnansweredSince != nil && (job.State != working || job.HoldsPlace):
+		return fmt.Sprintf("a %s job that holds a place: %v waits for the files of its repository", job.State, job.HoldsPlace)
 	case job.Replied && !inTurn(job):
 		return fmt.Sprintf("a reply waits on a %s job", job.State)
 	}
@@ -658,7 +664,7 @@ func continuesResumption(s step) bool {
 		return false
 	}
 	switch e := s.event.(type) {
-	case jobs.RunStarted, jobs.FilesRead:
+	case jobs.RunStarted, jobs.FilesRead, jobs.FilesUnanswered:
 		return true
 	case jobs.Reply:
 		return inTurn(s.from.job)
@@ -735,6 +741,9 @@ func endsActiveWork(s step) string {
 	}
 	if job.RetryAt != nil && !steward {
 		left = append(left, "a retry waiting on its backoff")
+	}
+	if job.UnansweredSince != nil {
+		left = append(left, "a wait for the files of its repository")
 	}
 	var step, checkpoint string
 	if e, ok := s.event.(jobs.RunAgain); ok {
@@ -923,14 +932,13 @@ func rerunsShipping(s step) bool {
 	return s.err == nil && isRerun(s) && s.from.job.Shipping != "" && s.from.job.MergeGateDecision != ""
 }
 
-// shape reduces each time to whether it is set. Decide reads the clock only to time a gate out,
-// and the gate's move picks its own time. The agreement counts are left out: they only grow, and
-// Decide never reads them. The hash of the files is left out too: keepsFiles tries each step with one.
+// shape reduces each time to whether it is set. Decide reads the clock only to time a gate or the
+// wait for the files out, and their moves pick their own time. The agreement counts are left out:
+// they only grow, and Decide never reads them. No job here has files: keepsFiles tries each step with some.
 func shape(n node) string {
 	var b strings.Builder
 	job := n.job
 	job.Agreement = jobs.Agreement{}
-	job.RepositoryFiles = ""
 	if gate := job.Gate; gate != nil {
 		job.Gate = &jobs.Gate{Run: gate.Run, Step: gate.Step, Message: gate.Message, Details: gate.Details, WaitingSince: gate.WaitingSince, TimeoutAt: gate.TimeoutAt}
 	}

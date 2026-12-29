@@ -81,6 +81,12 @@ type CandidateUnread struct{}
 
 type RepositoryFilesUnread struct{}
 
+// NoForgeAnswer is the wait of a job whose first run needs files that the forge does not send.
+type NoForgeAnswer struct {
+	Repo    string
+	FailsAt time.Time
+}
+
 func (NoRunnerOnline) waitReason()        {}
 func (RunnerLacks) waitReason()           {}
 func (ProjectCap) waitReason()            {}
@@ -89,6 +95,7 @@ func (RetryBackoff) waitReason()          {}
 func (UsageLimit) waitReason()            {}
 func (CandidateUnread) waitReason()       {}
 func (RepositoryFilesUnread) waitReason() {}
+func (NoForgeAnswer) waitReason()         {}
 
 func (NoRunnerOnline) String() string { return "no runner was online" }
 func (r RunnerLacks) String() string  { return "no online runner has " + r.Needs.String() }
@@ -98,6 +105,9 @@ func (CandidateUnread) String() string {
 }
 func (RepositoryFilesUnread) String() string {
 	return "the files that it took from its repository could not be read"
+}
+func (n NoForgeAnswer) String() string {
+	return "the forge does not send the .tsune/ of " + n.Repo + ", and Tsune tries again until " + n.FailsAt.UTC().Format(time.RFC3339)
 }
 func (r RetryBackoff) String() string {
 	return "it waits to retry until " + r.At.UTC().Format(time.RFC3339)
@@ -122,6 +132,9 @@ func (e *Engine) Wait(ctx context.Context, job record.Job) (Wait, error) {
 			return Wait{Reasons: []WaitReason{UsageLimit{Harness: limit.Harness, At: *job.RetryAt}}}, nil
 		}
 		return Wait{Reasons: []WaitReason{RetryBackoff{At: *job.RetryAt}}}, nil
+	}
+	if at := job.FilesFailAt(); at != nil {
+		return Wait{Reasons: []WaitReason{NoForgeAnswer{Repo: job.Repo, FailsAt: *at}}}, nil
 	}
 	run, queued, err := e.Store.QueuedRunOf(ctx, job.ID)
 	if err != nil || !queued {

@@ -40,6 +40,8 @@ type Store interface {
 	// so the caller uses the job that it returns. seen is the job as the read began with it. A job that changed since then or has
 	// an active run keeps nothing, and the error is jobs.ErrNotWorking or jobs.ErrNoRunDue.
 	KeepRepositoryFiles(ctx context.Context, seen record.Job, files record.Snapshot, commit string) (record.Job, error)
+	// FilesUnanswered takes seen as KeepRepositoryFiles does. A job that changed since then stays as it is, with no error.
+	FilesUnanswered(ctx context.Context, seen record.Job, reason string) error
 	QueuedRunOf(ctx context.Context, jobID string) (record.Run, bool, error)
 	Queue(ctx context.Context, harnesses []string) ([]record.QueuedRun, error)
 	WaitsForPlace(ctx context.Context, job record.Job, caps record.ProjectCaps) (*record.PlaceWait, error)

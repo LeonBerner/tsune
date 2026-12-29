@@ -307,6 +307,8 @@ func queueWait(wait engine.Wait) *tsunev1.QueueWait {
 			sent.Reason = &tsunev1.WaitReason_CandidateUnread{CandidateUnread: &tsunev1.CandidateUnread{}}
 		case engine.RepositoryFilesUnread:
 			sent.Reason = &tsunev1.WaitReason_RepositoryFilesUnread{RepositoryFilesUnread: &tsunev1.RepositoryFilesUnread{}}
+		case engine.NoForgeAnswer:
+			sent.Reason = &tsunev1.WaitReason_NoForgeAnswer{NoForgeAnswer: &tsunev1.NoForgeAnswer{Repository: reason.Repo, FailsAt: timestamp(reason.FailsAt)}}
 		}
 		message.Reasons = append(message.Reasons, sent)
 	}

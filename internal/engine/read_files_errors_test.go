@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LeonBerner/tsune/internal/engine"
 	"github.com/LeonBerner/tsune/internal/fakegh"
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/forge/forgetest"
@@ -57,13 +58,8 @@ func TestAnErrorOfTheForgeFailsTheJobWithItsReason(t *testing.T) {
 		err  error
 		says string
 	}{
-		"no right":          {forge.Classify(forge.Permanent, because("Resource not accessible by integration")), "access"},
-		"not there":         {forge.Classify(forge.NotFound, because("The target couldn't be found")), "found"},
-		"a server error":    {forge.Classify(forge.Transient, because("bad gateway")), "answer"},
-		"too many requests": {forge.Classify(forge.RateLimited, because("API rate limit exceeded")), "requests"},
-		"a timeout":         {forge.Classify(forge.Transient, fmt.Errorf("%w: %w", because("read"), context.DeadlineExceeded)), "answer"},
-		"a plain timeout":   {context.DeadlineExceeded, "answer"},
-		"an unknown error":  {because("unexpected end of JSON input"), "answer"},
+		"no right":  {forge.Classify(forge.Permanent, because("Resource not accessible by integration")), "access"},
+		"not there": {forge.Classify(forge.NotFound, because("The target couldn't be found")), "found"},
 	} {
 		for call, what := range map[int]string{1: "Access", 2: "the first Folder", 4: "the last Folder"} {
 			t.Run(name+", of "+what, func(t *testing.T) {
@@ -88,7 +84,7 @@ func TestAnErrorOfTheForgeFailsTheJobWithItsReason(t *testing.T) {
 	}
 }
 
-func TestAJobSaysThatGitHubRefusedTheApp(t *testing.T) {
+func TestARefusalOfTheAppFailsTheJobAndAFailedLoginMakesItWait(t *testing.T) {
 	fakegh.Install(t, "tsune-bot")
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -96,17 +92,19 @@ func TestAJobSaysThatGitHubRefusedTheApp(t *testing.T) {
 	}
 	for name, test := range map[string]struct {
 		status int
-		says   string
+		ends   func(t *testing.T, e *engine.Engine, job record.Job)
 	}{
-		"the App has no access": {http.StatusNotFound, "refused"},
-		"the login failed once": {http.StatusBadGateway, "did not answer"},
+		"the App has no access": {http.StatusNotFound, func(t *testing.T, e *engine.Engine, job record.Job) {
+			stopsSaying(t, e, job, "owner/repo", "refused")
+		}},
+		"the login failed once": {http.StatusBadGateway, triesAgain},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(test.status) }))
 			t.Cleanup(server.Close)
 			e := personEngine(t, workPipeline)
 			setForges(e, forge.Forges{forge.GitHubHost: github.New(githubapp.New(1, key).WithBaseURL(server.URL, server.Client()))})
-			stopsSaying(t, e, newJob(t, e, record.NewJob{}), "owner/repo", test.says)
+			test.ends(t, e, newJob(t, e, record.NewJob{}))
 		})
 	}
 }

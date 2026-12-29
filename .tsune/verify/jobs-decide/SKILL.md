@@ -11,8 +11,9 @@ covers:
   - internal/jobs/events.go
   - internal/jobs/effects.go
   - internal/jobs/retry.go
+  - internal/jobs/files_unanswered.go
   - internal/jobs/usage_limit.go
-sync_commit: 68c11937036fceafb0e20365e7a052f4a5713a2a
+sync_commit: 8966d60d7d5e229add68d8992856553b7756ba28
 ---
 
 # jobs.Decide
@@ -40,6 +41,8 @@ findings they read. If the push guard held no push, or held the push of another 
 event. It also refuses when the checkpoint is not of the run whose push was held.
 
 `Decide` refuses the files of a repository for a job that has files already, and files with no hash.
+A read that the forge does not answer changes nothing for 10 minutes after the first one, and then fails the job.
+`Decide` refuses it for a job that has files.
 
 Every move reaches a well-formed job:
 
@@ -47,6 +50,7 @@ Every move reaches a well-formed job:
 - A live gate names the run that paused at it, and no other gate names a run.
 - Only a working job resumes, waits for a merge gate run or waits to retry.
 - A job that waits for a usage limit waits to retry.
+- Only a working job waits for the files of its repository, and it holds no place meanwhile.
 - Only a job in review waits to merge.
 - Only a job that waits to merge waits for another job's merge.
 - Only a failed job has a held push, and the held push names its run.
@@ -64,9 +68,10 @@ resumes from the step after the gate, from that checkpoint. Once a person sends 
 resumes from the step that the gate goes back to, from the same checkpoint. It never starts from an
 empty workspace.
 
-The job keeps the step and the checkpoint when a runner starts, when a reply arrives and when Tsune
-reads the files of the repository. It keeps them through each retry after a lost runner or a failed run.
-It keeps them until a run settles the turn. No step on the way drops a checkpoint.
+The job keeps the step and the checkpoint when a runner starts and when a reply arrives. It also
+keeps them when Tsune reads the files of the repository, or gets no answer. It keeps them through each
+retry after a lost runner or a failed run. It keeps them until a run settles the turn. No step on the
+way drops a checkpoint.
 
 A usage limit can stop a run that saved a checkpoint. Then the job moves to the step that hit the
 limit, from that run's checkpoint, which holds the work since the gate.
@@ -88,7 +93,7 @@ A rerun happens in three ways:
 
 A rerun leaves nothing of the turn before it live. No merge waits on checks or on another job's
 merge, and no merge gate verdict or merge gate run is left. No gate is open. No retry of the turn
-before counts or waits on its backoff. A wait for a usage limit stays, because no turn resets the
+before counts or waits on its backoff. No wait for the files of the repository goes on. A wait for a usage limit stays, because no turn resets the
 limit.
 
 PR Steward's run waits only on PR Steward's own backoff. A person's rerun starts afresh, unless it
@@ -195,7 +200,7 @@ a waiting reply. Each other event keeps the hash, such as a rerun by PR Steward 
 eval job keeps it through each event.
 
 A job of any state can have a hash or none, so the hash adds nothing to the list of a well-formed job.
-Apart from the read itself, a job with a hash and a job with none take each event in the same way.
+Apart from the reads, a job with a hash and a job with none take each event in the same way.
 
 Harm if broken: the agents and skills of a job change while a person reviews it. Or new work runs with
 old files. Or an eval compares two factories with different files of the repository.
@@ -203,22 +208,23 @@ old files. Or an eval compares two factories with different files of the reposit
 ## Bounds
 
 The search starts from three jobs: a new job, a new automation's job and a new eval job. It tries
-71 events at every step:
+73 events at every step:
 
 - each way a run can end
 - each person's action
 - each look at the pull request and its checks, with stale and busy variants
 - a read of the files of the repository, with a hash and with none
+- a read that the forge does not answer, at once and 10 minutes after the first one
 
-The search runs to a fixed point. It reaches about 59,900 states and 4,195,000 steps in about
-16 seconds.
+The search runs to a fixed point. It reaches about 72,300 states and 5,147,000 steps in about
+17 seconds.
 
 Every run in the search spends nothing, so what a job has spent stays zero, and the states stay
 few. For the same reason, `decide_test.go` covers a person who raises the budget, and the search
 does not.
 
 The search compares states with their times reduced to set or not set. That works because `Decide`
-reads the clock only to time out a gate and to measure the wait for a usage limit. Each of those
+reads the clock only for three waits: a gate, the files of a repository and a usage limit. Each of those
 events picks its own time. The comparison leaves out the agreement counts, because they only grow
 and `Decide` never reads them. It also leaves out how a gate was decided, by whom and why, because
 `Decide` only copies that.
@@ -255,4 +261,4 @@ The search does not cover these things:
 - what the engine says about the commits on the job's branch (`Ending.ApprovalOutdated`,
   `Ending.UnshownCommits` and `Ending.EndUnknown`). `Decide` only keeps it as a flag of the gate and in the text of the job
 - events that arrive at once (the store takes the job's row for each, so they never do)
-- inputs outside the 71 events, such as other gate timeouts or retry policies
+- inputs outside the 73 events, such as other gate timeouts or retry policies

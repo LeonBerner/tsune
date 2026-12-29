@@ -183,12 +183,15 @@ type Job struct {
 	// checks passed and that job did not merge yet. Only a job in review that
 	// waits to merge has it, so the wait holds no runner.
 	AwaitsMerge string `json:"-"`
-	// A job that HoldsPlace keeps its place until it stops working or waiting
-	// at a gate. Its later runs never wait for a place.
+	// HoldsPlace ends when the job stops working or waiting at a gate. It also
+	// ends in a wait for the forge, or of more than an hour for a usage limit.
 	HoldsPlace bool `json:"-"`
 	// RepositoryFiles is the hash of the files of its repository that the job
 	// uses. A job with none reads them at its next run.
 	RepositoryFiles string `json:"-"`
+	// UnansweredSince is when the forge first gave no answer to the read of these
+	// files. Only a working job with no files has it.
+	UnansweredSince *time.Time `json:"-"`
 
 	UpdatedAt time.Time `json:"updated_at"`
 }

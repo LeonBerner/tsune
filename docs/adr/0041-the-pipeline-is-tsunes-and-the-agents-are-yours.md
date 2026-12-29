@@ -1,7 +1,6 @@
 # 0041: The pipeline is Tsune's, and the agents are yours
 
-*   **Status:** Accepted, and in work.
-    [What does not exist yet](#what-does-not-exist-yet) compares it with the program of today
+*   **Status:** Accepted, and in work
 *   **Date:** 2026-12-28
 *   **Epic:** [#1054](https://github.com/LeonBerner/tsune/issues/1054)
 
@@ -234,14 +233,6 @@ Tsune reads the folders for each job.
 
 No other such file can fail a job, because the repository of a team can have files for several people. If the job failed,
 each of them would have to add pipelines that they do not use, or repair files that they do not use.
-
-### What does not exist yet
-
-The program of today differs from the decision in this point. The row goes when its part is built:
-
-| Point | Today |
-| --- | --- |
-| The forge does not answer | The job fails at once, and says that the forge did not answer. It does not try again |
 
 ## Alternatives
 

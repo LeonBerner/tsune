@@ -68,6 +68,7 @@ func (j Job) newTurn() Job {
 	if j.UsageLimit == nil {
 		j.RetryAt = nil
 	}
+	j.UnansweredSince = nil
 	return j
 }
 

@@ -3,6 +3,7 @@ package jobs_test
 import (
 	"fmt"
 	"reflect"
+	"time"
 
 	"github.com/LeonBerner/tsune/internal/jobs"
 )
@@ -16,6 +17,29 @@ var repositoryFilesMoves = []move{
 	{"Tsune reads the files of the repository and gives no hash", always(func(jobs.Job) jobs.Event {
 		return jobs.FilesRead{Commit: "tip"}
 	})},
+	{"the forge gives no answer about the files", always(func(jobs.Job) jobs.Event { return silence })},
+	{"the forge gives no answer about the files for 10 minutes", func(job jobs.Job, now time.Time) (jobs.Event, time.Time) {
+		if job.UnansweredSince == nil {
+			return nil, now
+		}
+		return silence, job.UnansweredSince.Add(10 * time.Minute)
+	}},
+}
+
+var silence = jobs.FilesUnanswered{Reason: "The forge did not answer."}
+
+func waitedLongEnough(job jobs.Job, now time.Time) bool {
+	return job.UnansweredSince != nil && !now.Before(job.UnansweredSince.Add(10*time.Minute))
+}
+
+func mustRefuseSilence(job jobs.Job, now time.Time) string {
+	switch {
+	case job.RepositoryFiles != "":
+		return "while it has files"
+	case job.UnansweredSince != nil && !waitedLongEnough(job, now):
+		return "before 10 minutes are over"
+	}
+	return ""
 }
 
 func mustRefuseFiles(job jobs.Job, e jobs.FilesRead) string {
@@ -28,9 +52,9 @@ func mustRefuseFiles(job jobs.Job, e jobs.FilesRead) string {
 	return ""
 }
 
-// withFiles is the step again for a job that has files. The search itself only has jobs with none: see shape.
+// withFiles is the step again for a job that has files, which waits for none. The search itself only has jobs with none.
 func withFiles(s step) step {
-	s.from.job.RepositoryFiles = filesHash
+	s.from.job.RepositoryFiles, s.from.job.UnansweredSince = filesHash, nil
 	s.next, s.effects, s.err = jobs.Decide(s.from.job, s.event, s.now)
 	return s
 }
@@ -40,6 +64,12 @@ func keepsFiles(s step) string {
 	if read, ok := s.event.(jobs.FilesRead); ok {
 		if s.err == nil && s.next.RepositoryFiles != read.Hash {
 			return fmt.Sprintf("%q left a job with the files %q, not %q", s.event, s.next.RepositoryFiles, read.Hash)
+		}
+		return legalStep(held)
+	}
+	if _, ok := s.event.(jobs.FilesUnanswered); ok {
+		if s.from.job.State == working && (s.next.State == failed) != waitedLongEnough(s.from.job, s.now) {
+			return fmt.Sprintf("%q left a %s job that waits since %v at %v", s.event, s.next.State, s.from.job.UnansweredSince, s.now)
 		}
 		return legalStep(held)
 	}
@@ -53,7 +83,7 @@ func keepsFiles(s step) string {
 	case held.next.RepositoryFiles != want:
 		return fmt.Sprintf("%q left a job with the files %q, not %q", s.event, held.next.RepositoryFiles, want)
 	}
-	held.next.RepositoryFiles = ""
+	held.next.RepositoryFiles, s.next.UnansweredSince = "", nil
 	if !reflect.DeepEqual(held.next, s.next) || !reflect.DeepEqual(held.effects, s.effects) || !reflect.DeepEqual(held.err, s.err) {
 		return fmt.Sprintf("%q does something else to a job because it has files", s.event)
 	}

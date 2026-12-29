@@ -57,6 +57,7 @@ func TestShowSaysHowAJobStands(t *testing.T) {
 		"each runner is busy":     {stateQueued, inWorking, waitsFor(&tsunev1.WaitReason{Reason: &tsunev1.WaitReason_RunnersBusy{RunnersBusy: &tsunev1.RunnersBusy{Runners: []string{"build-a", "build-b"}}}}), []string{"busy", "build-a", "build-b"}},
 		"it tries again":          {stateQueued, inWorking, waitsFor(&tsunev1.WaitReason{Reason: &tsunev1.WaitReason_RetryBackoff{RetryBackoff: &tsunev1.RetryBackoff{RetryAt: later}}}), []string{"2026-12-02T14:00:00Z"}},
 		"the candidate is unread": {stateQueued, inWorking, waitsFor(&tsunev1.WaitReason{Reason: &tsunev1.WaitReason_CandidateUnread{CandidateUnread: &tsunev1.CandidateUnread{}}}), []string{"candidate"}},
+		"the forge is silent":     {stateQueued, inWorking, waitsFor(&tsunev1.WaitReason{Reason: &tsunev1.WaitReason_NoForgeAnswer{NoForgeAnswer: &tsunev1.NoForgeAnswer{Repository: "owner/repo", FailsAt: later}}}), []string{"queued", "forge", "owner/repo", "tries again until 2026-12-02T14:00:00Z", "fails"}},
 		"a usage limit":           {stateQueued, inWorking, waitsFor(&tsunev1.WaitReason{Reason: &tsunev1.WaitReason_UsageLimit{UsageLimit: &tsunev1.UsageLimit{Harness: "Claude Code", RetryAt: later}}}), []string{"Claude Code", "usage limit", "2026-12-02T14:00:00Z"}},
 		"running": {stateRunning, inWorking, func(page *tsunev1.GetJobResponse) {
 			page.Runs = []*tsunev1.Run{runIn(firstRun, tsunev1.RunState_RUN_STATE_FAILED), runIn(lastRun, tsunev1.RunState_RUN_STATE_RUNNING)}

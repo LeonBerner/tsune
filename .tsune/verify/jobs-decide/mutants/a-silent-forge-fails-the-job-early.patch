@@ -1,0 +1,19 @@
+Breaks: the second read that the forge does not answer fails the job at once, and not after 10 minutes.
+Expect: a working job took "repository files unanswered" before 10 minutes are over
+
+diff --git a/internal/jobs/decide.go b/internal/jobs/decide.go
+--- a/internal/jobs/decide.go
++++ b/internal/jobs/decide.go
+@@ -187,10 +187,10 @@ func transition(job Job, event Event, now time.Time) (Job, []Effect, error) {
+ 		return next, nil, nil
+ 
+ 	case FilesUnanswered:
+-		switch failsAt := job.FilesFailAt(); {
++		switch {
+ 		case job.State != Working:
+ 			return illegal(ErrNotWorking)
+-		case job.RepositoryFiles != "", failsAt != nil && now.Before(*failsAt):
++		case job.RepositoryFiles != "":
+ 			return illegal(ErrNoChange)
+ 		}
+ 		next, effects := filesUnanswered(job, event, now)

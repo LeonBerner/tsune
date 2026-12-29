@@ -44,6 +44,7 @@ const (
 	StewardRequeued Type = "steward.requeued"
 	PRCommented     Type = "pr.commented"
 	RepoFilesRead   Type = "repository_files.read"
+	RepoUnanswered  Type = "repository_files.unanswered"
 )
 
 // Version is the body's current version, which is stored beside it.
@@ -303,6 +304,17 @@ type FilesRead struct {
 	Hash   string `json:"hash"`
 	Commit string `json:"commit"`
 }
+
+// FilesUnanswered is a read of these files that got no answer from the forge. Tsune tries again until FailsAt. An event with
+// no FailsAt is the last try, and the job failed.
+type FilesUnanswered struct {
+	Move
+	Reason  string     `json:"reason"`
+	FailsAt *time.Time `json:"fails_at,omitempty"`
+}
+
+func (FilesUnanswered) Type() Type   { return RepoUnanswered }
+func (FilesUnanswered) Version() int { return 1 }
 
 func (Commented) Type() Type   { return PRCommented }
 func (FilesRead) Type() Type   { return RepoFilesRead }

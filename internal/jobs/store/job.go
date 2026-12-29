@@ -158,6 +158,7 @@ func toJob(row jobRow, err error) (record.Job, error) {
 			HoldsPlace:          row.HoldsPlace != 0,
 			Replied:             row.Replied != 0,
 			RepositoryFiles:     row.RepositoryFiles,
+			UnansweredSince:     database.ParseTime(row.UnansweredSince),
 			UpdatedAt:           *database.ParseTime(some(row.UpdatedAt)),
 		},
 	}
@@ -327,6 +328,7 @@ func saveJob(ctx context.Context, q queries, id string, job jobs.Job) error {
 		Replied:             flag(job.Replied),
 		ActsFor:             string(job.ActsFor),
 		RepositoryFiles:     job.RepositoryFiles,
+		UnansweredSince:     nullStamp(job.UnansweredSince),
 		UpdatedAt:           database.Stamp(job.UpdatedAt),
 		ID:                  id,
 	})
