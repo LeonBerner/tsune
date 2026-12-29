@@ -216,8 +216,7 @@ The program of today differs from the decision in these points. A row goes when 
 
 | Point | Today |
 | --- | --- |
-| `work:` in a pipeline | The loader refuses the key |
-| Agents, skills and pipelines in `.tsune/` | Tsune does not read them. The store can keep them with a job |
+| Agents, skills and pipelines in `.tsune/` | Tsune does not read them. The store can keep them with a job, and `internal/factory` can fill the work part with them, but no job uses this |
 
 ## Alternatives
 
