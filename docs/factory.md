@@ -299,7 +299,8 @@ Tsune cannot see each secret. It does not find:
 
 - a secret that no setting names, such as a key that you put in `scripts/`
 - a hard link in the factory to a file with a secret
-- a relative path or a shell line in `private_key_command`
+- a relative path or a shell line in `private_key_command`, or a word with two `=`, such as `-o=key=/home/me/app.pem`
+- a file that changes between the check and the read. Only somebody who can write in the directory can do this
 - a path in `sandbox.deny`. It closes the file to steps, but each run still gets a file that is in the factory
 - a path in a `runner.yaml` that does not load, or that changed after the start. A restart finds it
 - a path that only the running Tsune uses, for `tsune setup check` and `tsune eval start`. They read `config.yaml` as it is
