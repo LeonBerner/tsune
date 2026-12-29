@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/LeonBerner/tsune/internal/forge"
@@ -85,9 +84,7 @@ func cloneFolder(ctx context.Context, clone, folder string) (map[string][]byte, 
 // gitNames gives the submodules, which can be empty folders on the disk, and what no commit would have.
 func gitNames(ctx context.Context, clone, folder string) (submodules, ignored map[string]bool, err error) {
 	git := gitClone{directory: clone}
-	// safe.bareRepository is a second wall, so that no file in .tsune/ makes Git take a folder for a repository.
-	safe := []string{"-c", "safe.bareRepository=explicit", "ls-files", "-z"}
-	staged, err := git.git(ctx, append(slices.Clone(safe), "--stage", "--", folder)...)
+	staged, err := git.git(ctx, "ls-files", "-z", "--stage", "--", folder)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -97,7 +94,7 @@ func gitNames(ctx context.Context, clone, folder string) (submodules, ignored ma
 			submodules[name] = true
 		}
 	}
-	left, err := git.git(ctx, append(slices.Clone(safe), "--others", "--ignored", "--exclude-standard", "--directory", "--", folder)...)
+	left, err := git.git(ctx, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", folder)
 	for name := range strings.SplitSeq(left, "\x00") {
 		ignored[strings.TrimSuffix(name, "/")] = true
 	}

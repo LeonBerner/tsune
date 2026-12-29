@@ -111,9 +111,13 @@ func (c gitClone) git(ctx context.Context, args ...string) (string, error) {
 		defer closeGit()
 		stderr, err = git.Run(ctx, &out, args...)
 	} else {
+		root, findErr := cloneAround(c.directory)
+		if findErr != nil {
+			return "", findErr
+		}
 		var said bytes.Buffer
-		// A person runs this in a clone of their own, so its settings count.
-		command := exec.CommandContext(ctx, "git", append([]string{"-C", c.directory}, args...)...)
+		// The settings in .git are the person's own, so they count, but no file of the repository can give a setting.
+		command := exec.CommandContext(ctx, "git", append([]string{"-C", root, "-c", "safe.bareRepository=explicit"}, args...)...)
 		command.Stdout, command.Stderr = &out, &said
 		err = command.Run()
 		stderr = said.String()
@@ -129,6 +133,15 @@ func (c gitClone) git(ctx context.Context, args ...string) (string, error) {
 		return "", &failure{kind: kind, err: errors.New(strings.TrimSpace(stderr + " " + err.Error()))}
 	}
 	return out.String(), nil
+}
+
+// path names file for git, which runs at the root of the clone.
+func (c gitClone) path(file string) (string, error) {
+	if inStep() {
+		return filepath.Abs(filepath.Join(c.directory, file))
+	}
+	directory, err := withoutLinks(c.directory)
+	return filepath.Join(directory, file), err
 }
 
 // blamedLines are lines in a row that one commit wrote last. The commit is
@@ -152,13 +165,11 @@ func blameFile(ctx context.Context, clone gitClone, file string, ranges []string
 	for _, lines := range ranges {
 		args = append(args, "-L"+lines)
 	}
-	if inStep() {
-		// The git of a step runs at the top of the repository.
-		if file, err = filepath.Abs(filepath.Join(clone.directory, file)); err != nil {
-			return nil, err
-		}
+	path, err := clone.path(file)
+	if err != nil {
+		return nil, err
 	}
-	out, err := clone.git(ctx, append(args, "--", file)...)
+	out, err := clone.git(ctx, append(args, "--", path)...)
 	if err != nil {
 		return nil, fmt.Errorf("git blame: %w", err)
 	}
