@@ -30,7 +30,7 @@ for, edit its prompt.
 A separate review step finds the most when a different model family reviews the change than
 the one that wrote it. [`cross-model-review.yaml`](../examples/pipelines/cross-model-review.yaml)
 adds such a step. If Codex or agy is on your runners, set `harness: codex` or `harness: agy` on
-the `review` step or in `agents/review.md`.
+the `review` step.
 
 ## Set the effort and an advisor
 
@@ -117,27 +117,57 @@ Tsune never signs an agent in. An agent that needs a sign-in fails the step with
 ## Use our way of working
 
 The built-in agents do not say how to plan, test or design, because that is your choice and the choice of the
-repository. The template [`templates/playbooks/`](../templates/playbooks) has our own way of working:
+repository. The template [`templates/playbooks/`](../templates/playbooks) has our own way of working. The `tsune`
+program does not hold it, so you copy it:
 
-- Its `implement` agent follows the [router](#how-agents-use-skills) and a playbook, makes one commit for each
-  piece of a plan, and reads its own diff.
-- Its `publish` agent also shows the pieces of the plan and the verdict of a review in the pull request.
-- Its `default` pipeline is the built-in one, but the step `implement` names the skill `core`.
-
-1. In the [factory directory](factory.md), which is normally `~/.tsune`, copy the template. `<source>` is a checkout of
-   the Tsune repository, and `-n` keeps each file that you already have. If it keeps one, `cp` can end with exit code 1:
+1. If `~/.tsune` has links, look at them first, such as with `find ~/.tsune -type l`. Some versions of `cp` write new
+   files to the place that a link leads to, and others print an error.
+2. Run this command. It needs the network and `git`:
 
    ```sh
-   cp -Rn <source>/templates/playbooks/. .
+   new=$(mktemp -d)
+   git clone -q --depth 1 https://github.com/LeonBerner/tsune "$new" &&
+     mkdir -p -m 700 ~/.tsune &&
+     cp -Rnv "$new/templates/playbooks/." ~/.tsune
+   rm -rf "$new"
    ```
 
-2. If you already have `agents/implement.md` or `agents/publish.md`, put the prompt of the template under your own
-   front matter. The copy keeps your file, and a prompt that does not name `core` does not follow it.
-3. If you have pipelines of your own with a step that starts `implement`, add `skills: [core]` to that step.
+3. If you already have your own `agents/implement.md` or `agents/publish.md`, the command keeps it. Put the prompt of
+   the template under your own front matter. A prompt that does not name `core` does not follow it.
+4. If you have pipelines of your own with a step that starts `implement`, add `skills: [core]` to that step.
    A pipeline that inherits the step from `default` needs no change.
-4. Run `tsune setup check`, then `tsune reload`.
+5. Run `tsune setup check`, then `tsune reload`.
 
-The copies are then your files, so an update of Tsune does not change them.
+The command never replaces a file of yours, also not through a link. It prints a line with `->` for each file that it
+copies, so a file without such a line was there before. On macOS, it also prints `not overwritten` for that file. On
+Linux, `cp` can print a warning about `-n`, which is harmless.
+
+If the clone fails, the command copies nothing. If `cp` stops in the middle of a file, a second run keeps the broken
+file, so delete that file and run the command again.
+
+In two cases, change the command first:
+
+- **A released version of Tsune.** Add `--branch v<version>` after `--depth 1`, with the version that `tsune version`
+  prints. The template then fits your program. No release exists yet.
+- **Another [factory directory](factory.md#a-directory-that-you-name).** Put it in place of `~/.tsune` in both lines.
+
+The template has these parts:
+
+| Part | What it does |
+| --- | --- |
+| `skills/core/` | The [router](#how-agents-use-skills), with its playbooks and principles |
+| `agents/implement.md` | Replaces the built-in agent. It follows the router and a playbook, makes one commit for each piece of a plan, and reads its own diff |
+| `agents/publish.md` | Replaces the built-in agent. It also shows the pieces of the plan and the verdict of a review in the pull request |
+| `pipelines/default.yaml` | The built-in pipeline, but the step `implement` names the skill `core` |
+| `agents/review.md` | For review pipelines that you add, such as `cross-model-review.yaml`. It reviews the branch in the review mode of the router, without changes, and runs the checks. It writes `review.json`: a verdict of `accepted`, `revision_needed` or `human_decision_needed`, and findings marked unambiguous or not. A repeat review checks what [earlier reviews](pr-steward.md#repeat-reviews) found |
+| `agents/revise.md` | For review pipelines that you add. It fixes the unambiguous findings and marks them addressed, or gives a reason for each one it leaves |
+| `scripts/review.sh` | Runs `review`, and fails if it writes no verdict |
+| `scripts/revise.sh` | Runs `revise` only when the verdict is `revision_needed`, and then runs `review` again |
+
+A pipeline that names an agent or a skill of the template does not load without it. The error names what is missing,
+such as `agent "review" is not in agents/`.
+
+The copies are your files, so an update of Tsune does not change them.
 
 ## Agent file fields
 
@@ -174,14 +204,12 @@ Each harness must be installed and signed in on the runner.
 ## Shipped agents
 
 These agents are built into the `tsune` program. To change one, copy it into the factory with
-[`tsune setup eject`](factory.md#change-a-built-in-file), such as `tsune setup eject agents/review.md`.
+[`tsune setup eject`](factory.md#change-a-built-in-file), such as `tsune setup eject agents/publish.md`.
 
 | Agent | What it does |
 | --- | --- |
 | `implement` | Does what the request asks for, runs the checks of the repository and commits. It names no skill. If the request is not clear enough to start, or wants an answer, it changes nothing and writes `result.md`. For a change that a person sees, it writes [`screenshots.json`](step-reference.md#screenshots). It never pushes, opens a pull request or merges |
 | `fix-checks` | Fixes the [repository checks](checks.md#repository-checks) that failed, from their output in `checks.json`, and commits. `scripts/check.sh` runs it at most once, and only when a check failed. The script then runs the checks again |
-| `review` | For review pipelines that you add, such as `cross-model-review.yaml`. It reviews the branch in the review mode of the router, without changes, and runs the checks. It writes `review.json`: a verdict of `accepted`, `revision_needed` or `human_decision_needed`, and findings marked unambiguous or not. A repeat review checks what [earlier reviews](pr-steward.md#repeat-reviews) found |
-| `revise` | For review pipelines that you add. It fixes the unambiguous findings and marks them addressed, or gives a reason for each one it leaves. `scripts/revise.sh` runs it only when the verdict is `revision_needed`, and then runs `review` again |
 | `publish` | Writes the title of the pull request to `pr-title.txt`, in the form the repository asks for. It writes the body to `pr-body.md`: a summary, testing, what nobody checked, and assumptions. Its token only reads. [The publish step](#the-publish-step) says what the script around it does |
 | `merge-gate` | Judges the final diff against `.tsune/merge-policy.md` of the default branch, or `prompts/merge-policy.md` when that branch has none. It changes no file and has no forge credentials. It writes `merge-gate.json`: `approve` with `low` risk, or `human_review`. `scripts/merge-gate.sh` gets the commits to compare from the forge. It skips a branch whose review was not accepted, or with no commits beyond the base branch |
 
@@ -282,23 +310,21 @@ recorded usage look the same either way.
 
 ### How agents use skills
 
-Tsune has a built-in skill, `core`. The built-in pipeline names no skill, so `core` has no effect until a step
-of yours names it. [Our template](#use-our-way-of-working) does. `core` is the router: it sends the agent to a
-playbook for the kind of work, and to the principles that apply. A file in `~/.tsune/skills/core/` replaces the built-in file with the same path,
-and the other files of the skill stay the [built-in ones](factory.md#the-built-in-files-and-the-directory).
+Tsune has no built-in skill, and the built-in pipeline names none. [Our template](#use-our-way-of-working) has one,
+`core`. It is the router: it sends the agent to a playbook for the kind of work, and to the principles that apply.
 
 The playbooks of the router cover work inside a step: bug fix, feature, refactoring,
 performance, investigation, frontend, formal verification and writing a skill. Work that
 pipeline steps do, such as a push or a merge, has no playbook. The `implement` agent
-of the template follows the router and a playbook. The built-in `review` agent follows the review mode of the
+of the template follows the router and a playbook. Its `review` agent follows the review mode of the
 router. A step that starts one of these two agents must name `core`.
 
-No built-in step gives the router to the `merge-gate` and `publish` agents. The merge gate reads untrusted
+No step of the template gives the router to the `merge-gate` and `publish` agents. The merge gate reads untrusted
 input, and its narrow prompt is part of its safety.
 
 The skills come from two places:
 
-- **The factory.** A step names built-in skills and those in `~/.tsune/skills/`, with `skills:`. `tsune agent`
+- **The factory.** A step names skills in `~/.tsune/skills/`, with `skills:`. `tsune agent`
   puts the full `SKILL.md` of each one in the system prompt, after `prompts/rules.md`, with the path of its
   folder. The agent opens the other files of the skill there when it needs them.
 - **The home repository.** When the project has a

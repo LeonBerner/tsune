@@ -1,12 +1,12 @@
 """Measures whether the core router skill earns its place, from one command.
 
-It lays a factory over the built-in files, builds variants of the result in a temporary directory,
-starts one eval of each over the same past jobs, and compares them with `tsune eval compare --wait`:
+It lays a factory, such as templates/playbooks, over the built-in files, builds variants in a temporary
+directory, starts one eval of each over the same past jobs, and compares them with
+`tsune eval compare --wait`:
 
   router      the built-in files with the factory over them, as tsune lays them
-  implement   agents/implement.md with the prompt from before the router, kept beside this script,
-              and no skill in the steps that start it
-  baseline    that prompt, no skills/ folder at all, and no step that names a skill
+  baseline    the same with no skills/ folder, and no step that names a skill
+  built-in    only the built-in files, with nothing of the factory
 
 With --prune it adds one variant for each principle file in skills/core/references/principles:
 the router without that file, and without every table row or sentence that links to it, so the
@@ -41,8 +41,6 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 BUILT_IN = HERE.parent / "examples/factory"
 FACTORY_NAMES = ("agents", "automations", "pipelines", "prices.yaml", "prompts", "scripts", "skills")
-NO_ROUTER_PROMPT = HERE / "implement-without-router.txt"
-IMPLEMENT = pathlib.Path("agents/implement.md")
 CORE = pathlib.Path("skills/core")
 PRINCIPLES = CORE / "references/principles"
 
@@ -70,23 +68,6 @@ class Variant:
         self.name, self.about = name, about
 
 
-def front_matter(text):
-    """Splits a Markdown file into its front matter, fences included, and its body."""
-    if text.startswith("---\n"):
-        end = text.find("\n---\n", 4)
-        if end != -1:
-            return text[: end + 5], text[end + 5 :]
-    return "", text
-
-
-def without_router(factory):
-    """Gives agents/implement.md the prompt from before the router, under its own front matter,
-    so its harness and model stay what the factory says."""
-    path = factory / IMPLEMENT
-    head, _ = front_matter(path.read_text(encoding="utf-8"))
-    path.write_text(head + NO_ROUTER_PROMPT.read_text(encoding="utf-8"), encoding="utf-8")
-
-
 def split_steps(text):
     """Splits the text of a pipeline into what is before its steps, each step, and what is after them."""
     steps = STEPS.search(text)
@@ -101,12 +82,12 @@ def split_steps(text):
     return text[: starts[0]], [text[a:b] for a, b in zip(starts, [*starts[1:], stop])], text[stop:]
 
 
-def without_skills(factory, only=re.compile("")):
-    """Takes the skills: list out of each step that matches only, in each pipeline."""
+def without_skills(factory):
+    """Takes the skills/ folder out, and the skills: list of each step in each pipeline."""
+    shutil.rmtree(factory / "skills")
     for path in sorted((factory / "pipelines").glob("*.yaml")):
         before, steps, after = split_steps(path.read_text(encoding="utf-8"))
-        steps = [SKILLS_KEY.sub("", step) if only.search(step) else step for step in steps]
-        path.write_text(before + "".join(steps) + after, encoding="utf-8")
+        path.write_text(before + "".join(SKILLS_KEY.sub("", step) for step in steps) + after, encoding="utf-8")
 
 
 def follows_router(factory):
@@ -212,15 +193,29 @@ def check(tsune, factory):
         command = [tsune, "eval", "start", "--dry-run", "--factory", str(factory)]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if result.returncode != 0:
-        problem = result.stderr.strip()
+        problem = result.stderr.strip() or f"{tsune} ended with exit code {result.returncode} and no text"
         if settings.is_file():
-            problem = json.loads(problem.splitlines()[-1])["error"]["message"]
+            problem = field(problem.splitlines()[-1], "error", "message") or problem
         raise SystemExit(f"tsune does not load {factory}, so there is nothing to measure:\n{problem}")
     print(result.stderr, end="", file=sys.stderr)
     if settings.is_file():
-        used = pathlib.Path(json.loads(result.stdout)["folder"]).resolve()
+        folder = field(result.stdout, "folder")
+        if folder is None:
+            raise SystemExit(f"{tsune} setup check does not name the factory folder of {settings}. It printed:\n{result.stdout.strip()}")
+        used = pathlib.Path(folder).resolve()
         if used != factory:
             raise SystemExit(f"{settings} names the factory folder {used}: pass --factory {used}")
+
+
+def field(text, *names):
+    """Returns the text at names in a JSON object, or None if there is none."""
+    try:
+        value = json.loads(text)
+        for name in names:
+            value = value[name]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return value if isinstance(value, str) else None
 
 
 def as_tsune_reads(top=None):
@@ -260,7 +255,7 @@ def build(factory, skills, out, with_prune, holdout=None):
             shutil.copytree(skill, router / "skills" / skill.name, ignore=as_tsune_reads())
         about += f", with the skills in {os.path.relpath(skills)}"
     if not (router / CORE / "SKILL.md").is_file():
-        raise SystemExit(f"{factory} has no {CORE}/SKILL.md to measure: pass --skills with the repository's skills folder")
+        raise SystemExit(f"{factory} has no {CORE}/SKILL.md to measure: pass --factory templates/playbooks, or --skills with a folder that has it")
     if not follows_router(router):
         raise SystemExit(f"{factory} has no router to measure: no step that starts the agent implement names core in its skills")
     if holdout:
@@ -268,17 +263,16 @@ def build(factory, skills, out, with_prune, holdout=None):
         about += f", with held-out tests run by {holdout} in {pipelines}"
     variants = [Variant("router", about)]
 
-    implement = out / "implement"
-    shutil.copytree(router, implement)
-    without_router(implement)
-    without_skills(implement, STARTS_IMPLEMENT)
-    variants.append(Variant("implement", f"{IMPLEMENT} without the router"))
-
     baseline = out / "baseline"
-    shutil.copytree(implement, baseline)
-    shutil.rmtree(baseline / "skills")
+    shutil.copytree(router, baseline)
     without_skills(baseline)
-    variants.append(Variant("baseline", f"{IMPLEMENT} without the router, and no skills/"))
+    variants.append(Variant("baseline", "the router variant with no skills/, and no step that names a skill"))
+
+    built_in = out / "built-in"
+    shutil.copytree(BUILT_IN, built_in)
+    if holdout:
+        with_holdout(built_in, holdout)
+    variants.append(Variant("built-in", "only the built-in files, with nothing of the factory"))
 
     if with_prune:
         for principle in sorted(path.name for path in (router / PRINCIPLES).glob("*.md")):
@@ -307,7 +301,7 @@ def run(command, temporary):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--factory", required=True, type=pathlib.Path, help="the factory directory to vary, such as templates/playbooks")
-    parser.add_argument("--skills", type=pathlib.Path, help="a folder of skills to use in place of the factory's own, such as this repository's skills/")
+    parser.add_argument("--skills", type=pathlib.Path, help="a folder of skills to use in place of the factory's own")
     parser.add_argument("--trials", type=int, default=1, help="how many times each eval replays each job, from 1 to 5")
     parser.add_argument("--prune", action="store_true", help="add one variant for each principle, without it")
     parser.add_argument("--holdout-command", metavar="COMMAND", help="run the tests each replayed job added with this command in every variant's merge gate run, such as 'go test ./...'")
@@ -333,7 +327,8 @@ def main(argv=None):
             print(f"\nDry run: {len(variants)} variants load. Without --dry-run, each replays {jobs} in {trials}.")
             return 0
         names = {}
-        for variant in variants:
+        # The control plane can refuse built-in for the pipeline of a job, and then no other eval must run for nothing.
+        for variant in sorted(variants, key=lambda variant: variant.name != "built-in"):
             started = run([args.tsune, "eval", "start", "--factory", str(temporary / variant.name), "--folder-only", "--trials", str(args.trials), *args.job_ids], temporary)
             match = STARTED.search(started)
             if match is None:
@@ -343,7 +338,7 @@ def main(argv=None):
     def column(name):
         return f"{name}={names[name]}"
 
-    run([args.tsune, "eval", "compare", "--wait", column("router"), column("implement"), column("baseline")], temporary)
+    run([args.tsune, "eval", "compare", "--wait", column("router"), column("baseline"), column("built-in")], temporary)
     for name in names:
         if name.startswith("prune-"):
             run([args.tsune, "eval", "compare", "--wait", column("router"), column(name)], temporary)

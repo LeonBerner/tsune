@@ -21,6 +21,8 @@ import (
 	"github.com/LeonBerner/tsune/internal/sandbox"
 )
 
+const namesFactory = "server:\n  factory: factory\n"
+
 func wantRefusedWrite(t *testing.T, code int, stderr string, names ...string) {
 	t.Helper()
 	if code != 2 || strings.Contains(stderr, "runner connecting to") {
@@ -62,6 +64,9 @@ func TestRunnerStartRefusesToLetAStepWriteTheFactory(t *testing.T) {
 		{"a factory that is not there yet", "factory", "factory", nil},
 		{"a folder in the factory", "factory/pipelines", "factory", func(t *testing.T, folder string) { writeConfigFile(t, folder, "factory/"+pipeline, "") }},
 		{"a file in the factory", "factory/" + pipeline, "factory", func(t *testing.T, folder string) { writeConfigFile(t, folder, "factory/"+pipeline, "") }},
+		{"a factory with another name", "ours", "ours", func(t *testing.T, folder string) {
+			writeConfigFile(t, folder, "config.yaml", "server:\n  factory: ours\n")
+		}},
 		{"the folder that the factory links to", "real", "real", func(t *testing.T, folder string) {
 			writeConfigFile(t, folder, "real/"+pipeline, "")
 			linkIn(t, "real", filepath.Join(folder, "factory"))
@@ -73,6 +78,7 @@ func TestRunnerStartRefusesToLetAStepWriteTheFactory(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			folder := newRunnerFolder(t)
+			writeConfigFile(t, folder, "config.yaml", namesFactory)
 			if test.prepare != nil {
 				test.prepare(t, folder)
 			}
@@ -86,6 +92,7 @@ func TestRunnerStartRefusesToLetAStepWriteTheFactory(t *testing.T) {
 	}
 	t.Run("a link to the factory", func(t *testing.T) {
 		folder := newRunnerFolder(t)
+		writeConfigFile(t, folder, "config.yaml", namesFactory)
 		writeConfigFile(t, folder, "factory/"+pipeline, "")
 		linkIn(t, filepath.Join(folder, "factory"), filepath.Join(folder, "to-factory"))
 		path := writeConfigFile(t, folder, "runner.yaml", sandboxedRunnerBody+"  write: [to-factory]\n")
@@ -95,6 +102,25 @@ func TestRunnerStartRefusesToLetAStepWriteTheFactory(t *testing.T) {
 		code := Execute(ctx, []string{"runner", "start", "--config=" + path}, strings.NewReader(""), io.Discard, &stderr, "test")
 		wantRefusedWrite(t, code, stderr.String(), filepath.Join(folder, "factory"))
 	})
+}
+
+func TestARunnerClosesTheFactoryOfAHomeRepositoryWhenItsConfigDoesNotLoad(t *testing.T) {
+	for _, write := range []string{"factory", "factory/pipelines", "home"} {
+		t.Run(write, func(t *testing.T) {
+			folder := newRunnerFolder(t)
+			writeConfigFile(t, folder, "config.yaml", namesFactory+"forges:\n  - {host: git.example.test, kind: forgejo, handle: bot, repositories: [a/b], token_env: OUR_UNSET_TOKEN}\n")
+			linkIn(t, "home/factory", filepath.Join(folder, "factory"))
+			writeConfigFile(t, folder, "home/factory/pipelines/default.yaml", "")
+			warnings, err := warningsAtStart(t, folder, "  write: ["+write+"]\n")
+			if !strings.Contains(strings.Join(warnings, ""), "config.yaml does not load") {
+				t.Fatalf("warnings = %q, want a config.yaml that does not load", warnings)
+			}
+			if err == nil {
+				t.Fatalf("the runner starts with sandbox.write: [%s]", write)
+			}
+			wantAll(t, err.Error(), "sandbox.write", filepath.Join(folder, "home", "factory"), "Name another folder")
+		})
+	}
 }
 
 func TestNoRunnerStartsWhenAStepCouldWriteOrMakeAFactoryFileBesideItsSettings(t *testing.T) {
@@ -112,6 +138,7 @@ func TestNoRunnerStartsWhenAStepCouldWriteOrMakeAFactoryFileBesideItsSettings(t 
 		} {
 			t.Run(name+", "+what, func(t *testing.T) {
 				folder := newRunnerFolder(t)
+				writeConfigFile(t, folder, "config.yaml", namesFactory)
 				if test.prepare != nil {
 					test.prepare(t, folder)
 				}
@@ -147,6 +174,7 @@ func inARun(t *testing.T, folder, settings, script string) (warnings string) {
 
 func TestAStepWithAFolderBesideTheSettingsMakesNoFactoryFileThere(t *testing.T) {
 	folder := newRunnerFolder(t)
+	writeConfigFile(t, folder, "config.yaml", namesFactory)
 	writeConfigFile(t, folder, "cache/file", "")
 	names := append(namesOfTheLoader(t), "factory")
 	var script strings.Builder

@@ -67,8 +67,8 @@ func TestEachCommandThatAHintNamesKeepsTheConfigOfTheCall(t *testing.T) {
 		"a copy of a file that is not built in": {func(*testing.T, string) {},
 			[]string{"setup", "eject", "agents/gone.md"}, []string{"tsune setup show"}},
 		"a copy that is there already": {func(t *testing.T, folder string) {
-			writeConfigFile(t, folder, "agents/review.md", theirAgent)
-		}, []string{"setup", "eject", "agents/review.md"}, []string{"tsune setup diff agents/review.md"}},
+			writeConfigFile(t, folder, "agents/merge-gate.md", theirAgent)
+		}, []string{"setup", "eject", "agents/merge-gate.md"}, []string{"tsune setup diff agents/merge-gate.md"}},
 		"a token for nobody": {func(*testing.T, string) {},
 			[]string{"token", "create", "reader", "--forge-read", "owner/repo", "--for", "ghost"}, []string{"tsune user list"}},
 	} {
@@ -134,11 +134,11 @@ func TestARunnerNamesTheSettingsOfTheServerAndNotItsOwnForANewToken(t *testing.T
 func TestAHintOfSetupKeepsTheFolderOfTheCall(t *testing.T) {
 	folder, configPath := otherFolder(t)
 	candidate := filepath.Join(folder, "candidate")
-	writeConfigFile(t, candidate, "agents/review.md", theirAgent)
+	writeConfigFile(t, candidate, "agents/merge-gate.md", theirAgent)
 	flags := " --dir " + shellWord(candidate) + configFlag(configPath)
 	for command, args := range map[string][]string{
-		"tsune setup diff agents/review.md": {"eject", "agents/review.md"},
-		"tsune setup show":                  {"show", "agents/gone.md"},
+		"tsune setup diff agents/merge-gate.md": {"eject", "agents/merge-gate.md"},
+		"tsune setup show":                      {"show", "agents/gone.md"},
 	} {
 		requireRefusal(t, 2, append(args, "--dir", candidate, "--config", configPath), command+flags)
 	}
@@ -444,7 +444,7 @@ func TestSetupWithoutTheFolderOfTsuneSaysSo(t *testing.T) {
 		wantAbsent(t, folder)
 	}
 	folder := newMachine(t)
-	exitCode, stdout, stderr := setup(t, "eject", "agents/review.md")
+	exitCode, stdout, stderr := setup(t, "eject", "agents/merge-gate.md")
 	if exitCode == 0 || stdout != "" {
 		t.Errorf("eject exits %d, stdout = %q; want a refusal, because only start and init make the folder", exitCode, stdout)
 	}

@@ -117,7 +117,7 @@ func TestNoCommandReadsTheFolderInWhichAPersonStands(t *testing.T) {
 		{"setup", "show"},
 		{"setup", "diff"},
 		{"setup", "check"},
-		{"setup", "eject", "agents/review.md"},
+		{"setup", "eject", "agents/merge-gate.md"},
 		{"eval", "start", "--dry-run"},
 		{"eval", "report", "9c1e"},
 		{"token", "create", "me"},

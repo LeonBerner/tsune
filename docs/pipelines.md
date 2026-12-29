@@ -167,8 +167,9 @@ steps:
     run: revise.sh
 ```
 
-The built-in agents do not know of a plan. The `implement` and `publish` agents of
-[our template](agents-and-skills.md#use-our-way-of-working) read it, so copy the template too. If the
+The built-in agents do not know of a plan, and Tsune has no built-in review. Copy
+[our template](agents-and-skills.md#use-our-way-of-working) too. It has `review.sh`, `revise.sh` and the skill `core`,
+and its `implement` and `publish` agents read the plan. If the
 pieces of the plan have numbers, such as `## T1: Add the field`, `implement` makes one commit for each piece.
 `publish` then lists the pieces in the pull request, so that a person can review it commit by commit.
 
@@ -257,7 +258,7 @@ retry:
 | `name` | Letters, digits, hyphens and underscores, with a letter or a digit first. Unique in the pipeline |
 | `run` | Shell commands. Use `run: \|` for more than one line |
 | `agent` | The name of a file in `agents/`. The step runs `tsune agent <name>` |
-| `skills` | The skills of the step, as a list of folders in `skills/`, such as `[core]`. Each agent that the step starts gets their text. The built-in pipeline names none. A step that starts `review` must name `core`. See [How agents use skills](agents-and-skills.md#how-agents-use-skills) |
+| `skills` | The skills of the step, as a list of folders in `skills/`, such as `[core]`. Each agent that the step starts gets their text. The built-in pipeline names none. A step that starts the `review` agent of [our template](agents-and-skills.md#use-our-way-of-working) must name `core`. See [How agents use skills](agents-and-skills.md#how-agents-use-skills) |
 | `gate` | A question that pauses the job for a person. See [Gates](gates.md) |
 | `trigger` | A pipeline to start as a linked job. See [Linked jobs](linked-jobs.md) |
 | `timeout` | The longest time that this step takes, such as `5m` |

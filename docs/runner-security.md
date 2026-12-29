@@ -167,9 +167,11 @@ The sandbox has these gaps:
   already exists elsewhere stays open. [Limits](sandbox.md#limits) gives this gap, and those on Linux with
   their remedies.
 - **Files of the control plane in other places.** The runner of `tsune start` protects them. A runner that
-  starts on its own does not protect what `config.yaml` names. For it, name a database, a key of a GitHub App or a TLS key
-  outside `state/` in [`sandbox.deny`](sandbox.md#close-a-path-to-every-step). Keep its `server.factory` elsewhere
-  out of `sandbox.write`.
+  starts on its own protects only the folder that `server.factory` names in the `config.yaml` beside its settings.
+  If that `config.yaml` does not load, the runner still protects a folder with the name `factory`, but no other one.
+  For such a runner, name a database, a key of a GitHub App or a TLS key outside `state/` in
+  [`sandbox.deny`](sandbox.md#close-a-path-to-every-step). Keep the factory folder of another `config.yaml` out of
+  `sandbox.write`.
 - **A script for the key of the GitHub App.** The runner of `tsune start` keeps steps from a change to a script in
   `private_key_command` only if the command names it with an absolute path. With another name, or with a runner that
   starts on its own, keep the script out of `sandbox.write`.

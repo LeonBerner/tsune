@@ -80,8 +80,8 @@ func TestADryRunChecksTheCandidateAndStartsNothing(t *testing.T) {
 		code := Execute(t.Context(), []string{"eval", "start", "--dry-run", "--factory", candidate, "--url", "http://127.0.0.1:1", "j_1"}, strings.NewReader(""), &stdout, &stderr, "test")
 		return code, stdout.String() + stderr.String()
 	}
-	if code, out := dryRun(); code != 0 || !strings.Contains(out, "The candidate factory in "+candidate+" loads: ") || !strings.Contains(out, " 6 agents and ") || strings.Contains(out, " 0 files in skills/") || !strings.Contains(out, "Started nothing.") {
-		t.Fatalf("code = %d, output = %q, want the built-in skills counted", code, out)
+	if code, out := dryRun(); code != 0 || !strings.Contains(out, "The candidate factory in "+candidate+" loads: ") || !strings.Contains(out, " 4 agents and 0 files in skills/. Started nothing.") {
+		t.Fatalf("code = %d, output = %q, want the built-in agents and no skill", code, out)
 	}
 	skill := filepath.Join(candidate, "skills", "core")
 	if err := os.MkdirAll(skill, 0o700); err != nil {

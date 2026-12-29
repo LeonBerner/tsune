@@ -8,7 +8,7 @@ import (
 	"github.com/LeonBerner/tsune/internal/factory"
 )
 
-const skillsRoot = "skills"
+const templateRoot = "templates/playbooks/"
 
 var tsuneOnly = []string{"TSUNE_", "factory/"}
 
@@ -16,10 +16,11 @@ func checkSkills(files map[string][]byte) []string {
 	var problems []string
 	skills := map[string]string{}
 	for _, name := range sortedKeys(files) {
-		if !strings.HasPrefix(name, skillsRoot+"/") || skipped(name) {
+		inTemplate, ok := strings.CutPrefix(name, templateRoot)
+		if !ok || !strings.HasPrefix(inTemplate, "skills/") || skipped(name) {
 			continue
 		}
-		skills[name] = string(files[name])
+		skills[inTemplate] = string(files[name])
 		if !isBinary(files[name]) {
 			problems = append(problems, checkPortable(name, string(files[name]))...)
 		}

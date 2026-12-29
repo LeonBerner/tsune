@@ -4,35 +4,17 @@ import (
 	"fmt"
 	"io/fs"
 	"strings"
-	"testing/fstest"
 
-	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	tsuneexamples "github.com/LeonBerner/tsune/examples"
-	tsuneskills "github.com/LeonBerner/tsune/skills"
 )
 
+// Shipped has the built-in factory files.
 func Shipped() fs.FS {
-	starter, err := fs.Sub(tsuneexamples.Files, "factory")
+	files, err := fs.Sub(tsuneexamples.Files, "factory")
 	if err != nil {
 		panic(err)
 	}
-	shipped := fstest.MapFS{}
-	add := func(files fs.FS, prefix string, keep func(path string) bool) {
-		err := fs.WalkDir(files, ".", func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || !keep(prefix+path) {
-				return err
-			}
-			body, err := fs.ReadFile(files, path)
-			shipped[prefix+path] = &fstest.MapFile{Data: body}
-			return err
-		})
-		if err != nil {
-			panic(err)
-		}
-	}
-	add(starter, "", func(string) bool { return true })
-	add(tsuneskills.Files, skillsKind.directory+"/", runnerv1.FilePath.MatchString)
-	return shipped
+	return files
 }
 
 func readShippedFiles(shipped fs.FS) (map[string][]byte, error) {

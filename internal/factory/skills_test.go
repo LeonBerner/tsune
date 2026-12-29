@@ -1,7 +1,6 @@
 package factory
 
 import (
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -196,15 +195,23 @@ func TestParseSkillReadsItsNameAndDescription(t *testing.T) {
 	}
 }
 
-func TestShippedHoldsEachSkillFolderAndNothingBesideIt(t *testing.T) {
-	for _, path := range []string{"pipelines/default.yaml", "skills/core/SKILL.md", "skills/core/playbooks/bug-fix.md", "skills/core/references/principles/fix-root-causes.md"} {
-		if _, err := fs.Stat(Shipped(), path); err != nil {
-			t.Errorf("Shipped() has no %s: %v", path, err)
+func TestTheProgramHoldsNoSkillAndNoAgentThatThePipelineDoesNotStart(t *testing.T) {
+	var got []string
+	if err := fs.WalkDir(Shipped(), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			got = append(got, path)
 		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
-	for _, path := range []string{"skills/README.md", "skills/embed.go"} {
-		if _, err := fs.Stat(Shipped(), path); !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("Shipped() has %s, which is in no skill: %v", path, err)
-		}
+	want := []string{
+		"agents/fix-checks.md", "agents/implement.md", "agents/merge-gate.md", "agents/publish.md",
+		"pipelines/default.yaml",
+		"prompts/merge-policy.md", "prompts/rules.md",
+		"scripts/check.sh", "scripts/checkout.sh", "scripts/merge-gate.sh", "scripts/publish.sh",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the program holds %v, want only %v", got, want)
 	}
 }

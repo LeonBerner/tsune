@@ -293,8 +293,8 @@ Some ways to history after the base commit stay open:
 - A repository that anyone can read, such as a public one, needs no token. The agent can fetch it,
   or read the original's pull request, over whatever network its runner allows.
 - An agent that a `run:` step starts keeps the token. These are the publish agent in `publish.sh`,
-  which opens the pull request with it, and the review and revise agents in `review.sh` and
-  `revise.sh`.
+  which opens the pull request with it, and the agents in `review.sh` and `revise.sh` of
+  [our template](agents-and-skills.md#use-our-way-of-working).
 - Another process of the same OS user can hold the token in its environment. It can also hold the
   placeholder that a local or Docker runner's proxy turns into the token. A step can read that
   where the system allows it, as Linux does through `/proc/<pid>/environ`. Examples are the process

@@ -19,16 +19,13 @@ copy it with [`tsune setup eject`](../docs/factory.md#change-a-built-in-file).
 
 | Path | What it holds |
 | --- | --- |
-| `factory/agents/` | The agents: `implement`, `fix-checks`, `review`, `revise`, `publish`, and `merge-gate`. Each file names its harness (`acp`, `agy`, `claude`, `codex`, or `pi`), an optional model, and the agent's prompt. |
+| `factory/agents/` | The agents: `implement`, `fix-checks`, `publish`, and `merge-gate`. Each file names its harness (`acp`, `agy`, `claude`, `codex`, or `pi`), an optional model, and the agent's prompt. |
 | `factory/prompts/` | Shared prompts: `rules.md` for every agent, and `merge-policy.md` for `merge-gate`. |
 | `factory/scripts/` | Shell scripts that steps find on `PATH`. |
 | `factory/pipelines/default.yaml` | The default pipeline: `checkout`, `implement`, `check`, `publish`, `merge-gate`, and `merge`. |
 
-`default` does not use `review`, `revise` and their scripts. The review pipelines that you add use
-them, such as `pipelines/cross-model-review.yaml`.
-
-These agents name no skill, except `review`. Our own way of working is a template in
-[`templates/playbooks/`](../templates/playbooks). See [Use our way of
+These agents name no skill, and the program holds none. Our own way of working is a template in
+[`templates/playbooks/`](../templates/playbooks), also with the agents for a review. See [Use our way of
 working](../docs/agents-and-skills.md#use-our-way-of-working).
 
 ## Files that you copy by hand

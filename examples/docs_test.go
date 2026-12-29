@@ -15,7 +15,6 @@ import (
 	"github.com/LeonBerner/tsune/internal/config"
 	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/runnerconfig"
-	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
 func repoRoot(t *testing.T) string {
@@ -104,17 +103,12 @@ func TestExampleConfigsAndFactoryLoad(t *testing.T) {
 		if got := slices.Sorted(maps.Keys(loaded.Pipelines)); !slices.Equal(got, []string{"default"}) {
 			t.Errorf("built-in pipelines = %v, want default alone: the others are recipes in examples/pipelines", got)
 		}
-		for _, agent := range []string{"implement", "fix-checks", "review", "revise", "publish", "merge-gate"} {
+		for _, agent := range []string{"implement", "fix-checks", "publish", "merge-gate"} {
 			if _, ok := loaded.Agents[agent]; !ok {
 				t.Fatalf("agent %q missing from examples/factory/agents", agent)
 			}
 		}
-		for _, file := range []string{"first-review.json", contract.ReviewHistoryFile} {
-			if !strings.Contains(loaded.Agents["review"].Prompt, file) {
-				t.Fatalf("agents/review.md never tells the reviewer about %s", file)
-			}
-		}
-		for _, script := range []string{"checkout.sh", "check.sh", "review.sh", "revise.sh", "publish.sh", "merge-gate.sh"} {
+		for _, script := range []string{"checkout.sh", "check.sh", "publish.sh", "merge-gate.sh"} {
 			if _, err := os.Stat(filepath.Join(root, "examples", "factory", "scripts", script)); err != nil {
 				t.Fatalf("script %q missing from examples/factory/scripts: %v", script, err)
 			}

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"regexp"
@@ -14,14 +15,23 @@ import (
 	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
-func gitCommands(t *testing.T, agent, name string) []string {
+func promptOf(t *testing.T, agent string) string {
 	t.Helper()
-	body, err := fs.ReadFile(factory.Shipped(), "agents/"+agent+".md")
+	path := "agents/" + agent + ".md"
+	body, err := fs.ReadFile(factory.Shipped(), path)
+	if errors.Is(err, fs.ErrNotExist) {
+		body, err = os.ReadFile("../../templates/playbooks/" + path)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
+	return string(body)
+}
+
+func gitCommands(t *testing.T, agent, name string) []string {
+	t.Helper()
 	var commands []string
-	for _, found := range regexp.MustCompile("`(git "+name+" [^`]+)`").FindAllStringSubmatch(string(body), -1) {
+	for _, found := range regexp.MustCompile("`(git "+name+" [^`]+)`").FindAllStringSubmatch(promptOf(t, agent), -1) {
 		commands = append(commands, found[1])
 	}
 	return commands
@@ -44,8 +54,8 @@ func TestAnAgentThatDecidesReadsTheWholeDiff(t *testing.T) {
 				}
 			}
 		}
-		if body, err := fs.ReadFile(factory.Shipped(), "agents/"+agent+".md"); err != nil || !strings.Contains(string(body), "If git shows a text file as binary") {
-			t.Errorf("%s.md does not say what a text file is that git shows as binary, err = %v", agent, err)
+		if !strings.Contains(promptOf(t, agent), "If git shows a text file as binary") {
+			t.Errorf("%s.md does not say what a text file is that git shows as binary", agent)
 		}
 	}
 }

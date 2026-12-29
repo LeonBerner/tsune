@@ -185,7 +185,7 @@ MOVES = ("internal/", "api/")
 # every check, so a new kind of file gets too many checks at first and never too few.
 PLACES = (
     ".devcontainer/", ".github/ISSUE_TEMPLATE/", ".github/assets/", ".github/workflows/", ".tsune/", "api/", "cmd/",
-    "deploy/", "examples/", "internal/", "scripts/", "skills/", "templates/", "web/",
+    "deploy/", "examples/", "internal/", "scripts/", "templates/", "web/",
 )
 FILES = {
     ".github/PULL_REQUEST_TEMPLATE.md", ".github/dependabot.yml", ".gitignore", "Justfile", "LICENSE", "buf.gen.yaml",

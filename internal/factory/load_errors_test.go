@@ -549,7 +549,7 @@ func TestABrokenFactoryFailsTheLoad(t *testing.T) {
 		{
 			name:  "skills: a name in place of a list",
 			files: withSkillFiles(map[string]string{"pipelines/default.yaml": "description: Bad.\nsteps:\n  - name: build\n    agent: work\n    skills: tests\n"}),
-			want:  []string{"pipelines/default.yaml: ", "step build: ", "line 5: skills must be a list of names, such as [core]"},
+			want:  []string{"pipelines/default.yaml: ", "step build: ", "line 5: skills must be a list of names, such as [testing]"},
 		},
 		{
 			name:  "skills: no value on a gate",

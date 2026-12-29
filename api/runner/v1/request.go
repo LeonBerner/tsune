@@ -132,7 +132,7 @@ type RunRequest struct {
 	Prompt    string            `json:"prompt"`
 	// Files are the factory's agents, prompts and scripts, and the skills that
 	// a step of the pipeline names. The key is a path that FilePath matches,
-	// such as prompts/plan.md or skills/core/SKILL.md. They are written to the
+	// such as prompts/plan.md or skills/money/SKILL.md. They are written to the
 	// control directory.
 	Files map[string]string `json:"files,omitempty"`
 	// Steps had the key "pipeline_steps" before Step.Skills, so an older Tsune in a

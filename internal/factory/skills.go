@@ -52,7 +52,7 @@ func ParseSkill(body string) (Skill, error) {
 func stepSkills(list *yaml.Node, sources map[string]string) ([]string, error) {
 	var names []*string
 	if err := list.Decode(&names); err != nil {
-		return nil, fmt.Errorf("line %d: skills must be a list of names, such as [core]", list.Line)
+		return nil, fmt.Errorf("line %d: skills must be a list of names, such as [testing]", list.Line)
 	}
 	if names == nil {
 		return nil, errors.New("skills has no value: write skills: [] for none")

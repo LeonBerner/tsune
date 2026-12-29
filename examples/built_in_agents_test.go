@@ -74,7 +74,7 @@ func TestTheBuiltInPipelineHasNoWayOfWorkingOfItsOwn(t *testing.T) {
 	}
 
 	ours := map[string]string{}
-	for path, body := range loaded.Sources {
+	for path, body := range loadPlaybooks(t).Sources {
 		if strings.HasPrefix(path, "skills/core/") {
 			for _, phrase := range phrases(body) {
 				ours[phrase] = path
@@ -84,16 +84,22 @@ func TestTheBuiltInPipelineHasNoWayOfWorkingOfItsOwn(t *testing.T) {
 	if len(ours) == 0 {
 		t.Fatal("found no text of the core skill to compare with")
 	}
-	words := regexp.MustCompile(`(?i)\b(skills?|playbooks?|principles?|router|review mode|evidence scale|plan\.md|pieces?|(first-)?review\.json)\b`)
+	words := regexp.MustCompile(`(?i)\b(skills?|playbooks?|principles?|router|review mode|evidence scale)\b`)
+	ofAnotherStep := regexp.MustCompile(`(?i)\b(plan\.md|pieces?|(first-)?review\.json)\b`)
 	howToWork := regexp.MustCompile(`(?i)\b(plan|bugs?|tests?|refactor\w*)\b`)
 	for _, agent := range agents {
-		told := toldTo(t, loaded, agent)
-		if found := words.FindAllString(told, -1); len(found) != 0 {
-			t.Errorf("the agent %s is told of %q, which only our skills, a plan or a review need", agent, found)
+		if found := ofAnotherStep.FindAllString(toldTo(t, loaded, agent), -1); len(found) != 0 {
+			t.Errorf("the agent %s is told of %q, which only a plan or a review needs", agent, found)
 		}
-		for _, phrase := range phrases(told) {
+	}
+	for file, body := range loaded.Sources {
+		if found := words.FindAllString(body, -1); len(found) != 0 {
+			t.Errorf("%s is in the program and names %q, which is our way of working", file, found)
+		}
+		for _, phrase := range phrases(body) {
 			if path, copied := ours[phrase]; copied {
-				t.Errorf("the agent %s is told %q, which is text of %s", agent, phrase, path)
+				t.Errorf("%s is in the program and has %q, which is text of %s", file, phrase, path)
+				break
 			}
 		}
 	}
@@ -118,7 +124,7 @@ func TestTheAgentsKeepTheirGuardrails(t *testing.T) {
 			"leaves the push and the merge":            `Never push, open a pull request or merge`,
 			"leaves the workflows":                     "Never change files under `\\.github/workflows/`",
 			"commits":                                  `(?i)\bcommit (as you go|your work|the work|all)`,
-			"says which check did not run":             `(?i)could not run (one|a check),?( or one still fails,)? say so in assumptions\.md`,
+			"says which check did not pass":            `Fix what your change breaks\. If you could not run one, or one still fails, say so in assumptions\.md\b[^.]*\. This includes one that failed before your change\.`,
 			"knows of the checks before the push":      `\.tsune/checks\.yaml`,
 			"answers in place of a guess":              `(?i)change nothing\b.*\bresult\.md`,
 			"hands over a change of a workflow":        `write the exact change into assumptions\.md for a person to make`,
@@ -172,14 +178,6 @@ func TestTheAgentsKeepTheirGuardrails(t *testing.T) {
 	}
 }
 
-func TestTheBuiltInImplementAgentReportsACheckThatStillFails(t *testing.T) {
-	told := toldTo(t, loadBuiltIn(t), "implement")
-	want := `Fix what your change breaks\. If you could not run one, or one still fails, say so in assumptions\.md\b[^.]*\. This includes one that failed before your change\.`
-	if !regexp.MustCompile(want).MatchString(told) {
-		t.Errorf("nothing tells the agent to report a failed check: no text matches %s", want)
-	}
-}
-
 func TestTheImplementAgentListsScreenshotsOnlyForAChangeThatAPersonSees(t *testing.T) {
 	_, section, found := strings.Cut(loadBuiltIn(t).Agents["implement"].Prompt, "\n## Screenshots\n")
 	if !found {
@@ -215,10 +213,7 @@ func TestTheImplementAgentListsScreenshotsOnlyForAChangeThatAPersonSees(t *testi
 
 func TestTheTemplatePlaybooksGivesAJobOurWayOfWorking(t *testing.T) {
 	loaded, builtIn := loadPlaybooks(t), loadBuiltIn(t)
-	if want := []string{"agents/implement.md", "agents/publish.md", "pipelines/default.yaml"}; !slices.Equal(loaded.Folder.Replaces, want) || len(loaded.Folder.Adds) != 0 {
-		t.Errorf("the template replaces %v and adds %v, want it to replace only %v", loaded.Folder.Replaces, loaded.Folder.Adds, want)
-	}
-	requireCoreForTheAgentsThatFollowIt(t, loaded)
+	requireWholeTemplate(t, loaded)
 
 	ours, plain := loaded.Pipelines["default"], builtIn.Pipelines["default"]
 	for i, step := range ours.Steps {

@@ -108,6 +108,7 @@ func TestTheMergeGateReadsTheWorkWhateverRefsAReviewerWrote(t *testing.T) {
 	const judged = `git diff --name-only "${TSUNE_BASE_REF:-refs/remotes/origin/HEAD}...HEAD" > `
 	s := startWith(t, options{
 		factory: func(t *testing.T, directory string) {
+			addPlaybooks(t, directory)
 			body, err := os.ReadFile(filepath.Join("..", "..", "examples", "pipelines", "cross-model-review.yaml"))
 			if err != nil {
 				t.Fatal(err)

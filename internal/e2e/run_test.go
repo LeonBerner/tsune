@@ -395,6 +395,9 @@ func (s *system) createJobRecordWithPipeline(t *testing.T, pipeline string) reco
 
 func installReviewPipeline(t *testing.T, directory string) {
 	t.Helper()
+	for _, path := range []string{"agents/review.md", "agents/revise.md", "scripts/review.sh", "scripts/revise.sh"} {
+		writeFile(t, filepath.Join(directory, path), templateText(t, path), 0o600)
+	}
 	writeFile(t, filepath.Join(directory, "pipelines/with-review.yaml"), `description: Default steps with review and revise.
 extends: default
 merge_gate_run: final-review

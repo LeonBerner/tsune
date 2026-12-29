@@ -164,21 +164,21 @@ Tsune adds three rules of its own to the standard:
 
 ## Example
 
-Before: one sentence of 65 words, with an em dash.
+Before: one sentence of 42 words, with an em dash.
 
 ```text
 Extends the single-agent `default` pipeline with `extends: default`, inserts `review` (running
-the shipped `review.sh` on a second model family: `harness: codex`, `model: gpt-5-codex`) and
+`review.sh` on a second model family: `harness: codex`, `model: gpt-5-codex`) and
 `revise` (`revise.sh`) after `implement`, and overrides `merge` to `tsune merge --require-gate`
-so `review.json` is enforced — without duplicating any scripts or agent prompts.
+so `review.json` is enforced — without changing the `implement` agent.
 ```
 
-After: four sentences, each with one idea.
+After: five sentences, each with one idea.
 
 ```text
 The recipe extends the `default` pipeline with `extends: default`. It adds `review` and `revise`
-after `implement`. `review` runs the shipped `review.sh` on a second model family:
-`harness: codex` and `model: gpt-5-codex`. The recipe copies no script or agent prompt.
+after `implement`. `review` runs `review.sh` on a second model family: `harness: codex` and
+`model: gpt-5-codex`. `revise` runs `revise.sh`. Your `implement` agent does not change.
 ```
 
 ## The check

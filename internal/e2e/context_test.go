@@ -15,9 +15,10 @@ import (
 	"github.com/LeonBerner/tsune/internal/jobs"
 )
 
+const template = "../../templates/playbooks"
+
 func addPlaybooks(t *testing.T, directory string) {
 	t.Helper()
-	template := filepath.Join("..", "..", "templates", "playbooks")
 	if err := filepath.WalkDir(template, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
@@ -32,16 +33,25 @@ func addPlaybooks(t *testing.T, directory string) {
 	}
 }
 
+func templateText(t *testing.T, path string) string {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join(template, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(body))
+}
+
 func TestAJobWithThePlaybooksFollowsTheCoreSkillAndInsightsCountsItsTokens(t *testing.T) {
 	s := startWith(t, options{claude: claudeScript, factory: addPlaybooks})
 	created := s.createPromptJob(t, "linear:ENG-1", "default", "Add a thing")
 	s.waitForState(t, created.Id, jobs.Done)
 
-	router := builtInText(t, "skills/core/SKILL.md")
+	router := templateText(t, "skills/core/SKILL.md")
 	if args := s.read(t, "args"); !strings.Contains(args, router) || !strings.Contains(args, "follow the core skill") {
 		t.Errorf("the agent did not get the core skill:\n%s", args)
 	}
-	if playbook := s.read(t, "skills/core/playbooks/feature.md"); strings.TrimSpace(playbook) != builtInText(t, "skills/core/playbooks/feature.md") {
+	if playbook := s.read(t, "skills/core/playbooks/feature.md"); strings.TrimSpace(playbook) != templateText(t, "skills/core/playbooks/feature.md") {
 		t.Errorf("the agent can open this playbook:\n%s", playbook)
 	}
 	page, err := s.jobClient().GetJob(t.Context(), withToken(connect.NewRequest(&tsunev1.GetJobRequest{JobId: created.Id}), s.token))

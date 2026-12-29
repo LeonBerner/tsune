@@ -22,7 +22,9 @@ type recipe struct {
 }
 
 var recipes = []recipe{
-	{"cross-model-review", "## Cross-model review", []string{"pipelines/cross-model-review.yaml"}, requireCrossModelReview},
+	{"cross-model-review", "## Cross-model review", []string{
+		"agents/review.md", "agents/revise.md", "pipelines/cross-model-review.yaml", "scripts/review.sh", "scripts/revise.sh", "skills/core",
+	}, requireCrossModelReview},
 	{"formal-verify", "## Formal checks before the merge", []string{"pipelines/formal-verify.yaml"}, requireFormalVerify},
 	{"plan-across-repos", "## Plan a change across repositories", []string{"agents/plan-across-repos.md", "pipelines/plan-across-repos.yaml"}, requirePlanAcrossRepos},
 }
@@ -32,7 +34,13 @@ func TestEachRecipeLoadsInAnEmptyFolderAsTheGuideInstallsIt(t *testing.T) {
 	for _, recipe := range recipes {
 		t.Run(recipe.pipeline, func(t *testing.T) {
 			loaded := loadAsSetupCheck(t, installInAnEmptyFolder(t, blockAfter(t, guide, recipe.heading, "sh")), recipe.pipeline)
-			if !slices.Equal(loaded.Folder.Adds, recipe.files) || len(loaded.Folder.Replaces) != 0 {
+			adds := slices.Clone(loaded.Folder.Adds)
+			for i, file := range adds {
+				if strings.HasPrefix(file, "skills/core/") {
+					adds[i] = "skills/core"
+				}
+			}
+			if !slices.Equal(slices.Compact(adds), recipe.files) || len(loaded.Folder.Replaces) != 0 {
 				t.Errorf("the folder adds %v and replaces %v, want it to add only %v", loaded.Folder.Adds, loaded.Folder.Replaces, recipe.files)
 			}
 			pipeline, ok := loaded.Pipeline(recipe.pipeline)
@@ -45,19 +53,13 @@ func TestEachRecipeLoadsInAnEmptyFolderAsTheGuideInstallsIt(t *testing.T) {
 	}
 }
 
-func TestTheTemplateLoadsInAnEmptyFolderAsTheGuideInstallsIt(t *testing.T) {
-	guide := readDoc(t, "agents-and-skills.md")
-	loaded := loadAsSetupCheck(t, installInAnEmptyFolder(t, blockAfter(t, guide, "## Use our way of working", "sh")), "default")
-	want := []string{"agents/implement.md", "agents/publish.md", "pipelines/default.yaml"}
-	if !slices.Equal(loaded.Folder.Replaces, want) || len(loaded.Folder.Adds) != 0 {
-		t.Errorf("the folder adds %v and replaces %v, want it to replace only %v", loaded.Folder.Adds, loaded.Folder.Replaces, want)
-	}
-	requireCoreForTheAgentsThatFollowIt(t, loaded)
-}
-
 func installInAnEmptyFolder(t *testing.T, commands string) string {
 	t.Helper()
 	directory := t.TempDir()
+	if strings.Contains(commands, repositoryAddress) {
+		runCommandsOfAGuide(t, commands, directory, t.TempDir(), repositoryOfTheTemplate(t))
+		return directory
+	}
 	commands = strings.ReplaceAll(commands, "<source>", repoRoot(t))
 	command := exec.CommandContext(t.Context(), "/bin/sh", "-e", "-c", commands)
 	command.Dir = directory
@@ -72,7 +74,9 @@ func TestEveryFileInTheRecipesFolderBelongsToATestedRecipe(t *testing.T) {
 	var want, got []string
 	for _, recipe := range recipes {
 		for _, file := range recipe.files {
-			want = append(want, strings.TrimPrefix(file, "pipelines/"))
+			if _, err := os.Stat(filepath.Join(repoRoot(t), "templates", "playbooks", file)); err != nil {
+				want = append(want, strings.TrimPrefix(file, "pipelines/"))
+			}
 		}
 	}
 	if err := fs.WalkDir(os.DirFS("pipelines"), ".", func(path string, entry fs.DirEntry, err error) error {
@@ -103,11 +107,16 @@ func TestEachPipelineThatAGuideGivesAFileNameLoads(t *testing.T) {
 			count++
 			t.Run(name+"/"+match[1], func(t *testing.T) {
 				directory := t.TempDir()
+				if strings.Contains(match[2], "skills: [core]") {
+					if err := os.CopyFS(directory, os.DirFS(filepath.Join(repoRoot(t), "templates", "playbooks"))); err != nil {
+						t.Fatal(err)
+					}
+				}
 				writeFactoryFile(t, directory, "agents/plan.md", "---\nharness: claude\n---\nPlan the change.\n")
 				writeFactoryFile(t, directory, match[1], match[2]+"\n")
 				loaded := loadAsSetupCheck(t, directory, "default")
-				if len(loaded.Folder.Replaces) != 0 {
-					t.Errorf("the example replaces the built-in %v", loaded.Folder.Replaces)
+				if slices.Contains(loaded.Folder.Replaces, match[1]) {
+					t.Errorf("the example replaces the built-in %s", match[1])
 				}
 				requireCoreForTheAgentsThatFollowIt(t, loaded)
 			})
@@ -128,7 +137,7 @@ func TestTheAutomationInTheAutomationGuideLoads(t *testing.T) {
 	}
 }
 
-func requireCrossModelReview(t *testing.T, _ *factory.Factory, pipeline factory.Pipeline) {
+func requireCrossModelReview(t *testing.T, loaded *factory.Factory, pipeline factory.Pipeline) {
 	requireSteps(t, pipeline, "checkout", "implement", "review", "revise", "check", "publish", "final-review", "merge-gate", "merge")
 	if pipeline.Extends != "default" || pipeline.MergeGateRun != "final-review" {
 		t.Errorf("extends %q, and its merge gate run starts at %q, want default and final-review, so the review that the merge reads is its own", pipeline.Extends, pipeline.MergeGateRun)
@@ -140,6 +149,9 @@ func requireCrossModelReview(t *testing.T, _ *factory.Factory, pipeline factory.
 		}
 		if want == "review.sh" && (step.Harness != "codex" || step.Model != "gpt-5-codex") {
 			t.Errorf("step %s runs on %s with %s, want a second model family", step.Name, step.Harness, step.Model)
+		}
+		if script, found := loaded.Files["scripts/"+want]; strings.HasSuffix(want, ".sh") && (!found || !strings.Contains(script, "tsune agent review")) {
+			t.Errorf("step %s runs %s, which the recipe does not bring", step.Name, want)
 		}
 	}
 }

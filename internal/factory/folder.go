@@ -13,9 +13,6 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// OldFolder was the default folder, beside config.yaml.
-const OldFolder = "factory"
-
 // Folder is the factory folder. NamedBy is the setting or the flag with which a
 // person named it, and is empty for the default folder, which can be missing.
 type Folder struct {
@@ -115,48 +112,7 @@ func (f Folder) check() error {
 	if _, err := os.Lstat(f.Path); !f.Shared && errors.Is(err, fs.ErrNotExist) {
 		return f.missing()
 	}
-	if err := f.CheckPlaces(); err != nil || !f.Shared {
-		return err
-	}
-	old := filepath.Join(f.Path, OldFolder)
-	if _, err := os.Lstat(old); errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	hasFiles, err := holdsFiles(old)
-	if err != nil {
-		return folderProblem{
-			fmt.Errorf("%s was the factory folder before, and Tsune cannot tell if it still has files: %w", old, err),
-			OldFolder + "/ was the factory folder before, and Tsune cannot tell if it still has files",
-		}
-	}
-	if hasFiles {
-		const problem = " still has files, and they would not count. Move its factory files one folder up, beside config.yaml, and delete the old folder. Or set server.factory: factory in config.yaml to keep it"
-		return folderProblem{errors.New(old + problem), OldFolder + "/" + problem}
-	}
-	return nil
-}
-
-var errHasFile = errors.New("has a file")
-
-func holdsFiles(folder string) (bool, error) {
-	// The walk does not follow a folder that is itself a link.
-	folder, err := filepath.EvalSymlinks(folder)
-	if err != nil {
-		return false, err
-	}
-	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
-		return false, err
-	}
-	err = filepath.WalkDir(folder, func(_ string, entry fs.DirEntry, err error) error {
-		if err == nil && !entry.IsDir() && !strings.HasPrefix(entry.Name(), ".") {
-			return errHasFile
-		}
-		return err
-	})
-	if errors.Is(err, errHasFile) {
-		return true, nil
-	}
-	return false, err
+	return f.CheckPlaces()
 }
 
 // names says that a setting names the entry of the folder or a path in it.

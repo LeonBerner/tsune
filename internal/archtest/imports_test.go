@@ -190,8 +190,8 @@ var rules = []rule{
 	},
 	{
 		from:    []string{"internal/factory/..."},
-		mayOnly: append([]string{"internal/database/...", "internal/factory/...", "internal/tracker", "internal/triggers/...", "examples", "skills"}, shared...),
-		why:     "the factory owns the automations, projects and factory_snapshots tables and reaches run data only through an interface it defines; examples and skills only embed the files it ships",
+		mayOnly: append([]string{"internal/database/...", "internal/factory/...", "internal/tracker", "internal/triggers/...", "examples"}, shared...),
+		why:     "the factory owns the automations, projects and factory_snapshots tables and reaches run data only through an interface it defines; examples only embeds the files it ships",
 	},
 	{
 		from:    []string{"internal/jobs/record"},

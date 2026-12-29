@@ -21,20 +21,32 @@ syntax and its rules.
    To use `cross-model-review` or `formal-verify` for each job that names no pipeline, set it as
    `server.default_pipeline` in `config.yaml`.
 
-Each recipe needs only its own files, and the built-in files give the rest. A test installs each one
+The commands copy each file that the built-in files do not have. A test installs each one
 with the commands on this page, in an empty directory, and loads it as `tsune setup check` does.
 
 ## Cross-model review
 
 ```sh
-mkdir -p pipelines
-cp <source>/examples/pipelines/cross-model-review.yaml pipelines/
+new=$(mktemp -d)
+git clone -q --depth 1 https://github.com/LeonBerner/tsune "$new" && {
+  mkdir -p agents pipelines scripts skills
+  cp -Rnv "$new/examples/pipelines/cross-model-review.yaml" pipelines
+  cp -Rnv "$new/templates/playbooks/agents/review.md" "$new/templates/playbooks/agents/revise.md" agents
+  cp -Rnv "$new/templates/playbooks/scripts/review.sh" "$new/templates/playbooks/scripts/revise.sh" scripts
+  cp -Rnv "$new/templates/playbooks/skills/core" skills
+}
+rm -rf "$new"
 ```
+
+These commands need no checkout. They copy a part of [our template](agents-and-skills.md#use-our-way-of-working), and
+keep each file that you already have. If your factory directory has links, look at them first, such as with
+`find . -type l`. `cp` writes new files into a folder that a link leads to. Some versions also write through a link in
+the place of a file, if it leads nowhere.
 
 The recipe [`cross-model-review.yaml`](../examples/pipelines/cross-model-review.yaml) extends the
 `default` pipeline with `extends: default`. It adds `review` and `revise` after `implement`.
-`review` runs the built-in `review.sh` on a second model family: `harness: codex` and
-`model: gpt-5-codex`. `revise` runs `revise.sh`. The recipe copies no script or agent prompt.
+`review` runs `review.sh` on a second model family: `harness: codex` and `model: gpt-5-codex`. `revise` runs
+`revise.sh`. The agent `review` follows the skill `core`. Your `implement` agent does not change.
 
 The recipe changes `merge` to `tsune merge --require-gate`, so the merge needs an accepted
 `review.json`. The merge reads only what its own [merge gate run](merging.md#merge-gate-run)
@@ -45,16 +57,9 @@ The review that lets the pull request merge judges the head of the pull request,
 workspace. It gets what the [earlier reviews](pr-steward.md#repeat-reviews) found, and checks
 it.
 
-The built-in `publish` agent writes nothing about a review. If the pull request must show the verdict,
-copy the `publish` agent of [our template](agents-and-skills.md#use-our-way-of-working) too:
-
-```sh
-mkdir -p agents
-cp -n <source>/templates/playbooks/agents/publish.md agents/
-```
-
-`-n` keeps an `agents/publish.md` that you already have. If you have one, put the prompt of the template under your
-own front matter.
+The built-in `publish` agent writes nothing about a review. If the pull request must show the verdict, add
+`"$new/templates/playbooks/agents/publish.md"` before `agents` in the line that copies the agents. If you already
+have an `agents/publish.md`, put the prompt of the template under your own front matter.
 
 The recipe needs the `codex` CLI on your runners. To review with Google Antigravity in place of
 Codex, set `harness: agy` and `model: gemini-4-neon-high` on the steps `review` and `final-review`.
