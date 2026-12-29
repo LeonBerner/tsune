@@ -302,6 +302,7 @@ The factory does not load if the list breaks one of these rules. The error names
 - The steps follow each other in the pipeline, and the list has them in the same order. Each step is in it once.
 - All steps come before the [merge gate run](merging.md#merge-gate-run).
 - The step `checkout` is not in the list.
+- If a [gate](gates.md) sends a job back to a step of the list, the list does not start with the first step of the pipeline.
 
 These rules keep your checks, gates and scripts out of the reach of a repository.
 [ADR 0041](adr/0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md#a-repository-fills-only-the-work-part) has the
