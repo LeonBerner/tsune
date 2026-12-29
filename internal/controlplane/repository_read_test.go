@@ -37,10 +37,11 @@ func TestCallsDoNotWaitForTheForgeThatAJobReads(t *testing.T) {
 	p := planetest.Start(t, planetest.Options{Factory: personFactory(t, ""), Forges: forge.Forges{forge.GitHubHost: fake}})
 
 	started := p.StartJob(t, planetest.NewJob("started")).Id
-	select {
-	case <-reading:
-	case <-time.After(time.Minute):
-		t.Fatal("the job does not read from the forge")
+	for len(reading) == 0 {
+		if len(p.Job(t, started).Runs) > 0 {
+			t.Fatal("the job has a run, but nobody read the files of its repository")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	again, replied := p.StartJob(t, planetest.NewJob("again")).Id, p.StartJob(t, planetest.NewJob("replied")).Id
 	for _, id := range []string{again, replied} {

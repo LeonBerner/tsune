@@ -252,7 +252,12 @@ func TestAWorkflowReadsAgainAfterAStopOfItsServer(t *testing.T) {
 	d := db.durable(t, e)
 	job := startDurableJob(t, d, "default")
 	stop := lead(t, d)
-	within(t, "the read of the workflow", func() bool { return len(reading) > 0 })
+	for len(reading) == 0 {
+		if _, queued := queuedRunOf(t, e, job.ID); queued {
+			t.Fatal("the job has a run, but nobody read the files of its repository")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	stop()
 	if got := reloaded(t, e, job); got.State != jobs.Working || got.RepositoryFiles != "" || !got.UpdatedAt.Equal(job.UpdatedAt) {
 		t.Fatalf("the job is %+v (%s), want it as it was", got, lastMessage(t, e, job.ID))

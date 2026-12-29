@@ -208,7 +208,7 @@ func TestAnApprovalCountsOnlyUntilTheNextDecision(t *testing.T) {
 			if _, err := store.ApproveGate(t.Context(), jobID, jobs.GateApproved{By: "alice", NextStep: "build"}); err != nil {
 				return err
 			}
-			if err := store.CannotRun(t.Context(), record.Job{ID: jobID}, "Stopped."); err != nil {
+			if err := store.CannotRun(t.Context(), reload(t, store, jobID), "Stopped."); err != nil {
 				return err
 			}
 			_, err := store.RerunFromStep(t.Context(), jobID, "alice", "", "build")
