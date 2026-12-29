@@ -2,15 +2,22 @@ package engine_test
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/LeonBerner/tsune/internal/fakegh"
 	"github.com/LeonBerner/tsune/internal/forge"
 	"github.com/LeonBerner/tsune/internal/forge/forgetest"
+	"github.com/LeonBerner/tsune/internal/forge/github"
+	"github.com/LeonBerner/tsune/internal/githubapp"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	"github.com/LeonBerner/tsune/internal/orchestrator"
 )
@@ -78,6 +85,29 @@ func TestAnErrorOfTheForgeFailsTheJobWithItsReason(t *testing.T) {
 				requireWorkOf(t, startsAt(t, e, ""), "compile")
 			})
 		}
+	}
+}
+
+func TestAJobSaysThatGitHubRefusedTheApp(t *testing.T) {
+	fakegh.Install(t, "tsune-bot")
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, test := range map[string]struct {
+		status int
+		says   string
+	}{
+		"the App has no access": {http.StatusNotFound, "refused"},
+		"the login failed once": {http.StatusBadGateway, "did not answer"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(test.status) }))
+			t.Cleanup(server.Close)
+			e := personEngine(t, workPipeline)
+			setForges(e, forge.Forges{forge.GitHubHost: github.New(githubapp.New(1, key).WithBaseURL(server.URL, server.Client()))})
+			stopsSaying(t, e, newJob(t, e, record.NewJob{}), "owner/repo", test.says)
+		})
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/engine"
@@ -224,6 +225,79 @@ func TestATruncatedMessageLeavesNoCodeOpen(t *testing.T) {
 		body := (*posts)[len(*posts)-1].body
 		if kept, _, cut := strings.Cut(body, "\n[truncated]"); !cut || strings.Trim(kept, "a") != "" {
 			t.Fatalf("a cut after %d characters of the code gives a comment that ends with %q", inside, body[len(body)-100:])
+		}
+	}
+}
+
+// outsideBlocks gives the lines of a Markdown text that are in no fenced block, and whether the last block stays open.
+func outsideBlocks(text string) (outside string, open bool) {
+	fence := ""
+	for line := range strings.SplitSeq(text, "\n") {
+		trimmed := strings.TrimLeft(line, " ")
+		run := trimmed[:len(trimmed)-len(strings.TrimLeft(trimmed, trimmed[:min(1, len(trimmed))]))]
+		isFence := len(line)-len(trimmed) <= 3 && len(run) >= 3 && strings.ContainsAny(run, "`~")
+		after := strings.TrimSpace(trimmed[len(run):])
+		switch {
+		case fence == "" && isFence && (run[0] == '~' || !strings.Contains(after, "`")):
+			fence = run
+		case fence == "":
+			outside += line + "\n"
+		case isFence && run[0] == fence[0] && len(run) >= len(fence) && after == "":
+			fence = ""
+		}
+	}
+	return outside, fence != ""
+}
+
+func TestAShortenedMessageKeepsTheStartOfABlockOfCode(t *testing.T) {
+	const longestReason = 500
+	e := newEngine(t)
+	posts := recordPosts(e)
+	linear := &recordingTracker{name: "linear"}
+	withTrackers(e, linear)
+	jobs := 0
+	fails := func(source, reason string) {
+		t.Helper()
+		jobs++
+		job := newJob(t, e, record.NewJob{Source: source, Origin: source, IssueNumber: jobs, SourceKey: fmt.Sprintf("%s:%d", source, jobs)})
+		if err := e.Store.CannotRun(t.Context(), job, reason); err != nil {
+			t.Fatal(err)
+		}
+		deliver(t, e)
+	}
+	for to, limit := range map[string]int{"a tracker": longestReason, "a pull request": longestPost} {
+		for how, block := range map[string]struct{ fence, inside string }{
+			"backticks":                      {"```", "~~~\n"},
+			"tildes with backticks inside":   {"~~~", "```\n"},
+			"a longer fence with short ones": {"`````", "```\n````\n~~~\n"},
+		} {
+			t.Run(to+", "+how, func(t *testing.T) {
+				hostile := block.inside + "@octocat ![x](evil.example)\n"
+				for shift := range len(hostile) + 1 {
+					start := block.fence + "\nThe first line.\n"
+					text := start + strings.Repeat("a", limit-len(start)-len(hostile)-20+shift) + "\n" + hostile + strings.Repeat("The rest.\n", 20) + block.fence
+					var got, message string
+					if to == "a tracker" {
+						fails("linear", text)
+						calls := linear.made()
+						got = calls[len(calls)-1].text
+						message = got
+					} else {
+						fails("github", text)
+						got = (*posts)[len(*posts)-1].body
+						message, _, _ = strings.Cut(got, "\n[truncated]")
+					}
+					if !strings.HasPrefix(got, start) {
+						t.Fatalf("the message starts with %.60q, want the start of its block", got)
+					}
+					if size := utf8.RuneCountInString(message); size > limit {
+						t.Fatalf("the message has %d characters, want at most %d", size, limit)
+					}
+					if outside, open := outsideBlocks(got); open || strings.Contains(outside, "octocat") || strings.Contains(outside, "evil") {
+						t.Fatalf("the block stays open: %t, and outside of it is %q", open, outside)
+					}
+				}
+			})
 		}
 	}
 }

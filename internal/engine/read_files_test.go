@@ -426,3 +426,24 @@ func TestTheRunOfAnEvalChecksItsOptionsAgainstTheJoinedPipeline(t *testing.T) {
 		})
 	}
 }
+
+func TestAnEvalWithOptionsThatDoNotFitNeverRuns(t *testing.T) {
+	advised := contract.AgentOptions{Advisor: "opus"}
+	e, fake := forgeEngine(t, workPipeline)
+	pushes(fake, "owner/repo", firstCommit, map[string]string{})
+	original := newJob(t, e, record.NewJob{SourceKey: "replayed", AgentOptions: advised})
+	startsAt(t, e, "")
+
+	tried := personWith(workPipeline)
+	tried["agents/implement.md"] = agentText("codex", "The candidate.")
+	candidate, err := e.Candidate(tried)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := newJob(t, e, record.NewJob{Source: record.OriginEval, SourceKey: "eval", Snapshot: candidate.Snapshot, BaseSHA: evalBase, ReplayOf: original.ID, Trial: 1, AgentOptions: advised})
+	advance(t, e, job.ID)
+	if got := state(t, e, job.ID); got != jobs.Failed {
+		t.Fatalf("the eval is %s, want it failed before a run", got)
+	}
+	says(t, lastMessage(t, e, job.ID), "step implement", "harness codex has no advisor setting")
+}
