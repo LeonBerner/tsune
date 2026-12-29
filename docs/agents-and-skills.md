@@ -372,6 +372,9 @@ The `merge-gate` agent and the `tsune merge` step run in the merge gate run of t
   argument of a command, and Linux takes at most 128 KiB for one argument.
 - The rest of that argument must fit too, and no check at the load counts it. This is `prompts/rules.md`, the
   prompt of the agent and the text about the home repository. For `agy`, it is also the prompt of the job.
+- If the system cannot give such a long text to a program, the harness does not start. The error of the step has the
+  size and the limit. On macOS, all arguments and variables of a program have at most 1 MiB together. Pi takes the
+  prompt of the job as one more argument. Codex and an agent that speaks ACP have no such limit.
 - A name that is not in `skills/` stops the load.
 - A skill can link to a file of another skill. If no step of the pipeline names that other skill, the link
   loads, but the file is not in the run.

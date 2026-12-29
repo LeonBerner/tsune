@@ -91,7 +91,7 @@ Tsune leaves out most fields that have no value. So a script must work without e
 | `origin` | Where the job came from. This is the [`source` of the API](run-api.md#job-sources) |
 | `outcome` | What the runner reported: `pr_ready`, `no_change`, `failed` or `merged`. The runner of Tsune reports `no_change` for each run that succeeded, also when the run opened a pull request. For that, use `pr_number` |
 | `over_budget` | The limit that the run passed |
-| `over_budget.scope`, `over_budget.unit`, `over_budget.limit`, `over_budget.spent`, `over_budget.step` | If the limit is of the `step` or the `job`, if it is in `tokens` or `usd`, the limit, what the run or the job spent, and the step that passed it |
+| `over_budget.scope`, `over_budget.unit`, `over_budget.limit`, `over_budget.spent`, `over_budget.step` | If the limit is of the `step`, of the `work` steps together or of the `job`, if it is in `tokens` or `usd`, the limit, what the run or the job spent, and the step that passed it |
 | `parent_job_id` | The ID of the job that started this one |
 | `pr_number` | The number of the pull request of the job |
 | `push_held` | What the push guard held |

@@ -216,8 +216,8 @@ as the same user. So these protections keep the run's result from the steps:
 These protections have gaps:
 
 - **Control files.** A step can still change the files that later steps read, such as
-  `agents/`, `prompts/`, `scripts/`, `review.json` and `usage.json`. The local sandbox keeps the
-  first three read-only, and a container does not. So an earlier step can change what a later
+  `agents/`, `prompts/`, `scripts/`, `skills/`, `repository/`, `review.json` and `usage.json`. The local
+  sandbox keeps the five folders read-only, and a container does not. So an earlier step can change what a later
   step does, or report less usage. The control plane checks each pull request again before it
   merges it.
 - **A late write.** A process that a step left running can change `result.json` after the runner

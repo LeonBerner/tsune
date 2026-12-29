@@ -16,7 +16,7 @@ commit to a feed that wakes the streams of the web app
 
 ## Decision
 
-The runner protocol is one Connect service, `tsune.runner.v3.RunnerProtocol`, mounted under `/api`. The
+The runner protocol is one Connect service, `tsune.runner.v4.RunnerProtocol`, mounted under `/api`. The
 number is the revision of the protocol, so two revisions never exchange a run.
 [docs/runner-protocol.md](../runner-protocol.md) is its specification.
 

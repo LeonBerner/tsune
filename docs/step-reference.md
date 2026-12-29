@@ -182,6 +182,7 @@ with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdou
 | `TSUNE_EFFORT` | The effort for the step, set and read the same way |
 | `TSUNE_ADVISOR` | The advisor for the step, set and read the same way |
 | `TSUNE_SKILLS` | The [skills](agents-and-skills.md#how-agents-use-skills) of the step, with a space between them. `tsune agent` gives their text to the agent. Unset when the step names none |
+| `TSUNE_REPOSITORY_WORK` | Only in a [work step](pipelines.md#work-part) of a job that uses the files of its repository. `tsune agent` then takes the agent and the skills from the repository first. It is `step` when the repository gave the step, and `files` otherwise. No job uses such files yet |
 | `TSUNE_PUSH_GUARD` | The [push guard](push-guard.md) of the pipeline as JSON, for `tsune push` |
 | `TSUNE_PRICES` | The [prices](budgets.md#prices) of the factory as JSON, or empty when it has none, for `tsune agent` |
 | `TSUNE_BUDGET` | What the step can still spend as JSON, such as `{"tokens":400000}`, for `tsune agent`. Unset when no [budget](budgets.md) caps it |
@@ -297,6 +298,9 @@ runner writes them under `$TSUNE_DIR`.
 `$TSUNE_DIR/scripts` is first on `PATH` after `tsune` itself, so a step runs a script by its
 file name. Nothing that a step writes can stand in for `tsune`. Under the
 [local sandbox](sandbox.md), steps can read these files but not change them.
+
+A run can also carry agents and skills of the repository, in `$TSUNE_DIR/repository/`. No job uses this yet. Only the
+work steps look there. Another step can list the folder, but nothing that Tsune gives it names the folder.
 
 ### Live output from an agent
 

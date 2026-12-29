@@ -181,7 +181,8 @@ _Avoid_: work section, agent phase
 
 **Work step**:
 A step of the work part. It takes an agent or a skill from the repository files first, and then from the
-factory. Each other step takes them only from the factory.
+factory. Each other step takes them only from the factory. The work steps of a repository share one budget and one
+time in each run.
 _Avoid_: repository step, custom step
 
 **Job factory**:
