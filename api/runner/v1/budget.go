@@ -56,6 +56,9 @@ const (
 	// ScopeJob is the job's budget, over its runs since a person last
 	// replied or ran it again.
 	ScopeJob = "job"
+	// ScopeWork is what the work steps of a run have together, from
+	// RepositoryWork.Budget.
+	ScopeWork = "work"
 	// ScopeProject and ScopeAutomation are the daily budgets of the job's
 	// project and of the automation that started it, over a UTC day. Only the
 	// control plane holds a run to them, before it starts, so no runner
