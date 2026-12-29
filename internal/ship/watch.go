@@ -22,8 +22,9 @@ import (
 // StartGrace is how long checks have to appear, on a new pull request or on
 // an updated branch, before a repository counts as having none. It is also
 // how long an updated branch has to show its new head commit. It is how long
-// the forge has to finish computing mergeability when it reports MergeUnknown.
-// And it is how long the forge can fail to give the comparison or the diff.
+// the forge has to finish computing mergeability when it reports MergeUnknown,
+// and how long it can report MergeBlocked for a branch that needs an update. And
+// it is how long the forge can fail to give the comparison or the diff.
 const StartGrace = 150 * time.Second
 
 // PendingLimit is how long one check may stay pending before the pull request
@@ -62,8 +63,10 @@ type Watch struct {
 	// or the one the last branch update made. A commit pushed after that
 	// leaves the pull request for a person. It is empty only on a held watch,
 	// since a hand-off that names no head is held (ErrNoHead).
-	Head         string    `json:"head,omitempty"`
-	BaseBranch   string    `json:"base_branch,omitempty"`
+	Head       string `json:"head,omitempty"`
+	BaseBranch string `json:"base_branch,omitempty"`
+	// UnknownSince is when the merge state began to hold a merge whose checks
+	// passed, because it is unknown, or blocks a merge that needs an update.
 	UnknownSince time.Time `json:"unknown_since,omitzero"`
 	// UnreadSince is when looks began to get no comparison or no diff from the
 	// forge. A look that ends in any other way clears it.
@@ -300,6 +303,8 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		if len(missing) > 0 || len(notRun) > 0 {
 			watch.Since = now
 		}
+		// GitHub can report a merge as blocked only because a check still runs.
+		watch.UnknownSince = time.Time{}
 		return waiting(watch), nil
 	case len(checks) == 0 || len(missing) > 0 || len(notRun) > 0:
 		if now.Sub(watch.Since) < StartGrace {
@@ -317,8 +322,9 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		// The run's result already said why it stays open.
 		return Look{Outcome: LeftOpen, Log: "checks passed; left open: " + watch.Hold}, nil
 	}
+	notComputed := pull.Name() + " did not finish computing whether the pull request can be merged"
 	if pr.MergeState == forge.MergeUnknown && !pr.Queued {
-		return waitForMergeState(pull, pr, watch, now), nil
+		return waitForMergeState(pr, watch, now, notComputed), nil
 	}
 	// The tripwire in the run looked at the workspace its agents had in hand.
 	// This one reads the forge's own diff, before a merge or a branch update.
@@ -370,7 +376,7 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 			return mergeConflict(pr, baseConflictMessage(watch.BaseBranch)), nil
 		}
 		if pr.MergeState == forge.MergeUnknown {
-			return waitForMergeState(pull, pr, watch, now), nil
+			return waitForMergeState(pr, watch, now, notComputed), nil
 		}
 		if pr.MergeState != forge.MergeBehind {
 			return leaveOpen(pr, refused), nil
@@ -378,7 +384,7 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 	}
 	if pr.MergeState == forge.MergeBlocked {
 		// An update cannot meet a rule such as an approval, and it can take an approval back.
-		return leaveOpen(pr, pull.Name()+" blocks the merge, such as for an approval that is missing"), nil
+		return waitForMergeState(pr, watch, now, pull.Name()+" blocks the merge, such as for an approval that is missing"), nil
 	}
 	if compared.RebaseOnly {
 		return leaveOpen(pr, "the repository allows only a rebase, and Tsune cannot do it safely because "+whyNoRebase(compared)), nil
@@ -570,12 +576,12 @@ func (c PendingCheck) stuck() string {
 
 func waiting(watch Watch) Look { return Look{Outcome: Waiting, Watch: watch} }
 
-func waitForMergeState(pull forge.Pull, pr forge.PullRequest, watch Watch, now time.Time) Look {
+func waitForMergeState(pr forge.PullRequest, watch Watch, now time.Time, reason string) Look {
 	if watch.UnknownSince.IsZero() {
 		watch.UnknownSince = now
 	}
 	if now.Sub(watch.UnknownSince) >= StartGrace {
-		return leaveOpen(pr, pull.Name()+" did not finish computing whether the pull request can be merged")
+		return leaveOpen(pr, reason)
 	}
 	return waiting(watch)
 }

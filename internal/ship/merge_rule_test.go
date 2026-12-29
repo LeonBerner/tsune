@@ -25,6 +25,7 @@ import (
 
 const (
 	mergeRule   = "a merge needs auto-merge, a low-risk gate and passing checks at the head"
+	updateRule  = "Tsune updates no branch whose merge the forge blocks"
 	stewardRule = "PR Steward never overwrites a commit a person pushed"
 )
 
@@ -197,6 +198,8 @@ type fakePull struct {
 	diff   string
 	result string
 	merges []mergeCall
+	// updatedAt is the merge state at each call of UpdateBranch.
+	updatedAt []forge.MergeState
 }
 
 func (f *fakePull) Compare(context.Context, string) (forge.Comparison, error) {
@@ -288,6 +291,7 @@ func (f *fakePull) Merge(_ context.Context, head string) (forge.MergeResult, err
 func (f *fakePull) DeleteBranch(context.Context) error { return nil }
 
 func (f *fakePull) UpdateBranch(context.Context) error {
+	f.updatedAt = append(f.updatedAt, f.merge)
 	conflict := forge.Classify(forge.Conflict, errors.New("merge conflict between base and head"))
 	switch f.answer(updateAnswers, true) {
 	case "refused: conflict":
@@ -542,6 +546,7 @@ func TestMergeRuleMergesOnlyAnApprovedHeadWithPassingChecks(t *testing.T) {
 		"a held hand-off whose checks passed":                      false,
 		"a result that is not certain, so the branch was updated":  false,
 		"a blocked merge that an update cannot help, left open":    false,
+		"an update of a branch whose merge was blocked before":     false,
 		"a comparison that is unreadable, left open":               false,
 		"a forge that never answered about the merge, left open":   false,
 		"checks that did not come back after an update":            false,
@@ -555,6 +560,9 @@ func TestMergeRuleMergesOnlyAnApprovedHeadWithPassingChecks(t *testing.T) {
 	for _, key := range keys {
 		var firstMerge []string
 		looks += explore(t, key.watch(), func(o observed) {
+			if slices.Contains(o.fake.updatedAt, forge.MergeBlocked) {
+				t.Fatal(broken(updateRule, "a look updated the branch while the forge blocked the merge", o.trace))
+			}
 			for _, call := range o.fake.merges {
 				if problem := call.problem(); problem != "" {
 					t.Fatal(broken(mergeRule, problem, o.trace))
@@ -569,7 +577,8 @@ func TestMergeRuleMergesOnlyAnApprovedHeadWithPassingChecks(t *testing.T) {
 			}
 			found.see("a tripwire hit that left the pull request open", o.fake.diff == "a tripwire hit" && o.look.Outcome == LeftOpen)
 			found.see("a result that is not certain, so the branch was updated", o.fake.result == "not certain" && o.fake.updates > o.before.updates)
-			found.see("a blocked merge that an update cannot help, left open", o.before.merge == forge.MergeBlocked && o.before.updates == 0 && slices.Equal(o.fake.said, []string{"not certain", "clean"}) && o.look.Outcome == LeftOpen)
+			found.see("a blocked merge that an update cannot help, left open", strings.Contains(o.look.Message, "blocks the merge") && o.look.Outcome == LeftOpen)
+			found.see("an update of a branch whose merge was blocked before", o.before.updates == 0 && !o.watch.UnknownSince.IsZero() && o.fake.updates > 0)
 			found.see("a comparison that is unreadable, left open", o.fake.result == "unreadable" && o.look.Outcome == LeftOpen)
 			found.see("a forge that never answered about the merge, left open", slices.Contains(o.fake.said, noAnswerNow) && o.look.Outcome == LeftOpen)
 			found.see("a held hand-off whose checks passed", key.hold != "" && o.before.checks == allPassed && o.look.Outcome == LeftOpen)

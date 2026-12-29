@@ -290,12 +290,6 @@ func TestLookComparesTheHeadThatItMerges(t *testing.T) {
 		t.Errorf("after the last update: %d updates, merged %q, look %+v; want it left open", pull.updates, pull.merged, got)
 	}
 
-	pull = github(forge.Comparison{Ahead: 1, Behind: 1, Removed: true}, nil)
-	pull.views[0].MergeState = forge.MergeBlocked
-	if got := look(t, pull, watch, start); got.Outcome != LeftOpen || pull.updates != 0 || len(pull.merged) != 0 || !strings.Contains(got.Message, "GitHub blocks the merge") {
-		t.Errorf("a blocked merge: %d updates, merged %q, look %+v; want it left open, because an update cannot help", pull.updates, pull.merged, got)
-	}
-
 	pull = github(forge.Comparison{}, forge.Classify(forge.Transient, errors.New("bad gateway")))
 	if got, err := LookOnce(t.Context(), pull, watch, start); !forge.IsTransient(err) || got.Outcome != Waiting || len(pull.merged)+pull.updates != 0 {
 		t.Errorf("no answer now: look %+v, %v, merged %q; want to wait", got, err, pull.merged)
@@ -304,6 +298,38 @@ func TestLookComparesTheHeadThatItMerges(t *testing.T) {
 	if got := look(t, pull, watch, start); got.Outcome != LeftOpen || !strings.Contains(got.Message, "no comparison") || len(pull.merged)+pull.updates != 0 {
 		t.Errorf("no answer at all: look %+v, merged %q; want it left open with the reason", got, pull.merged)
 	}
+}
+
+func TestABlockedMergeWaitsBeforeAPersonHearsOfIt(t *testing.T) {
+	blockedFor := func(checks ...[]forge.Check) *fakeGitHub {
+		return &fakeGitHub{views: []forge.PullRequest{open("sha1", forge.MergeBlocked)}, checks: checks, comparison: forge.Comparison{Ahead: 1, Behind: 1, Removed: true}}
+	}
+	waits := func(pull *fakeGitHub, watch Watch, at time.Duration) Watch {
+		t.Helper()
+		got := look(t, pull, watch, start.Add(at))
+		if got.Outcome != Waiting || pull.updates+len(pull.merged) != 0 {
+			t.Fatalf("look at %s = %+v after %d updates, merged %q; want to wait with no update", at, got, pull.updates, pull.merged)
+		}
+		return got.Watch
+	}
+	first := Watch{Since: start, Head: "sha1"}
+
+	pull := blockedFor(passed)
+	watch := waits(pull, waits(pull, first, 0), StartGrace-time.Second)
+	if got := look(t, pull, watch, start.Add(StartGrace)); got.Outcome != LeftOpen || pull.updates+len(pull.merged) != 0 || !strings.Contains(got.Message, "GitHub blocks the merge") {
+		t.Errorf("blocked the whole time: look %+v after %d updates, merged %q; want it left open with the reason", got, pull.updates, pull.merged)
+	}
+
+	pull = blockedFor(passed)
+	watch = waits(pull, first, 0)
+	pull.views[0].MergeState = forge.MergeReady
+	if got := look(t, pull, watch, start.Add(time.Hour)); got.Outcome != Waiting || pull.updates != 1 {
+		t.Errorf("blocked once: look %+v after %d updates; want the update of the branch", got, pull.updates)
+	}
+
+	pull = blockedFor(passed, running, passed)
+	watch = waits(pull, waits(pull, first, 0), time.Minute)
+	waits(pull, watch, time.Hour)
 }
 
 // noAnswer keeps the watch as the control plane does, through JSON, so each look can follow a restart.

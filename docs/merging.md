@@ -385,7 +385,9 @@ not update the branch there. It merges a branch with one commit when the diff sh
 the rebase changes. A person merges the others, and the message says why.
 
 An update also cannot give a pull request an approval that it needs, and it can make the forge dismiss one. So
-if GitHub says that the merge is blocked, the control plane does not update the branch, and a person merges.
+if GitHub says that the merge is blocked, the control plane does not update the branch. If GitHub still says so
+after two and a half minutes, the pull request stays open for a person. A merge queue is an exception. GitHub
+reports each pull request there as blocked, so one that lacks an approval can still get an update.
 
 The base branch can move in the seconds between the last look and the merge. If you want to rule this out,
 let the forge require branches to be up to date before a merge. Where the repository has a merge queue, the
