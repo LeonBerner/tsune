@@ -57,6 +57,16 @@ const (
 // does not have it.
 const SkillsEnv = "TSUNE_SKILLS"
 
+// RepositoryWorkEnv is only in a work step, and only in a run with repository work. With each value, tsune agent looks
+// in RepositoryFolder first.
+const (
+	RepositoryWorkEnv = "TSUNE_REPOSITORY_WORK"
+	// RepositoryGivesFiles is for a step of the person.
+	RepositoryGivesFiles = "files"
+	// RepositoryGivesStep is for a step of the repository, which chose the harness and the model of the step.
+	RepositoryGivesStep = "step"
+)
+
 const (
 	// BudgetEnv tells a step what it may still spend, as a runnerv1.Budget in
 	// JSON. tsune agent stops an agent that passes it. It is unset when nothing

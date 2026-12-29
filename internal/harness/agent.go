@@ -18,6 +18,9 @@ type Agent struct {
 	// No agent file sets Prices or Budget: tsune agent takes them from the run.
 	Prices []runnerv1.Price
 	Budget *runnerv1.Budget
+	// DollarsMustHold says that the agent or its step comes from a repository. Then an agent whose cost nobody knows
+	// does not start, stops or fails, also with a cap in tokens beside the dollars.
+	DollarsMustHold bool
 }
 
 func (a Agent) Run(ctx context.Context, system, prompt string, contextTokens int64, stdout, stderr io.Writer, usagePath string, lookPath func(string) (string, error)) (int, error) {
@@ -34,7 +37,7 @@ func (a Agent) run(ctx context.Context, system, prompt string, contextTokens int
 	}
 	ctx, budget := a.watchBudget(ctx, usagePath)
 	defer budget.stop()
-	code, err := a.runTurn(ctx, spec, system, prompt, stdout, stderr, usagePath, lookPath, budget.meter, now)
+	usage, code, err := a.runTurn(ctx, spec, system, prompt, stdout, stderr, usagePath, lookPath, budget.meter, now)
 	if over := budget.passed(); over != "" {
 		// The stop is what ended the agent, so its exit says it failed and
 		// nothing else needs saying.
@@ -46,13 +49,16 @@ func (a Agent) run(ctx context.Context, system, prompt string, contextTokens int
 		}
 		return max(code, 1), err
 	}
+	if budget.stoppedAtUnknownCost() || code == 0 && err == nil && a.costMustBeKnown() && a.costUnknown(usage) {
+		return max(code, 1), a.unknownCost(usage)
+	}
 	return code, err
 }
 
-func (a Agent) runTurn(ctx context.Context, spec spec, system, prompt string, stdout, stderr io.Writer, usagePath string, lookPath func(string) (string, error), meter Meter, now func() time.Time) (int, error) {
+func (a Agent) runTurn(ctx context.Context, spec spec, system, prompt string, stdout, stderr io.Writer, usagePath string, lookPath func(string) (string, error), meter Meter, now func() time.Time) (*Usage, int, error) {
 	if line := spec.effortOverridden(a.Effort, os.Getenv); line != "" {
 		if _, err := fmt.Fprintln(stdout, line); err != nil {
-			return 1, err
+			return nil, 1, err
 		}
 	}
 	turn := Request{System: system, Prompt: prompt, AgentOptions: a.AgentOptions}
@@ -68,7 +74,7 @@ func (a Agent) runTurn(ctx context.Context, spec spec, system, prompt string, st
 		}
 	}
 	args, stdin, env := a.command(turn)
-	return run(ctx, spec.line.Format, args, env, strings.NewReader(stdin), stdout, stderr, usagePath, a.Prices, meter, now)
+	return runForUsage(ctx, spec.line.Format, args, env, strings.NewReader(stdin), stdout, stderr, usagePath, a.Prices, meter, now)
 }
 
 func (a Agent) command(turn Request) ([]string, string, []string) {

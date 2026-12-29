@@ -89,6 +89,11 @@ var cases = []struct {
 	{"a setup runs with none of the run's secrets", true, setupWithoutSecrets},
 	{"a trigger step with from reports the jobs its file lists", true, triggerFromAFile},
 	{"a trigger step with from fails on a file it cannot use", true, triggerFromABadFile},
+	{"files of the repository reach a run whole and never run", true, repositoryFiles},
+	{"without a stream files of the repository reach a run whole and never run", false, repositoryFiles},
+	{"a run with a repository file outside agents/ and skills/ runs no step", true, badRepositoryFile},
+	{"a run with a work step that it does not have runs no step", true, unknownWorkStep},
+	{"the time of the work steps stops one of them and no step outside", true, sharedWorkTime},
 }
 
 func newRun(steps ...runnerv1.Step) runnerv1.RunRequest {

@@ -182,6 +182,7 @@ with settings of their own: `tsune checkout`, `base`, `check`, `verify`, `holdou
 | `TSUNE_EFFORT` | The effort for the step, set and read the same way |
 | `TSUNE_ADVISOR` | The advisor for the step, set and read the same way |
 | `TSUNE_SKILLS` | The [skills](agents-and-skills.md#how-agents-use-skills) of the step, with a space between them. `tsune agent` gives their text to the agent. Unset when the step names none |
+| `TSUNE_REPOSITORY_WORK` | Only in a [work step](pipelines.md#work-part) of a job that uses the files of its repository. `tsune agent` then takes the agent and the skills from the repository first. It is `step` when the repository gave the step, and `files` otherwise. No job uses such files yet |
 | `TSUNE_PUSH_GUARD` | The [push guard](push-guard.md) of the pipeline as JSON, for `tsune push` |
 | `TSUNE_PRICES` | The [prices](budgets.md#prices) of the factory as JSON, or empty when it has none, for `tsune agent` |
 | `TSUNE_BUDGET` | What the step can still spend as JSON, such as `{"tokens":400000}`, for `tsune agent`. Unset when no [budget](budgets.md) caps it |
@@ -298,6 +299,13 @@ runner writes them under `$TSUNE_DIR`.
 file name. Nothing that a step writes can stand in for `tsune`. Under the
 [local sandbox](sandbox.md), steps can read these files but not change them.
 
+A run can also carry agents and skills of the repository, in `$TSUNE_DIR/repository/`. No job uses this yet, so the
+folder is empty. Each run has it, so do not use this name for a file of your own. Only the work steps look there. Another
+step can list the files, but nothing that Tsune gives it names the folder.
+
+A step of a repository can also name a skill of yours that none of your steps names. Each run of the job then carries
+that skill, also the merge gate run.
+
 ### Live output from an agent
 
 `tsune agent` turns the event stream of each harness into one line for each message or action, as
@@ -318,7 +326,7 @@ Finished after 12 turns in 3m10s, $0.42
 - An agent with no `model:` shows the model that its harness said it started with.
 
 `tsune agent` also records the tokens and cost that the agent reports, so the job page and
-Insights can count them. Codex and agy report tokens but no cost. An
-[`acp` agent](agents-and-skills.md#run-any-agent-that-speaks-acp) can report neither. `tsune agent` prices the
-tokens of such an agent from [`prices.yaml`](budgets.md#prices), if it has a price for the model.
+Insights can count them. Codex and agy report tokens but no cost, and so do Claude Code and Pi for a model that
+they have no price for. An [`acp` agent](agents-and-skills.md#run-any-agent-that-speaks-acp) can report neither.
+`tsune agent` prices the tokens of such an agent from [`prices.yaml`](budgets.md#prices), if it has a price for the model.
 If not, its step shows the cost as not reported, and a total that leaves it out ends in `+`.

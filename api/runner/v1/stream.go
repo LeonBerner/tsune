@@ -11,9 +11,9 @@ const (
 	// ServicePath prefixes every procedure. The control plane serves it
 	// under /api, as it does the public API. Its number is the revision of
 	// the protocol, so two revisions never exchange a run.
-	ServicePath = "/tsune.runner.v3.RunnerProtocol/"
+	ServicePath = "/tsune.runner.v4.RunnerProtocol/"
 	// ReplacedServicePath only answers that the runner is too old.
-	ReplacedServicePath      = "/tsune.runner.v2.RunnerProtocol/"
+	ReplacedServicePath      = "/tsune.runner.v3.RunnerProtocol/"
 	ReplacedConnectProcedure = ReplacedServicePath + "Connect"
 	// ConnectProcedure is the bidirectional stream: RunnerMessage up,
 	// ControlMessage down. It needs HTTP/2.

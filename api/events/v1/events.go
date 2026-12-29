@@ -155,7 +155,7 @@ type Ended struct {
 	ResumeFromStep string      `json:"resume_from_step,omitempty"`
 }
 
-// OverBudget is a cap that a run went past. It holds the scope (step or job),
+// OverBudget is a cap that a run went past. It holds the scope (step, work or job),
 // the unit (tokens or usd), the cap and what was spent in that unit. It also
 // holds the step that went past the cap, empty when the run never started.
 type OverBudget struct {

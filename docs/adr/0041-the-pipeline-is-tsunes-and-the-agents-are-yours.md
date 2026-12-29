@@ -112,7 +112,12 @@ Claude Code has two rules: a project wins for [agents](https://code.claude.com/d
 for [skills](https://code.claude.com/docs/en/skills). One rule for both is easier to know.
 
 Both versions of a name can be in one run. So the run carries the files of the repository in a folder of their own,
-`repository/`, beside those of the person. Only a step of the work part looks there, and it looks there first.
+`repository/`, beside those of the person. Only a step of the work part looks there, and it looks there first. Another
+step can list the files, but no variable, argument or `PATH` that Tsune gives it names the folder. The folder is there in
+each run, also with no files. So a step that makes a file with this name fails in each job, and not only in some.
+
+The runner checks these files again, because it is the last place that can. It takes only agents and skills, and gives
+none of them the right to run. An agent of the repository starts only a harness that Tsune knows.
 
 A run always carries each skill that the pipeline of the person names, also if the repository replaced the step that
 named it. A review or a script outside the work part can read this skill, and it must find the one of the person.
@@ -141,7 +146,8 @@ A list of all skills, from which an agent opens those that fit, did not work. In
 
 - **Size.** The `SKILL.md` texts of one step are at most 64 KiB together. The instructions are one argument of the
   command for Claude Code, Pi and `agy`. Linux limits one argument to 32 pages, which is usually 128 KiB
-  ([execve](https://man7.org/linux/man-pages/man2/execve.2.html)).
+  ([execve](https://man7.org/linux/man-pages/man2/execve.2.html)). If the whole text is still too long for the system,
+  the harness does not start, and the error has the size and the limit.
 - **What a run carries.** A run carries only the skills that the pipeline of the person or a work step names, but all agents
   of the person. A script can start an agent by a name that nobody can find before the script runs. An agent that no
   step starts does nothing.
@@ -197,6 +203,10 @@ holds for three kinds of limit: tokens, US dollars and `timeout`. If each step g
   pipeline, the job and the day still hold.
 - Each work step of a repository gets the longest `idle_timeout` of the person's work steps, or the default of 15
   minutes. This limit finds an agent that hangs, so the steps do not share it.
+- If one step goes past more than one limit, the report names the first of these: the step, the work part, the job.
+- If a repository chose the agent or the step, a limit in dollars must hold. A harness that reports no cost starts only
+  with a model that has a price in `prices.yaml`. If the cost of an agent is still unknown at its end, the step fails.
+  For the files of a person, a limit in tokens beside the dollars is enough.
 - Each work step of a repository also gets the longest single `timeout` of the person's work steps. If one of these
   steps has none, it gets none. The sum for each step could be longer than a token of a GitHub App lives, and Tsune would then
   refuse the job.
@@ -228,6 +238,7 @@ The program of today differs from the decision in these points. A row goes when 
 | Point | Today |
 | --- | --- |
 | Agents, skills and pipelines in `.tsune/` | Tsune does not read them. The store can keep them with a job, and `internal/factory` can fill the work part with them, but no job uses this. Only `tsune setup check --repository` shows the result, for a clone |
+| Files and limits of a repository in a run | A runner can put the files in `repository/`, and holds the shared limits. The control plane sends it neither |
 
 ## Alternatives
 

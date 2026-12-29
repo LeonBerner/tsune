@@ -46,6 +46,7 @@ export function overBudgetLine(over: OverBudget): string {
   const limit = budgetAmount(over.unit, over.limit);
   if (isDaily(over)) return `The ${over.scope} has spent ${spent} of its daily ${limit} today (UTC), so the run did not start.`;
   if (!over.step) return `The job has spent ${spent} of its ${limit}, so the run did not start.`;
+  if (over.scope === "work") return `The work steps spent ${spent} of the ${limit} that they have together in a run, and ${over.step} went past it. Raise the budget of your own work steps in the pipeline.`;
   return `${over.step} spent ${spent} of ${over.scope === "step" ? "its own" : "the job's"} ${limit}.`;
 }
 

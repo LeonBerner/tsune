@@ -211,6 +211,18 @@ func playACPAgent(turn, logPath string) int {
 				update(`{"sessionUpdate":"usage_update","used":1,"size":1000,"cost":{"amount":0.01,"currency":"USD"}}`)
 				answer(`{"stopReason":"end_turn"}`)
 				continue
+			case "no_cost", "no_cost_no_split":
+				update(`{"sessionUpdate":"usage_update","used":1,"size":1000,"cost":{"amount":0,"currency":"USD"}}`)
+				split := ""
+				if turn == "no_cost" {
+					split = `"inputTokens":1000000,"outputTokens":0,`
+				}
+				answer(`{"stopReason":"end_turn","usage":{` + split + `"totalTokens":1000000}}`)
+				continue
+			case "no_cost_no_tokens":
+				update(`{"sessionUpdate":"usage_update","used":1,"size":1000,"cost":{"amount":0,"currency":"USD"}}`)
+				answer(`{"stopReason":"end_turn"}`)
+				continue
 			case "usage_limit":
 				update(`{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"You've hit your session limit · resets 3:45pm"}}`)
 				send(`{"jsonrpc":"2.0","id":%s,"error":{"code":-32603,"message":"Internal error"}}`, request.ID)
@@ -479,13 +491,16 @@ func TestAFailedTurnNamesWhatTheAgentAskedFor(t *testing.T) {
 }
 
 func TestAnAgentThatNeedsASignInSaysHow(t *testing.T) {
-	agent, program := acpAgent(t, "acp", "")
-	result, err := acpRun(t, agent, "auth")
-	if result.code != 1 || err == nil || !strings.Contains(err.Error(), "sign in to "+program+" on the runner, or set its key in the runner's env: Authentication required") {
-		t.Fatalf("code = %d, err = %v", result.code, err)
-	}
-	if result.usage.CostUnknown {
-		t.Errorf("an agent that never got the task has an unknown cost: %+v", result.usage)
+	for _, ofRepository := range []bool{false, true} {
+		agent, program := acpAgent(t, "acp", "")
+		agent.Budget, agent.DollarsMustHold = &runnerv1.Budget{USD: new(5.0)}, ofRepository
+		result, err := acpRun(t, agent, "auth")
+		if result.code != 1 || err == nil || !strings.Contains(err.Error(), "sign in to "+program+" on the runner, or set its key in the runner's env: Authentication required") || strings.Contains(err.Error(), "prices.yaml") {
+			t.Fatalf("of a repository %t: code = %d, err = %v", ofRepository, result.code, err)
+		}
+		if result.usage.CostUnknown {
+			t.Errorf("of a repository %t: an agent that never got the task has an unknown cost: %+v", ofRepository, result.usage)
+		}
 	}
 }
 

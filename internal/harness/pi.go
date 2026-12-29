@@ -94,7 +94,7 @@ func formatPi(r io.Reader, w io.Writer, cwd string, meter Meter, now func() time
 			*usage.Input += u.Input + u.CacheRead + u.CacheWrite
 			*usage.CachedInput += u.CacheRead
 			*usage.Output += u.Output
-			usage.Cost += u.Cost.Total
+			usage.addCost(u.Cost.Total)
 			metered(meter, usage)
 			var lines []string
 			for _, block := range e.Message.Content {

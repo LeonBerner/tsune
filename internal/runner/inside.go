@@ -18,8 +18,9 @@ import (
 )
 
 // MaxRequestBytes bounds the request.json a connector hands into a sandbox. It holds 4 MiB of
-// factory files plus a 4 MiB raw checkpoint (about 5.33 MiB base64 in JSON) and headroom. It
-// stays well below the runner SDK's 32 MiB response cap.
+// factory files, 1 MiB of repository files, a 4 MiB raw checkpoint and headroom. As base64 in JSON,
+// the repository files are about 1.4 MiB and the checkpoint about 5.33 MiB. It stays well below the
+// runner SDK's 32 MiB response cap.
 const MaxRequestBytes = 16 << 20
 
 // MaxResultBytes bounds the result.json a connector reads back from a sandbox. Besides the rest,

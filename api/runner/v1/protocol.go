@@ -68,8 +68,8 @@ type Completion struct {
 	// step. It is nil for any other end.
 	UsageLimit *UsageLimit `json:"usage_limit,omitempty"`
 	// OverBudget is the cap a step went past, which failed the run at that
-	// step. Its scope is the step's own budget or the run's, ScopeJob. It is
-	// nil for any other end.
+	// step. Its scope is the step's own budget, that of the work steps together,
+	// or the run's, ScopeJob. It is nil for any other end.
 	OverBudget *OverBudget `json:"over_budget,omitempty"`
 }
 

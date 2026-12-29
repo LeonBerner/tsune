@@ -192,7 +192,7 @@ func formatClaude(r io.Reader, w io.Writer, cwd string, meter Meter, now func() 
 		}
 		if parsed.Type == "result" {
 			usage = parsed.Usage.usage()
-			usage.Cost = parsed.TotalCost
+			usage.addCost(parsed.TotalCost)
 			metered(meter, usage)
 			messages, running = claudeMessages{}, nil
 		}

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -135,9 +136,12 @@ type RunRequest struct {
 	// such as prompts/plan.md or skills/money/SKILL.md. They are written to the
 	// control directory.
 	Files map[string]string `json:"files,omitempty"`
-	// Steps had the key "pipeline_steps" before Step.Skills, so an older Tsune in a
+	// RepositoryWork is nil when the job uses nothing from the .tsune/ folder of
+	// its repository.
+	RepositoryWork *RepositoryWork `json:"repository_work,omitempty"`
+	// Steps had the key "run_steps" before RepositoryWork, so an older Tsune in a
 	// runner image finds no step to run.
-	Steps         []Step `json:"run_steps"`
+	Steps         []Step `json:"job_steps"`
 	TimeoutMillis int64  `json:"timeout_millis"`
 	GitName       string `json:"git_name"`
 	GitEmail      string `json:"git_email"`
@@ -196,6 +200,59 @@ type RunRequest struct {
 	// sets no cap. A step that takes the run past it fails the run with
 	// Completion.OverBudget.
 	Budget *Budget `json:"budget,omitempty"`
+}
+
+// RepositoryWork is what the job takes from the .tsune/ folder of its
+// repository. A person did not check it, so only the work steps use it.
+type RepositoryWork struct {
+	// Steps names the work steps. Each one looks for its agent and its skills in
+	// Files first. No other step learns of Files.
+	Steps []string `json:"steps"`
+	// OwnSteps says that the work steps come from a pipeline of the repository,
+	// so the repository chose the harness and the model of each one.
+	OwnSteps bool `json:"own_steps,omitempty"`
+	// Files are agents and whole skills, by their path in .tsune/, such as
+	// agents/build.md. They are written to repository/ in the control directory.
+	Files map[string][]byte `json:"files,omitempty"`
+	// Budget is what the work steps may spend together in this run. Nil sets no
+	// shared cap.
+	Budget *Budget `json:"budget,omitempty"`
+	// TimeoutMillis is how long the work steps may run together in this run. Zero
+	// sets no shared limit.
+	TimeoutMillis int64 `json:"timeout_millis,omitempty"`
+}
+
+// HasStep reports whether the step is a work step. A run without repository work has none.
+func (w *RepositoryWork) HasStep(name string) bool { return w != nil && slices.Contains(w.Steps, name) }
+
+// Validate refuses a path that a repository cannot have, and a work step that is not exactly one of steps.
+func (w *RepositoryWork) Validate(steps []Step) error {
+	if w == nil {
+		return nil
+	}
+	for _, name := range w.Steps {
+		found := 0
+		for _, step := range steps {
+			if step.Name == name {
+				found++
+			}
+		}
+		if found != 1 {
+			return fmt.Errorf("repository_work names the work step %q, and the run has %d steps with this name, not one", name, found)
+		}
+	}
+	folded := map[string]string{}
+	for _, path := range slices.Sorted(maps.Keys(w.Files)) {
+		if !FilePath.MatchString(path) || !strings.HasPrefix(path, "agents/") && !strings.HasPrefix(path, "skills/") {
+			return fmt.Errorf("invalid repository file %q: a run takes only agents and skills", path)
+		}
+		lower := strings.ToLower(path)
+		if other, taken := folded[lower]; taken {
+			return fmt.Errorf("the repository files %q and %q differ only in case", other, path)
+		}
+		folded[lower] = path
+	}
+	return nil
 }
 
 // ReadRepository is a repository other than the job's own that a run may read.

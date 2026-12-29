@@ -57,6 +57,9 @@ const (
 // leaves RetryAtFile to ask for the same retry.
 const ExitUsageLimit = 75
 
+// RepositoryFolder holds the repository files of a run in the control directory. Only a work step looks there.
+const RepositoryFolder = "repository"
+
 // ReadDirectory is where a run keeps its clone of a repository it may only
 // read. The clone is in its control directory, outside the workspace, so no
 // commit and no checkpoint picks it up.

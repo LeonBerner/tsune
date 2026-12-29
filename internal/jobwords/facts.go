@@ -176,7 +176,11 @@ func spentOf(over *tsunev1.OverBudget) string {
 	if over.GetStep() != "" {
 		where = " at step " + over.GetStep()
 	}
-	return fmt.Sprintf("spent %g of %g %s of the %s budget%s", over.GetSpent(), over.GetLimit(), over.GetUnit(), over.GetScope(), where)
+	budget := over.GetScope() + " budget"
+	if over.GetScope() == "work" {
+		budget = "budget that the work steps share"
+	}
+	return fmt.Sprintf("spent %g of %g %s of the %s%s", over.GetSpent(), over.GetLimit(), over.GetUnit(), budget, where)
 }
 
 func (f *facts) pullRequest(page *tsunev1.GetJobResponse) {

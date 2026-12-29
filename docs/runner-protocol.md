@@ -1,7 +1,7 @@
 # Runner protocol
 
 A runner talks to the control plane through one Connect service,
-`tsune.runner.v3.RunnerProtocol`. The runner always dials out, so it needs no inbound route. This
+`tsune.runner.v4.RunnerProtocol`. The runner always dials out, so it needs no inbound route. This
 page is the specification. The Go types are in [`api/runner/v1`](../api/runner/v1), and
 `api/runner/v1/testdata/*.json` pins the JSON of every message.
 
@@ -30,9 +30,9 @@ The number in the name of the service is the revision of the protocol:
 
 | Procedure | Kind | Request | Response |
 | --- | --- | --- | --- |
-| `/api/tsune.runner.v3.RunnerProtocol/Connect` | Bidirectional stream | `RunnerMessage` stream | `ControlMessage` stream |
-| `/api/tsune.runner.v3.RunnerProtocol/Exchange` | Unary | `ExchangeRequest` | `ExchangeResponse` |
-| `/api/tsune.runner.v3.RunnerProtocol/RefreshToken` | Unary | `RefreshTokenRequest` | `RefreshedToken` |
+| `/api/tsune.runner.v4.RunnerProtocol/Connect` | Bidirectional stream | `RunnerMessage` stream | `ControlMessage` stream |
+| `/api/tsune.runner.v4.RunnerProtocol/Exchange` | Unary | `ExchangeRequest` | `ExchangeResponse` |
+| `/api/tsune.runner.v4.RunnerProtocol/RefreshToken` | Unary | `RefreshTokenRequest` | `RefreshedToken` |
 
 `Connect` is the normal path. `Exchange` is the fallback for a network that cannot hold a stream.
 `RefreshToken` gives a running step a new forge token.
@@ -260,10 +260,10 @@ run in each of these cases, and the run then fails at the trigger step:
 
 | Field | Meaning |
 | --- | --- |
-| `scope` | `step` for the step's own budget, `job` for what the request's `budget` left |
+| `scope` | `step` for the step's own budget, `work` for the budget that the work steps share, `job` for what the request's `budget` left. If a step goes past more than one, it is the first of `step`, `work` and `job` |
 | `unit` | `tokens` or `usd` |
 | `limit` | The cap. A `job` cap is in terms of the request's `budget`, and the control plane restates it against the job's whole budget |
-| `spent` | What the run spent against the cap |
+| `spent` | What was spent against the cap: by the step, by the work steps of this run together, or by the run |
 | `step` | The step that went past it |
 
 The control plane refuses a completion whose `over_budget` has another scope or unit, or an amount
@@ -307,14 +307,15 @@ field has none.
 | `warm` | | Asks the runner to start the run from a [warm workspace](#warm-workspaces) |
 | `prices` | `TSUNE_PRICES` | The factory's [price table](budgets.md#prices), as JSON: each model's `input`, `cached_input` and `output` price, in US dollars per million tokens. `tsune agent` uses it to price an agent whose harness reports no cost |
 | `budget` | `TSUNE_BUDGET` | What is left of the job's [budget](budgets.md), in `tokens`, `usd` or both. Absent when nothing caps the job. See [Budgets in a run](#budgets-in-a-run) |
-| `run_steps` | | The steps, as [Steps](#steps) says |
+| `repository_work` | `TSUNE_REPOSITORY_WORK` | What the job takes from the `.tsune/` folder of its repository, as [Repository work](#repository-work) says. Absent when it takes nothing. The control plane sends none yet |
+| `job_steps` | | The steps, as [Steps](#steps) says |
 | `read` | | The other repositories that the run can read, as [Repositories to read](#repositories-to-read) says |
 | `unreadable` | `TSUNE_UNREADABLE_REPOS` | The projects left out of `read`, because whoever the job acts for cannot read them, or the control plane got no token for them |
 | `siblings` | `TSUNE_SIBLINGS` | The work's other linked jobs, as [Siblings](#siblings) says |
 
 If a gate comes before a step, the step also gets `TSUNE_APPROVED_GATE` with the name of the first gate. `tsune push`
 then sends exactly the commits that the person approved. No field has it, so the runner finds the gate in
-`run_steps`.
+`job_steps`.
 
 #### Fixing a failed check
 
@@ -336,9 +337,44 @@ caps, less what the run spent before the step, as JSON in `TSUNE_BUDGET`. It add
 usage when the step ends. It fails the run at the first step past either cap, with `over_budget`
 in its completion.
 
+The work steps of `repository_work` can have a third cap, which they share.
+
+#### Repository work
+
+A person did not check the files of a repository, so only the work steps of the run use them. `repository_work` has
+these fields:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `steps` | string array | The names of the work steps |
+| `own_steps` | bool | The work steps come from a pipeline of the repository, so the repository chose the harness and the model of each one |
+| `files` | object | Agents and whole skills, by their path in `.tsune/`, such as `agents/build.md`. Each value is base64, so that a file that is not UTF-8 keeps its bytes |
+| `budget` | object | What the work steps can spend together in this run, in `tokens`, `usd` or both. Absent when they share no cap |
+| `timeout_millis` | number | How long the work steps can run together in this run. Absent when they share no limit |
+
+The runner starts no step and fails the run in each of these cases:
+
+- A path in `files` is not a file in `agents/` or in a folder of `skills/`, in the form that `FilePath` in
+  `api/runner/v1` matches.
+- Two paths in `files` differ only in case.
+- A path in `files` is a file and also a folder of another file.
+- A name in `steps` is no step of the run, or the name of more than one.
+
+The runner writes the files to `$TSUNE_DIR/repository/`, a folder that it makes in each run. It gives none of them the
+right to run, and puts no folder of them on `PATH`. Only a work step gets `TSUNE_REPOSITORY_WORK`. The value is `step`
+when `own_steps` is set, and `files` otherwise. No other step gets this variable, also not from `vars` or from the
+environment of the runner.
+
+A work step takes its agent and each of its skills from `repository/` first. A skill comes whole from one of the two
+places. An agent of the repository starts only a harness that Tsune knows. If its file has `harness: acp` or `command:`,
+it does not start.
+
+A work step gets the smallest of three limits: its own, what is left of the shared one, and what is left of the run.
+This holds for tokens, for dollars and for the time. The shared time counts only while a work step runs.
+
 #### Steps
 
-A step in `run_steps` has `run`, `gate` or `trigger`. A `trigger` names one of these:
+A step in `job_steps` has `run`, `gate` or `trigger`. A `trigger` names one of these:
 
 - a `pipeline` with its `vars`
 - a file in `from`, the `pipelines` that an entry of that file can ask for, and `max`, the most
@@ -349,8 +385,8 @@ A step with `run` can have `skills`, the names of its [skills](agents-and-skills
 in order. The runner gives them to the step as `TSUNE_SKILLS`, with a space between them. A step with no
 `skills` gets no such variable, not even one from the runner's own environment.
 
-The `files` of the run have only the skills that the pipeline names. The step that names one can belong to
-another run of the job, such as the merge gate run.
+The `files` of the run have only the skills that the pipeline of the person or a work step names. The step
+that names one can belong to another run of the job, such as the merge gate run.
 
 The runner runs nothing for a trigger step. It reports what the step asks for in the completion's
 `triggers`.
@@ -634,5 +670,5 @@ The same first run over the fallback, with `curl`:
 ```sh
 curl -X POST -H "Authorization: Bearer $RUNNER_TOKEN" -H "Content-Type: application/json" \
 	-d '{"hello":{"harnesses":["steps"]},"messages":[{"ready":{}}],"wait_millis":25000}' \
-	http://127.0.0.1:7331/api/tsune.runner.v3.RunnerProtocol/Exchange
+	http://127.0.0.1:7331/api/tsune.runner.v4.RunnerProtocol/Exchange
 ```

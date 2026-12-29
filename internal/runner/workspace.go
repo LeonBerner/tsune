@@ -99,6 +99,9 @@ type Workspace struct {
 
 func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 	request := options.Request
+	if err := request.RepositoryWork.Validate(request.Steps); err != nil {
+		return Workspace{}, err
+	}
 	if err := os.MkdirAll(options.Home, 0o700); err != nil {
 		return Workspace{}, err
 	}
@@ -129,6 +132,18 @@ func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 	if err := writeFiles(workspace.Control, request.Files); err != nil {
 		return Workspace{}, err
 	}
+	// The folder is there in each run, so that a step cannot use its name only in a run without repository files.
+	repository := filepath.Join(workspace.Control, contract.RepositoryFolder)
+	if err := os.MkdirAll(repository, 0o700); err != nil {
+		return Workspace{}, err
+	}
+	if work := request.RepositoryWork; work != nil {
+		for path, body := range work.Files {
+			if err := writeFile(repository, path, body, 0o600); err != nil {
+				return Workspace{}, fmt.Errorf("write the repository files: %w", err)
+			}
+		}
+	}
 	tsune, err := linkTsune(workspace.Control, options.Tsune)
 	if err != nil {
 		return Workspace{}, err
@@ -141,7 +156,7 @@ func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
 		}
 		options.Environment = environment
 	}
-	for _, name := range []string{"bin", "agents", "prompts", "scripts", "skills", certificates} {
+	for _, name := range []string{"bin", "agents", "prompts", "scripts", "skills", contract.RepositoryFolder, certificates} {
 		workspace.ReadOnly = append(workspace.ReadOnly, filepath.Join(workspace.Control, name))
 	}
 	environment, err := stepEnvironment(options, workspace.Control)
@@ -210,15 +225,19 @@ func writeFiles(control string, files map[string]string) error {
 		if strings.HasPrefix(path, "scripts/") {
 			mode = 0o700
 		}
-		target := filepath.Join(control, filepath.FromSlash(path))
-		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-			return err
-		}
-		if err := os.WriteFile(target, []byte(body), mode); err != nil {
+		if err := writeFile(control, path, []byte(body), mode); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func writeFile(folder, path string, body []byte, mode os.FileMode) error {
+	target := filepath.Join(folder, filepath.FromSlash(path))
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(target, body, mode)
 }
 
 func linkTsune(control, tsune string) (string, error) {
@@ -535,8 +554,16 @@ func maskResult(result *runnerv1.Completion, secrets []string) {
 	}
 }
 
-func stepOverrideEnvironment(base []string, step runnerv1.Step) []string {
+func stepOverrideEnvironment(base []string, step runnerv1.Step, work *runnerv1.RepositoryWork) []string {
+	repository := ""
+	if work.HasStep(step.Name) {
+		repository = contract.RepositoryGivesFiles
+		if work.OwnSteps {
+			repository = contract.RepositoryGivesStep
+		}
+	}
 	own := append(contract.AgentOptionEnvironment(step.AgentOptions),
+		contract.Variable{Name: contract.RepositoryWorkEnv, Value: repository},
 		contract.Variable{Name: contract.SkillsEnv, Value: strings.Join(step.Skills, " ")},
 		contract.Variable{Name: "TRACEPARENT", Value: step.TraceParent},
 		// Set by runStep, never inherited.
@@ -573,13 +600,16 @@ func firstGateBefore(steps []runnerv1.Step, name string) string {
 	return ""
 }
 
-func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Step, budget *runnerv1.Budget, merges bool, workspace Workspace, dataDirectory string, log *eventLog, remaining time.Duration, stderr io.Writer) (Result, *runnerv1.Ship, error) {
-	if remaining <= 0 {
+func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Step, budget *runnerv1.Budget, merges bool, workspace Workspace, dataDirectory string, log *eventLog, left timeLeft, stderr io.Writer) (Result, *runnerv1.Ship, error) {
+	if left.time <= 0 {
+		if left.shared > 0 {
+			return Result{State: StateTimedOut}, nil, fmt.Errorf("the work steps used the %s that they have together in a run before this step started", left.shared)
+		}
 		return Result{State: StateTimedOut}, nil, errors.New("the run timed out before this step started")
 	}
-	timeout := remaining
-	if step.TimeoutMillis > 0 {
-		timeout = min(timeout, time.Duration(step.TimeoutMillis)*time.Millisecond)
+	timeout := left.time
+	if own := time.Duration(step.TimeoutMillis) * time.Millisecond; own > 0 && own <= timeout {
+		timeout, left.shared = own, 0
 	}
 	idle := runnerv1.DefaultIdleTimeout
 	if step.IdleTimeoutMillis > 0 {
@@ -591,7 +621,7 @@ func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Ste
 	if err := log.stepStarted(step.Name); err != nil {
 		return Result{}, nil, err
 	}
-	environment, err := withBudget(stepOverrideEnvironment(workspace.Environment, step), budget)
+	environment, err := withBudget(stepOverrideEnvironment(workspace.Environment, step, request.RepositoryWork), budget)
 	if err != nil {
 		return Result{}, nil, err
 	}
@@ -650,6 +680,9 @@ func runStep(ctx context.Context, request runnerv1.RunRequest, step runnerv1.Ste
 		Secrets:       workspace.secretValues(),
 		log:           log,
 	})
+	if _, timedOut := errors.AsType[timeoutError](err); timedOut && left.shared > 0 {
+		err = fmt.Errorf("%w, which is what was left of the %s that the work steps have together in a run", err, left.shared)
+	}
 	var shipped *runnerv1.Ship
 	if handover != nil {
 		shipped = handover.ship()

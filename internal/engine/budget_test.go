@@ -86,6 +86,19 @@ func TestARunOverTheJobsBudgetFailsTheJobAtOnce(t *testing.T) {
 	}
 }
 
+func TestTheSharedBudgetOfTheWorkStepsIsNotTakenForThatOfTheJob(t *testing.T) {
+	want := &runnerv1.OverBudget{Scope: runnerv1.ScopeWork, Unit: runnerv1.UnitUSD, Limit: 5, Spent: 5.5, Step: "implement"}
+	for name, e := range map[string]*engine.Engine{"a job with a budget in tokens": budgetedEngine(t, 1000), "a job with no budget": newEngine(t)} {
+		job := newJob(t, e, record.NewJob{})
+		run := assignRun(t, e)
+		reported := *want
+		complete(t, e, run.RunID, runnerv1.Completion{State: string(runs.Failed), Error: "step implement: over budget", Tokens: new(int64(300)), Cost: new(9.0), OverBudget: &reported})
+		if got := jobOf(t, e, job.ID); got.State != jobs.Failed || !reflect.DeepEqual(got.OverBudget, want) {
+			t.Errorf("%s: job = %+v, over budget %+v, want %+v", name, got.Job, got.OverBudget, want)
+		}
+	}
+}
+
 func TestACompletionOverAnUnknownBudgetIsRefused(t *testing.T) {
 	e := newEngine(t)
 	newJob(t, e, record.NewJob{})

@@ -77,6 +77,13 @@ var runRequest = RunRequest{
 	Inputs:       map[string]string{"issue": "42"},
 	Prompt:       "Fix the bug.",
 	Files:        map[string]string{"prompts/plan.md": "Plan it."},
+	RepositoryWork: &RepositoryWork{
+		Steps:         []string{"plan"},
+		OwnSteps:      true,
+		Files:         map[string][]byte{"agents/plan.md": []byte("Plan it our way.\xff\n")},
+		Budget:        &Budget{Tokens: new(int64(900_000)), USD: new(7.5)},
+		TimeoutMillis: 1_800_000,
+	},
 	Steps: []Step{{
 		Name:              "plan",
 		Run:               "claude -p",

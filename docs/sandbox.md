@@ -368,8 +368,8 @@ If `gh` or the program in `private_key_command` is on another folder of `PATH`, 
 - its own run: the workspace, the control directory, the private `HOME` and a private `TMPDIR`
 - the paths in `sandbox.write`
 
-The step cannot change `bin/`, `agents/`, `prompts/`, `scripts/`, `skills/` and `certificates/` in
-the control directory. A step that could change them could stand in for `tsune merge`, or tell a
+The step cannot change `bin/`, `agents/`, `prompts/`, `scripts/`, `skills/`, `repository/` and
+`certificates/` in the control directory. A step that could change them could stand in for `tsune merge`, or tell a
 later agent what to do.
 
 ### What a sandboxed step cannot read
