@@ -54,7 +54,8 @@ adapter does.
        output: 10.00
    ```
 
-   For a free or a local model, set `input` and `output` to 0. Its cost is then known.
+   For a free or a local model, set `input` and `output` to 0. Its cost is then known, if
+   the harness reports its tokens.
 
 2. Run `tsune reload`. The job page and Insights then show the priced cost like any other.
 
@@ -114,8 +115,16 @@ step inherits that step's budget the same way.
 Before each step, the runner sets `TSUNE_BUDGET` to what the step may still spend. That is the
 smaller of the step's budget and what is left of the job's. `tsune agent` stops an agent as soon as
 its running total passes that, and prints `Stopped: over budget (2.1M tokens of 2M tokens)`.
-Claude Code, Pi and an `acp` agent report as they go, so they stop mid-turn. Codex and agy report
-at the end of a turn, so a step can go over by one turn.
+How soon an agent stops depends on what its harness reports during a turn:
+
+- Pi reports its tokens and its cost after each message, so it stops in the middle of a turn.
+- Claude Code reports its tokens after each message, and its cost at the end of a turn. For a cap in dollars,
+  `prices.yaml` can price the messages before that.
+- An `acp` agent, and Claude Code through `claude-agent-acp`, can report only the cost during a turn. The tokens come at
+  its end.
+- Codex and agy report at the end of a turn.
+
+If the report comes at the end of a turn, a step can go over its cap by one turn.
 
 After each step, the runner adds up what the step spent. A step past either cap fails the run
 there, even when its command succeeded. The runner saves the workspace, as for any failed step. The
@@ -172,5 +181,6 @@ To raise it, raise the `budget:` of your own work steps in the pipeline. A highe
 - For your own agents, an unknown cost stops and fails nothing. The cap in dollars then does not count that agent.
 - A cap acts on what the harness reports, and `usage.json` sits in a directory that a step can
   write. A budget stops runaway cost, not an agent that forges its own usage.
-- Codex and agy can go over a cap by one turn.
+- Codex and agy can go over a cap by one turn. An `acp` agent, and Claude Code through `claude-agent-acp`, can do so for
+  a cap in tokens.
 - Runs that started before a daily cap was reached finish, so the day can end a run or two past it.
