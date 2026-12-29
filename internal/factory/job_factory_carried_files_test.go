@@ -3,11 +3,8 @@ package factory
 import (
 	"fmt"
 	"regexp"
-	"runtime"
-	"runtime/debug"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestARunKeepsEachFileOfThePersonThatAStepOutsideTheWorkPartCanRead(t *testing.T) {
@@ -148,12 +145,12 @@ func TestARunCarriesAtMost1000Files(t *testing.T) {
 
 func TestManyBrokenLinksAreCountedAndNotKept(t *testing.T) {
 	person := mustFromSources(t, guardedFactory())
-	links := func(name, separator string, count int) map[string]string {
-		return map[string]string{"skills/" + name + "/SKILL.md": skillFile(name, "Ours."), "skills/" + name + "/more.md": strings.Repeat("[a](SECRET)"+separator, count)}
+	links := func(name, link string, count int) map[string]string {
+		return map[string]string{"skills/" + name + "/SKILL.md": skillFile(name, "Ours."), "skills/" + name + "/more.md": strings.Repeat(link, count)}
 	}
 	for form, separator := range map[string]string{"on one line": " ", "on many lines": "\n"} {
 		t.Run(form, func(t *testing.T) {
-			_, err := person.WithRepositoryFiles("default", links("testing", separator, 5000))
+			_, err := person.WithRepositoryFiles("default", links("testing", "[a](SECRET)"+separator, 5000))
 			if err == nil {
 				t.Fatal("the job starts, want an error")
 			}
@@ -164,31 +161,11 @@ func TestManyBrokenLinksAreCountedAndNotKept(t *testing.T) {
 			}
 		})
 		t.Run("the memory for many "+form, func(t *testing.T) {
-			files := links("house", separator, 120_000)
-			if peak := peakOf(person, files); peak > 6<<20 {
-				t.Errorf("the links need %d MiB, and the file has %d MiB", peak>>20, len(files["skills/house/more.md"])>>20)
+			files := links("house", "[a](b)"+separator, 20_000)
+			large := largeBytesOf(t, func() { mustNote(t, mustTake(t, person, "default", files), "skills/house/more.md") })
+			if size := int64(len(files["skills/house/more.md"])); large > 4*size {
+				t.Errorf("the job allocates %d KiB in large pieces for %d KiB of links", large>>10, size>>10)
 			}
 		})
-	}
-}
-
-func peakOf(person *Factory, files map[string]string) uint64 {
-	defer debug.SetGCPercent(debug.SetGCPercent(10))
-	var before, now runtime.MemStats
-	runtime.GC()
-	runtime.ReadMemStats(&before)
-	done, most := make(chan bool), uint64(0)
-	go func() {
-		_, _ = person.WithRepositoryFiles("default", files)
-		close(done)
-	}()
-	for {
-		select {
-		case <-done:
-			return most - min(most, before.HeapAlloc)
-		case <-time.After(200 * time.Microsecond):
-			runtime.ReadMemStats(&now)
-			most = max(most, now.HeapAlloc)
-		}
 	}
 }

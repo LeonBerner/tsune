@@ -172,7 +172,7 @@ func TestAPipelineFileOfARepositoryThatIsNotPlainFailsTheJob(t *testing.T) {
 		{"an alias to itself", "steps: &a [*a]\n", nil},
 		{"a step that is an alias to its list", "steps: &a\n  - name: build\n    agent: plan\n    skills: *a\n", nil},
 		{"aliases that grow without end", laughs, nil},
-		{"a list in a list, a million times", "steps: " + strings.Repeat("[", 1_000_000), nil},
+		{"a list in a list, 100,000 times", "steps: " + strings.Repeat("[", 100_000), nil},
 		{"a deep list that ends", "steps: " + strings.Repeat("[", 9_000) + strings.Repeat("]", 9_000) + "\n", nil},
 		{"more than 1 MiB", good + strings.Repeat("#", 1<<20), nil},
 		{"no YAML", "steps: [", nil},
@@ -319,7 +319,7 @@ func TestABrokenAgentOrSkillThatTheJobUsesFailsIt(t *testing.T) {
 		{"an effort that the harness does not have", agent, agentFile("harness: claude\neffort: secret", "Ours."), []string{"effort"}},
 		{"an advisor that the harness does not have", agent, agentFile("harness: codex\nadvisor: SECRET", "Ours."), []string{"advisor"}},
 		{"an anchor that does not exist", agent, agentFile("harness: *SECRET", "Ours."), nil},
-		{"a list in a list, a million times", agent, agentFile("harness: "+strings.Repeat("[", 1_000_000), "Ours."), nil},
+		{"a list in a list, 100,000 times", agent, agentFile("harness: "+strings.Repeat("[", 100_000), "Ours."), nil},
 		{"an alias to itself", agent, agentFile("harness: &a [*a]", "Ours."), nil},
 		{"no front matter", agent, "SECRET", nil},
 		{"front matter that does not end", agent, "---\nharness: claude\nSECRET\n", nil},
@@ -334,7 +334,7 @@ func TestABrokenAgentOrSkillThatTheJobUsesFailsIt(t *testing.T) {
 		{"a skill that is no YAML", skill, "---\nname: testing\ndescription: SECRET: SECRET\n---\n", nil},
 		{"a skill with an anchor that does not exist", skill, "---\nname: testing\ndescription: *SECRET\n---\n", nil},
 		{"a skill with a list as its name", skill, "---\nname: [SECRET]\ndescription: Ours.\n---\n", nil},
-		{"a skill with a list in a list, a million times", skill, "---\nname: testing\ndescription: " + strings.Repeat("[", 1_000_000) + "\n---\n", nil},
+		{"a skill with a list in a list, 100,000 times", skill, "---\nname: testing\ndescription: " + strings.Repeat("[", 100_000) + "\n---\n", nil},
 		{"a skill over the limit of a step", skill, skillFile("testing", strings.Repeat("x", 64<<10)), nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {

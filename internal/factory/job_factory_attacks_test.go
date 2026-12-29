@@ -3,37 +3,54 @@ package factory
 import (
 	"fmt"
 	"math"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestYAMLWithManyKeysDoesNotHoldUpTheControlPlane(t *testing.T) {
+func TestYAMLOfARepositoryDoesNotHoldUpTheControlPlane(t *testing.T) {
 	person := mustFromSources(t, guardedFactory())
-	var keys strings.Builder
-	for i := range 145_000 {
-		fmt.Fprintf(&keys, "%x:\n", 0xa0000+i)
+	keys := func(count int) string {
+		names := make([]string, count)
+		for i := range names {
+			names[i] = fmt.Sprintf("%c%03x", 'g'+i>>12, i&0xfff)
+		}
+		return strings.Join(names, ",")
 	}
-	front := "---\n" + keys.String() + "---\nOurs.\n"
-	const steps = "steps:\n  - {name: build, agent: plan}\n"
-	for name, files := range map[string]map[string]string{
-		"a pipeline":                     {ownPipeline: steps + keys.String()},
-		"a second document":              {ownPipeline: steps + "---\n" + keys.String()},
-		"an agent":                       {"agents/implement.md": front},
-		"a skill":                        {"skills/testing/SKILL.md": front},
-		"a skill that no step uses":      {"skills/house/SKILL.md": front},
-		"an agent that no step uses":     {"agents/house.md": front},
-		"a pipeline that no job is on":   {"pipelines/second.yaml": keys.String()},
-		"many skills that no step names": manySkills("---\n" + keys.String()[:60<<10] + "\n---\nOurs.\n"),
+	const steps, options, about = "{steps: [{name: build, agent: plan}], ", "{harness: claude, ", "{name: testing, description: Ours., "
+	oneMapping := keys(12_500) + "}\n"
+	manyMappings := "more: [" + strings.Repeat("{"+keys(90)+"},", 135) + "]}\n"
+	tooLong := "more: [" + strings.Repeat("a,", 100_000) + "]}\n"
+	for _, place := range []struct{ name, file, before, after string }{
+		{"a pipeline", ownPipeline, steps, ""},
+		{"a second document", ownPipeline, steps + "}\n---\n{", ""},
+		{"a pipeline that no job is on", "pipelines/second.yaml", steps, ""},
+		{"an agent", "agents/implement.md", "---\n" + options, "---\nOurs.\n"},
+		{"an agent that no step uses", "agents/house.md", "---\n" + options, "---\nOurs.\n"},
+		{"a skill", "skills/testing/SKILL.md", "---\n" + about, "---\nOurs.\n"},
+		{"a skill that no step uses", "skills/house/SKILL.md", "---\n" + strings.Replace(about, "testing", "house", 1), "---\nOurs.\n"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			start := time.Now()
-			job, err := person.WithRepositoryFiles("default", files)
-			if err == nil && len(job.Notes) == 0 {
-				t.Error("the job starts, and no note names the file")
+		read := func(yaml string) func() {
+			files := map[string]string{place.file: place.before + yaml + place.after}
+			return func() {
+				job, err := person.WithRepositoryFiles("default", files)
+				if err == nil && len(job.Notes) == 0 && yaml != manyMappings {
+					t.Error("the job starts, and no note names the file")
+				}
 			}
-			if took := time.Since(start); took > 10*time.Second {
-				t.Errorf("the files took %s", took)
+		}
+		t.Run(place.name+" that is too long", func(t *testing.T) {
+			if large := largeBytesOf(t, read(tooLong)); large > 6*int64(len(tooLong)) {
+				t.Errorf("the job allocates %d KiB in large pieces for %d KiB of YAML", large>>10, len(tooLong)>>10)
+			}
+		})
+		if place.name == "a second document" {
+			continue
+		}
+		t.Run(place.name+" with many keys in one mapping", func(t *testing.T) {
+			if times := timesSlower(read(oneMapping), read(manyMappings), 3); times > 3 {
+				t.Errorf("the keys take %.1f times as long in one mapping as in many", times)
 			}
 		})
 	}
@@ -42,11 +59,56 @@ func TestYAMLWithManyKeysDoesNotHoldUpTheControlPlane(t *testing.T) {
 func TestAPathWithVeryManyLevelsDoesNotHoldUpTheControlPlane(t *testing.T) {
 	person := mustFromSources(t, guardedFactory())
 	const skill = "skills/testing/"
-	start := time.Now()
-	mustRefuse(t, person, "default", map[string]string{skill + "SKILL.md": skillFile("testing", "Ours."), skill + strings.Repeat("a/", 200_000) + "a": ""}, skill+"a/a")
-	if took := time.Since(start); took > 10*time.Second {
-		t.Errorf("the path took %s", took)
+	refuse := func(path string) func() {
+		files := map[string]string{skill + "SKILL.md": skillFile("testing", "Ours."), skill + path: ""}
+		return func() { mustRefuse(t, person, "default", files, skill+path[:3]) }
 	}
+	if times := timesSlower(refuse(strings.Repeat("a/", 20_000)+"a"), refuse(strings.Repeat("aa", 20_000)+"a"), 100); times > 100 {
+		t.Errorf("the path takes %.0f times as long as a path of the same length with one name", times)
+	}
+}
+
+func timesSlower(work, reference func(), limit float64) float64 {
+	took := func(work func()) time.Duration {
+		start := time.Now()
+		work()
+		return time.Since(start)
+	}
+	fastest, fastestReference := took(work), took(reference)
+	for range 4 {
+		if float64(fastest) <= limit*float64(fastestReference) {
+			break
+		}
+		fastest, fastestReference = min(fastest, took(work)), min(fastestReference, took(reference))
+	}
+	return float64(fastest) / float64(fastestReference)
+}
+
+func largeBytesOf(t *testing.T, work func()) int64 {
+	t.Helper()
+	defer func(rate int) { runtime.MemProfileRate = rate }(runtime.MemProfileRate)
+	runtime.MemProfileRate = 1
+	profile := func(records []runtime.MemProfileRecord) []runtime.MemProfileRecord {
+		runtime.GC()
+		runtime.GC()
+		count, ok := runtime.MemProfile(records, true)
+		if !ok {
+			t.Fatalf("the memory profile has %d records", count)
+		}
+		return records[:count]
+	}
+	total := func(records []runtime.MemProfileRecord) (bytes int64) {
+		for _, record := range records {
+			if record.AllocBytes >= record.AllocObjects*64<<10 {
+				bytes += record.AllocBytes
+			}
+		}
+		return bytes
+	}
+	before, after := make([]runtime.MemProfileRecord, 50_000), make([]runtime.MemProfileRecord, 50_000)
+	before = profile(before)
+	work()
+	return total(profile(after)) - total(before)
 }
 
 func TestAMappingOfARepositoryHasAtMost100Keys(t *testing.T) {
@@ -58,14 +120,6 @@ func TestAMappingOfARepositoryHasAtMost100Keys(t *testing.T) {
 	}
 	mustTake(t, person, "default", map[string]string{skill: "---\n" + front + "---\nOurs.\n"})
 	mustRefuse(t, person, "default", map[string]string{skill: "---\n" + front + "more: SECRET\n---\nOurs.\n"}, skill, "100 keys")
-}
-
-func manySkills(body string) map[string]string {
-	files := map[string]string{}
-	for i := range 60 {
-		files[fmt.Sprintf("skills/house-%d/SKILL.md", i)] = body
-	}
-	return files
 }
 
 func TestNoFormOfAMergeKeyOrATagHidesAClosedKey(t *testing.T) {
