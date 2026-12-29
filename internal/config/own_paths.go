@@ -69,14 +69,18 @@ func named(path string) []string {
 	return []string{path}
 }
 
-// absolute also finds the path in a word such as --file=/a/key.
 func absolute(words []string) []string {
-	var paths []string
+	return slices.DeleteFunc(slices.Clone(words), func(word string) bool { return !filepath.IsAbs(word) })
+}
+
+// valuesIn finds the path in a word such as --file=/a/key.
+func valuesIn(words []string) []string {
+	var values []string
 	for _, word := range words {
 		_, value, _ := strings.Cut(word, "=")
-		paths = append(paths, word, value)
+		values = append(values, value)
 	}
-	return slices.DeleteFunc(paths, func(path string) bool { return !filepath.IsAbs(path) })
+	return values
 }
 
 func (c Config) ownPlaces() []factory.Place {
@@ -85,6 +89,12 @@ func (c Config) ownPlaces() []factory.Place {
 		{Setting: settingsFile, Path: c.path, Private: true},
 		{Setting: "the state of " + settingsFile, Path: filepath.Join(c.Server.configDir, StateDir), Private: true},
 		{Setting: "server.tls_cert", Path: c.Server.TLSCert},
+	}
+	if app := c.GitHub.App; app != nil {
+		// Only the factory is closed to these, because a word such as HOME=/home/me names no file of the server.
+		for _, path := range absolute(valuesIn(app.PrivateKeyCommand)) {
+			places = append(places, factory.Place{Setting: "github.app", Path: path, Private: true})
+		}
 	}
 	for _, setting := range ownPathSettings {
 		if setting.name == factorySetting {
