@@ -205,6 +205,28 @@ func TestSetupCheckShowsNothingFromOutsideOfTheFoldersOfAClone(t *testing.T) {
 	}
 }
 
+func TestSetupCheckRefusesACloneBelowAFolderOfTheRepository(t *testing.T) {
+	configured(t)
+	clone := cloneWith(t, map[string]string{".tsune/skills/house/SKILL.md": houseSkill})
+	forgetest.Git(t, filepath.Join(clone, ".tsune", "skills", "house"), "init", "--quiet")
+	requireRepositoryFails(t, clone, `".tsune/skills/house" is a submodule and not a file`)
+}
+
+func TestSetupCheckNeverPrintsControlCharactersOfTheNameOfAClone(t *testing.T) {
+	configured(t)
+	for name, files := range map[string]map[string]string{"with files": {".tsune/agents/implement.md": ourAgent}, "with none": nil} {
+		t.Run(name, func(t *testing.T) {
+			clone := filepath.Join(t.TempDir(), "a\x1b[2Jb")
+			if err := os.Rename(cloneWith(t, files), clone); err != nil {
+				t.Fatal(err)
+			}
+			got := requireSetup(t, "check", "--repository", clone)
+			requireNoControls(t, got)
+			wantAll(t, got, `a\x1b[2Jb/.tsune`)
+		})
+	}
+}
+
 func TestSetupCheckLeavesOutWhatGitIgnoresInAClone(t *testing.T) {
 	configured(t)
 	clone := cloneWith(t, map[string]string{

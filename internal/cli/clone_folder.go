@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -65,12 +66,12 @@ func cloneFolder(ctx context.Context, clone, folder string) (map[string][]byte, 
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	disk := cloneDisk{files: root.FS()}
-	if disk.submodules, disk.ignored, err = gitNames(ctx, clone, folders[0]); err != nil {
+	disk := cloneDisk{}
+	if disk.submodules, disk.ignored, err = gitNames(ctx, clone, folders); err != nil {
 		return nil, err
 	}
 	for _, each := range folders {
-		entry, found, err := disk.find(each)
+		entry, found, err := disk.find(root, each)
 		if err != nil || !found {
 			return nil, err
 		}
@@ -78,13 +79,13 @@ func cloneFolder(ctx context.Context, clone, folder string) (map[string][]byte, 
 			return nil, err
 		}
 	}
-	return disk.read(folder)
+	return disk.read(ctx, root, folder)
 }
 
 // gitNames gives the submodules, which can be empty folders on the disk, and what no commit would have.
-func gitNames(ctx context.Context, clone, folder string) (submodules, ignored map[string]bool, err error) {
+func gitNames(ctx context.Context, clone string, folders []string) (submodules, ignored map[string]bool, err error) {
 	git := gitClone{directory: clone}
-	staged, err := git.git(ctx, "ls-files", "-z", "--stage", "--", folder)
+	staged, err := git.git(ctx, "ls-files", "-z", "--stage", "--", folders[0])
 	if err != nil {
 		return nil, nil, err
 	}
@@ -94,40 +95,42 @@ func gitNames(ctx context.Context, clone, folder string) (submodules, ignored ma
 			submodules[name] = true
 		}
 	}
-	left, err := git.git(ctx, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", folder)
+	left, err := git.git(ctx, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", folders[len(folders)-1])
 	for name := range strings.SplitSeq(left, "\x00") {
 		ignored[strings.TrimSuffix(name, "/")] = true
 	}
 	return submodules, ignored, err
 }
 
-type cloneDisk struct {
-	files               fs.FS
-	submodules, ignored map[string]bool
-}
+type cloneDisk struct{ submodules, ignored map[string]bool }
 
 // find compares the exact name, because a Mac also finds a name in another case and a forge does not.
-func (d cloneDisk) find(name string) (forge.TreeEntry, bool, error) {
-	entries, err := fs.ReadDir(d.files, path.Dir(name))
+func (d cloneDisk) find(root *os.Root, name string) (forge.TreeEntry, bool, error) {
+	above, err := openFolder(root, path.Dir(name), path.Dir(name))
 	if err != nil {
 		return forge.TreeEntry{}, false, err
 	}
+	defer func() { _ = above.Close() }()
+	entries, err := fs.ReadDir(above.FS(), ".")
+	if err != nil {
+		return forge.TreeEntry{}, false, errorAt(err, path.Dir(name))
+	}
 	for _, entry := range entries {
 		if entry.Name() == path.Base(name) {
-			found, ok := d.entry(name, entry.Type())
+			found, ok := d.entry(above, name, entry.Type())
 			return found, ok, nil
 		}
 	}
 	return forge.TreeEntry{}, false, nil
 }
 
-// entry is what git would commit at name, if it would commit something.
-func (d cloneDisk) entry(name string, kind fs.FileMode) (forge.TreeEntry, bool) {
+// entry is what git would commit at name, which is in the open folder above, if it would commit something.
+func (d cloneDisk) entry(above *os.Root, name string, kind fs.FileMode) (forge.TreeEntry, bool) {
 	switch {
 	case d.ignored[name]:
 		return forge.TreeEntry{}, false
 	case kind.IsDir():
-		if _, err := fs.Stat(d.files, name+"/.git"); err == nil || d.submodules[name] {
+		if _, err := above.Stat(path.Base(name) + "/.git"); err == nil || d.submodules[name] {
 			return forge.TreeEntry{Type: "commit", Mode: "160000"}, true
 		}
 		return forge.TreeEntry{Type: "tree", Mode: "040000"}, true
@@ -137,38 +140,70 @@ func (d cloneDisk) entry(name string, kind fs.FileMode) (forge.TreeEntry, bool) 
 	return forge.TreeEntry{Type: "blob", Mode: "100644"}, kind.IsRegular()
 }
 
-func (d cloneDisk) read(folder string) (map[string][]byte, error) {
+func (d cloneDisk) read(ctx context.Context, root *os.Root, folder string) (map[string][]byte, error) {
 	listing, files := forge.NewListing(folder), map[string][]byte{}
-	err := fs.WalkDir(d.files, folder, func(name string, on fs.DirEntry, err error) error {
-		if err != nil || name == folder {
+	// Each folder is opened from the one above it, because a path from the root costs a step for each level.
+	var readBelow func(above *os.Root, base, name string) error
+	readBelow = func(above *os.Root, base, name string) error {
+		in, err := openFolder(above, base, name)
+		if err != nil {
 			return err
 		}
-		entry, found := d.entry(name, on.Type())
-		if !found {
-			if on.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
+		defer func() { _ = in.Close() }()
+		entries, err := fs.ReadDir(in.FS(), ".")
+		if err != nil {
+			return errorAt(err, name)
 		}
-		entry.Path = strings.TrimPrefix(name, folder+"/")
-		if on.Type().IsRegular() {
-			content, size, err := d.content(name)
-			if err != nil {
+		for _, on := range entries {
+			if err := ctx.Err(); err != nil {
 				return err
 			}
-			entry.Size, files[entry.Path] = size, content
+			name := name + "/" + on.Name()
+			entry, found := d.entry(in, name, on.Type())
+			if !found {
+				continue
+			}
+			entry.Path = strings.TrimPrefix(name, folder+"/")
+			if on.Type().IsRegular() {
+				content, size, err := contentOf(in, on.Name())
+				if err != nil {
+					return errorAt(err, name)
+				}
+				entry.Size, files[entry.Path] = size, content
+			}
+			if err := listing.Add(entry); err != nil {
+				return err
+			}
+			if on.IsDir() {
+				if err := readBelow(in, on.Name(), name); err != nil {
+					return err
+				}
+			}
 		}
-		return listing.Add(entry)
-	})
-	if err != nil {
+		return nil
+	}
+	if err := readBelow(root, folder, folder); err != nil {
 		return nil, err
 	}
 	return files, nil
 }
 
-// content stops after the most bytes that a file can have, but size is that of the whole file.
-func (d cloneDisk) content(name string) (content []byte, size int64, err error) {
-	file, err := d.files.Open(name)
+func openFolder(above *os.Root, base, name string) (*os.Root, error) {
+	folder, err := above.OpenRoot(base)
+	return folder, errorAt(err, name)
+}
+
+// errorAt gives an error the whole name in the clone, because a folder that is open knows only the last part.
+func errorAt(err error, name string) error {
+	if about, ok := errors.AsType[*fs.PathError](err); ok {
+		return &fs.PathError{Op: about.Op, Path: name, Err: about.Err}
+	}
+	return err
+}
+
+// contentOf stops after the most bytes that a file can have, but size is that of the whole file.
+func contentOf(folder *os.Root, name string) (content []byte, size int64, err error) {
+	file, err := folder.Open(name)
 	if err != nil {
 		return nil, 0, err
 	}

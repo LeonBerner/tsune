@@ -152,9 +152,10 @@ An earlier step can write anything in the workspace, in `.git` and in the contro
   Both give Git settings that Tsune wrote, because a repository can name programs, addresses and files in
   its own. To let one more setting of the repository count, add it to `keptSettings`, if it can name none
   of these.
-- Outside a step, run Git only through `gitClone` in `internal/cli`, as `tsune blame`, `tsune job start` and
+- In a command outside a step, run Git only through `gitClone` in `internal/cli`, as `tsune blame`, `tsune job start` and
   `tsune setup check --repository` do. It finds the clone by its `.git` with no Git, and runs plain Git at the root. The
   settings in `.git` count, because the clone is the person's own. A file of the repository gives no Git setting.
+  A link leads to the clone that it points to, as in Git.
 - Give each Git comparison `--ignore-submodules`: `none` for commits, and `all` for the files of a workspace.
   Use `dirty` to compare the commits of the submodules in a workspace. Without the flag, a comparison of
   commits does not show a submodule that changed.
