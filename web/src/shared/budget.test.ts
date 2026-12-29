@@ -11,6 +11,7 @@ const overWith = (change: Partial<typeof fields>) => create(OverBudgetSchema, { 
 test("an over-budget line says what was spent against which cap", () => {
   expect(overBudgetLine(over)).toBe("implement spent 2.1M tokens of the job's 2M tokens.");
   expect(overBudgetLine(overWith({ scope: "step", unit: "usd", limit: 2, spent: 2.5 }))).toBe("implement spent $2.50 of its own $2.00.");
+  expect(overBudgetLine(overWith({ scope: "work", unit: "usd", limit: 5, spent: 5.5 }))).toBe("The work steps spent $5.50 of the $5.00 that they have together in a run, and implement went past it. Raise the budget of your own work steps in the pipeline.");
   expect(overBudgetLine(overWith({ step: "", spent: 2_000_000 }))).toBe("The job has spent 2M tokens of its 2M tokens, so the run did not start.");
   expect(overBudgetLine(overWith({ scope: "project", step: "", unit: "usd", limit: 5, spent: 5.5 }))).toBe("The project has spent $5.50 of its daily $5.00 today (UTC), so the run did not start.");
   expect(overBudgetLine(overWith({ scope: "automation", step: "", spent: 2_000_000 }))).toBe("The automation has spent 2M tokens of its daily 2M tokens today (UTC), so the run did not start.");
