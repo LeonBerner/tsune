@@ -455,8 +455,8 @@ case "$method $endpoint" in
   if [ -z "$line" ]; then echo 'gh: Not Found (HTTP 404)' >&2; exit 1; fi
   printf '%s\n' "$line" | commits | sed 's/^\[//; s/\]$//';;
 "GET repos/"*"/compare/"*)
-  # GitHub lists 250 commits, or the page that the call asks for, and 300 files
-  # on the first page. With no remote, each head is one commit ahead.
+  # GitHub lists the newest 250 commits, or the page that the call asks for, and
+  # 300 files on the first page. With no remote, each head is one commit ahead.
   remote=$(cat "$dir/remote" 2>/dev/null)
   if [ -z "$remote" ]; then
     case "$header" in *.diff) exit 0;; esac
@@ -468,9 +468,9 @@ case "$method $endpoint" in
   case "$basehead" in *\?*) query="&${basehead#*\?}"; basehead=${basehead%%\?*};; esac
   size=$(printf %s "$query" | sed -n 's/.*&per_page=\([0-9]*\).*/\1/p')
   number=$(printf %s "$query" | sed -n 's/.*&page=\([0-9]*\).*/\1/p')
-  if [ -z "$size" ]; then size=250; fi
-  if [ "$size" -gt 100 ] && [ -n "$query" ]; then size=100; fi
   if [ -z "$number" ]; then number=1; fi
+  if [ -z "$size" ] || [ "$size" -gt 100 ]; then size=100; fi
+  listed() { if [ -n "$query" ]; then tail -n "+$(((number - 1) * size + 1))" | head -n "$size"; else tail -n 250; fi; }
   repo() { git -c core.quotePath=false --git-dir "$remote" "$@"; }
   tip() { repo rev-parse --verify --quiet "refs/heads/$1" || repo rev-parse --verify --quiet --end-of-options "$1^{commit}"; }
   if ! base=$(tip "${basehead%%...*}") || ! head=$(tip "${basehead##*...}") || ! fork=$(repo merge-base "$base" "$head"); then
@@ -483,7 +483,7 @@ case "$method $endpoint" in
   if [ "$behind" = 0 ]; then status=ahead; fi
   if [ "$ahead" = 0 ]; then status=behind; if [ "$behind" = 0 ]; then status=identical; fi; fi
   printf '{"status":"%s","ahead_by":%s,"behind_by":%s,"total_commits":%s,"merge_base_commit":{"sha":"%s"},"commits":' "$status" "$ahead" "$behind" "$ahead" "$fork"
-  repo rev-list --topo-order --reverse --parents "$base..$head" | tail -n "+$(((number - 1) * size + 1))" | head -n "$size" | commits
+  repo rev-list --topo-order --reverse --parents "$base..$head" | listed | commits
   printf ',"files":'
   if [ "$number" = 1 ]; then repo diff --name-status -M "$fork" "$head"; fi | head -n 300 | awk -F '\t' '
     function text(name) { return name ~ /^"/ ? name : "\"" name "\"" }

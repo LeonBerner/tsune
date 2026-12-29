@@ -132,10 +132,12 @@ git switch --quiet -c side; commit Side
 git switch --quiet -c tsune/j_1 main; commit Job; git merge --quiet --no-edit side; git switch --quiet main; commits tsune/j_1
 git switch --quiet -c tsune/j_2 main; commit Job
 git switch --quiet -c moved main; files; git mv z.txt zz.txt; commit Move
+git switch --quiet -c tsune/j_3 main; files; git mv z.txt zz.txt; commit Move
 git switch --quiet main; commit Base`)
 	Git(t, work, "push", "--quiet", remote, "--all")
 	h.SetRemote(remote)
 	merges, moved := h.AddPullInto("tsune/j_1", "main", forge.PROpen), h.AddPullInto("tsune/j_2", "moved", forge.PROpen)
+	moves := h.AddPullInto("tsune/j_3", "main", forge.PROpen)
 	got, err := h.Forge().Compare(t.Context(), h.Repo(), merges, Git(t, work, "rev-parse", "tsune/j_1"))
 	if err != nil || got.Ahead != 263 || got.Behind != 1 || !got.Merges && !got.Incomplete {
 		t.Errorf("Compare of 263 commits with an early merge = %+v, %v; want the merge, or an incomplete answer", got, err)
@@ -143,6 +145,10 @@ git switch --quiet main; commit Base`)
 	got, err = h.Forge().Compare(t.Context(), h.Repo(), moved, Git(t, work, "rev-parse", "tsune/j_2"))
 	if err != nil || got.Ahead != 1 || got.Behind != 1 || !got.Removed && !got.Incomplete {
 		t.Errorf("Compare with a base that has 311 changed files = %+v, %v; want the move, or an incomplete answer", got, err)
+	}
+	got, err = h.Forge().Compare(t.Context(), h.Repo(), moves, Git(t, work, "rev-parse", "tsune/j_3"))
+	if err != nil || got.Ahead != 1 || got.Behind != 1 || !got.Removed && !got.Incomplete {
+		t.Errorf("Compare of a commit with 311 changed files = %+v, %v; want the move, or an incomplete answer", got, err)
 	}
 }
 
