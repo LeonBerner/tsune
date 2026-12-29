@@ -17,10 +17,10 @@ enforces instead of prompt text.
 
 What shipped:
 
-- **`skills/`.** A folder of skills. `skills/embed.go` puts it in the `tsune` binary, and it is in effect in
-  every factory that does not replace it. The runner keeps `skills/` read-only in the sandbox.
-  `internal/archtest/skills.go` rejects `TSUNE_` and `factory/` anywhere under `skills/`, so the
-  skills work in any harness.
+- **`skills/`.** A folder of skills, which was in the `tsune` binary. Since #1064 it is in the template
+  `templates/playbooks/`, which a person copies. The runner keeps `skills/` read-only in the sandbox.
+  `internal/archtest/skills.go` rejects `TSUNE_` and `factory/` in the skills of the template, so they work in
+  any harness.
 - **The router.** The `core` skill, with eight playbooks and nine principles (#226, #227, #239).
   The implement agent also wrote its route to `route.json`, and the pull request showed it. #1060
   and #1061 removed the route.
@@ -35,12 +35,11 @@ verify step stays out of `default`.
 [ADR 0014](0014-pipelines-stay-a-straight-list.md) keeps pipelines a straight list of steps. The
 router is a skill that an agent reads inside a step, so it adds no control flow to a pipeline.
 
-[ADR 0041](0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md) decides that the router leaves the program, but
-nobody built that yet. This record describes the program of today. After the change, this is so:
+[ADR 0041](0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md) moved the router out of the program:
 
-| Part of this record | After ADR 0041 is built |
+| Part of this record | Since ADR 0041 |
 | --- | --- |
-| The `core` skill with its playbooks and principles, and its two modes | They hold, in a template that a person can copy. The `tsune` program has no skill |
+| The `core` skill with its playbooks and principles, and its two modes | They hold, in the template. The `tsune` program has no skill |
 | The merge gate and publish stay outside the router | This holds |
 | The verify step is opt-in, and how Tsune checks `jobs.Decide` and its concurrent parts | This holds |
 | The measurement of #207 | It measures the template |
@@ -49,7 +48,7 @@ nobody built that yet. This record describes the program of today. After the cha
 
 ### 1. Nine principles, each a file that the router indexes in one line
 
-The epic proposed about eight. `skills/core/references/principles/` holds nine:
+The epic proposed about eight. `skills/core/references/principles/` in the template holds nine:
 
 - The five the epic named: `smallest-change`, `fix-root-causes`, `prove-it-works`,
   `model-the-domain` and `end-each-step-in-a-check`.
@@ -124,9 +123,8 @@ The `core` skill is the only router. An agent reads it first and takes one of tw
   looks for what the change breaks outside the diff and says how far it tested each fact that
   the change's safety rests on.
 
-The `implement` agent reads the router. Since #1063, this is the one in `templates/playbooks/`, and the built-in one
-names no skill. Text in the prompt cannot pick a playbook or skip its steps.
-`agents/review.md` reads the router in review mode.
+The `implement` agent of the template reads the router, and the built-in one names no skill. Text in the prompt cannot pick a playbook or skip its steps.
+`agents/review.md` of the template reads the router in review mode.
 
 `agents/merge-gate.md` and `agents/publish.md` do not read the router. The merge gate rates risk
 against the team's merge policy, and publish opens a pull request. Neither does a kind of work
@@ -144,9 +142,7 @@ fix (#239). Tsune measured both, with one run each.
 
 ## Consequences
 
-- The files under `skills/core` are the only list of the playbooks and the principles.
-- `skills` is a data-only package that `internal/factory` can import, like `examples`. A file in the factory of
-  a person replaces the built-in one.
+- The files under `skills/core` in the template are the only list of the playbooks and the principles.
 - With `formal-verify`, every change to code that a check covers goes to a person. The change
   drifts unless it updates its check, and an update to the check trips the tripwire (#240).
 - The tripwire covers the files of a check only in `.tsune/`. Tsune's own Go checks keep their tests in

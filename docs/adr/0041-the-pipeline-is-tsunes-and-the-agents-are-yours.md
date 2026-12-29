@@ -11,10 +11,10 @@ Tsune fetches the code, runs the checks, opens the pull request, rates the risk 
 guardrails, so no agent can choose them. How an agent works on the change between them is the choice of the person
 who uses Tsune.
 
-The program has our opinion about that work built in. The `core` skill, with its playbooks and principles, is in the
-binary, and the built-in `implement` agent must follow it. A person can add a skill, but cannot remove ours, because
-the factory folder cannot remove a built-in file. If an agent names a playbook that is not ours in its route, the
-route is not valid.
+Before this decision, the program had our opinion about that work built in. The `core` skill, with its playbooks and
+principles, was in the binary, and the built-in `implement` agent had to follow it. A person could add a skill, but
+could not remove ours, because the factory folder cannot remove a built-in file. If an agent named a playbook that was
+not ours in its route, the route was not valid.
 
 A repository has no safe place for agents of its own. An agent can write to the repository that it works on. And
 [ADR 0038](0038-first-a-tool-for-one-person.md) found that a file from a repository must not say what runs. So Tsune
@@ -41,8 +41,11 @@ Three more agents stay in the program, because the guardrails start them. `fix-c
 `check`, `publish` writes the pull request, and `merge-gate` rates the risk. The instructions of the built-in agents
 become short and neutral, and a person can replace them.
 
-Our own way of working becomes a template: a folder in this repository that is not in the program. A person copies it
-into `~/.tsune` with one command, and then owns the copy. A test checks that the template loads.
+Our own way of working is a template: the folder `templates/playbooks/` in this repository, which is not in the
+program. It has the `core` skill, our `implement`, `publish`, `review` and `revise` agents, their scripts and a
+pipeline. A person copies it into `~/.tsune` with
+[one command](../agents-and-skills.md#use-our-way-of-working), and then owns the copy. The command never replaces a
+file. Tests run it and check that the template loads.
 
 The route goes away, because it reports on playbooks that the program no longer knows. The screenshots, which
 were in the same file, have a file of their own.
@@ -213,8 +216,6 @@ The program of today differs from the decision in these points. A row goes when 
 
 | Point | Today |
 | --- | --- |
-| Skills in the program | `skills/embed.go` puts the `core` skill in the binary, and the built-in `review` agent follows it. No step of the built-in pipeline names it |
-| The template | `templates/playbooks/` has only the `implement` and `publish` agents and the pipeline. The `core` skill and the `review` and `revise` agents are still in the program |
 | `work:` in a pipeline | The loader refuses the key |
 | Agents, skills and pipelines in `.tsune/` | Tsune does not read them. The store can keep them with a job |
 
@@ -235,11 +236,11 @@ The program of today differs from the decision in these points. A row goes when 
 - **A repository of somebody else can steer an agent on the machine.** `AGENTS.md` can do this today. The sandbox, the
   guardrails and the token that only reads stay. A repository can choose a model that costs more, and the budgets of the
   person hold.
-- **The plain agent can do worse work than ours.** A person who wants the behaviour of today copies the template.
+- **The plain agent can do worse work than ours.** A person who wants our way of working copies the template.
 - **A job needs the forge before it starts.** Tsune cannot fetch the code without the forge either.
 - **The control plane reads the agents of a repository**, and not the runner. It must know the harness of each agent
   before it gives a run to a runner.
 - **The change comes before the first release of Tsune.** Tsune has no users yet, so there is no migration
   ([ADR 0002](0002-no-backward-compatibility.md)).
 - [ADR 0038](0038-first-a-tool-for-one-person.md) keeps its layers, and a repository becomes a third one for the work part.
-  [ADR 0020](0020-skills-one-router-and-formal-checks.md) keeps its router, which moves to the template.
+  [ADR 0020](0020-skills-one-router-and-formal-checks.md) keeps its router, which is in the template.

@@ -16,7 +16,7 @@ func TestSetupNeverSaysThatFilesAreInEffectWhenTheFactoryDoesNotLoad(t *testing.
 	for _, test := range []struct{ name, path, body, problem string }{
 		{"a prompt in another case", "prompts/Rules.md", theirRules, "prompts/Rules.md and prompts/rules.md differ only in case"},
 		{"another extension", "prompts/rules.markdown", theirRules, "prompts/rules.markdown: nothing reads this name"},
-		{"a wrong agent", "agents/review.md", brokenAgent, "agents/review.md: must start with ---"},
+		{"a wrong agent", "agents/merge-gate.md", brokenAgent, "agents/merge-gate.md: must start with ---"},
 		{"a wrong pipeline", "pipelines/careful.yaml", "description: [not closed\n", "pipelines/careful.yaml: "},
 		{"a pipeline that extends nothing", "pipelines/careful.yaml", "extends: gone\n", `careful: extends unknown pipeline "gone"`},
 		{"a wrong skill", "skills/core/SKILL.md", "---\nname: core\n---\n", "skill core: SKILL.md: "},
@@ -64,40 +64,40 @@ func requireSameProblemsAsJSON(t *testing.T) {
 
 func TestSetupStillPrintsTheFilesOfAFactoryThatDoesNotLoad(t *testing.T) {
 	folder := folderWith(t, map[string]string{
-		"agents/implement.md": ourAgent,
-		"agents/review.md":    brokenAgent,
-		"prompts/rules.md":    builtIn(t, "prompts/rules.md"),
+		"agents/implement.md":  ourAgent,
+		"agents/merge-gate.md": brokenAgent,
+		"prompts/rules.md":     builtIn(t, "prompts/rules.md"),
 	})
-	const problems = "tsune: the factory does not load:\nagents/review.md: must start with --- YAML front matter that names its harness\n" + notInEffect
+	const problems = "tsune: the factory does not load:\nagents/merge-gate.md: must start with --- YAML front matter that names its harness\n" + notInEffect
 	list := listing(t, map[string]string{
-		"agents/implement.md": "folder (changed)",
-		"agents/review.md":    "folder (changed)",
-		"prompts/rules.md":    "folder (equal)",
+		"agents/implement.md":  "folder (changed)",
+		"agents/merge-gate.md": "folder (changed)",
+		"prompts/rules.md":     "folder (equal)",
 	}, "%d files, and none is in effect until you fix the problem. The folder is %s.\n", folder)
-	diffs := diffOf(t, "agents/implement.md", ourAgent) + diffOf(t, "agents/review.md", brokenAgent)
+	diffs := diffOf(t, "agents/implement.md", ourAgent) + diffOf(t, "agents/merge-gate.md", brokenAgent)
 	for _, test := range []struct {
 		args []string
 		want string
 	}{
 		{[]string{"show"}, list},
-		{[]string{"show", "agents/review.md"}, brokenAgent},
+		{[]string{"show", "agents/merge-gate.md"}, brokenAgent},
 		{[]string{"show", "scripts/check.sh"}, builtIn(t, "scripts/check.sh")},
 		{[]string{"diff"}, diffs + "\nEqual to the built-in files. Delete these copies to get updates:\n  prompts/rules.md\n"},
-		{[]string{"diff", "agents/review.md"}, diffOf(t, "agents/review.md", brokenAgent)},
+		{[]string{"diff", "agents/merge-gate.md"}, diffOf(t, "agents/merge-gate.md", brokenAgent)},
 	} {
 		if exitCode, stdout, stderr := setup(t, test.args...); exitCode != 1 || stdout != test.want || stderr != problems {
 			t.Errorf("setup %q exits %d, stdout =\n%s\nstderr = %q\nwant exit 1, stdout\n%s\nand stderr %q", test.args, exitCode, stdout, stderr, test.want, problems)
 		}
 	}
 
-	exitCode, stdout, _ := setup(t, "show", "agents/review.md", "--json")
+	exitCode, stdout, _ := setup(t, "show", "agents/merge-gate.md", "--json")
 	if exitCode != 1 {
 		t.Errorf("setup show --json exits %d, want 1", exitCode)
 	}
 	requireJSON(t, stdout, object{
 		"folder":   folder,
-		"problems": []string{"agents/review.md: must start with --- YAML front matter that names its harness"},
-		"files":    []object{{"path": "agents/review.md", "origin": "folder", "change": "changed", "content": brokenAgent}},
+		"problems": []string{"agents/merge-gate.md: must start with --- YAML front matter that names its harness"},
+		"files":    []object{{"path": "agents/merge-gate.md", "origin": "folder", "change": "changed", "content": brokenAgent}},
 	})
 }
 
@@ -126,10 +126,10 @@ func TestSetupWithDirNeedsNoConfig(t *testing.T) {
 	if got := requireSetup(t, "check", "--dir", "ours"); !strings.HasPrefix(got, allLoaded) {
 		t.Errorf("setup check prints %q, want the counts of a factory that loads against the defaults", got)
 	}
-	requireSetup(t, "eject", "agents/review.md", "--dir", "ours")
-	writeConfigFile(t, directory, "ours/agents/review.md", brokenAgent)
+	requireSetup(t, "eject", "agents/merge-gate.md", "--dir", "ours")
+	writeConfigFile(t, directory, "ours/agents/merge-gate.md", brokenAgent)
 	for command, printsFiles := range map[string]bool{"show": true, "diff": true, "check": false} {
-		if exitCode, stdout, stderr := setup(t, command, "--dir", "ours"); exitCode != 1 || (stdout != "") != printsFiles || !strings.Contains(stderr, "agents/review.md: must start with ---") {
+		if exitCode, stdout, stderr := setup(t, command, "--dir", "ours"); exitCode != 1 || (stdout != "") != printsFiles || !strings.Contains(stderr, "agents/merge-gate.md: must start with ---") {
 			t.Errorf("setup %s exits %d, stdout = %q, stderr = %q; want the problem and the files", command, exitCode, stdout, stderr)
 		}
 	}
@@ -161,12 +161,12 @@ func TestSetupWithDirRefusesAConfigThatIsWrongOrNamedAndMissing(t *testing.T) {
 	directory := standInFolder(t)
 	writeConfigFile(t, directory, "ours/prompts/rules.md", "Our rules.\n")
 	writeConfigFile(t, directory, "wrong.yaml", "colour: red\n")
-	for _, args := range [][]string{{"show"}, {"diff"}, {"check"}, {"eject", "agents/review.md"}} {
+	for _, args := range [][]string{{"show"}, {"diff"}, {"check"}, {"eject", "agents/merge-gate.md"}} {
 		requireRefusal(t, 2, append(args, "--dir", "ours", "--config", "wrong.yaml"), "colour")
 		requireRefusal(t, 2, append(args, "--dir", "ours", "--config", "gone.yaml"), "gone.yaml")
 	}
 	writeConfigFile(t, directory, "config.yaml", "colour: red\n")
-	for _, args := range [][]string{{"show"}, {"diff"}, {"check"}, {"eject", "agents/review.md"}} {
+	for _, args := range [][]string{{"show"}, {"diff"}, {"check"}, {"eject", "agents/merge-gate.md"}} {
 		requireRefusal(t, 2, append(args, "--dir", "ours"), "colour")
 	}
 }
@@ -218,8 +218,8 @@ func TestSetupAsJSONHasTheAbsolutePathOfTheFolder(t *testing.T) {
 
 func TestSetupDiffOfABuiltInFileAsJSON(t *testing.T) {
 	folder := folderWith(t, nil)
-	requireJSON(t, requireSetup(t, "diff", "agents/review.md", "--json"), object{
-		"folder": folder, "problems": []string{}, "files": []object{{"path": "agents/review.md", "origin": "program"}},
+	requireJSON(t, requireSetup(t, "diff", "agents/merge-gate.md", "--json"), object{
+		"folder": folder, "problems": []string{}, "files": []object{{"path": "agents/merge-gate.md", "origin": "program"}},
 	})
 }
 
@@ -232,7 +232,7 @@ func TestSetupCheckOfWhatInitWrites(t *testing.T) {
 
 func TestSetupNeverLetsTheTextOfAFileForgeALine(t *testing.T) {
 	const forged = "factory loads: 9 pipelines"
-	folderWith(t, map[string]string{"agents/review.md": "---\nharness: claude\n\"x\\n" + forged + "\": red\n---\nReview.\n"})
+	folderWith(t, map[string]string{"agents/merge-gate.md": "---\nharness: claude\n\"x\\n" + forged + "\": red\n---\nReview.\n"})
 	for _, command := range []string{"check", "show"} {
 		_, _, stderr := setup(t, command)
 		if !strings.Contains(stderr, forged) || strings.Contains(stderr, "\n"+forged) {

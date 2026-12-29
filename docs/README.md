@@ -90,7 +90,7 @@ then how it works. Choose your path:
 | [Jobs and runs](dev/jobs-and-runs.md) | Keep the lock order, the leases, the outbox and the workflow correct |
 | [Security in the code](dev/security.md) | Keep the rules on access, credentials and what Tsune does not trust |
 | [Service level objectives](dev/slo.md) | See how fast the control plane works at scale, and run the load harness |
-| [Measure the router](dev/router.md) | Compare the `core` router skill with a factory without it |
+| [Measure the router](dev/router.md) | Compare the `core` router skill of our template with a factory without it |
 | [Web app](dev/web.md) | Change the web app, and check its screens |
 | [Design system](design-system.md) | Build web app screens with the tokens, the components and the mark |
 | [Public site](public-site.md) | Change and publish the public site, and keep its look |

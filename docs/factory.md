@@ -65,7 +65,7 @@ Check the factory before each restart or reload, and in CI on each change to its
 
    ```sh
    $ tsune setup check
-   factory loads: 2 pipelines, 6 agents, 0 automations
+   factory loads: 2 pipelines, 4 agents, 0 automations
    2 files from /home/you/.tsune: replaces prompts/rules.md; adds pipelines/ours.yaml
    ```
 

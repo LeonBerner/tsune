@@ -25,7 +25,7 @@ const (
 	ourPipeline = "description: Ours.\nextends: default\nsteps:\n  - name: lint\n    after: checkout\n    run: make lint\n"
 	theirAgent  = "---\nharness: codex\n---\nOur own review.\n"
 	brokenAgent = "no front matter\n"
-	allLoaded   = "factory loads: 1 pipeline, 6 agents, 0 automations\n"
+	allLoaded   = "factory loads: 1 pipeline, 4 agents, 0 automations\n"
 )
 
 func setup(t *testing.T, args ...string) (exitCode int, stdout, stderr string) {
@@ -254,13 +254,13 @@ func diffOf(t *testing.T, path, ours string) string {
 func TestSetupDiffShowsHowTheFolderDiffersFromTheProgram(t *testing.T) {
 	folderWith(t, map[string]string{
 		"agents/implement.md":    ourAgent,
-		"agents/review.md":       theirAgent,
+		"agents/merge-gate.md":   theirAgent,
 		"agents/security.md":     ourAgent,
 		"pipelines/careful.yaml": ourPipeline,
 		"prompts/rules.md":       builtIn(t, "prompts/rules.md"),
 		"scripts/check.sh":       builtIn(t, "scripts/check.sh"),
 	})
-	want := diffOf(t, "agents/implement.md", ourAgent) + diffOf(t, "agents/review.md", theirAgent) + `
+	want := diffOf(t, "agents/implement.md", ourAgent) + diffOf(t, "agents/merge-gate.md", theirAgent) + `
 New files, with no built-in file:
   agents/security.md
   pipelines/careful.yaml
@@ -328,8 +328,8 @@ func TestSetupDiffOfOneFile(t *testing.T) {
 			[]object{{"path": "prompts/rules.md", "origin": "folder", "change": "equal"}},
 		},
 		{
-			"agents/review.md", "agents/review.md comes from the program.\n",
-			[]object{{"path": "agents/review.md", "origin": "program"}},
+			"agents/merge-gate.md", "agents/merge-gate.md comes from the program.\n",
+			[]object{{"path": "agents/merge-gate.md", "origin": "program"}},
 		},
 	} {
 		if got := requireSetup(t, "diff", test.path); got != test.text {
@@ -406,7 +406,7 @@ func TestSetupCheckHasNoWarningForAFolderWithNothingToFix(t *testing.T) {
 		"agents/security.md":     ourAgent,
 		"pipelines/careful.yaml": ourPipeline,
 	})
-	requireLoads(t, "factory loads: 2 pipelines, 7 agents, 0 automations\n")
+	requireLoads(t, "factory loads: 2 pipelines, 5 agents, 0 automations\n")
 }
 
 func TestSetupCheckWarnsAboutEqualCopies(t *testing.T) {
@@ -440,10 +440,10 @@ func TestSetupCheckChecksTheFolderAgainstTheConfig(t *testing.T) {
 
 func TestSetupCheckNamesEveryBadFileOnALineOfItsOwn(t *testing.T) {
 	folder := folderWith(t, map[string]string{
-		"agents/publish.md": brokenAgent,
-		"agents/review.md":  "---\nharness: claude\ncolour: red\nsize: big\n---\nReview.\n",
+		"agents/publish.md":    brokenAgent,
+		"agents/merge-gate.md": "---\nharness: claude\ncolour: red\nsize: big\n---\nReview.\n",
 	})
-	requireRefusal(t, 1, []string{"check"}, "\nagents/publish.md: must start with ---", "\nagents/review.md: front matter", "colour", "size")
+	requireRefusal(t, 1, []string{"check"}, "\nagents/publish.md: must start with ---", "\nagents/merge-gate.md: front matter", "colour", "size")
 	if _, _, stderr := setup(t, "check"); strings.Contains(stderr, folder) {
 		t.Errorf("stderr names the path of the folder on this machine: %q", stderr)
 	}
@@ -453,7 +453,7 @@ func TestSetupCheckNamesEveryBadFileOnALineOfItsOwn(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &answer); err != nil {
 		t.Fatalf("%v: %q", err, stdout)
 	}
-	if len(answer.Problems) != 2 || !strings.HasPrefix(answer.Problems[0], "agents/publish.md: ") || !strings.HasPrefix(answer.Problems[1], "agents/review.md: ") {
+	if len(answer.Problems) != 2 || !strings.HasPrefix(answer.Problems[0], "agents/merge-gate.md: ") || !strings.HasPrefix(answer.Problems[1], "agents/publish.md: ") {
 		t.Errorf("problems = %q, want one for each file", answer.Problems)
 	}
 }
@@ -461,13 +461,13 @@ func TestSetupCheckNamesEveryBadFileOnALineOfItsOwn(t *testing.T) {
 func TestSetupReadsAnotherFolderWithDir(t *testing.T) {
 	folderWith(t, map[string]string{"agents/security.md": ourAgent})
 	t.Chdir(t.TempDir())
-	writeConfigFile(t, ".", "candidate/agents/review.md", brokenAgent)
-	requireLoads(t, "factory loads: 1 pipeline, 7 agents, 0 automations\n")
-	requireRefusal(t, 1, []string{"check", "--dir", "candidate"}, "\nagents/review.md: must start with ---")
-	if _, got, _ := setup(t, "show", "--dir", "candidate"); !strings.Contains(got, "folder (changed)  agents/review.md\n") || strings.Contains(got, "agents/security.md") {
+	writeConfigFile(t, ".", "candidate/agents/merge-gate.md", brokenAgent)
+	requireLoads(t, "factory loads: 1 pipeline, 5 agents, 0 automations\n")
+	requireRefusal(t, 1, []string{"check", "--dir", "candidate"}, "\nagents/merge-gate.md: must start with ---")
+	if _, got, _ := setup(t, "show", "--dir", "candidate"); !strings.Contains(got, "folder (changed)  agents/merge-gate.md\n") || strings.Contains(got, "agents/security.md") {
 		t.Errorf("setup show --dir candidate prints\n%s", got)
 	}
-	if _, got, _ := setup(t, "diff", "--dir", "candidate"); got != diffOf(t, "agents/review.md", brokenAgent) {
+	if _, got, _ := setup(t, "diff", "--dir", "candidate"); got != diffOf(t, "agents/merge-gate.md", brokenAgent) {
 		t.Errorf("setup diff --dir candidate prints\n%s", got)
 	}
 	requireSetup(t, "eject", "prompts/rules.md", "--dir", "candidate")
@@ -486,10 +486,10 @@ func TestSetupEjectCopiesABuiltInFileIntoTheFolder(t *testing.T) {
 		{"a script, into a folder that is there", "scripts/check.sh", 0o700, func(t *testing.T) string {
 			return folderWith(t, map[string]string{"scripts/ours.sh": "true\n"})
 		}},
-		{"a file of a skill, beside a wrong file", "skills/core/playbooks/feature.md", 0o600, func(t *testing.T) string {
-			return folderWith(t, map[string]string{"agents/review.md": brokenAgent})
+		{"a merge policy, beside a wrong file", "prompts/merge-policy.md", 0o600, func(t *testing.T) string {
+			return folderWith(t, map[string]string{"agents/merge-gate.md": brokenAgent})
 		}},
-		{"an agent, through a folder that is a link", "agents/review.md", 0o600, func(t *testing.T) string {
+		{"an agent, through a folder that is a link", "agents/merge-gate.md", 0o600, func(t *testing.T) string {
 			folder := newMachine(t)
 			shared := filepath.Join(t.TempDir(), "shared")
 			if err := os.Mkdir(shared, 0o700); err != nil {
@@ -690,7 +690,7 @@ func TestSetupShowsControlCharactersOnATerminalAsText(t *testing.T) {
 func TestSetupCheckNeverPrintsControlCharactersOfTheFolder(t *testing.T) {
 	for _, test := range []struct{ name, path, body, want string }{
 		{"in the name of a file", "pipelines/a\x1b[2Jb.yml", ourPipeline, `a\x1b[2Jb.yml`},
-		{"in the text of a file", "agents/review.md", "---\nharness: claude\n\"\\e[2Jcolour\": red\n---\nReview.\n", `\x1b[2Jcolour`},
+		{"in the text of a file", "agents/merge-gate.md", "---\nharness: claude\n\"\\e[2Jcolour\": red\n---\nReview.\n", `\x1b[2Jcolour`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			folderWith(t, map[string]string{test.path: test.body})

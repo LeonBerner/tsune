@@ -89,7 +89,7 @@ func TestEachFactoryFileBesideTheSettingsIsInEffect(t *testing.T) {
 			if log := mustRun(t, append([]string{"start", "--no-runner"}, flags...)...); !strings.Contains(log, "tsune: "+summary) {
 				t.Errorf("the start log lacks %q:\n%s", summary, log)
 			}
-			if tried := mustRun(t, append([]string{"eval", "start", "--dry-run"}, flags...)...); !strings.Contains(tried, folder+" loads: 2 pipelines, 7 agents ") {
+			if tried := mustRun(t, append([]string{"eval", "start", "--dry-run"}, flags...)...); !strings.Contains(tried, folder+" loads: 2 pipelines, 5 agents ") {
 				t.Errorf("an eval of the default folder prints\n%s", tried)
 			}
 		})

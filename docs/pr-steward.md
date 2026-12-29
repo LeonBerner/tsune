@@ -187,7 +187,8 @@ like a secret is masked.
 
 In review pipelines, such as
 [`cross-model-review.yaml`](../examples/pipelines/cross-model-review.yaml), the reviser does not
-judge its own fixes. These pipelines are opt-in:
+judge its own fixes. These pipelines are opt-in, and their scripts come from
+[our template](agents-and-skills.md#use-our-way-of-working):
 
 - `scripts/review.sh` removes any `review.json` before the review runs. It fails the step if the
   review writes none.

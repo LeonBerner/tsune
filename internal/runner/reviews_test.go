@@ -19,7 +19,7 @@ func reviewSteps(t *testing.T) runnerv1.RunRequest {
 	)
 	request.Files = map[string]string{}
 	for _, name := range []string{"review.sh", "revise.sh"} {
-		body, err := os.ReadFile(filepath.Join("..", "..", "examples", "factory", "scripts", name))
+		body, err := os.ReadFile(filepath.Join("..", "..", "templates", "playbooks", "scripts", name))
 		if err != nil {
 			t.Fatal(err)
 		}

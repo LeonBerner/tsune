@@ -62,7 +62,7 @@ func TestEachCommandAndFlagInTheDocsExists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, folder := range []string{"docs", "examples", "skills"} {
+	for _, folder := range []string{"docs", "examples", "templates"} {
 		if err := fs.WalkDir(repository, folder, func(path string, entry fs.DirEntry, err error) error {
 			if path == "docs/adr" {
 				return fs.SkipDir

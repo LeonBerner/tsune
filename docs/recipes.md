@@ -21,20 +21,26 @@ syntax and its rules.
    To use `cross-model-review` or `formal-verify` for each job that names no pipeline, set it as
    `server.default_pipeline` in `config.yaml`.
 
-Each recipe needs only its own files, and the built-in files give the rest. A test installs each one
+The commands copy each file that the built-in files do not have. A test installs each one
 with the commands on this page, in an empty directory, and loads it as `tsune setup check` does.
 
 ## Cross-model review
 
 ```sh
-mkdir -p pipelines
+mkdir -p pipelines agents scripts skills
 cp <source>/examples/pipelines/cross-model-review.yaml pipelines/
+cp -n <source>/templates/playbooks/agents/review.md <source>/templates/playbooks/agents/revise.md agents/
+cp -n <source>/templates/playbooks/scripts/review.sh <source>/templates/playbooks/scripts/revise.sh scripts/
+cp -Rn <source>/templates/playbooks/skills/core skills/
 ```
+
+The last three commands copy a part of [our template](agents-and-skills.md#use-our-way-of-working). If you already
+have the template, you do not need them. `-n` keeps a file that you already have, and `cp` can then end with exit code 1.
 
 The recipe [`cross-model-review.yaml`](../examples/pipelines/cross-model-review.yaml) extends the
 `default` pipeline with `extends: default`. It adds `review` and `revise` after `implement`.
-`review` runs the built-in `review.sh` on a second model family: `harness: codex` and
-`model: gpt-5-codex`. `revise` runs `revise.sh`. The recipe copies no script or agent prompt.
+`review` runs `review.sh` on a second model family: `harness: codex` and `model: gpt-5-codex`. `revise` runs
+`revise.sh`. The agent `review` follows the skill `core`. Your `implement` agent does not change.
 
 The recipe changes `merge` to `tsune merge --require-gate`, so the merge needs an accepted
 `review.json`. The merge reads only what its own [merge gate run](merging.md#merge-gate-run)
@@ -49,7 +55,6 @@ The built-in `publish` agent writes nothing about a review. If the pull request 
 copy the `publish` agent of [our template](agents-and-skills.md#use-our-way-of-working) too:
 
 ```sh
-mkdir -p agents
 cp -n <source>/templates/playbooks/agents/publish.md agents/
 ```
 

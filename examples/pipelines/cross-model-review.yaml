@@ -6,7 +6,8 @@
 # run wrote. So the merge gate run starts with a fresh review of the pull
 # request's head.
 #
-# Copy to ~/.tsune/pipelines/cross-model-review.yaml and run `tsune reload`.
+# Copy to ~/.tsune/pipelines/cross-model-review.yaml, with the review agents, their
+# scripts and the skill core of templates/playbooks. Then run `tsune reload`.
 # Requires the `codex` CLI on your runners (or switch to `harness: agy` with a
 # Gemini model such as `gemini-4-neon-high`).
 description: Implement with the default agent, review with Codex, revise, publish, then review the pull request again and run the merge gate.

@@ -1,8 +1,8 @@
 # Tsune skills
 
-These skills make a coding agent work like a careful engineer. `embed.go` puts the skill folders
-inside the `tsune` binary. A skill has an effect only where a step of a pipeline names it, with
-`skills:`. The agents of that step then get the text of its `SKILL.md` in their instructions.
+These skills make a coding agent work like a careful engineer. They are a part of a template that
+you copy, and the `tsune` program does not hold them. A skill has an effect only where a step of a
+pipeline names it, with `skills:`. The agents of that step then get the text of its `SKILL.md` in their instructions.
 Tsune checks the skills each time the factory loads.
 
 ## Contents

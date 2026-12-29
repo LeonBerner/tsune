@@ -25,9 +25,17 @@ type scriptRun struct {
 
 func shippedScripts(t *testing.T) func(t *testing.T, script string, agents map[string]string) scriptRun {
 	t.Helper()
-	folder, err := filepath.Abs("../../examples/factory/scripts")
-	if err != nil {
-		t.Fatal(err)
+	scripts := map[string]string{}
+	for _, pattern := range []string{"../../examples/factory/scripts/*.sh", "../../templates/playbooks/scripts/*.sh"} {
+		paths, err := filepath.Glob(pattern)
+		if err != nil || len(paths) == 0 {
+			t.Fatalf("%s: %v, %v", pattern, paths, err)
+		}
+		for _, path := range paths {
+			if scripts[filepath.Base(path)], err = filepath.Abs(path); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	executable, err := os.Executable()
 	if err != nil {
@@ -54,7 +62,7 @@ esac
 				t.Fatal(err)
 			}
 		}
-		command := exec.Command("/bin/sh", filepath.Join(folder, script))
+		command := exec.Command("/bin/sh", scripts[script])
 		command.Env = append(os.Environ(), "PATH="+programs+string(os.PathListSeparator)+os.Getenv("PATH"), "GIT_AUTHOR_NAME=tester", "GIT_AUTHOR_EMAIL=tester@example.test")
 		output, err := command.CombinedOutput()
 		if err != nil && command.ProcessState == nil {

@@ -73,7 +73,7 @@ func nextVersion(t *testing.T) fstest.MapFS {
 }
 
 func TestTheNextVersionReachesAPersonWhoRanInitExceptInTheFilesThatTheyReplaced(t *testing.T) {
-	const replaced = "agents/review.md"
+	const replaced = "agents/merge-gate.md"
 	directory := personFolder(t)
 	initIn(t)
 	writeConfigFile(t, directory, replaced, theirAgent)
@@ -225,10 +225,10 @@ func initFactory(t *testing.T) string {
 
 func TestStartNamesEveryFactoryProblemAndTheCheckCommand(t *testing.T) {
 	directory := initFactory(t)
-	writeConfigFile(t, directory, "agents/review.md", "no front matter\n")
+	writeConfigFile(t, directory, "agents/merge-gate.md", "no front matter\n")
 	writeConfigFile(t, directory, "agents/publish.md", "no front matter\n")
 	exitCode, output := run(t, "start")
-	for _, want := range []string{"\nagents/publish.md: ", "\nagents/review.md: ", "\nRun tsune setup check to check a fix without starting"} {
+	for _, want := range []string{"\nagents/publish.md: ", "\nagents/merge-gate.md: ", "\nRun tsune setup check to check a fix without starting"} {
 		if exitCode == 0 || !strings.Contains(output, want) {
 			t.Errorf("exit = %d, output = %q, want %q", exitCode, output, want)
 		}

@@ -11,8 +11,8 @@ const (
 	// ResultFile holds the summary of the run's report.
 	ResultFile = "result.md"
 	ReviewFile = "review.json"
-	// FirstReviewFile is the review revise.sh set aside, with the reviser's
-	// marks, before it had the change reviewed again.
+	// FirstReviewFile is a review that a step set aside, with what was done about
+	// each finding, before the change was reviewed again.
 	FirstReviewFile = "first-review.json"
 	AssumptionsFile = "assumptions.md"
 	GateFile        = "merge-gate.json"

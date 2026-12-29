@@ -103,11 +103,16 @@ func TestEachPipelineThatAGuideGivesAFileNameLoads(t *testing.T) {
 			count++
 			t.Run(name+"/"+match[1], func(t *testing.T) {
 				directory := t.TempDir()
+				if strings.Contains(match[2], "skills: [core]") {
+					if err := os.CopyFS(directory, os.DirFS(filepath.Join(repoRoot(t), "templates", "playbooks"))); err != nil {
+						t.Fatal(err)
+					}
+				}
 				writeFactoryFile(t, directory, "agents/plan.md", "---\nharness: claude\n---\nPlan the change.\n")
 				writeFactoryFile(t, directory, match[1], match[2]+"\n")
 				loaded := loadAsSetupCheck(t, directory, "default")
-				if len(loaded.Folder.Replaces) != 0 {
-					t.Errorf("the example replaces the built-in %v", loaded.Folder.Replaces)
+				if slices.Contains(loaded.Folder.Replaces, match[1]) {
+					t.Errorf("the example replaces the built-in %s", match[1])
 				}
 				requireCoreForTheAgentsThatFollowIt(t, loaded)
 			})

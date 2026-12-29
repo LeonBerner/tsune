@@ -182,7 +182,7 @@ names its skills, and its agents get their text.
 _Avoid_: prompt, rule
 
 **Router**:
-The `core` skill. It sends the agent to a playbook and to the principles that apply. Its review mode
+The `core` skill of our template, `templates/playbooks/`. The `tsune` program does not hold it. It sends the agent to a playbook and to the principles that apply. Its review mode
 is for an agent that judges a change instead of making one.
 _Avoid_: dispatcher, orchestrator
 

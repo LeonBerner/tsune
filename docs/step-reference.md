@@ -232,7 +232,7 @@ commit never picks them up. Each file must be a regular file of at most 64 KiB, 
 | `prompts/review-history.json` | The [reviews of earlier runs](pr-steward.md#repeat-reviews), which Tsune writes |
 | `merge-gate.json` | The [judgment of the merge gate](merging.md#merge-gate): its `decision`, its `risk` and a `reason` |
 | `check-cause.json` | Why a [failed check](pr-steward.md#what-the-agent-learns-about-a-failed-check) failed, from the agent that had to fix it |
-| `first-review.json` | The review that `scripts/revise.sh` set aside, with what the reviser did about each finding |
+| `first-review.json` | A review that a step set aside before another review, with what was done about each finding. The `revise.sh` of [our template](agents-and-skills.md#use-our-way-of-working) writes it |
 | `screenshots.json` | The screens that the change touched, at most 10. See [Screenshots](#screenshots) |
 | `screenshots/` | The PNG screenshots that `screenshots.json` lists, named like `jobs-board-light.png`. At most 5 MiB a file. See [Screenshots](#screenshots) |
 | `push-held.json` | What the [push guard](push-guard.md) found, from `tsune push`, when it held the push. When the step fails, the job shows as **Push held** |

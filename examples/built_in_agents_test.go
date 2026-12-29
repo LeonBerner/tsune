@@ -84,11 +84,17 @@ func TestTheBuiltInPipelineHasNoWayOfWorkingOfItsOwn(t *testing.T) {
 	if len(ours) == 0 {
 		t.Fatal("found no text of the core skill to compare with")
 	}
-	words := regexp.MustCompile(`(?i)\b(skills?|playbooks?|principles?|router|review mode|evidence scale|plan\.md|pieces?|(first-)?review\.json)\b`)
+	words := regexp.MustCompile(`(?i)\b(skills?|playbooks?|principles?|router|review mode|evidence scale)\b`)
+	ofAnotherStep := regexp.MustCompile(`(?i)\b(plan\.md|pieces?|(first-)?review\.json)\b`)
 	howToWork := regexp.MustCompile(`(?i)\b(plan|bugs?|tests?|refactor\w*)\b`)
+	for _, agent := range agents {
+		if found := ofAnotherStep.FindAllString(toldTo(t, loaded, agent), -1); len(found) != 0 {
+			t.Errorf("the agent %s is told of %q, which only a plan or a review needs", agent, found)
+		}
+	}
 	for file, body := range loaded.Sources {
 		if found := words.FindAllString(body, -1); len(found) != 0 {
-			t.Errorf("%s is in the program and names %q, which only our skills, a plan or a review need", file, found)
+			t.Errorf("%s is in the program and names %q, which is our way of working", file, found)
 		}
 		for _, phrase := range phrases(body) {
 			if path, copied := ours[phrase]; copied {

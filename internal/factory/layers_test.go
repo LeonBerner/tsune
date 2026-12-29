@@ -91,7 +91,7 @@ func TestTheProgramsOwnFilesLoadWithNoFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"pipelines/default.yaml", "agents/implement.md", "prompts/rules.md", "scripts/checkout.sh", "skills/core/SKILL.md"} {
+	for _, path := range []string{"pipelines/default.yaml", "agents/implement.md", "prompts/rules.md", "scripts/checkout.sh"} {
 		if body, err := fs.ReadFile(Shipped(), path); err != nil || loaded.Sources[path] != string(body) {
 			t.Errorf("%s in effect is not the built-in one (%v)", path, err)
 		}
