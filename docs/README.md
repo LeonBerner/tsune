@@ -64,6 +64,7 @@ then how it works. Choose your path:
 | [Factory](factory.md) | Change, check and reload the factory, and find each of its topics |
 | [Pipeline recipes](recipes.md) | Copy a pipeline for a review by a second model, a change in several repositories or formal checks |
 | [Agents and skills](agents-and-skills.md) | Write agents, give them skills, and choose a harness, a model and an effort |
+| [Repository files](repository-files.md) | Give a repository its own agents and skills, for each person who runs Tsune on it |
 | [Step reference](step-reference.md) | Look up the commands, variables and files that a step can use |
 | [Checks](checks.md) | Declare the checks that every change must pass, and add formal checks |
 | [Merging](merging.md) | Choose a merge policy, and see what a change needs before it merges |

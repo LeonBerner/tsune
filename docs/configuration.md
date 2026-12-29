@@ -6,7 +6,7 @@ Tsune reads its settings from three places: the [factory files](factory.md), the
 error names the key and its line.
 
 Tsune looks in `~/.tsune`, or in the directory of the file that `--config` names. It never looks in the
-directory that you are in, so a cloned repository cannot say what Tsune runs. Both files are optional in
+directory that you are in, so the files of a clone cannot change a setting. Both files are optional in
 `~/.tsune`: with no file, each setting has its default.
 
 ## Set up the configuration directory

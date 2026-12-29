@@ -6,6 +6,9 @@ harness, the model, how hard the model thinks and what to tell it. A step runs a
 any harness. A step names the skills of its agents. `server.factory` can name
 [another directory](factory.md#a-directory-that-you-name) for both.
 
+These files are yours, and they count for all repositories. A repository can
+[bring agents and skills of its own](repository-files.md) in its `.tsune/`.
+
 ## Write an agent
 
 1. Make sure that the harness is installed and signed in on each runner.
@@ -322,11 +325,14 @@ router. A step that starts one of these two agents must name `core`.
 No step of the template gives the router to the `merge-gate` and `publish` agents. The merge gate reads untrusted
 input, and its narrow prompt is part of its safety.
 
-The skills come from two places:
+The skills come from three places:
 
 - **The factory.** A step names skills in `~/.tsune/skills/`, with `skills:`. `tsune agent`
   puts the full `SKILL.md` of each one in the system prompt, after `prompts/rules.md`, with the path of its
   folder. The agent opens the other files of the skill there when it needs them.
+- **The repository of the job.** In a [work step](pipelines.md#work-part), a skill in the `.tsune/skills/` of the
+  [repository](repository-files.md) wins over a skill of the factory with the same name. The agent gets it in the same
+  way.
 - **The home repository.** When the project has a
   [home repository](home-repository.md), `tsune agent` lists the skills in its `skills/`, `.agents/skills/` and
   `.claude/skills/`. Each entry has the name, the description and the full path of the `SKILL.md`. The agent
@@ -334,7 +340,7 @@ The skills come from two places:
 
 Each harness gets the same text, because Codex, Pi and agy load no skills of their own.
 
-If the step names a skill of the factory, the list leaves out a skill of the home with the same name. If two
+If the step names a skill, the list leaves out a skill of the home with the same name. If two
 skills in the home have one name, the first one in the order above wins.
 
 `skills:` chooses instructions, and it is not a wall:

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -139,6 +140,26 @@ Pipeline ours
 		},
 		"limits": object{"tokens": 2000, "usd": 5, "timeoutSeconds": 1800},
 	})
+}
+
+func TestTheFilesOfTheRepositoryGuideGiveTheOutputThatItShows(t *testing.T) {
+	guide, err := os.ReadFile(filepath.Join("..", "..", "docs", "repository-files.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inOneStep := regexp.MustCompile("(?m)^ {3}").ReplaceAllString(string(guide), "")
+	files := map[string]string{}
+	for _, saved := range regexp.MustCompile("(?ms)^\\d\\. Save [^`]+`(\\.tsune/[^`]+)`.*?^```\\w+\n(.*?)^```$").FindAllStringSubmatch(inOneStep, -1) {
+		files[saved[1]] = saved[2]
+	}
+	_, shown, _ := strings.Cut(inOneStep, "$ tsune setup check --repository .\n")
+	shown, _, _ = strings.Cut(shown, "```")
+
+	folder, clone := configured(t), cloneWith(t, files)
+	got := strings.NewReplacer(folder, "/home/you/.tsune", clone, "/home/you/shop").Replace(requireSetup(t, "check", "--repository", clone))
+	if len(files) != 3 || got != shown {
+		t.Errorf("with the %d files of the guide, setup check prints\n%s\nand the guide shows\n%s", len(files), got, shown)
+	}
 }
 
 func TestSetupCheckNamesEachProblemOfEachPipelineWithTheFilesOfAClone(t *testing.T) {
