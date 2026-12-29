@@ -219,7 +219,7 @@ func (e *Engine) sendMessage(ctx context.Context, row record.Delivery) error {
 	}
 	body := message.Body
 	if len(body) > maxPostBytes {
-		body = strings.ToValidUTF8(body[:markdown.CutAt(body, maxPostBytes)], "") + "\n[truncated]"
+		body = strings.ToValidUTF8(markdown.Cut(body, maxPostBytes, "\n[truncated]"), "")
 	}
 	return postComment(ctx, e.forges(), message.Repo, message.Number, body)
 }

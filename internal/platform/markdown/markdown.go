@@ -43,9 +43,84 @@ func escaped(character string) string {
 	return quoted[1 : len(quoted)-1]
 }
 
-// CutAt gives at, or the start of the code that a cut there would leave open.
-func CutAt(text string, at int) int {
-	for start := nextBacktick(text, 0); start < at; {
+// Cut keeps text up to at, and mark says where it ends. A cut inside a fenced block takes characters away until the closing fence
+// has room before at. A cut inside code on a line takes all of that code away, because its start alone would be no code.
+func Cut(text string, at int, mark string) string {
+	var block fence
+	opened, inside, paragraph := 0, 0, 0
+	for start := 0; start < at; {
+		end := endOfLine(text, start)
+		line := text[start:end]
+		found, isFence := fenceOf(line)
+		switch {
+		case block.marks != "":
+			if end <= at && block.closedBy(line) {
+				block, paragraph = fence{}, end
+			}
+		case isFence:
+			block, opened, inside = found, start, end
+		case strings.TrimSpace(line) == "":
+			paragraph = end
+		}
+		start = end
+	}
+	if block.marks == "" {
+		return withoutOpening(text[:startOfCode(text, paragraph, at)]) + mark
+	}
+	closing := "\n" + block.indent + block.marks
+	kept := text[:at]
+	for range closing {
+		_, size := utf8.DecodeLastRuneInString(kept)
+		kept = kept[:len(kept)-size]
+	}
+	if last := startOfLastLine(kept); last > 0 && block.closedBy(kept[last:]) {
+		kept = kept[:last-1]
+	}
+	if len(kept) < inside {
+		return text[:opened] + mark
+	}
+	return kept + mark + closing
+}
+
+type fence struct{ indent, marks, info string }
+
+func fenceOf(line string) (fence, bool) {
+	trimmed := strings.TrimLeft(line, " ")
+	if trimmed == "" || trimmed[0] != '`' && trimmed[0] != '~' {
+		return fence{}, false
+	}
+	info := strings.TrimLeft(trimmed, trimmed[:1])
+	found := fence{line[:len(line)-len(trimmed)], trimmed[:len(trimmed)-len(info)], strings.TrimSpace(info)}
+	isFence := len(found.indent) <= 3 && len(found.marks) >= 3 && (found.marks[0] == '~' || !strings.Contains(info, "`"))
+	return found, isFence
+}
+
+func (f fence) closedBy(line string) bool {
+	found, isFence := fenceOf(line)
+	return isFence && found.info == "" && strings.HasPrefix(found.marks, f.marks)
+}
+
+// withoutOpening drops a last line that opens a block only because the cut took its end away.
+func withoutOpening(kept string) string {
+	last := startOfLastLine(kept)
+	if _, isFence := fenceOf(kept[last:]); isFence {
+		return kept[:last]
+	}
+	return kept
+}
+
+func endOfLine(text string, from int) int {
+	if next := strings.IndexByte(text[from:], '\n'); next >= 0 {
+		return from + next + 1
+	}
+	return len(text)
+}
+
+func startOfLastLine(text string) int { return strings.LastIndexByte(text, '\n') + 1 }
+
+// startOfCode gives at, or the start of the code on a line that a cut there would leave open.
+func startOfCode(text string, from, at int) int {
+	for start := nextBacktick(text, from); start < at; {
 		inside := start + backticksAt(text, start)
 		end := endOfCode(text, inside, inside-start)
 		if end > at {

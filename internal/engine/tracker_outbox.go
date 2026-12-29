@@ -70,7 +70,7 @@ func clip(text, fallback string) string {
 		return fallback
 	}
 	if runes := []rune(text); len(runes) > maxReason {
-		return text[:markdown.CutAt(text, len(string(runes[:maxReason-1])))] + "…"
+		return markdown.Cut(text, len(string(runes[:maxReason-1])), "…")
 	}
 	return text
 }
