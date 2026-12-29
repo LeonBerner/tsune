@@ -322,8 +322,9 @@ type Config struct {
 	path         string
 	optional     bool
 	others       []factory.Place
-	// runningAndWritten is empty for a config that did not come from LoadAgain.
-	runningAndWritten []factory.Place
+	// running and written are empty for a config that did not come from LoadAgain.
+	running []factory.Place
+	written factory.Folder
 }
 
 func (c Config) Path() string { return c.path }
@@ -341,8 +342,9 @@ func (c Config) LoadAgain() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	next.runningAndWritten = append(c.ownPlaces(), next.ownPlaces()...)
-	return next.WithGitHubCLI(c.GitHub.cliToken).WithPlaces(c.others...), nil
+	next = next.WithGitHubCLI(c.GitHub.cliToken).WithPlaces(c.others...)
+	next.running, next.written = c.ownPlaces(), next.FactoryFolder()
+	return next, nil
 }
 
 // WithPlaces adds the paths that something other than config.yaml names, such as runner.yaml.
@@ -354,9 +356,12 @@ func (c Config) WithPlaces(places ...factory.Place) Config {
 // FactoryFolder knows each path that a setting names, so that none of them puts a secret in the factory.
 func (c Config) FactoryFolder() factory.Folder {
 	folder := c.Server.factoryFolder()
-	folder.Places = slices.Concat(c.ownPlaces(), c.runningAndWritten, c.others)
+	folder.Places = slices.Concat(c.ownPlaces(), c.running, c.written.Places, c.others)
 	return folder
 }
+
+// WrittenFactoryFolder is the folder that a restart would read, for a config that came from LoadAgain.
+func (c Config) WrittenFactoryFolder() factory.Folder { return c.written }
 
 // FactoryOnDisk is the folder that c reads, and knows the paths that c and the settings on disk name.
 func (c Config) FactoryOnDisk() (factory.Folder, error) {

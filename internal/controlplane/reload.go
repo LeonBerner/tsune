@@ -57,8 +57,11 @@ func (s *Server) Reload(ctx context.Context) (ReloadResult, error) {
 	}
 	folder := nextConfig.FactoryFolder()
 	if err := folder.CheckPlaces(); err != nil {
-		// A restart would refuse this too, so the error offers none.
-		return ReloadResult{}, invalidReload(fmt.Errorf("load factory: %w", err))
+		err = fmt.Errorf("load factory: %w", err)
+		if nextConfig.WrittenFactoryFolder().CheckPlaces() == nil {
+			err = fmt.Errorf("%w. Only the running Tsune still uses this path, so restart Tsune to use the new settings", err)
+		}
+		return ReloadResult{}, invalidReload(err)
 	}
 	nextFactory, err := factory.LoadFor(folder, nextConfig.Server.EffectiveDefaultPipeline(), nextConfig.Repositories())
 	if err != nil {
