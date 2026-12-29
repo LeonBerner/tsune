@@ -42,7 +42,8 @@ func newAgentCommand(options *commandOptions) *cobra.Command {
 			"The estimate counts the system prompt, and the CLAUDE.md and AGENTS.md of the workspace and the home repository.\n\n" +
 			"If the step goes past TSUNE_BUDGET, the command stops the agent when its harness reports what it spent. " +
 			"An agent does not start when a budget only in dollars could not hold it, because its harness reports no cost and TSUNE_PRICES has no price for its model. " +
-			"If the agent or the step comes from the repository, this holds also when the budget has tokens beside the dollars.\n\n" +
+			"If the agent or the step comes from the repository, this holds also when the budget has tokens beside the dollars. " +
+			"The command then also fails when the cost of the agent is still unknown at its end.\n\n" +
 			"The command exits with the agent's exit code. " +
 			"It exits with 75 when the harness's usage limit stopped the agent, so the job waits for the limit to reset and resumes at this step.\n\n" +
 			"When the step has " + forgeauth.AgentTokenEnv + ", the agent gets that token, which only reads, in place of the step's forge token. " +

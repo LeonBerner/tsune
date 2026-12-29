@@ -204,7 +204,8 @@ holds for three kinds of limit: tokens, US dollars and `timeout`. If each step g
   minutes. This limit finds an agent that hangs, so the steps do not share it.
 - If one step goes past more than one limit, the report names the first of these: the step, the work part, the job.
 - If a repository chose the agent or the step, a limit in dollars must hold. A harness that reports no cost starts only
-  with a model that has a price in `prices.yaml`. For the files of a person, a limit in tokens beside the dollars is enough.
+  with a model that has a price in `prices.yaml`. If the cost of an agent is still unknown at its end, the step fails.
+  For the files of a person, a limit in tokens beside the dollars is enough.
 - Each work step of a repository also gets the longest single `timeout` of the person's work steps. If one of these
   steps has none, it gets none. The sum for each step could be longer than a token of a GitHub App lives, and Tsune would then
   refuse the job.

@@ -67,6 +67,8 @@ type spec struct {
 	// effortEnv is the variable that wins over the effort of the agent file.
 	effortEnv string
 	noCost    bool
+	// costSoFar says that each report has the cost so far. The messages of Claude Code have none, only its result does.
+	costSoFar bool
 }
 
 // specs has one entry for each name of contract.HarnessNames.
@@ -74,7 +76,7 @@ var specs = map[string]spec{
 	"agy":    {line: Agy{}, noCost: true},
 	"claude": {line: Claude{}, env: claudeEnv, effortEnv: "CLAUDE_CODE_EFFORT_LEVEL"},
 	"codex":  {line: Codex{}, noCost: true},
-	"pi":     {line: Pi{}},
+	"pi":     {line: Pi{}, costSoFar: true},
 }
 
 func (s spec) effortOverridden(effort string, getenv func(string) string) string {
@@ -276,8 +278,14 @@ func Run(ctx context.Context, format Formatter, command []string, stdin io.Reade
 }
 
 func run(ctx context.Context, format Formatter, command, env []string, stdin io.Reader, stdout, stderr io.Writer, usagePath string, prices []runnerv1.Price, meter Meter, now func() time.Time) (int, error) {
+	_, code, err := runForUsage(ctx, format, command, env, stdin, stdout, stderr, usagePath, prices, meter, now)
+	return code, err
+}
+
+// runForUsage also returns the usage of this one agent, or nil when it reported nothing.
+func runForUsage(ctx context.Context, format Formatter, command, env []string, stdin io.Reader, stdout, stderr io.Writer, usagePath string, prices []runnerv1.Price, meter Meter, now func() time.Time) (*Usage, int, error) {
 	if len(command) == 0 {
-		return 2, errors.New("name the agent command after --")
+		return nil, 2, errors.New("name the agent command after --")
 	}
 	process := exec.CommandContext(ctx, command[0], command[1:]...)
 	if len(env) > 0 {
@@ -287,12 +295,12 @@ func run(ctx context.Context, format Formatter, command, env []string, stdin io.
 	process.Stderr = stderr
 	output, err := process.StdoutPipe()
 	if err != nil {
-		return 1, err
+		return nil, 1, err
 	}
 	if err := process.Start(); errors.Is(err, syscall.E2BIG) {
-		return 127, promptTooLong(command, process.Environ())
+		return nil, 127, promptTooLong(command, process.Environ())
 	} else if err != nil {
-		return 127, err
+		return nil, 127, err
 	}
 	cwd, _ := os.Getwd()
 	usage, formatErr := format(output, stdout, cwd, meter)
@@ -301,23 +309,26 @@ func run(ctx context.Context, format Formatter, command, env []string, stdin io.
 	}
 	waitErr := process.Wait()
 	recordEnd(usagePath, usage, prices, now)
+	if usage != nil && usage.Input == nil && usage.Cost == 0 {
+		usage.CostUnknown = true
+	}
 	if usage != nil && usage.UsageLimit != nil && ctx.Err() == nil {
-		return contract.ExitUsageLimit, nil
+		return usage, contract.ExitUsageLimit, nil
 	}
 	var exit *exec.ExitError
 	if errors.As(waitErr, &exit) {
-		return exit.ExitCode(), nil
+		return usage, exit.ExitCode(), nil
 	}
 	if waitErr != nil {
-		return 1, waitErr
+		return usage, 1, waitErr
 	}
 	if formatErr != nil {
-		return 1, formatErr
+		return usage, 1, formatErr
 	}
 	if usage != nil && len(usage.Unfinished) > 0 {
-		return 1, nil
+		return usage, 1, nil
 	}
-	return 0, nil
+	return usage, 0, nil
 }
 
 func recordEnd(usagePath string, usage *Usage, prices []runnerv1.Price, now func() time.Time) {

@@ -38,8 +38,9 @@ pipeline's, unit by unit. A unit that it leaves out keeps the pipeline's.
 
 ## Price a model
 
-Claude Code and Pi report what an agent cost. Codex and agy report only its tokens. An
-[`acp` agent](agents-and-skills.md#run-any-agent-that-speaks-acp) reports a cost only if its adapter does.
+Claude Code reports what an agent cost, and Pi does so for each model that it has a price for. Codex and agy report
+only the tokens. An [`acp` agent](agents-and-skills.md#run-any-agent-that-speaks-acp) reports a cost only if its
+adapter does.
 
 1. Add the model to `~/.tsune/prices.yaml`, under the model name that its harness reports:
 
@@ -52,6 +53,8 @@ Claude Code and Pi report what an agent cost. Codex and agy report only its toke
        cached_input: 0.125   # optional, defaults to input
        output: 10.00
    ```
+
+   For a free or a local model, set `input` and `output` to 0. Its cost is then known.
 
 2. Run `tsune reload`. The job page and Insights then show the priced cost like any other.
 
@@ -139,13 +142,18 @@ read from the provider's cache at `cached_input`, the rest of the input at `inpu
 at `output`. A cost that the harness reported always stands, and the table never changes it. The
 step log's last line still says what the agent itself reported.
 
+Pi reports a cost of 0 for a model that it has no price for. So tokens with a total cost of 0 from Pi are an unknown
+cost, and `prices.yaml` applies. A cap in dollars can then stop the Pi agent while it works. If the total of Pi is above
+0, it stands.
+
 Prices are part of the factory that a run keeps when it is queued. A reload never reprices a run
 that waits.
 
 ### The shared budget of the work steps
 
 No job uses this yet. A repository can give the steps of the [work part](pipelines.md#work-part). In each run, these
-steps together get at most what your own work steps have together. This holds for tokens, for dollars and for the time. A step that goes past the shared budget fails the run, and the job says so:
+steps together get at most what your own work steps have together. This holds for tokens, for dollars and for the time.
+A step that goes past the shared budget fails the run, and the job says so:
 `Over budget: the work steps spent $5.50 of the $5.00 that they have together in a run, and implement went past it.`
 
 To raise it, raise the `budget:` of your own work steps in the pipeline. A higher budget of the job does not change it.
@@ -156,8 +164,9 @@ To raise it, raise the `budget:` of your own work steps in the pipeline. A highe
   under a dollars-only budget when its harness reports no cost and
   [`prices.yaml`](#price-fields) has no price for its model. Price the model or add `tokens`.
 - If the agent or the step comes from the repository, `tokens` beside the dollars is not enough. The agent starts only
-  when its harness reports a cost or its model has a price.
-- Tsune cannot know before the start if the cost that Pi or an `acp` agent reports is right.
+  when its harness can report a cost or its model has a price. If its cost is still unknown at the end, the step fails.
+  Pi stops at its first report with an unknown cost. The other harnesses can finish their work before the step fails.
+- For your own agents, an unknown cost stops and fails nothing. The cap in dollars then does not count that agent.
 - A cap acts on what the harness reports, and `usage.json` sits in a directory that a step can
   write. A budget stops runaway cost, not an agent that forges its own usage.
 - Codex and agy can go over a cap by one turn.

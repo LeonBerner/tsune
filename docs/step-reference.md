@@ -324,7 +324,7 @@ Finished after 12 turns in 3m10s, $0.42
 - An agent with no `model:` shows the model that its harness said it started with.
 
 `tsune agent` also records the tokens and cost that the agent reports, so the job page and
-Insights can count them. Codex and agy report tokens but no cost. An
-[`acp` agent](agents-and-skills.md#run-any-agent-that-speaks-acp) can report neither. `tsune agent` prices the
+Insights can count them. Codex and agy report tokens but no cost, and so does Pi for a model that it has no price
+for. An [`acp` agent](agents-and-skills.md#run-any-agent-that-speaks-acp) can report neither. `tsune agent` prices the
 tokens of such an agent from [`prices.yaml`](budgets.md#prices), if it has a price for the model.
 If not, its step shows the cost as not reported, and a total that leaves it out ends in `+`.

@@ -66,7 +66,7 @@ const (
 	acpAuthRequired = -32000
 )
 
-func runACP(ctx context.Context, adapter acpAdapter, program, executable string, turn Request, stdout, stderr io.Writer, usagePath string, prices []runnerv1.Price, meter Meter, now func() time.Time) (int, error) {
+func runACP(ctx context.Context, adapter acpAdapter, program, executable string, turn Request, stdout, stderr io.Writer, usagePath string, prices []runnerv1.Price, meter Meter, now func() time.Time) (*Usage, int, error) {
 	alive, kill := context.WithCancel(context.WithoutCancel(ctx))
 	defer kill()
 	process := exec.CommandContext(alive, program, adapter.args...)
@@ -82,14 +82,14 @@ func runACP(ctx context.Context, adapter acpAdapter, program, executable string,
 	process.Stderr = logs
 	in, err := process.StdinPipe()
 	if err != nil {
-		return 1, err
+		return nil, 1, err
 	}
 	out, err := process.StdoutPipe()
 	if err != nil {
-		return 1, err
+		return nil, 1, err
 	}
 	if err := process.Start(); err != nil {
-		return 127, err
+		return nil, 127, err
 	}
 	cwd, _ := os.Getwd()
 	session := &acpSession{
@@ -130,11 +130,11 @@ func runACP(ctx context.Context, adapter acpAdapter, program, executable string,
 	}
 	recordEnd(usagePath, usage, prices, now)
 	if !failed {
-		return 0, nil
+		return usage, 0, nil
 	}
 	logs.writeTo(stderr)
 	if usage.UsageLimit != nil {
-		return contract.ExitUsageLimit, nil
+		return usage, contract.ExitUsageLimit, nil
 	}
 	if len(session.refused) > 0 {
 		asked := fmt.Sprintf("it asked for %s, which Tsune does not offer", strings.Join(session.refused, " and "))
@@ -145,9 +145,9 @@ func runACP(ctx context.Context, adapter acpAdapter, program, executable string,
 		}
 	}
 	if turnErr != nil {
-		return 1, fmt.Errorf("%s: %w", adapter.program, turnErr)
+		return usage, 1, fmt.Errorf("%s: %w", adapter.program, turnErr)
 	}
-	return 1, nil
+	return usage, 1, nil
 }
 
 type acpSession struct {

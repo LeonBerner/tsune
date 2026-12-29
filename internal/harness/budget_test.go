@@ -192,3 +192,26 @@ func TestADollarBudgetAHarnessCannotBeHeldToRefusesTheAgent(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAgentOfARepositoryKeepsTheReasonOfItsOwnEnd(t *testing.T) {
+	budget := &runnerv1.Budget{USD: new(5.0), Tokens: new(int64(100))}
+	for name, test := range map[string]struct {
+		harness, after, message string
+		code                    int
+		out, err                string
+	}{
+		"only the start of Claude Code":    {harness: "claude", message: `{"type":"system","subtype":"init","model":"claude-new"}`, code: 1, err: "claude-new"},
+		"a failure at an unknown cost":     {harness: "claude", message: `{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":9}}}`, after: "exit 3", code: 3},
+		"tokens past the cap, and no cost": {harness: "pi", message: piMessage(101, 0), after: "exec sleep 30", code: 1, out: "over budget"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			agent := scripted(t, test.harness, test.after, test.message)
+			agent.Budget, agent.DollarsMustHold = budget, true
+			var out bytes.Buffer
+			code, err := agent.Run(t.Context(), "system", "task", 0, &out, io.Discard, filepath.Join(t.TempDir(), contract.UsageFile), noACP)
+			if code != test.code || (err != nil) != (test.err != "") || err != nil && !strings.Contains(err.Error(), test.err) || !strings.Contains(out.String(), test.out) {
+				t.Errorf("code = %d, err = %v, output = %q", code, err, out.String())
+			}
+		})
+	}
+}
