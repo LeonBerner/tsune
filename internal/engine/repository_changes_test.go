@@ -4,11 +4,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LeonBerner/tsune/internal/database/databasetest"
 	"github.com/LeonBerner/tsune/internal/engine"
+	"github.com/LeonBerner/tsune/internal/factory"
 	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	jobstore "github.com/LeonBerner/tsune/internal/jobs/store"
 	"github.com/LeonBerner/tsune/internal/orchestrator"
+	"github.com/LeonBerner/tsune/internal/step/contract"
 )
 
 var (
@@ -154,6 +157,80 @@ func TestALookThatIsLateQueuesNoRunWithTheOldSteps(t *testing.T) {
 			if got := stepList(startsAt(t, e, "")); got != "checkout compile approve publish" {
 				t.Errorf("the run has %s, want the steps of the new files", got)
 			}
+		})
+	}
+}
+
+func TestALookThatIsLateFailsNoNewTurnOfTheJob(t *testing.T) {
+	compile := map[string]string{repositoryPipeline: repositorySteps("{name: compile, agent: implement}")}
+	for name, test := range map[string]struct {
+		files map[string]string
+		spoil func(*testing.T, *engine.Engine)
+		says  []string
+	}{
+		"the files do not fit": {map[string]string{repositoryPipeline: repositorySteps("{name: publish, agent: implement}")}, nil, []string{".tsune/" + repositoryPipeline, "publish"}},
+		"the files are gone": {compile, func(t *testing.T, e *engine.Engine) {
+			e.Snapshots = factory.NewStore(databasetest.OpenSQLite(t), storeOf(e))
+		}, []string{"files", "gone"}},
+		"the options do not fit": {map[string]string{"agents/plan.md": agentText("codex", "The plan of the repository.")}, nil, []string{"step plan", "advisor"}},
+	} {
+		start := func(t *testing.T) (*engine.Engine, record.Job) {
+			person := personWith(workPipeline)
+			person["agents/implement.md"] = agentText("claude", "The work of the person.")
+			e := newSnapshotEngine(t, loadSources(t, person))
+			e.NotifyWebhook = "https://hooks.example.test"
+			job := takeFiles(t, e, newJob(t, e, record.NewJob{AgentOptions: contract.AgentOptions{Advisor: "opus"}}), test.files)
+			return e, job
+		}
+		t.Run(name, func(t *testing.T) {
+			e, job := start(t)
+			answers := e.Snapshots
+			if test.spoil != nil {
+				test.spoil(t, e)
+			}
+			store, late := storeOf(e), 0
+			watch(e).fails = func(seen record.Job) {
+				late++
+				if seen.RepositoryFiles != job.RepositoryFiles {
+					t.Errorf("the look saw the files %q, want %q", seen.RepositoryFiles, job.RepositoryFiles)
+				}
+				if _, err := store.Cancel(t.Context(), job.ID, "alice"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := store.Rerun(t.Context(), job.ID, "alice", ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := e.Advance(t.Context(), job.ID); err != nil {
+				t.Fatal(err)
+			}
+			e.Store, e.Snapshots = store, answers
+			if late != 1 {
+				t.Fatalf("%d looks wanted to fail the job, want one", late)
+			}
+			if got := reloaded(t, e, job); got.State != jobs.Working || got.RepositoryFiles != "" {
+				t.Fatalf("the new turn is %s with the files %q: %s", got.State, got.RepositoryFiles, lastMessage(t, e, job.ID))
+			}
+			entries, err := store.Entries(t.Context(), job.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, entry := range entries {
+				if strings.Contains(entry.Body, test.says[1]) {
+					t.Errorf("the job tells of its old files: %s", entry.Body)
+				}
+			}
+			takeFiles(t, e, job, compile)
+			if got := stepList(startsAt(t, e, "")); got != "checkout compile approve publish" {
+				t.Errorf("the run has %s, want the steps of the new files", got)
+			}
+		})
+		t.Run(name+", and nothing came between", func(t *testing.T) {
+			e, job := start(t)
+			if test.spoil != nil {
+				test.spoil(t, e)
+			}
+			stopsSaying(t, e, job, test.says...)
 		})
 	}
 }
