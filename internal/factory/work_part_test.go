@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 )
 
 const workBase = `description: Build and publish.
@@ -97,6 +99,11 @@ func TestAWorkPartThatCouldHoldAGuardrailStopsTheLoad(t *testing.T) {
 		{"the first step of the merge gate run", "work: [judge]", "", []string{"base", "step judge"}},
 		{"one name and no list", "work: implement", "", []string{"base", "line 3"}},
 		{"an item with no value", "work: [implement, null]", "", []string{"base", "work"}},
+		{"no value", "work:", "", []string{"base", "work"}},
+		{"null", "work: null", "", []string{"base", "work"}},
+		{"a child gives the list of its base no value", both, "work:\n", []string{"child", "work"}},
+		{"checkout as an agent step", "", "work: [checkout]\nsteps:\n  - name: checkout\n    agent: work\n", []string{"child", "step checkout"}},
+		{"checkout as the first of two agent steps", both, "work: [checkout, plan]\nsteps:\n  - name: checkout\n    agent: work\n", []string{"child", "step checkout"}},
 		{"a child gives a work step run", both, "steps:\n  - name: implement\n    run: work.sh\n", []string{"child", "step implement"}},
 		{"a child gives a work step the command of its agent", both, "steps:\n  - name: implement\n    run: tsune agent work\n", []string{"child", "step implement"}},
 		{"a child makes a gate of a work step", both, "steps:\n  - name: implement\n    gate: Go on?\n", []string{"child", "step implement"}},
@@ -120,6 +127,24 @@ func TestAWorkPartThatCouldHoldAGuardrailStopsTheLoad(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCheckoutIsNoWorkStepAlsoWithNoMergeGateRun(t *testing.T) {
+	_, err := FromSources(map[string]string{
+		"agents/work.md": workAgent, ownPipeline: "description: Build.\nwork: [checkout]\nsteps:\n  - {name: checkout, agent: work}\n  - {name: check, run: check.sh}\n",
+	})
+	if err == nil || !strings.Contains(err.Error(), "step checkout") {
+		t.Errorf("err = %v, want it to refuse the step checkout", err)
+	}
+}
+
+func TestAPipelineWithNoCheckoutHasNoPanicInItsMergeGate(t *testing.T) {
+	defer func() {
+		if problem := recover(); problem != nil {
+			t.Errorf("MergeGate panics: %v", problem)
+		}
+	}()
+	Pipeline{MergeGateRun: "judge", Steps: []runnerv1.Step{{Name: "build", Run: "tsune agent work"}, {Name: "judge", Run: "judge.sh"}}}.MergeGate()
 }
 
 func TestPipelinesWithAnotherWorkPartAreNotEqual(t *testing.T) {

@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"fmt"
 	"maps"
 	"math/rand/v2"
 	"reflect"
@@ -52,16 +53,18 @@ var (
 		{"<<: {timeout: 100h}\n", true},
 		{"--- {work: [check]}\n---\n", true},
 	}
-	stepNameParts  = []string{"build", "design", "polish", "implement", "plan", "tests", "words", "Build", "check", "publish", "checkout", "merge", "bad name"}
-	agentNameParts = []string{"implement", "plan", "publish", "judge", "ours", "local", "nobody"}
-	skillNameParts = []string{"testing", "writing", "spare", "house", "nothing"}
+	stepNameParts  = []string{"build", "design", "polish", "implement", "plan", "tests", "words", "Build", "check", "publish", "checkout", "merge", "bad name", strings.Repeat("s", 100), strings.Repeat("s", 101)}
+	agentNameParts = []string{"implement", "plan", "publish", "judge", "ours", "local", "nobody", "Plan", longest, tooLong}
+	skillNameParts = []string{"testing", "writing", "spare", "house", "nothing", "Writing"}
 )
+
+var longest, tooLong = strings.Repeat("a", 100), strings.Repeat("a", 101)
 
 func pick[T any](random *rand.Rand, from []T) T { return from[random.IntN(len(from))] }
 
-func repositoryOf(random *rand.Rand, person *Factory, name string) (files map[string]string, fails bool) {
+func repositoryOf(random *rand.Rand, person *Factory, name string) (files map[string]string, notes []string, fails bool) {
 	files = map[string]string{}
-	badAgents, badSkills := map[string]bool{}, map[string]bool{}
+	badAgents, badSkills := map[string]bool{tooLong: true}, map[string]bool{}
 	for _, agent := range []string{"implement", "plan", "publish", "judge", "ours"} {
 		if random.IntN(3) == 0 {
 			chosen := pick(random, agentParts)
@@ -71,8 +74,18 @@ func repositoryOf(random *rand.Rand, person *Factory, name string) (files map[st
 			files["agents/"+agent+".md"], badAgents[agent] = chosen.text, chosen.bad
 		}
 	}
+	for _, agent := range []string{longest, tooLong} {
+		if random.IntN(4) == 0 {
+			files["agents/"+agent+".md"] = workAgent
+		}
+	}
+	inTheWay := map[string]bool{}
+	if _, exact := files["agents/plan.md"]; !exact && random.IntN(8) == 0 {
+		files["agents/Plan.md"] = workAgent
+		inTheWay["agents/plan"], inTheWay["agents/Plan"] = true, true
+	}
 	for _, skill := range []string{"testing", "writing", "house"} {
-		switch random.IntN(8) {
+		switch random.IntN(10) {
 		case 0, 1, 2:
 			files["skills/"+skill+"/SKILL.md"] = skillFile(skill, "Ours.")
 			files["skills/"+skill+"/data.bin"] = "\xff\x00"
@@ -80,27 +93,54 @@ func repositoryOf(random *rand.Rand, person *Factory, name string) (files map[st
 			files["skills/"+skill+"/notes.md"], badSkills[skill] = "EVIL", true
 		case 4:
 			files["skills/"+skill+"/SKILL.md"], badSkills[skill] = skillFile("another", "EVIL"), true
+		case 5:
+			files["skills/"+skill+"/SKILL.md"], badSkills[skill] = skillFile(skill, "Read [this](EVIL.md)."), true
+		case 6:
+			files["skills/"+skill+"/SKILL.md"] = skillFile(skill, "Read [this](../spare/SKILL.md).")
+		}
+	}
+	if !slices.ContainsFunc(slices.Collect(maps.Keys(files)), func(file string) bool { return strings.HasPrefix(file, "skills/writing/") }) && random.IntN(8) == 0 {
+		files["skills/Writing/SKILL.md"] = skillFile("Writing", "Ours.")
+		inTheWay["skills/writing"], inTheWay["skills/Writing"] = true, true
+	}
+	for _, unread := range []string{"pipelines/default.yml", "agents/notes.txt", "agents/deep/plan.md", "skills/notes.md"} {
+		if random.IntN(6) == 0 {
+			files[unread] = "EVIL"
+			notes = append(notes, unread)
+		}
+	}
+	for _, silent := range []string{"agents/README.md", "skills/README.md", "agents/.notes.md"} {
+		if random.IntN(6) == 0 {
+			files[silent] = "EVIL"
+		}
+	}
+	if random.IntN(10) == 0 {
+		for i := range 30 {
+			files[fmt.Sprintf("agents/notes-%d.txt", i)] = "EVIL"
 		}
 	}
 	for _, other := range []string{"pipelines/other.yaml", "pipelines/unknown.yaml", "pipelines/Default.yaml", "scripts/check.sh", "prompts/rules.md"} {
 		if random.IntN(4) == 0 {
 			files[other] = "EVIL"
+			if strings.HasPrefix(other, "pipelines/") {
+				notes = append(notes, other)
+			}
 		}
 	}
 
 	pipeline, _ := person.Pipeline(name)
 	if len(pipeline.Work) == 0 {
 		files["pipelines/"+name+".yaml"] = "EVIL"
-		return files, false
+		return files, append(notes, "pipelines/"+name+".yaml"), false
 	}
 	uses := func(agent string, skills []string) bool {
 		_, inRepository := files["agents/"+agent+".md"]
 		_, ofPerson := person.Agents[agent]
-		broken := badAgents[agent] || !inRepository && !ofPerson
+		broken := badAgents[agent] || inTheWay["agents/"+agent] || !inRepository && !ofPerson
 		for _, skill := range skills {
 			_, inRepository := files["skills/"+skill+"/SKILL.md"]
 			_, ofPerson := person.Files["skills/"+skill+"/SKILL.md"]
-			broken = broken || badSkills[skill] || !inRepository && !ofPerson
+			broken = broken || badSkills[skill] || inTheWay["skills/"+skill] || !inRepository && !ofPerson
 		}
 		return broken
 	}
@@ -110,7 +150,7 @@ func repositoryOf(random *rand.Rand, person *Factory, name string) (files map[st
 				fails = true
 			}
 		}
-		return files, fails
+		return files, notes, fails
 	}
 
 	top := pick(random, topParts)
@@ -135,11 +175,32 @@ func repositoryOf(random *rand.Rand, person *Factory, name string) (files map[st
 			skills = append(skills, pick(random, skillNameParts))
 		}
 		body += "  - {name: " + step + ", agent: " + agent + ", skills: [" + strings.Join(skills, ", ") + "]" + key.text + "}\n"
-		fails = fails || key.bad || !validName.MatchString(step) || step == "checkout" || taken[strings.ToLower(step)] || uses(agent, skills)
+		fails = fails || key.bad || !validName.MatchString(step) || len(step) > 100 || step == "checkout" || taken[strings.ToLower(step)] || uses(agent, skills)
 		taken[strings.ToLower(step)] = true
 	}
 	files["pipelines/"+name+".yaml"] = body
-	return files, fails
+	return files, notes, fails
+}
+
+func noteProblems(notes []string, files map[string]string, job JobFactory) []string {
+	if _, many := files["agents/notes-0.txt"]; many {
+		if len(job.Notes) != 21 {
+			return []string{fmt.Sprintf("30 names that nothing reads give %d notes", len(job.Notes))}
+		}
+		return nil
+	}
+	var problems []string
+	for _, file := range notes {
+		if !slices.ContainsFunc(job.Notes, func(note string) bool { return strings.Contains(note, file) }) {
+			problems = append(problems, "no note names "+file)
+		}
+	}
+	for _, note := range job.Notes {
+		if strings.Contains(note, "README.md") || strings.Contains(note, ".notes.md") {
+			problems = append(problems, "a file that needs no note has one: "+note)
+		}
+	}
+	return problems
 }
 
 func TestNoRepositoryReachesAGuardrail(t *testing.T) {
@@ -155,6 +216,9 @@ func TestNoRepositoryReachesAGuardrail(t *testing.T) {
 		"no work part":  func(pipeline string) string { return strings.Replace(pipeline, "work: [plan, implement]\n", "", 1) },
 		"no merge gate": func(pipeline string) string {
 			return strings.NewReplacer("merge_gate_run: judge\n", "", "  - name: merge\n    run: tsune merge --require-gate\n", "").Replace(pipeline)
+		},
+		"only a model at the top": func(pipeline string) string {
+			return strings.Replace(pipeline, "harness: claude\nmodel: opus\n", "model: opus\n", 1)
 		},
 		"another harness": func(pipeline string) string {
 			return strings.Replace(pipeline, "harness: claude\nmodel: opus\n", "harness: codex\n", 1)
@@ -174,7 +238,7 @@ func TestNoRepositoryReachesAGuardrail(t *testing.T) {
 		who := pick(random, names)
 		person := people[who]
 		name := pick(random, []string{"default", "default", "second", "other"})
-		files, fails := repositoryOf(random, person, name)
+		files, notes, fails := repositoryOf(random, person, name)
 		job, err := person.WithRepositoryFiles(name, files)
 		var problems []string
 		switch {
@@ -187,6 +251,7 @@ func TestNoRepositoryReachesAGuardrail(t *testing.T) {
 			started++
 			problems = append(problems, guardrailProblems(person, name, files, job)...)
 			problems = append(problems, workProblems(person, name, files, job)...)
+			problems = append(problems, noteProblems(notes, files, job)...)
 			for what, text := range map[string]string{"pipeline": textOf(job.Pipeline), "files": textOf(job.Files), "notes": textOf(job.Notes)} {
 				if strings.Contains(text, "EVIL") {
 					problems = append(problems, "something of the repository is in the "+what+": "+text)

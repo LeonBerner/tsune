@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -358,6 +359,12 @@ func TestASkillThatTheJobUsesIsWholeAndPlain(t *testing.T) {
 	t.Run("no SKILL.md, also if the person has one", func(t *testing.T) {
 		mustRefuse(t, person, "default", map[string]string{skill + "notes.md": "SECRET"}, "skills/testing")
 	})
+	t.Run("a README.md is a file of the skill", func(t *testing.T) {
+		job := mustTake(t, person, "default", map[string]string{skill + "SKILL.md": skillFile("testing", "Ours."), skill + "README.md": "Ours."})
+		if _, ok := job.Files[skill+"README.md"]; !ok || len(job.Notes) > 0 {
+			t.Errorf("the run carries %q, with the notes %q", slices.Sorted(maps.Keys(job.Files)), job.Notes)
+		}
+	})
 	t.Run("a hidden file stays out", func(t *testing.T) {
 		job := mustTake(t, person, "default", map[string]string{skill + "SKILL.md": skillFile("testing", "Ours."), skill + ".DS_Store": "SECRET"})
 		if got := slices.Sorted(maps.Keys(job.Files)); !slices.Equal(got, []string{skill + "SKILL.md"}) {
@@ -389,6 +396,141 @@ func TestTwoAgentsOfTheJobThatDifferOnlyInCaseFailIt(t *testing.T) {
 	mustRefuse(t, person, "default", map[string]string{
 		ownPipeline: stepsOf("{name: one, agent: build}", "{name: two, agent: Build}"), "agents/build.md": workAgent, "agents/Build.md": workAgent,
 	}, "agents/build.md", "agents/Build.md")
+}
+
+func TestANameThatDiffersOnlyInCaseFromOneOfThePersonFailsTheJobThatUsesIt(t *testing.T) {
+	const agent, skill = "agents/Implement.md", "skills/Testing/SKILL.md"
+	person := mustFromSources(t, guardedFactory())
+	other := skillFile("Testing", "SECRET")
+	for _, test := range []struct {
+		name  string
+		files map[string]string
+		wants []string
+	}{
+		{"a step of the person uses its own agent", map[string]string{agent: workAgent}, []string{agent, "agents/implement.md"}},
+		{"a step of the person uses its own skill", map[string]string{skill: other}, []string{"skills/Testing", "skills/testing"}},
+		{"a step of the repository uses the agent of the person", map[string]string{agent: workAgent, ownPipeline: stepsOf("{name: build, agent: implement}")}, []string{agent, "agents/implement.md"}},
+		{"a step of the repository uses its own agent", map[string]string{agent: workAgent, ownPipeline: stepsOf("{name: build, agent: Implement}")}, []string{agent, "agents/implement.md"}},
+		{"a step of the repository uses the skill of the person", map[string]string{skill: other, ownPipeline: stepsOf("{name: build, agent: plan, skills: [testing]}")}, []string{"skills/Testing", "skills/testing"}},
+		{"a step of the repository uses its own skill", map[string]string{skill: other, ownPipeline: stepsOf("{name: build, agent: plan, skills: [Testing]}")}, []string{"skills/Testing", "skills/testing"}},
+		{"an agent that only a step outside the work part has", map[string]string{"agents/Publish.md": workAgent, ownPipeline: stepsOf("{name: build, agent: Publish}")}, []string{"agents/Publish.md", "agents/publish.md"}},
+		{"the file is broken too", map[string]string{agent: "SECRET"}, []string{agent, "agents/implement.md"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			mustRefuse(t, person, "default", test.files, test.wants...)
+		})
+	}
+	for name, files := range map[string]map[string]string{
+		"no step of the job uses the agent": {agent: workAgent, ownPipeline: stepsOf("{name: build, agent: plan}")},
+		"no step of the job uses the skill": {skill: other, ownPipeline: stepsOf("{name: build, agent: plan}")},
+		"no work step uses the agent":       {"agents/Publish.md": workAgent},
+	} {
+		t.Run(name, func(t *testing.T) {
+			job := mustTake(t, person, "default", files)
+			mustNote(t, job)
+			if len(job.Files) != 0 {
+				t.Errorf("the run carries %q", slices.Sorted(maps.Keys(job.Files)))
+			}
+		})
+	}
+}
+
+func TestABrokenLinkInASkillOfTheJobFailsIt(t *testing.T) {
+	const skill = "skills/testing/SKILL.md"
+	person := mustFromSources(t, guardedFactory())
+	for _, test := range []struct{ name, link string }{
+		{"a file that does not exist", "SECRET.md"},
+		{"a skill that does not exist", "../SECRET/SKILL.md"},
+		{"a script of the person", "../../scripts/review.sh"},
+		{"a path of the machine", "/etc/SECRET"},
+		{"a file that only the skill of the person has", "notes.md"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			text := "Read [this](" + test.link + ")."
+			mustRefuse(t, person, "default", map[string]string{skill: skillFile("testing", text)}, skill)
+			mustRefuse(t, person, "default", map[string]string{skill: skillFile("testing", "Ours."), "skills/testing/references/more.md": strings.ReplaceAll(text, "](.", "](../.")}, "skills/testing/references/more.md")
+			mustRefuse(t, person, "default", map[string]string{ownPipeline: stepsOf("{name: build, agent: plan, skills: [testing]}"), skill: skillFile("testing", text)}, skill)
+		})
+	}
+	for _, link := range []string{"more.md", "more.md#part", "references", "../writing/SKILL.md", "../spare", "../house/SKILL.md", "../house/deep/notes.md", "#part", "https://example.com/SECRET"} {
+		t.Run("the good link "+link, func(t *testing.T) {
+			job := mustTake(t, person, "default", map[string]string{
+				skill: skillFile("testing", "Read [this]("+link+")."), "skills/testing/more.md": "Ours.", "skills/testing/references/logo.png": "\x89PNG",
+				"skills/house/SKILL.md": skillFile("house", "Ours."), "skills/house/deep/notes.md": "Ours.",
+			})
+			mustNote(t, job)
+			if len(job.Files) != 3 {
+				t.Errorf("the run carries %q, want only the skill testing", slices.Sorted(maps.Keys(job.Files)))
+			}
+		})
+	}
+	t.Run("an example of a link", func(t *testing.T) {
+		mustTake(t, person, "default", map[string]string{skill: skillFile("testing", "Write `[a](b.md)`.\n```\n[a](b.md)\n```")})
+	})
+}
+
+func TestANameInARepositoryHasAtMost100Characters(t *testing.T) {
+	person := mustFromSources(t, guardedFactory())
+	for _, size := range []int{100, 101} {
+		name := strings.Repeat("x", size)
+		for use, files := range map[string]map[string]string{
+			"step":  {ownPipeline: stepsOf("{name: " + name + ", agent: plan}")},
+			"agent": {ownPipeline: stepsOf("{name: build, agent: " + name + "}"), "agents/" + name + ".md": workAgent},
+			"skill": {ownPipeline: stepsOf("{name: build, agent: plan, skills: [" + name + "]}"), "skills/" + name + "/SKILL.md": skillFile(name, "Ours.")},
+		} {
+			t.Run(fmt.Sprintf("%s of %d", use, size), func(t *testing.T) {
+				if size == 100 {
+					mustNote(t, mustTake(t, person, "default", files))
+				} else {
+					mustRefuse(t, person, "default", files, ownPipeline, "xxx", "100")
+				}
+			})
+		}
+	}
+}
+
+func TestAnErrorOrANoteShowsAtMost100CharactersOfAName(t *testing.T) {
+	person := mustFromSources(t, guardedFactory())
+	const size = 5000
+	short := func(t *testing.T, text, letter string) {
+		t.Helper()
+		mustNotShow(t, text)
+		if strings.Count(text, letter) > 300 || strings.Contains(text, strings.Repeat(letter, 101)) || len(text) >= size {
+			t.Errorf("the text has %d bytes and shows more than 100 characters of a name: %.400q", len(text), text)
+		}
+	}
+	for _, letter := range []struct{ inYAML, inPath string }{{"x", "x"}, {`\u00f6`, "\u00f6"}, {`\x1b`, "\x1b"}, {`\n`, "\n"}, {`\x9b`, "\u009b"}} {
+		long, path := strings.Repeat(letter.inYAML, size), strings.Repeat(letter.inPath, size)
+		for use, files := range map[string]map[string]string{
+			"a key":             {ownPipeline: "? \"" + long + "\"\n: 1\nsteps:\n  - {name: build, agent: plan}\n"},
+			"a key of a step":   {ownPipeline: stepsOf("{name: build, agent: plan, ? \"" + long + "\" : 1}")},
+			"a key of an agent": {"agents/implement.md": agentFile("harness: claude\n? \""+long+"\"\n: 1", "Ours.")},
+			"a step":            {ownPipeline: stepsOf("{name: \"" + long + "\", agent: plan}")},
+			"an agent":          {ownPipeline: stepsOf("{name: build, agent: \"" + long + "\"}")},
+			"a skill":           {ownPipeline: stepsOf("{name: build, agent: plan, skills: [\"" + long + "\"]}")},
+			"a file of a skill": {"skills/testing/SKILL.md": skillFile("testing", "Ours."), "skills/testing/ " + path: "SECRET"},
+		} {
+			t.Run(fmt.Sprintf("%s of %q", use, letter.inPath), func(t *testing.T) {
+				_, err := person.WithRepositoryFiles("default", files)
+				if err == nil {
+					t.Fatal("the job starts, want an error")
+				}
+				if use == "a file of a skill" && !strings.Contains(err.Error(), "skills/testing/") || use != "a file of a skill" && !strings.Contains(err.Error(), slices.Collect(maps.Keys(files))[0]) {
+					t.Errorf("err = %.400q, want it to name the file", err)
+				}
+				short(t, err.Error(), letter.inPath)
+			})
+		}
+		for _, file := range []string{"agents/" + path + ".md", "agents/" + path + ".txt", "pipelines/" + path + ".yaml", "pipelines/" + path + ".yml", "skills/" + path + "/SKILL.md", "skills/" + path} {
+			t.Run(fmt.Sprintf("a file in %.8q", file), func(t *testing.T) {
+				job := mustTake(t, person, "default", map[string]string{file: "SECRET"})
+				mustNote(t, job, strings.SplitAfter(file, "/")[0])
+				for _, note := range job.Notes {
+					short(t, note, letter.inPath)
+				}
+			})
+		}
+	}
 }
 
 func TestNoNameInARepositoryForgesALineOfTheOutput(t *testing.T) {

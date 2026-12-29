@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/step/contract"
@@ -264,6 +267,9 @@ func guardrailProblems(person *Factory, name string, files map[string]string, jo
 		}
 	}
 	differs("where the gates send the job back", job.Pipeline.SendBackTo, wantSendBack)
+	if len(problems) > 0 {
+		return problems
+	}
 
 	gotJudge, gotOK := job.Pipeline.MergeGate()
 	wantJudge, wantOK := before.MergeGate()
@@ -280,11 +286,12 @@ func wantLimits(before Pipeline) WorkLimits {
 	var timeout time.Duration
 	timed := true
 	for _, name := range before.Work {
-		step := before.Steps[slices.Index(namesOf(before), name)]
-		budget := step.Budget
-		if budget == nil {
-			budget = &runnerv1.Budget{}
+		at := slices.Index(namesOf(before), name)
+		if at < 0 {
+			continue
 		}
+		step := before.Steps[at]
+		budget := cmp.Or(step.Budget, &runnerv1.Budget{})
 		if tokens != nil && budget.Tokens != nil {
 			*tokens += *budget.Tokens
 		} else {
@@ -309,13 +316,8 @@ func sameLimits(a, b WorkLimits) bool {
 	near := func(x, y *float64) bool {
 		return x == nil && y == nil || x != nil && y != nil && *x-*y < 1e-9 && *y-*x < 1e-9
 	}
-	if a.Budget == nil {
-		a.Budget = &runnerv1.Budget{}
-	}
-	if b.Budget == nil {
-		b.Budget = &runnerv1.Budget{}
-	}
-	return sameValue(a.Budget.Tokens, b.Budget.Tokens) && near(a.Budget.USD, b.Budget.USD) && a.Timeout == b.Timeout
+	budgetA, budgetB := cmp.Or(a.Budget, &runnerv1.Budget{}), cmp.Or(b.Budget, &runnerv1.Budget{})
+	return sameValue(budgetA.Tokens, budgetB.Tokens) && near(budgetA.USD, budgetB.USD) && a.Timeout == b.Timeout
 }
 
 func idleOf(step runnerv1.Step) time.Duration {
@@ -382,6 +384,9 @@ func workProblems(person *Factory, name string, files map[string]string, job Job
 	if size > 1<<20 {
 		problem("the run carries %d bytes of the repository", size)
 	}
+	if len(job.Notes) > 21 {
+		problem("the job has %d notes", len(job.Notes))
+	}
 	folded := map[string]bool{}
 	for _, name := range namesOf(job.Pipeline) {
 		if folded[strings.ToLower(name)] {
@@ -399,6 +404,7 @@ func workProblems(person *Factory, name string, files map[string]string, job Job
 		problem("the repository has %d steps", len(job.Pipeline.Work))
 	}
 	limits := wantLimits(before)
+	shared := cmp.Or(limits.Budget, &runnerv1.Budget{})
 	if !sameLimits(job.Limits, limits) {
 		problem("the limits are %s, want %s", textOf(job.Limits), textOf(limits))
 	}
@@ -415,7 +421,7 @@ func workProblems(person *Factory, name string, files map[string]string, job Job
 		if got := idleOf(step); got != idle {
 			problem("step %s can print nothing for %s, want %s", step.Name, got, idle)
 		}
-		if own := step.Budget; own != nil && (above(own.Tokens, limits.Budget.Tokens) || above(own.USD, limits.Budget.USD)) || time.Duration(step.TimeoutMillis)*time.Millisecond > limits.Timeout {
+		if own := step.Budget; own != nil && (above(own.Tokens, shared.Tokens) || above(own.USD, shared.USD)) || time.Duration(step.TimeoutMillis)*time.Millisecond > limits.Timeout {
 			problem("the own limits of step %s are above those of the work part: %s", step.Name, textOf(step))
 		}
 	}
@@ -471,8 +477,11 @@ func mustNotShow(t *testing.T, text string) {
 	if strings.Contains(strings.ToUpper(text), "SECRET") {
 		t.Errorf("%q shows the content of a file", text)
 	}
-	if strings.Contains(text, "\nFORGED") || strings.ContainsAny(text, "\r\x1b\x00") {
+	if strings.Contains(text, "\nFORGED") || strings.ContainsFunc(text, func(r rune) bool { return r != '\n' && unicode.IsControl(r) }) {
 		t.Errorf("%q can forge a line of the output", text)
+	}
+	if !utf8.ValidString(text) {
+		t.Errorf("%q is no UTF-8", text)
 	}
 }
 

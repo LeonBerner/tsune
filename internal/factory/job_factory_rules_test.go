@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -152,6 +153,10 @@ func TestTheOptionsOfAWorkStepComeFromTheNearestPlace(t *testing.T) {
 		{name: "a step of the person wins over the agent of the repository", top: opus, personStep: "model: sonnet", repositoryAgent: "harness: claude\nmodel: haiku\neffort: low", wantHarness: "claude", wantModel: "sonnet", wantEffort: "low"},
 		{name: "a step of the person with no options leaves them to the agent of the repository", top: opus, repositoryAgent: "harness: claude\nmodel: haiku", wantHarness: "claude", wantModel: "haiku", wantEffort: "high"},
 		{name: "a step of the person with a harness wins over the agent of the repository", top: opus, personStep: "harness: codex", repositoryAgent: "harness: claude\nmodel: haiku", wantHarness: "codex"},
+		{name: "a pipeline with no harness gives nothing to an agent of the repository", top: "model: opus\neffort: high\nadvisor: opus\n", repositoryAgent: "harness: claude", repositoryStep: "{name: build, agent: build}", wantHarness: "claude"},
+		{name: "nor in a step of the person", top: "model: opus\neffort: high\nadvisor: opus\n", repositoryAgent: "harness: claude", wantHarness: "claude"},
+		{name: "nor what the agent of the repository leaves out", top: "model: opus\neffort: high\n", repositoryAgent: "harness: claude\nmodel: haiku", repositoryStep: "{name: build, agent: build, advisor: opus}", wantHarness: "claude", wantModel: "haiku", wantA: "opus"},
+		{name: "a pipeline with no harness still gives its options to an agent of the person", top: "model: opus\neffort: high\n", personAgent: "harness: claude\nmodel: haiku", repositoryStep: "{name: build, agent: build}", wantHarness: "claude", wantModel: "opus", wantEffort: "high"},
 		{name: "a step of the person with an agent of the person stays as it is", top: opus, personStep: "effort: low", wantHarness: "claude", wantModel: "opus", wantEffort: "low"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -335,6 +340,8 @@ func TestAFileThatTheJobDoesNotUseIsOnlyNamed(t *testing.T) {
 		{"an agent with a program that no work step names", "default", map[string]string{"agents/extra.md": agentFile("harness: claude\ncommand: SECRET", "Hi.")}, []string{"agents/extra.md"}},
 		{"a skill that no work step names", "default", map[string]string{"skills/spare/SKILL.md": "SECRET"}, []string{"skills/spare/SKILL.md"}},
 		{"a skill with no SKILL.md that no work step names", "default", map[string]string{"skills/spare/notes.md": "SECRET"}, []string{"skills/spare"}},
+		{"a skill with a broken link that no work step names", "default", map[string]string{"skills/spare/SKILL.md": skillFile("spare", "Read [this](SECRET.md).")}, []string{"skills/spare/SKILL.md"}},
+		{"a name of 101 characters that no work step names", "default", map[string]string{"agents/" + strings.Repeat("x", 101) + ".md": workAgent, "skills/" + strings.Repeat("y", 101) + "/SKILL.md": skillFile(strings.Repeat("y", 101), "Ours.")}, []string{"agents/xxx", "skills/yyy"}},
 		{"valid files that no work step names", "default", map[string]string{"agents/extra.md": workAgent, "skills/spare/SKILL.md": skillFile("spare", "Ours."), "pipelines/second.yaml": stepsOf("{name: build, agent: plan}")}, nil},
 		{"a pipeline that the person does not have", "default", map[string]string{"pipelines/deploy.yaml": stepsOf("{name: build, agent: plan}")}, []string{"pipelines/deploy.yaml"}},
 		{"a pipeline that the person has in another case", "default", map[string]string{"pipelines/Default.yaml": stepsOf("{name: build, agent: plan}")}, []string{"pipelines/Default.yaml"}},
@@ -366,8 +373,7 @@ func TestAFileThatIsNoAgentSkillOrPipelineNeverReachesARun(t *testing.T) {
 	person := mustFromSources(t, guardedFactory())
 	for _, file := range []string{
 		"scripts/check.sh", "scripts/review.sh", "prompts/rules.md", "prices.yaml", "automations/nightly.md", "config.yaml", "checks.yaml",
-		"agents/README.md", "agents/notes.txt", "agents/deep/implement.md", "agents/.hidden.md", "agents/IMPLEMENT.md", "agents/implement.md.bak",
-		"skills/README.md", "skills/testing", "pipelines/default.yml", "pipelines/deep/default.yaml", "repository/agents/implement.md", "",
+		"repository/agents/implement.md", "",
 	} {
 		t.Run(file, func(t *testing.T) {
 			job := mustTake(t, person, "default", map[string]string{file: "SECRET"})
@@ -380,6 +386,102 @@ func TestAFileThatIsNoAgentSkillOrPipelineNeverReachesARun(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestANameThatNothingReadsIsANote(t *testing.T) {
+	person := mustFromSources(t, guardedFactory())
+	for _, test := range []struct {
+		file string
+		note bool
+	}{
+		{"pipelines/default.yml", true},
+		{"pipelines/deep/default.yaml", true},
+		{"agents/notes.txt", true},
+		{"agents/implement.md.bak", true},
+		{"agents/deep/implement.md", true},
+		{"skills/testing", true},
+		{"skills/testing.md", true},
+		{"agents/README.md", false},
+		{"pipelines/README.md", false},
+		{"skills/README.md", false},
+		{"agents/.hidden.md", false},
+		{"pipelines/.default.yaml.swp", false},
+		{"skills/.DS_Store", false},
+		{"skills/.cache/notes.md", false},
+	} {
+		t.Run(test.file, func(t *testing.T) {
+			job := mustTake(t, person, "default", map[string]string{test.file: "SECRET"})
+			if test.note {
+				mustNote(t, job, test.file)
+			} else {
+				mustNote(t, job)
+			}
+			before, _ := person.Pipeline("default")
+			if !before.Equal(job.Pipeline) || len(job.Files) != 0 {
+				t.Errorf("job = %s, want only the pipeline of the person", textOf(job))
+			}
+		})
+	}
+}
+
+func TestARepositoryCannotFillTheOutputWithNotes(t *testing.T) {
+	person := mustFromSources(t, guardedFactory())
+	forms := []string{"agents/a%04d.md", "agents/b%04d.txt", "pipelines/c%04d.yaml", "pipelines/d%04d.yml", "skills/e%04d/SKILL.md", "skills/f%04d.md"}
+	for _, test := range []struct {
+		count  int
+		others string
+	}{{20, ""}, {21, "1"}, {57, "37"}, {3000, "2980"}} {
+		t.Run(fmt.Sprint(test.count), func(t *testing.T) {
+			files := map[string]string{}
+			for i := range test.count {
+				files[fmt.Sprintf(forms[i%len(forms)], i)] = "SECRET"
+			}
+			job := mustTake(t, person, "default", files)
+			mustNote(t, job, "0")
+			want := min(test.count, 20)
+			if test.others != "" {
+				want++
+			}
+			if len(job.Notes) != want {
+				t.Fatalf("the job has %d notes, want %d", len(job.Notes), want)
+			}
+			named := map[string]bool{}
+			for _, note := range job.Notes[:20] {
+				for file := range files {
+					if strings.Contains(note, file) {
+						named[file] = true
+					}
+				}
+			}
+			if len(named) != 20 {
+				t.Errorf("the first 20 notes name %d files: %q", len(named), job.Notes)
+			}
+			if numbers := regexp.MustCompile(`\d+`).FindAllString(strings.Join(job.Notes[20:], " "), -1); test.others != "" && !slices.Contains(numbers, test.others) {
+				t.Errorf("the last note is %q, want it to give the number %s", job.Notes[20], test.others)
+			}
+		})
+	}
+}
+
+func TestARepositoryCannotFillAWorkPartThatIsAnEmptyList(t *testing.T) {
+	sources := guardedFactory()
+	sources["pipelines/second.yaml"] += "work: []\n"
+	sources["pipelines/none.yaml"] = strings.Replace(guardedPipeline, "[plan, implement]", "[]", 1)
+	person := mustFromSources(t, sources)
+	for _, name := range []string{"second", "none"} {
+		t.Run(name, func(t *testing.T) {
+			file := "pipelines/" + name + ".yaml"
+			job := mustTake(t, person, name, map[string]string{
+				file: stepsOf("{name: build, agent: implement}"), "agents/implement.md": workAgent, "skills/testing/SKILL.md": skillFile("testing", "Ours."),
+			})
+			mustNote(t, job, file)
+			before, _ := person.Pipeline(name)
+			if !before.Equal(job.Pipeline) || len(job.Pipeline.Work) != 0 || len(job.Files) != 0 {
+				t.Errorf("job = %s, want only the pipeline of the person", textOf(job))
+			}
+		})
+	}
+	mustTake(t, person, "default", map[string]string{ownPipeline: stepsOf("{name: build, agent: implement}")})
 }
 
 func TestARunCarriesAtMostOneMebibyteOfTheRepository(t *testing.T) {
