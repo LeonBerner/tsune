@@ -41,15 +41,18 @@ type setupProblems struct {
 	Folder   string         `json:"folder"`
 	Problems []string       `json:"problems"`
 	Warnings []setupWarning `json:"warnings"`
+	// Repository is nil if nobody asked for one, and if the factory does not load.
+	Repository *setupRepository `json:"repository,omitempty"`
 }
 
 func newSetupCommand(options *commandOptions) *cobra.Command {
 	root := newGroup("setup", "Show, compare, check and copy the factory files in effect",
 		"Tsune has built-in factory files, and a file in your factory folder replaces the built-in one with the\n"+
 			"same path. These commands read the folder on this machine. They need no server and no database.\n\n"+
-			"The exit code is 1 when the factory does not load against config.yaml, and when eject cannot read or\n"+
-			"write the folder. It is 2 for a wrong name, for a refused copy, for a folder or a config.yaml that you\n"+
-			"named and that does not exist, and for a config.yaml that is not valid.")
+			"The exit code is 1 when the factory does not load against config.yaml, when a job would fail with the\n"+
+			"files of a clone, and when eject cannot read or write the folder. It is 2 for a wrong name, for a refused\n"+
+			"copy, for a folder, a clone or a config.yaml that you named and that does not exist, and for a config.yaml\n"+
+			"that is not valid.")
 	root.AddCommand(newSetupShowCommand(options), newSetupDiffCommand(options), newSetupCheckCommand(options), newSetupEjectCommand(options))
 	return root
 }
@@ -206,6 +209,7 @@ func setupDiff(files []setupFile, loads bool) string {
 
 func newSetupCheckCommand(options *commandOptions) *cobra.Command {
 	var asJSON bool
+	var repository string
 	command := &cobra.Command{
 		Use:   "check",
 		Short: "Check that the factory loads against config.yaml, with no server and no database",
@@ -214,27 +218,46 @@ func newSetupCheckCommand(options *commandOptions) *cobra.Command {
 			"that is equal to the built-in file, because it gets no updates. Warn about each name beside config.yaml\n" +
 			"that nothing reads.\n\n" +
 			"Run it before a restart or a reload, and in CI. A control plane that runs another version of Tsune has\n" +
-			"its own built-in files.",
-		Args: cobra.NoArgs,
+			"its own built-in files.\n\n" +
+			"With --repository, also check agents/, skills/ and pipelines/ in .tsune/ of a clone, before you commit\n" +
+			"them. The command prints the steps of each of your pipelines that has a work part, and where each agent\n" +
+			"and skill of the work part comes from: the repository, your folder or the program. It prints each problem\n" +
+			"that would stop a job, and then exits with 1. It leaves out the files that git ignores. No job reads these\n" +
+			"files of a repository yet.",
+		Example: "  tsune setup check\n  tsune setup check --repository .",
+		Args:    cobra.NoArgs,
 	}
 	addSetupFolderFlag(command)
+	command.Flags().StringVar(&repository, setupRepositoryFlag, "", "also check .tsune/ of the clone in this folder, as it is on the disk now")
 	addJSONFlag(command, &asJSON)
 	command.RunE = func(command *cobra.Command, _ []string) error {
 		tsuneConfig, err := loadConfig(options)
 		if err != nil {
 			return err
 		}
+		clone := ""
+		if command.Flags().Changed(setupRepositoryFlag) {
+			if clone, err = cloneAround(repository); err != nil {
+				return err
+			}
+		}
 		read, err := readSetup(setupFolder(command, tsuneConfig), &tsuneConfig)
 		if err != nil {
 			return err
 		}
-		return printSetupCheck(options, read, asJSON)
+		var checked *setupRepository
+		if clone != "" && read.loads() {
+			if checked, err = checkRepository(command.Context(), clone, read); err != nil {
+				return err
+			}
+		}
+		return printSetupCheck(options, read, checked, asJSON)
 	}
 	return command
 }
 
-func printSetupCheck(options *commandOptions, read setupRead, asJSON bool) error {
-	answer := setupProblems{Folder: read.folder, Problems: read.problems, Warnings: []setupWarning{}}
+func printSetupCheck(options *commandOptions, read setupRead, repository *setupRepository, asJSON bool) error {
+	answer := setupProblems{Folder: read.folder, Problems: read.problems, Warnings: []setupWarning{}, Repository: repository}
 	for _, path := range read.layers.Folder.Replaces {
 		if read.layers.Change(path) == factory.ChangeEqual {
 			answer.Warnings = append(answer.Warnings, setupWarning{Path: path, Reason: string(factory.ChangeEqual)})
@@ -262,12 +285,21 @@ func printSetupCheck(options *commandOptions, read setupRead, asJSON bool) error
 	if !read.loads() {
 		return &runner.RuntimeError{Cause: errors.New(read.problemText())}
 	}
-	if asJSON {
-		return nil
+	if !asJSON {
+		text := fmt.Sprintf("factory loads: %s, %s, %s\n%s\n", evalCount(len(read.loaded.Pipelines), "pipeline", "pipelines"),
+			evalCount(len(read.loaded.Agents), "agent", "agents"), evalCount(len(read.loaded.Automations), "automation", "automations"),
+			termtext.VisibleControls(read.loaded.Folder.Summary()))
+		if repository != nil {
+			text += repository.text()
+		}
+		if err := printText(options.stdout, text); err != nil {
+			return err
+		}
 	}
-	return printText(options.stdout, fmt.Sprintf("factory loads: %s, %s, %s\n%s\n", evalCount(len(read.loaded.Pipelines), "pipeline", "pipelines"),
-		evalCount(len(read.loaded.Agents), "agent", "agents"), evalCount(len(read.loaded.Automations), "automation", "automations"),
-		termtext.VisibleControls(read.loaded.Folder.Summary())))
+	if repository != nil {
+		return repository.problem()
+	}
+	return nil
 }
 
 func newSetupEjectCommand(options *commandOptions) *cobra.Command {
@@ -311,7 +343,10 @@ func ejectRemedy(err error, name, flags string) string {
 	return ""
 }
 
-const setupFolderFlag = "dir"
+const (
+	setupFolderFlag     = "dir"
+	setupRepositoryFlag = "repository"
+)
 
 func addSetupFolderFlag(command *cobra.Command) {
 	command.Flags().String(setupFolderFlag, "", "use this factory folder instead of the one that config.yaml gives")

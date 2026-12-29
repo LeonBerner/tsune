@@ -151,8 +151,8 @@ An earlier step can write anything in the workspace, in `.git` and in the contro
 - Run Git only through `openWorkspaceGit` in the runner, and through `OpenStepGit` in a command of a step.
   Both give Git settings that Tsune wrote, because a repository can name programs, addresses and files in
   its own. To let one more setting of the repository count, add it to `keptSettings`, if it can name none
-  of these. Outside a step, `tsune blame` and `tsune job start` run plain Git, because the clone is the
-  person's own.
+  of these. Outside a step, `tsune blame`, `tsune job start` and `tsune setup check --repository` run
+  plain Git, because the clone is the person's own.
 - Give each Git comparison `--ignore-submodules`: `none` for commits, and `all` for the files of a workspace.
   Use `dirty` to compare the commits of the submodules in a workspace. Without the flag, a comparison of
   commits does not show a submodule that changed.
@@ -254,6 +254,7 @@ the other.
 | An approval counts only for commits that its gate showed, and Tsune reads the branch by its full name | `TestAnApprovalReadsTheBranchByItsFullName` and `TestAnApprovalOfACommitOnTheForgeNeedsTheBaseBranch` in `internal/engine`, `TestAJobMergesTheCommitsOfAPersonAndPushesWhatItsGateShowed` and `TestNothingIsPushedWhenTheGateDoesNotKnowTheBaseBranch` in `internal/e2e` |
 | A gate stops each secret that no person saw in the findings of a held push | `TestAPersonAllowsOnlyTheSecretsThatTheySaw` and `TestAGateStopsASecretThatCameAfterTheAllowedPush` in `internal/runner` |
 | The files of a repository change no step outside the work part of a pipeline, and nothing that such a step reads. They run no command, name no program and raise no limit. They take no file of the person away from a run. No job reads them yet | `TestNoRepositoryReachesAGuardrail`, `TestARunKeepsEachFileOfThePersonThatAStepOutsideTheWorkPartCanRead`, `TestSomebodyDecidesForEachKeyOfTheLoaderIfARepositoryCanUseIt`, `TestEachClosedKeyFailsTheJobAlsoWithNoValue` and `TestAWorkPartThatCouldHoldAGuardrailStopsTheLoad` in `internal/factory` |
+| `tsune setup check --repository` follows no link in a clone, refuses the files that a forge refuses, and uses no Git setting from the files of the repository | `TestSetupCheckShowsNothingFromOutsideOfTheFoldersOfAClone`, `TestAFolderOfACloneFollowsTheRulesOfAForge` and `TestSetupCheckUsesNoGitSettingFromTheFilesOfARepository` in `internal/cli` |
 | A pull request whose diff changes a file in `.tsune/` waits for a person | `TestEachChangeOfTheTsuneFolderWaitsForAPerson` in `internal/ship` |
 | A person sees each merge that changes a protected path, also when Git moves the change to that path | `TestAPersonSeesEachMergeThatChangesAProtectedPath` and `TestTheLastLookReadsTheDiffSinceTheBaseBranchOfNow` in `internal/ship`, `CompareContract` in `internal/forge/forgetest` |
 | Both lists of protected paths read a name as a Mac does | `TestTheTripwireReadsANameAsAMacDoes` and `TestThePushGuardReadsANameAsAMacDoes` in `internal/ship` |

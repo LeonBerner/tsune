@@ -52,7 +52,7 @@ A command with `--url` follows no redirect. So `TSUNE_URL` must be the final add
 | `tsune watch` | Print the jobs that need a person, failed or work, [again after each change](#watch-all-jobs) | Yes |
 | `tsune setup show [file]` | List the [factory files in effect](factory.md#setup-commands), or print one | Yes |
 | `tsune setup diff [file]` | Show how your factory files differ from the built-in ones | Yes |
-| `tsune setup check` | Load the factory, and print each problem | Yes |
+| `tsune setup check` | Load the factory, and print each problem. With `--repository`, also check [the files of a clone](factory.md#check-the-files-of-a-repository) | Yes |
 | `tsune setup eject <file>` | Copy a built-in factory file into your directory | No |
 | `tsune eval start [JOB_ID...]` | Start an [eval](evals.md) of the factory on disk | Yes |
 | `tsune eval report <eval>` | Compare each job of an eval with its replay | Yes |
@@ -599,7 +599,7 @@ A command with `--json` in the table above uses these exit codes, also when you 
 | Exit code | JSON code | Meaning |
 | --- | --- | --- |
 | 0 | | The command did its work |
-| 1 | `failed` | The command failed for another reason, such as a fault in the control plane, an answer that it could not write or a program that is not installed. For `tsune setup`, the factory does not load |
+| 1 | `failed` | The command failed for another reason, such as a fault in the control plane, an answer that it could not write or a program that is not installed. For `tsune setup`, the factory does not load, or a job would fail with the files that `--repository` names |
 | 2 | `usage` | The use is wrong: an unknown command or flag, a bad value, a `--config` that is empty or names a directory, or one that the command needs and that names no file. For `tsune setup`, `tsune reload` and `tsune eval start`, also a `config.yaml` that is not valid. For `tsune reload` and `tsune eval start`, also a factory that does not load. Correct it before you try again |
 | 3 | `not_found` | The thing that you named does not exist, or you cannot read it. For `--repo` of `tsune job start`, the code is 2 |
 | 4 | `refused` | The state does not allow it now. Look at the state again before you decide |
@@ -657,7 +657,7 @@ pipeline depends on them.
 - An error is one object on the last line of stderr, with `code`, `message` and `exitCode`. Warnings and
   progress can come before it, as text.
 - After an error, stdout is empty. `tsune setup` is different: when the factory does not load, it prints
-  the answer with its `problems` and also the error. `tsune job log`, `tsune job events` and `tsune watch` are different too: they keep the lines
+  the answer with its `problems` and also the error. `tsune setup check --repository` does the same when a job would fail. `tsune job log`, `tsune job events` and `tsune watch` are different too: they keep the lines
   that they printed before the error, with and without `--json`. So check the exit code before you use them.
 
 A new version of Tsune can add a field or a value. Ignore a field that you do not know. Without `--json`, a

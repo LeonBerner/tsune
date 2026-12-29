@@ -93,6 +93,52 @@ run.
 The web app shows the problems of a change to the factory on Pipelines, Agents, Automations
 and Evals, before you press **Reload**.
 
+## Check the files of a repository
+
+A repository will be able to bring agents, skills and the steps of the [work part](pipelines.md#work-part) in its
+`.tsune/`. No job reads these files yet, but you can already check them.
+
+1. In a clone of the repository, write the files in `.tsune/agents/`, `.tsune/skills/` and `.tsune/pipelines/`.
+   [ADR 0041](adr/0041-the-pipeline-is-tsunes-and-the-agents-are-yours.md#a-repository-fills-only-the-work-part) says what
+   they can have.
+2. Run `tsune setup check --repository <clone>`. You do not need to commit the files first.
+
+   ```sh
+   $ tsune setup check --repository .
+   factory loads: 1 pipeline, 4 agents, 0 automations
+   only the built-in files are in effect: /home/you/.tsune does not exist
+
+   The agents, skills and pipelines in /home/you/shop/.tsune, as they are on the disk now.
+   A job will read them from the default branch. No job reads them yet.
+
+   Pipeline default
+     checkout           your pipeline
+     write-tests        repository
+       agent tester     repository
+       skill testing    repository
+     implement          repository
+       agent implement  program
+     check              your pipeline
+     publish            your pipeline
+     merge-gate         your pipeline
+     merge              your pipeline
+     In each run, the steps of the repository share no limit
+   ```
+
+3. If the command prints `a job would fail`, fix each problem, and run the command again.
+   Each line names the pipeline, the file and the reason. The command exits 1.
+
+The command shows each of your pipelines that has a work part, with the files of the clone:
+
+- **A step** comes from `your pipeline` or from the `repository`.
+- **An agent or a skill** of the work part comes from the `repository`, from your `folder` or from the `program`.
+- **The limits** are what all steps of the repository have together in each run.
+- **A note** names a file that does not count, such as a broken file that the job does not use. A note does not change
+  the exit code.
+
+`<clone>` can also be a folder inside the clone. The command leaves out each file that git ignores. It refuses what
+Tsune does not read from a forge, such as a link, a submodule or a file of more than 1 MiB.
+
 ## Reload the factory
 
 1. Run `tsune setup check`.
@@ -123,7 +169,7 @@ in that file or `--dir <directory>` can name another one.
 | --- | --- | --- |
 | `tsune setup show [file]` | List the files in effect, or print one | Yes |
 | `tsune setup diff [file]` | Show how your files differ from the built-in ones | Yes |
-| `tsune setup check` | Load the factory, and print each problem | Yes |
+| `tsune setup check` | Load the factory, and print each problem. With `--repository <clone>`, also check [the files of a repository](#check-the-files-of-a-repository) | Yes |
 | `tsune setup eject <file>` | Copy a built-in file into the directory | No |
 
 `<file>` is the path in the factory directory, such as `agents/implement.md`.
@@ -138,8 +184,8 @@ in that file or `--dir <directory>` can name another one.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | The command did its work. For `diff`, this is so also when files differ |
-| 1 | The factory has a problem that `check` finds, such as a file that does not parse or a wrong `default_pipeline` in `config.yaml`. Or `eject` could not read or write the directory |
-| 2 | The command could not start: the name of a file is wrong, a directory or a `config.yaml` that you named does not exist, or `config.yaml` is not valid. Or `eject` refused to copy |
+| 1 | The factory has a problem that `check` finds, such as a file that does not parse or a wrong `default_pipeline` in `config.yaml`. Or a job would fail with the files that `--repository` names. Or `eject` could not read or write the directory |
+| 2 | The command could not start: the name of a file is wrong, a directory or a `config.yaml` that you named does not exist, `--repository` names no clone, or `config.yaml` is not valid. Or `eject` refused to copy |
 
 [Commands](commands.md#json) says how `--json` prints an error.
 
@@ -150,6 +196,17 @@ text, and the list is empty when the factory loads. `show` and `diff` add `files
 `show <file>` adds `content`, and `diff` adds `diff` for a changed file. `check` adds `warnings`, each
 with a `path` and a `reason`. The reason is `equal` for a copy of a built-in file, and `unknown` for a name that
 nothing reads.
+
+`check --repository` adds `repository`, if the factory loads. It has `folder`, `problems` for files that Tsune does not
+read, and `pipelines`. Each pipeline has these fields:
+
+| Field | Value |
+| --- | --- |
+| `name` | The name of the pipeline |
+| `problems` | Why a job would fail. If the list is not empty, `steps` and `notes` are empty |
+| `notes` | The files that do not count, each with the reason |
+| `steps` | The steps in their order. The `origin` of a step is `pipeline` or `repository`. A step of the work part also has its `agent` and its `skills`, each with a `name` and an `origin`: `repository`, `folder` or `program` |
+| `limits` | Only if the repository has steps of its own: `tokens`, `usd` and `timeoutSeconds`. A limit that does not exist is not there |
 
 JSON holds only UTF-8, so a byte that is not UTF-8 becomes the character U+FFFD. Without `--json`,
 `show <file>` prints the exact bytes.
