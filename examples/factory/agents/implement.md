@@ -77,15 +77,22 @@ The pull request shows it, so a reviewer can see how the work was done:
 
 ## Screenshots
 
+If screenshots.json exists in the control directory and you take no
+screenshots in this run, remove it. An earlier run wrote it, and its pictures
+are gone.
+
 When you follow the Frontend playbook, keep the final screenshots in
-`"$TSUNE_DIR/screenshots/"`. List each screen that you changed in `screens`,
-so that the pull request shows each one before and after:
+`"$TSUNE_DIR/screenshots/"`. List each screen that you changed in
+screenshots.json in the control directory, so that the pull request shows each
+one before and after:
 
 ```json
-"screens": [
-  {"name": "Jobs board", "light": "jobs-board-light.png", "dark": "jobs-board-dark.png",
-   "before_light": "jobs-board-before-light.png", "before_dark": "jobs-board-before-dark.png"}
-]
+{
+  "screens": [
+    {"name": "Jobs board", "light": "jobs-board-light.png", "dark": "jobs-board-dark.png",
+     "before_light": "jobs-board-before-light.png", "before_dark": "jobs-board-before-dark.png"}
+  ]
+}
 ```
 
 - Take the "before" screenshots at `git merge-base HEAD "$TSUNE_BASE_REF"`,

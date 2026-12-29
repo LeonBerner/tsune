@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -21,9 +20,9 @@ const (
 	maxRouteReasonRunes = 300
 	maxRouteChecks      = 20
 	maxRouteCheckRunes  = 200
-	// maxRouteNoteRunes caps the error a pull request shows for an invalid
-	// route.json, which can quote any name in it.
-	maxRouteNoteRunes = 300
+	// maxNoteRunes caps the error a pull request shows for a control file, which
+	// can quote any name in it.
+	maxNoteRunes = 300
 )
 
 // Playbook names one of the core skill's playbooks: its file name in
@@ -69,7 +68,6 @@ type Route struct {
 	Reason     string      `json:"reason"`
 	Principles []Principle `json:"principles"`
 	Checks     []string    `json:"checks"`
-	Screens    []Screen    `json:"screens"`
 }
 
 var ErrNoRoute = errors.New("the agent wrote no route.json")
@@ -107,9 +105,6 @@ func ParseRoute(body []byte) (Route, error) {
 	route.Reason = OneLine(route.Reason)
 	for i := range route.Checks {
 		route.Checks[i] = OneLine(route.Checks[i])
-	}
-	for i := range route.Screens {
-		route.Screens[i].Name = OneLine(route.Screens[i].Name)
 	}
 	if err := checkRoute(route); err != nil {
 		return Route{}, err
@@ -149,69 +144,13 @@ func checkRoute(route Route) error {
 			return fmt.Errorf("route.json check %d is longer than %d characters", i+1, maxRouteCheckRunes)
 		}
 	}
-	return CheckScreens(route.Screens)
-}
-
-const (
-	maxScreens         = 10
-	maxScreenNameRunes = 80
-)
-
-// A screenshot's name goes into a branch's tree and a URL as it is.
-var screenshotFile = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,95}\.png$`)
-
-// Screen is one screen a change touched. Light and Dark are file names in
-// ScreenshotsDir, taken after the change. BeforeLight and BeforeDark, both or
-// neither, are the screen at the commit the change starts from: a screen
-// without them is new.
-type Screen struct {
-	Name        string `json:"name"`
-	Light       string `json:"light"`
-	Dark        string `json:"dark"`
-	BeforeLight string `json:"before_light,omitempty"`
-	BeforeDark  string `json:"before_dark,omitempty"`
-}
-
-func (screen Screen) Files() []string {
-	if screen.BeforeLight == "" {
-		return []string{screen.Light, screen.Dark}
-	}
-	return []string{screen.Light, screen.Dark, screen.BeforeLight, screen.BeforeDark}
-}
-
-func CheckScreens(screens []Screen) error {
-	if len(screens) > maxScreens {
-		return fmt.Errorf("route.json lists more than %d screens", maxScreens)
-	}
-	seen := map[string]bool{}
-	for i, screen := range screens {
-		if screen.Name == "" {
-			return fmt.Errorf("route.json screen %d has no name", i+1)
-		}
-		if utf8.RuneCountInString(screen.Name) > maxScreenNameRunes {
-			return fmt.Errorf("route.json screen %d has a name longer than %d characters", i+1, maxScreenNameRunes)
-		}
-		if (screen.BeforeLight == "") != (screen.BeforeDark == "") {
-			return fmt.Errorf("route.json screen %d has a before_light or a before_dark without the other", i+1)
-		}
-		for _, file := range screen.Files() {
-			if !screenshotFile.MatchString(file) {
-				return fmt.Errorf("route.json screen %d names the screenshot %q, which is not a PNG file name such as jobs-light.png", i+1, file)
-			}
-			if seen[file] {
-				return fmt.Errorf("route.json names the screenshot %q twice", file)
-			}
-			seen[file] = true
-		}
-	}
 	return nil
 }
 
-// ReportRoute leaves out the screens, which stay in the pull request.
 func ReportRoute(body []byte) runnerv1.Route {
 	route, err := ParseRoute(body)
 	if err != nil {
-		return runnerv1.Route{Invalid: RouteNote(err)}
+		return runnerv1.Route{Invalid: Note(err)}
 	}
 	report := runnerv1.Route{
 		Playbook:      string(route.Playbook),
@@ -229,8 +168,8 @@ func OneLine(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
-// RouteNote is why a route.json is not valid, short enough to show.
-func RouteNote(err error) string { return clip(err.Error(), maxRouteNoteRunes) }
+// Note is why a control file cannot be used, short enough to show.
+func Note(err error) string { return clip(err.Error(), maxNoteRunes) }
 
 func clip(text string, n int) string {
 	if utf8.RuneCountInString(text) <= n {

@@ -51,6 +51,7 @@ func TestReadRouteTakesOnlyAWellFormedRoute(t *testing.T) {
 		},
 		{name: "not JSON", body: `playbook: bug-fix`, wantErr: "route.json is not valid JSON"},
 		{name: "unknown field", body: `{"playbook":"bug-fix","reason":"r","confidence":"high"}`, wantErr: `unknown field "confidence"`},
+		{name: "screens", body: `{"playbook":"frontend","reason":"r","screens":[]}`, wantErr: `unknown field "screens"`},
 		{name: "two objects", body: `{"playbook":"bug-fix","reason":"r"} {"playbook":"feature","reason":"r"}`, wantErr: "route.json must hold one JSON object"},
 		{name: "no playbook", body: `{"reason":"r"}`, wantErr: "route.json has no playbook"},
 		{name: "unknown playbook", body: `{"playbook":"hotfix","reason":"r"}`, wantErr: `route.json has an unknown playbook "hotfix"`},
@@ -89,7 +90,7 @@ func TestReadRouteWithoutAFileIsErrNoRoute(t *testing.T) {
 
 func TestReportRouteGivesTheRouteWithItsTitlesOrWhyItIsNotValid(t *testing.T) {
 	body := `{"playbook":"bug-fix","reason":" The handler  returned 500. ","principles":["fix-root-causes","show-the-check-fails"],` +
-		`"checks":["go test ./..."],"screens":[{"name":"Toast","light":"toast-light.png","dark":"toast-dark.png"}]}`
+		`"checks":["go test ./..."]}`
 	got := ReportRoute([]byte(body))
 	want := runnerv1.Route{
 		Playbook:      "bug-fix",
@@ -106,7 +107,7 @@ func TestReportRouteGivesTheRouteWithItsTitlesOrWhyItIsNotValid(t *testing.T) {
 	}
 
 	invalid := ReportRoute([]byte(`{"playbook":"` + strings.Repeat("x", 60<<10) + `","reason":"r"}`))
-	if invalid.Playbook != "" || !strings.HasPrefix(invalid.Invalid, "route.json has an unknown playbook") || utf8.RuneCountInString(invalid.Invalid) > maxRouteNoteRunes+1 {
+	if invalid.Playbook != "" || !strings.HasPrefix(invalid.Invalid, "route.json has an unknown playbook") || utf8.RuneCountInString(invalid.Invalid) > maxNoteRunes+1 {
 		t.Fatalf("ReportRoute of an unknown playbook = %.200q", invalid.Invalid)
 	}
 	if err := invalid.Validate(); err != nil {
@@ -114,31 +115,6 @@ func TestReportRouteGivesTheRouteWithItsTitlesOrWhyItIsNotValid(t *testing.T) {
 	}
 	if empty := ReportRoute(nil); empty.Invalid == "" {
 		t.Fatalf("ReportRoute of an empty route.json = %+v, want why it is not valid", empty)
-	}
-}
-
-func TestRouteScreensMustBeScreenshotsAPullRequestCanShow(t *testing.T) {
-	screen := func(name, light, dark string) string {
-		return `{"name":"` + name + `","light":"` + light + `","dark":"` + dark + `"}`
-	}
-	many := strings.Repeat(screen("S", "a-light.png", "a-dark.png")+",", maxScreens) + screen("S", "b-light.png", "b-dark.png")
-	for _, test := range []struct{ screens, want string }{
-		{screen("", "a-light.png", "a-dark.png"), "route.json screen 1 has no name"},
-		{screen(strings.Repeat("n", maxScreenNameRunes+1), "a-light.png", "a-dark.png"), "route.json screen 1 has a name longer than 80 characters"},
-		{screen("Jobs", "../jobs.png", "a-dark.png"), `route.json screen 1 names the screenshot "../jobs.png", which is not a PNG file name such as jobs-light.png`},
-		{screen("Jobs", "shots/jobs.png", "a-dark.png"), `route.json screen 1 names the screenshot "shots/jobs.png", which is not a PNG file name such as jobs-light.png`},
-		{screen("Jobs", "jobs.jpg", "a-dark.png"), `route.json screen 1 names the screenshot "jobs.jpg", which is not a PNG file name such as jobs-light.png`},
-		{screen("Jobs", "a-light.png", ""), `route.json screen 1 names the screenshot "", which is not a PNG file name such as jobs-light.png`},
-		{screen("Jobs", "a.png", "b.png") + "," + screen("Runs", "c.png", "a.png"), `route.json names the screenshot "a.png" twice`},
-		{many, "route.json lists more than 10 screens"},
-		{`{"name":"Jobs","light":"a.png","dark":"b.png","before_light":"c.png"}`, "route.json screen 1 has a before_light or a before_dark without the other"},
-		{`{"name":"Jobs","light":"a.png","dark":"b.png","before_light":"../c.png","before_dark":"d.png"}`, `route.json screen 1 names the screenshot "../c.png", which is not a PNG file name such as jobs-light.png`},
-		{`{"name":"Jobs","light":"a.png","dark":"b.png","before_light":"c.png","before_dark":"a.png"}`, `route.json names the screenshot "a.png" twice`},
-	} {
-		control := routeIn(t, `{"playbook":"frontend","reason":"r","screens":[`+test.screens+`]}`)
-		if _, err := ReadRoute(control); err == nil || err.Error() != test.want {
-			t.Errorf("screens %s: err = %v, want %s", test.screens, err, test.want)
-		}
 	}
 }
 

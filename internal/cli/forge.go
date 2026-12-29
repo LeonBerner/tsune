@@ -366,9 +366,9 @@ func newPRCommand(options *commandOptions) *cobra.Command {
 			"The command leaves a pull request from the same branch into another base as it is. Only the pull request in " +
 			"$TSUNE_PR, which the job recorded, is the job's whatever its base is now, and the command sets its base again.\n\n" +
 			"When the agent wrote $TSUNE_DIR/route.json, the body ends with that route: the playbook that the agent followed, " +
-			"why, the principles that changed a decision and the checks it ran. When the route lists screens, the command first " +
-			"force-pushes their screenshots in $TSUNE_DIR/" + contract.ScreenshotsDir + "/ to the ref " + ship.ScreenshotsRef("$TSUNE_JOB_ID") +
-			". A Screenshots section before the route then shows each screen in light and dark, before and after.\n\n" +
+			"why, the principles that changed a decision and the checks it ran. When $TSUNE_DIR/" + contract.ScreenshotsFile +
+			" lists screens, the command first force-pushes their screenshots in $TSUNE_DIR/" + contract.ScreenshotsDir + "/ to the ref " +
+			ship.ScreenshotsRef("$TSUNE_JOB_ID") + ". A Screenshots section before the route then shows each screen in light and dark, before and after.\n\n" +
 			"When $TSUNE_ISSUE names the job's issue and the body does not close it yet, a line before them links it. The " +
 			"line is Closes #12, or Fixes ENG-123 for a tracker's issue, so the issue closes when the pull request merges. " +
 			"Into a base that is not the default branch, the forge ignores a closing keyword. So an issue on the forge gets " +

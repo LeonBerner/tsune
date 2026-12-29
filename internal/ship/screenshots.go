@@ -52,23 +52,28 @@ type ScreenshotOptions struct {
 	URL     func(commit, file string) string
 }
 
-// AddScreenshots keeps the earlier "before" of a screen that the route lists by
+// AddScreenshots keeps the earlier "before" of a screen that the agent lists by
 // the same name without one. So a later run of the job need not take it again.
 //
-// Screenshots never stop a pull request from opening. When they cannot be
-// pushed, the section says why instead.
+// Screenshots never stop a pull request from opening. When their list is not
+// valid or they cannot be pushed, the section says why instead.
 func AddScreenshots(ctx context.Context, body string, options ScreenshotOptions) string {
 	if options.Control == "" {
 		return body
 	}
-	route, err := contract.ReadRoute(options.Control)
-	if err != nil || len(route.Screens) == 0 {
+	screens, err := contract.ReadScreens(options.Control)
+	if err == nil && len(screens) == 0 {
 		return body
 	}
+	var commit string
+	var shown []shownScreen
+	if err == nil {
+		commit, shown, err = pushScreenshots(ctx, options, screens)
+	}
 	section := "## Screenshots\n\n"
-	commit, shown, err := pushScreenshots(ctx, options, route.Screens)
 	if err != nil {
-		section += "The screenshots cannot be shown: " + contract.RouteNote(err) + "\n"
+		// GitHub sends a mention also when its @ is escaped, but not in a code span.
+		section += "The screenshots cannot be shown: " + codeSpan(contract.Note(err)) + "\n"
 	} else {
 		section += screenshotTable(shown, func(file string) string { return options.URL(commit, file) })
 	}
@@ -190,7 +195,7 @@ func earlierScreenshots(ctx context.Context, options ScreenshotOptions) earlier 
 }
 
 // before is the earlier "before" of a screen by the same name, unless this
-// run's route lists one of its files for something else.
+// run lists one of its files for something else.
 func (e earlier) before(screen contract.Screen, listed map[string]bool) (contract.Screen, bool) {
 	for _, old := range e.screens {
 		if old.Name != screen.Name || old.BeforeLight == "" || listed[old.BeforeLight] || listed[old.BeforeDark] {

@@ -22,7 +22,7 @@ func stepRepository(t *testing.T, template string) (directory, origin string) {
 	image := "\x89PNG\r\n\x1a\n" + strings.Repeat("0", 64)
 	for name, body := range map[string]string{
 		contract.GateFile:                      `{"decision":"approve","risk":"low","reason":"Small"}`,
-		contract.RouteFile:                     `{"playbook":"frontend","reason":"r","screens":[{"name":"Toast","light":"light.png","dark":"dark.png"}]}`,
+		contract.ScreenshotsFile:               `{"screens":[{"name":"Toast","light":"light.png","dark":"dark.png"}]}`,
 		contract.ScreenshotsDir + "/light.png": image,
 		contract.ScreenshotsDir + "/dark.png":  image,
 	} {

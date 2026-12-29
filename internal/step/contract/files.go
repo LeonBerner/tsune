@@ -47,7 +47,9 @@ const (
 	// a sandboxed run can change. Nothing that decides a merge reads it.
 	ReviewHistoryFile = "prompts/review-history.json"
 
-	ScreenshotsDir = "screenshots"
+	// ScreenshotsFile lists the screens whose pictures are in ScreenshotsDir.
+	ScreenshotsFile = "screenshots.json"
+	ScreenshotsDir  = "screenshots"
 )
 
 // ExitUsageLimit is the exit status, EX_TEMPFAIL from sysexits.h, of a step
