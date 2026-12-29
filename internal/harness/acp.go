@@ -661,10 +661,10 @@ func (l *acpLog) flush() error {
 	return err
 }
 
-// A turn whose task was sent and that reported no cost has an unknown cost, so
+// A turn whose task was sent and that reported no cost, or a cost of 0, has an unknown cost, so
 // it never reads as free.
 func (l *acpLog) usage(sent bool) *Usage {
-	usage := &Usage{Model: l.model, CostUnknown: sent && l.cost == nil}
+	usage := &Usage{Model: l.model}
 	if t := l.tokens; t != nil {
 		usage.Tokens = t.Total
 		if usage.Tokens == 0 {
@@ -675,8 +675,9 @@ func (l *acpLog) usage(sent bool) *Usage {
 		}
 	}
 	if l.cost != nil {
-		usage.addCost(*l.cost)
+		usage.Cost = *l.cost
 	}
+	usage.CostUnknown = sent && usage.Cost == 0
 	return l.calls.into(usage)
 }
 

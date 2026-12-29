@@ -162,20 +162,22 @@ func TestAnACPAgentAtACostOfZeroNeedsAPriceForItsTokens(t *testing.T) {
 	for name, test := range map[string]struct {
 		turn    string
 		prices  []runnerv1.Price
+		tokens  int64
 		cost    float64
 		unknown bool
 	}{
-		"no price":                         {turn: "no_cost", unknown: true},
-		"a price":                          {turn: "no_cost", prices: priced, cost: 2},
-		"a price and tokens with no split": {turn: "no_cost_no_split", prices: priced, unknown: true},
+		"no price":                         {turn: "no_cost", tokens: 1000000, unknown: true},
+		"a price":                          {turn: "no_cost", prices: priced, tokens: 1000000, cost: 2},
+		"a price and tokens with no split": {turn: "no_cost_no_split", prices: priced, tokens: 1000000, unknown: true},
+		"a price and no tokens at all":     {turn: "no_cost_no_tokens", prices: priced, unknown: true},
 	} {
 		for title, agent := range map[string]Agent{title: custom, contract.HarnessTitle("claude"): claude} {
 			for _, ofRepository := range []bool{true, false} {
 				t.Run(fmt.Sprintf("%s, %s, of a repository %t", agent.Harness, name, ofRepository), func(t *testing.T) {
 					agent.Prices, agent.Budget, agent.DollarsMustHold = test.prices, &runnerv1.Budget{USD: new(5.0)}, ofRepository
 					result, err := acpRun(t, agent, test.turn)
-					if result.usage.Tokens != 1000000 || math.Abs(result.usage.Cost-test.cost) > 1e-9 || result.usage.CostUnknown != test.unknown {
-						t.Errorf("usage = %+v, want a cost of %v, unknown %t", result.usage, test.cost, test.unknown)
+					if result.usage.Tokens != test.tokens || math.Abs(result.usage.Cost-test.cost) > 1e-9 || result.usage.CostUnknown != test.unknown {
+						t.Errorf("usage = %+v, want %d tokens at a cost of %v, unknown %t", result.usage, test.tokens, test.cost, test.unknown)
 					}
 					if ofRepository && test.unknown {
 						requireUnknownCostError(t, result.code, err, title, model)

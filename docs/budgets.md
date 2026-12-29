@@ -144,7 +144,7 @@ The step log's last line still says what the agent itself reported.
 
 Claude Code, Pi and an `acp` agent can report a cost of 0 for a model that they have no price for. So tokens with a
 total cost of 0 are an unknown cost, and `prices.yaml` applies. A cap in dollars then counts that price. If the total is
-above 0, it stands.
+above 0, it stands. An `acp` agent that reports a cost of 0 and no tokens also has an unknown cost.
 
 Prices are part of the factory that a run keeps when it is queued. A reload never reprices a run
 that waits.

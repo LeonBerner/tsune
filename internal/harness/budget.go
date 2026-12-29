@@ -34,7 +34,7 @@ func (a Agent) costMustBeKnown() bool {
 }
 
 func (a Agent) costUnknown(usage *Usage) bool {
-	if usage == nil {
+	if usage == nil || usage.Tokens == 0 && usage.Cost == 0 {
 		return true
 	}
 	price(usage, a.Prices, []string{usage.Model, a.Model})

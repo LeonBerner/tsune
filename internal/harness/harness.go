@@ -316,9 +316,6 @@ func runForUsage(ctx context.Context, format Formatter, command, env []string, s
 	}
 	waitErr := process.Wait()
 	recordEnd(usagePath, usage, prices, now)
-	if usage != nil && usage.Input == nil && usage.Cost == 0 {
-		usage.CostUnknown = true
-	}
 	if usage != nil && usage.UsageLimit != nil && ctx.Err() == nil {
 		return usage, contract.ExitUsageLimit, nil
 	}

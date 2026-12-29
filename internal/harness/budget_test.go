@@ -201,6 +201,7 @@ func TestAnAgentOfARepositoryKeepsTheReasonOfItsOwnEnd(t *testing.T) {
 		out, err                string
 	}{
 		"only the start of Claude Code":    {harness: "claude", message: `{"type":"system","subtype":"init","model":"claude-new"}`, code: 1, err: "claude-new"},
+		"a result with no usage":           {harness: "claude", message: `{"type":"result","subtype":"success","num_turns":1}`, code: 1, err: "prices.yaml"},
 		"a failure at an unknown cost":     {harness: "claude", message: `{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":9}}}`, after: "exit 3", code: 3},
 		"tokens past the cap, and no cost": {harness: "pi", message: piMessage(101, 0), after: "exec sleep 30", code: 1, out: "over budget"},
 	} {
