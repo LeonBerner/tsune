@@ -66,9 +66,14 @@ func checkRepository(ctx context.Context, clone string, read setupRead) (*setupR
 	if !answer.hasWorkPart {
 		return answer, nil
 	}
+	disk, err := openClone(ctx, clone, tsuneFolder)
+	if err != nil {
+		return nil, err
+	}
+	defer disk.close()
 	files := map[string]string{}
 	for _, folder := range factory.RepositoryFolders() {
-		found, err := cloneFolder(ctx, clone, tsuneFolder+"/"+folder)
+		found, err := disk.folder(ctx, tsuneFolder+"/"+folder)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}

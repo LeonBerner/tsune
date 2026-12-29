@@ -237,6 +237,15 @@ func TestSetupCheckLeavesOutWhatGitIgnoresInAClone(t *testing.T) {
 	requireSetup(t, "check", "--repository", clone)
 }
 
+func TestSetupCheckLeavesOutALinkThatGitIgnoresInPlaceOfTheFolder(t *testing.T) {
+	configured(t)
+	clone := cloneWith(t, map[string]string{".gitignore": ".tsune\n", "ours/agents/implement.md": ourAgent})
+	if err := os.Symlink("ours", filepath.Join(clone, ".tsune")); err != nil {
+		t.Fatal(err)
+	}
+	wantAll(t, requireSetup(t, "check", "--repository", clone), ".tsune has no agents, skills or pipelines")
+}
+
 func TestSetupCheckSaysWhenAnEmptyCloneOrPipelineTakesNothing(t *testing.T) {
 	configured(t)
 	clone := cloneWith(t, map[string]string{".tsune/checks.yaml": "checks: []\n", ".tsune/Agents/implement.md": brokenAgent})

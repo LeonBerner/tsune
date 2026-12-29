@@ -47,7 +47,12 @@ func (h *cloneHost) Folder(ctx context.Context, _ forge.RepoRef, ref, path strin
 	if err := exec.CommandContext(ctx, "git", "-C", clone, "checkout", "--quiet", "--detach", ref).Run(); err != nil {
 		return "", nil, forge.Classify(forge.NotFound, err)
 	}
-	files, err := cloneFolder(ctx, clone, path)
+	disk, err := openClone(ctx, clone, ".")
+	if err != nil {
+		return "", nil, err
+	}
+	defer disk.close()
+	files, err := disk.folder(ctx, path)
 	if err != nil {
 		return "", nil, err
 	}
@@ -61,7 +66,7 @@ func readFolder(ctx context.Context, t *testing.T, clone string) (map[string][]b
 		t.Fatal(err)
 	}
 	defer root.Close()
-	return cloneDisk{}.read(ctx, root, "skills")
+	return cloneDisk{root: root}.read(ctx, "skills")
 }
 
 func TestTheTimeToReadAFolderDoesNotGrowWithItsLevels(t *testing.T) {

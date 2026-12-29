@@ -54,24 +54,31 @@ func withoutLinks(directory string) (string, error) {
 	return filepath.Join(present, found), nil
 }
 
-// cloneFolder reads a folder of a clone from the disk, and refuses what Folder of forge.Forge refuses. A link never
-// leads it to another file.
-func cloneFolder(ctx context.Context, clone, folder string) (map[string][]byte, error) {
+type cloneDisk struct {
+	root                *os.Root
+	submodules, ignored map[string]bool
+}
+
+// openClone asks git about top, because git does not name an ignored link when it gets a path behind that link.
+func openClone(ctx context.Context, clone, top string) (cloneDisk, error) {
+	submodules, ignored, err := gitNames(ctx, clone, top)
+	if err != nil {
+		return cloneDisk{}, err
+	}
+	root, err := os.OpenRoot(clone)
+	return cloneDisk{root, submodules, ignored}, err
+}
+
+func (d cloneDisk) close() { _ = d.root.Close() }
+
+// folder refuses what Folder of forge.Forge refuses. A link never leads it to another file.
+func (d cloneDisk) folder(ctx context.Context, folder string) (map[string][]byte, error) {
 	folders, err := forge.FoldersTo(folder)
 	if err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot(clone)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = root.Close() }()
-	disk := cloneDisk{}
-	if disk.submodules, disk.ignored, err = gitNames(ctx, clone, folders); err != nil {
-		return nil, err
-	}
 	for _, each := range folders {
-		entry, found, err := disk.find(root, each)
+		entry, found, err := d.find(each)
 		if err != nil || !found {
 			return nil, err
 		}
@@ -79,13 +86,13 @@ func cloneFolder(ctx context.Context, clone, folder string) (map[string][]byte, 
 			return nil, err
 		}
 	}
-	return disk.read(ctx, root, folder)
+	return d.read(ctx, folder)
 }
 
 // gitNames gives the submodules, which can be empty folders on the disk, and what no commit would have.
-func gitNames(ctx context.Context, clone string, folders []string) (submodules, ignored map[string]bool, err error) {
+func gitNames(ctx context.Context, clone, top string) (submodules, ignored map[string]bool, err error) {
 	git := gitClone{directory: clone}
-	staged, err := git.git(ctx, "ls-files", "-z", "--stage", "--", folders[0])
+	staged, err := git.git(ctx, "ls-files", "-z", "--stage", "--", top)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -95,18 +102,16 @@ func gitNames(ctx context.Context, clone string, folders []string) (submodules, 
 			submodules[name] = true
 		}
 	}
-	left, err := git.git(ctx, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", folders[len(folders)-1])
+	left, err := git.git(ctx, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", top)
 	for name := range strings.SplitSeq(left, "\x00") {
 		ignored[strings.TrimSuffix(name, "/")] = true
 	}
 	return submodules, ignored, err
 }
 
-type cloneDisk struct{ submodules, ignored map[string]bool }
-
 // find compares the exact name, because a Mac also finds a name in another case and a forge does not.
-func (d cloneDisk) find(root *os.Root, name string) (forge.TreeEntry, bool, error) {
-	above, err := openFolder(root, path.Dir(name), path.Dir(name))
+func (d cloneDisk) find(name string) (forge.TreeEntry, bool, error) {
+	above, err := openFolder(d.root, path.Dir(name), path.Dir(name))
 	if err != nil {
 		return forge.TreeEntry{}, false, err
 	}
@@ -140,7 +145,7 @@ func (d cloneDisk) entry(above *os.Root, name string, kind fs.FileMode) (forge.T
 	return forge.TreeEntry{Type: "blob", Mode: "100644"}, kind.IsRegular()
 }
 
-func (d cloneDisk) read(ctx context.Context, root *os.Root, folder string) (map[string][]byte, error) {
+func (d cloneDisk) read(ctx context.Context, folder string) (map[string][]byte, error) {
 	listing, files := forge.NewListing(folder), map[string][]byte{}
 	// Each folder is opened from the one above it, because a path from the root costs a step for each level.
 	var readBelow func(above *os.Root, base, name string) error
@@ -182,7 +187,7 @@ func (d cloneDisk) read(ctx context.Context, root *os.Root, folder string) (map[
 		}
 		return nil
 	}
-	if err := readBelow(root, folder, folder); err != nil {
+	if err := readBelow(d.root, folder, folder); err != nil {
 		return nil, err
 	}
 	return files, nil
