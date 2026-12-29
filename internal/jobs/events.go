@@ -220,6 +220,11 @@ type StewardRequeue struct {
 // FilesRead gives a job that has none the files of its repository at Commit. Hash is never empty, also for no files.
 type FilesRead struct{ Hash, Commit string }
 
+// FilesUnanswered says that the forge gave no answer to a read of the files of the repository. Reason says it in a sentence.
+type FilesUnanswered struct{ Reason string }
+
+func (FilesUnanswered) String() string { return "repository files unanswered" }
+
 func (RunStarted) String() string     { return "run started" }
 func (RunEnded) String() string       { return "run ended" }
 func (CannotRun) String() string      { return "cannot run" }

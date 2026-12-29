@@ -16,7 +16,8 @@ UPDATE jobs SET state = sqlc.arg(state), pr_number = sqlc.arg(pr_number), previo
   remaining_timeout_ms = sqlc.arg(remaining_timeout_ms), resume_from_step = sqlc.arg(resume_from_step), resume_checkpoint_run = sqlc.arg(resume_checkpoint_run), merge_gate_head = sqlc.arg(merge_gate_head),
   push_held = sqlc.arg(push_held), push_allowed_by = sqlc.arg(push_allowed_by), push_allowed = sqlc.arg(push_allowed), fixing_check = sqlc.arg(fixing_check), awaits_merge = sqlc.arg(awaits_merge),
   spent_tokens = sqlc.arg(spent_tokens), spent_usd = sqlc.arg(spent_usd), budget = sqlc.arg(budget), over_budget = sqlc.arg(over_budget),
-  holds_place = sqlc.arg(holds_place), replied = sqlc.arg(replied), acts_for = sqlc.arg(acts_for), repository_files = sqlc.arg(repository_files), updated_at = sqlc.arg(updated_at)
+  holds_place = sqlc.arg(holds_place), replied = sqlc.arg(replied), acts_for = sqlc.arg(acts_for), repository_files = sqlc.arg(repository_files),
+  unanswered_since = sqlc.arg(unanswered_since), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id);
 
 -- name: GetJob :one

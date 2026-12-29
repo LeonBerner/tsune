@@ -54,6 +54,7 @@ Each `body` has `to`, and each one except that of `job.created` has `from`. The 
 | `steward.requeued` | [PR Steward](pr-steward.md) runs the job again, after a failed check or a conflict | `retry`, `retry_at` |
 | `pr.commented` | A comment on the pull request asked for something | `act`, `through`, `comments`, `bot`, `retry`, `retry_at` |
 | `repository_files.read` | Tsune read the agents, skills and pipelines in the `.tsune/` of the repository for the job. `commit` is the one that it read | `hash`, `commit` |
+| `repository_files.unanswered` | The forge did not answer when Tsune read these files. Tsune writes it for the first try, and once more if the job fails because no try worked | `reason`, `fails_at` |
 
 ## Fields of the body
 
@@ -75,6 +76,7 @@ Tsune leaves out most fields that have no value. So a script must work without e
 | `comments` | How many comments came with the answer or the request. `pr.commented` counts only those of people |
 | `commit` | The commit of the repository that had the files |
 | `factory_snapshot` | The hash of the factory that an [eval job](evals.md) tries |
+| `fails_at` | When the wait is over. The first try that ends after it with no answer fails the job. Not there when the job failed |
 | `fork_of` | The ID of the job that this one is a fork of |
 | `from_step` | The step that the job goes on from. Not there when it starts at its first step |
 | `gate` | The gate where the run stopped |

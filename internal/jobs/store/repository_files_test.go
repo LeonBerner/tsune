@@ -166,6 +166,10 @@ func TestAReadThatBeganBeforeAChangeOfItsJobChangesNothing(t *testing.T) {
 				t.Error(err)
 			}
 			unchanged("an error of a read that is late")
+			if err := store.FilesUnanswered(t.Context(), seen, "The forge did not answer."); err != nil {
+				t.Error(err)
+			}
+			unchanged("a read that is late and got no answer")
 			requireNoRepositoryFiles(t, saved, snapshot.Hash())
 		})
 	}
@@ -187,11 +191,48 @@ func TestAReadThatBeganBeforeAChangeOfItsJobChangesNothing(t *testing.T) {
 		t.Error(err)
 	}
 	unchanged("an error of a read that lost")
+	if err := store.FilesUnanswered(t.Context(), seen, "The forge did not answer."); err != nil {
+		t.Error(err)
+	}
+	unchanged("a read that lost and got no answer")
 	if err := store.CannotRun(t.Context(), reload(t, store, seen.ID), "Its pipeline is gone."); err != nil {
 		t.Error(err)
 	}
 	if got := reload(t, store, seen.ID); got.State != jobs.Failed || got.RepositoryFiles != hash {
 		t.Errorf("the job is %s with the files %q, want it failed", got.State, got.RepositoryFiles)
+	}
+}
+
+func TestAnOldReadWithNoAnswerNeverEndsANewTurn(t *testing.T) {
+	store := openStore(t)
+	now := time.Now().UTC()
+	store.SetClock(func() time.Time { return now })
+	job := createJob(t, store, "api:silent")
+	gives := func(seen record.Job) record.Job {
+		t.Helper()
+		if err := store.FilesUnanswered(t.Context(), seen, "The forge did not answer."); err != nil {
+			t.Fatal(err)
+		}
+		return reload(t, store, job.ID)
+	}
+	old := gives(job)
+	now = now.Add(9 * time.Minute)
+	if _, err := store.Cancel(t.Context(), job.ID, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Rerun(t.Context(), job.ID, "alice", ""); err != nil {
+		t.Fatal(err)
+	}
+	turn := gives(reload(t, store, job.ID))
+	now = now.Add(2 * time.Minute)
+	unchanged := asItWas(t, store, job.ID)
+	gives(old)
+	unchanged("a try from before the cancel, 11 minutes after its first one")
+	gives(turn)
+	unchanged("a try after 2 minutes")
+	now = now.Add(8 * time.Minute)
+	if got := gives(turn); got.State != jobs.Failed || got.UnansweredSince != nil {
+		t.Errorf("after 10 minutes the job is %s since %v, want it failed", got.State, got.UnansweredSince)
 	}
 }
 

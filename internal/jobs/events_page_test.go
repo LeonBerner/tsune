@@ -15,7 +15,7 @@ import (
 var bodies = []eventsv1.Body{
 	eventsv1.Created{}, eventsv1.Started{}, eventsv1.Ended{}, eventsv1.CannotRun{}, eventsv1.Unclaimed{}, eventsv1.Input{},
 	eventsv1.Approved{}, eventsv1.Denied{}, eventsv1.SentBack{}, eventsv1.TimedOut{}, eventsv1.Cancelled{}, eventsv1.RunAgain{},
-	eventsv1.PullRequest{}, eventsv1.Checks{}, eventsv1.Requeued{}, eventsv1.Commented{}, eventsv1.FilesRead{},
+	eventsv1.PullRequest{}, eventsv1.Checks{}, eventsv1.Requeued{}, eventsv1.Commented{}, eventsv1.FilesRead{}, eventsv1.FilesUnanswered{},
 }
 
 func TestTheEventsPageHasEachTypeAndEachField(t *testing.T) {

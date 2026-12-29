@@ -148,17 +148,25 @@ func (s *Store) applyLocked(ctx context.Context, jobID string, now time.Time, ev
 	return job, nil
 }
 
-// CannotRun changes nothing when another server queued the job's run first, or when
-// the job is another one than seen by Job.CheckLook.
 func (s *Store) CannotRun(ctx context.Context, seen record.Job, reason string) error {
+	return s.applySeen(ctx, seen, jobs.CannotRun{Reason: reason})
+}
+
+func (s *Store) FilesUnanswered(ctx context.Context, seen record.Job, reason string) error {
+	return s.applySeen(ctx, seen, jobs.FilesUnanswered{Reason: reason})
+}
+
+// applySeen changes nothing when another server queued the job's run first, or when
+// the job is another one than seen by Job.CheckLook.
+func (s *Store) applySeen(ctx context.Context, seen record.Job, event jobs.Event) error {
 	now := s.now()
 	_, err := s.applyLocked(ctx, seen.ID, now, func(tx transaction, job record.Job) (jobs.Event, error) {
 		if err := job.CheckLook(seen.Job); err != nil {
 			return nil, err
 		}
-		return jobs.CannotRun{Reason: reason}, mayQueueRun(ctx, tx, job, now)
+		return event, mayQueueRun(ctx, tx, job, now)
 	})
-	if errors.Is(err, jobs.ErrNotWorking) || errors.Is(err, jobs.ErrNoRunDue) {
+	if errors.Is(err, jobs.ErrNotWorking) || errors.Is(err, jobs.ErrNoRunDue) || errors.Is(err, jobs.ErrNoChange) {
 		return nil
 	}
 	return err

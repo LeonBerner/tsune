@@ -265,6 +265,14 @@ func everyEvent(t *testing.T, store *Store) (ids []string) {
 		t.Fatalf("allowed push = %+v", got.Job)
 	}
 
+	silent := start("walk:unanswered")
+	if err := store.FilesUnanswered(ctx, silent, "The forge did not answer."); err != nil {
+		t.Fatal(err)
+	}
+	if got := track(reload(t, store, silent.ID)); got.UnansweredSince == nil || !got.UnansweredSince.Equal(got.UpdatedAt) {
+		t.Fatalf("the forge gives no answer since %v, want the time of the event %s", got.UnansweredSince, got.UpdatedAt)
+	}
+
 	read := start("walk:repository-files")
 	apply(read, jobs.FilesRead{Hash: "hash-1", Commit: strings.Repeat("a", 40)})
 	if got := reload(t, store, read.ID); got.RepositoryFiles != "hash-1" {
@@ -291,7 +299,7 @@ func everyEvent(t *testing.T, store *Store) (ids []string) {
 	for _, kind := range []eventsv1.Type{
 		eventsv1.JobCreated, eventsv1.RunStarted, eventsv1.RunEnded, eventsv1.JobCannotRun, eventsv1.QueueTimedOut, eventsv1.InputAdded,
 		eventsv1.GateApproved, eventsv1.GateDenied, eventsv1.GateSentBack, eventsv1.GateTimedOut, eventsv1.JobCancelled, eventsv1.JobRunAgain,
-		eventsv1.PRSeen, eventsv1.ChecksSeen, eventsv1.StewardRequeued, eventsv1.PRCommented, eventsv1.RepoFilesRead,
+		eventsv1.PRSeen, eventsv1.ChecksSeen, eventsv1.StewardRequeued, eventsv1.PRCommented, eventsv1.RepoFilesRead, eventsv1.RepoUnanswered,
 	} {
 		if !seen[kind] {
 			t.Errorf("no job in the walk logged a %s event", kind)

@@ -189,6 +189,9 @@ type Job struct {
 	// RepositoryFiles is the hash of the files of its repository that the job
 	// uses. A job with none reads them at its next run.
 	RepositoryFiles string `json:"-"`
+	// UnansweredSince is when the forge first gave no answer to the read of these
+	// files. Only a working job with no files has it.
+	UnansweredSince *time.Time `json:"-"`
 
 	UpdatedAt time.Time `json:"updated_at"`
 }

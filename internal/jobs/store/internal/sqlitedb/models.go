@@ -89,6 +89,7 @@ type Job struct {
 	PushAllowed         string
 	GateOutdated        int64
 	RepositoryFiles     string
+	UnansweredSince     sql.NullString
 }
 
 type JobEntry struct {
