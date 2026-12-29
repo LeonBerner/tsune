@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/LeonBerner/tsune/internal/jobs"
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 	"github.com/LeonBerner/tsune/internal/jobs/store/internal/sqlitedb"
 	"github.com/LeonBerner/tsune/internal/runs"
@@ -17,7 +18,10 @@ func countActiveRuns(ctx context.Context, tx transaction, jobID string) (int, er
 }
 
 // The caller of mayQueueRun holds the job's row.
-func mayQueueRun(ctx context.Context, tx transaction, job record.Job, now time.Time) error {
+func mayQueueRun(ctx context.Context, tx transaction, job record.Job, seen jobs.Seen, now time.Time) error {
+	if err := job.CheckSeen(seen); err != nil {
+		return err
+	}
 	active, err := countActiveRuns(ctx, tx, job.ID)
 	if err != nil {
 		return err
