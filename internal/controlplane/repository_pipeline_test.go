@@ -87,7 +87,7 @@ func (at repositoryPlane) queued(t *testing.T, request record.NewJob, files map[
 	if err != nil {
 		t.Fatal(err)
 	}
-	if job, err = at.Stores.Jobs.KeepRepositoryFiles(t.Context(), job.ID, snapshot, strings.Repeat("a", 40)); err != nil {
+	if job, err = at.Stores.Jobs.KeepRepositoryFiles(t.Context(), job, snapshot, strings.Repeat("a", 40)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := at.engine.Advance(t.Context(), job.ID); err != nil {

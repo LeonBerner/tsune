@@ -28,7 +28,7 @@ func keepRepositoryFiles(t *testing.T, store *Store, saved *factory.Store, job r
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept, err := store.KeepRepositoryFiles(t.Context(), job.ID, snapshot, defaultBranchTip)
+	kept, err := store.KeepRepositoryFiles(t.Context(), job, snapshot, defaultBranchTip)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestAJobKeepsTheFilesOfItsRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second, err := store.KeepRepositoryFiles(t.Context(), job.ID, later, defaultBranchTip); err != nil || second.RepositoryFiles != hash {
+	if second, err := store.KeepRepositoryFiles(t.Context(), job, later, defaultBranchTip); err != nil || second.RepositoryFiles != hash {
 		t.Errorf("a second look at the same moment = %q, %v, want the files %q that the job has", second.RepositoryFiles, err, hash)
 	}
 	completeRun(t, store, claimRun(t, store, job).Run.ID, jobs.Failed)
@@ -113,7 +113,7 @@ func TestARepositoryWithNoFilesIsNotAJobThatDidNotReadThem(t *testing.T) {
 	if got := reload(t, store, notRead.ID).RepositoryFiles; got != "" {
 		t.Errorf("a job that did not read the files holds %q, want none", got)
 	}
-	if _, err := store.KeepRepositoryFiles(t.Context(), notRead.ID, nil, defaultBranchTip); err == nil {
+	if _, err := store.KeepRepositoryFiles(t.Context(), notRead, nil, defaultBranchTip); err == nil {
 		t.Error("a job kept files that nobody read")
 	}
 }

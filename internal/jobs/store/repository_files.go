@@ -8,14 +8,14 @@ import (
 	"github.com/LeonBerner/tsune/internal/jobs/record"
 )
 
-func (s *Store) KeepRepositoryFiles(ctx context.Context, jobID string, files record.Snapshot, commit string) (record.Job, error) {
+func (s *Store) KeepRepositoryFiles(ctx context.Context, seen record.Job, files record.Snapshot, commit string) (record.Job, error) {
 	if files == nil {
 		return record.Job{}, errors.New("a job cannot keep repository files that nobody read")
 	}
 	var job record.Job
 	err := s.inTx(ctx, func(tx transaction) error {
 		var err error
-		if job, err = loadJobForUpdate(ctx, tx, jobID); err != nil || job.RepositoryFiles != "" {
+		if job, err = loadJobForUpdate(ctx, tx, seen.ID); err != nil || job.RepositoryFiles != "" {
 			return err
 		}
 		hash, err := keep(ctx, tx, files)

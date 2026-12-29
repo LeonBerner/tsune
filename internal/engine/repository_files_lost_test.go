@@ -131,7 +131,7 @@ func TestAJobThatLostItsFilesFailsAndNeverRunsWithoutThem(t *testing.T) {
 		e := personEngine(t, workPipeline)
 		job := newJob(t, e, record.NewJob{})
 		sum := sha256.Sum256([]byte("not JSON"))
-		if _, err := e.Store.KeepRepositoryFiles(t.Context(), job.ID, e.Snapshots.ForRun(hex.EncodeToString(sum[:]), []byte("not JSON")), defaultTip); err != nil {
+		if _, err := e.Store.KeepRepositoryFiles(t.Context(), job, e.Snapshots.ForRun(hex.EncodeToString(sum[:]), []byte("not JSON")), defaultTip); err != nil {
 			t.Fatal(err)
 		}
 		stopsSaying(t, e, job, "files", "repository")

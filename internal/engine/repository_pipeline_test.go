@@ -85,7 +85,7 @@ func takeFiles(t *testing.T, e *engine.Engine, job record.Job, files map[string]
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept, err := e.Store.KeepRepositoryFiles(t.Context(), job.ID, snapshot, defaultTip)
+	kept, err := e.Store.KeepRepositoryFiles(t.Context(), job, snapshot, defaultTip)
 	if err != nil {
 		t.Fatal(err)
 	}
