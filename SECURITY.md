@@ -377,7 +377,7 @@ Tsune does not check these two things:
 ## Local data
 
 Tsune reads its settings only from `~/.tsune`, or from the directory of the file that `--config` names.
-It never reads the directory that you are in, so a cloned repository cannot say what Tsune runs. `tsune start`,
+It never reads the directory that you are in, so the files of a clone cannot change a setting. `tsune start`,
 `tsune init` and `tsune runner set-token` make `~/.tsune` with mode `0700`.
 
 Tsune keeps its state in `state/` in that directory. It holds the job database, the run history, the

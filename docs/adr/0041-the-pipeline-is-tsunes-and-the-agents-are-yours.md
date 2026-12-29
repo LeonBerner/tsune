@@ -1,6 +1,6 @@
 # 0041: The pipeline is Tsune's, and the agents are yours
 
-*   **Status:** Accepted, and in work
+*   **Status:** Accepted
 *   **Date:** 2026-12-28
 *   **Epic:** [#1054](https://github.com/LeonBerner/tsune/issues/1054)
 
@@ -15,9 +15,9 @@ principles, was in the binary, and the built-in `implement` agent had to follow 
 could not remove ours, because the factory folder cannot remove a built-in file. If an agent named a playbook that was
 not ours in its route, the route was not valid.
 
-A repository has no safe place for agents of its own. An agent can write to the repository that it works on. And
+A repository had no safe place for agents of its own. An agent can write to the repository that it works on. And
 [ADR 0038](0038-first-a-tool-for-one-person.md) found that a file from a repository must not say what runs. So Tsune
-reads no pipeline, agent or script from there.
+read no pipeline, agent or script from there.
 
 ## Decision
 
@@ -46,7 +46,7 @@ pipeline. A person copies it into `~/.tsune` with
 [one command](../agents-and-skills.md#use-our-way-of-working), and then owns the copy. The command never replaces a
 file. Tests run it and check that the template loads.
 
-The route goes away, because it reports on playbooks that the program no longer knows. The screenshots, which
+The route is gone, because it reported on playbooks that the program no longer knows. The screenshots, which
 were in the same file, have a file of their own.
 
 ### Two levels with one layout
@@ -57,7 +57,7 @@ is the layout that Claude Code has with `~/.claude` and `.claude/`, so many peop
 - The folders are directly in `~/.tsune`, beside `config.yaml`, with no level `factory/` between.
 - A person who keeps `config.yaml` in a home repository keeps `factory/` there, and sets `server.factory: factory`.
   The skills of a home work as before.
-- The project overlays in `factory/projects/` go away, because the repository itself is now the place for its own
+- The project overlays in `factory/projects/` are gone, because the repository itself is now the place for its own
   instructions. This has a cost: a person has no instructions of their own for a repository where they cannot write.
 
 ### A repository fills only the work part
