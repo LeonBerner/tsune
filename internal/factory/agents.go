@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -16,7 +17,8 @@ import (
 func (f *Factory) Needs(pipeline Pipeline) []string {
 	seen := map[string]bool{}
 	for _, step := range pipeline.Steps {
-		for _, agent := range f.stepResolvedAgents(pipeline.EffectiveStep(step)) {
+		step = pipeline.EffectiveStep(step)
+		for _, agent := range resolvedAgents(f.agentsOf(pipeline, step), step) {
 			if _, acp := contract.ACPProgram(agent.Harness); acp || agent.Program == "" {
 				seen[agent.Harness] = true
 			}
@@ -67,7 +69,7 @@ func (f *Factory) checkAgents(pipeline Pipeline) error {
 	var problems []error
 	for _, step := range pipeline.Steps {
 		step = pipeline.EffectiveStep(step)
-		for _, agent := range f.stepFileAgents(step) {
+		for _, agent := range f.agentsOf(pipeline, step) {
 			if _, err := agent.WithOptions(step.AgentOptions); err != nil {
 				problems = append(problems, fmt.Errorf("step %s: agent %s: %w", step.Name, agent.Name, err))
 			}
@@ -77,7 +79,10 @@ func (f *Factory) checkAgents(pipeline Pipeline) error {
 }
 
 func (f *Factory) stepResolvedAgents(step runnerv1.Step) []contract.Agent {
-	agents := f.stepFileAgents(step)
+	return resolvedAgents(f.stepFileAgents(step, nil), step)
+}
+
+func resolvedAgents(agents []contract.Agent, step runnerv1.Step) []contract.Agent {
 	for i, agent := range agents {
 		if overridden, err := agent.WithOptions(step.AgentOptions); err == nil {
 			agents[i] = overridden
@@ -86,7 +91,15 @@ func (f *Factory) stepResolvedAgents(step runnerv1.Step) []contract.Agent {
 	return agents
 }
 
-func (f *Factory) stepFileAgents(step runnerv1.Step) []contract.Agent {
+// agentsOf also knows the agents of the repository in the pipeline of a job.
+func (f *Factory) agentsOf(pipeline Pipeline, step runnerv1.Step) []contract.Agent {
+	if slices.Contains(pipeline.Work, step.Name) {
+		return f.stepFileAgents(step, pipeline.repositoryAgents)
+	}
+	return f.stepFileAgents(step, nil)
+}
+
+func (f *Factory) stepFileAgents(step runnerv1.Step, first map[string]contract.Agent) []contract.Agent {
 	text := withoutComments(step.Run)
 	for _, word := range strings.Fields(text) {
 		if script, ok := f.Files["scripts/"+strings.TrimPrefix(word, "./")]; ok {
@@ -95,7 +108,9 @@ func (f *Factory) stepFileAgents(step runnerv1.Step) []contract.Agent {
 	}
 	agents := []contract.Agent{}
 	for _, match := range agentCall.FindAllStringSubmatch(text, -1) {
-		if agent, ok := f.Agents[match[1]]; ok {
+		if agent, ok := first[match[1]]; ok {
+			agents = append(agents, agent)
+		} else if agent, ok := f.Agents[match[1]]; ok {
 			agents = append(agents, agent)
 		}
 	}

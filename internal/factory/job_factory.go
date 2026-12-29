@@ -2,9 +2,7 @@ package factory
 
 import (
 	"errors"
-	"time"
-
-	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
+	"strings"
 )
 
 // JobFactory is a pipeline of the person after the repository files filled its work part.
@@ -19,19 +17,23 @@ type JobFactory struct {
 	Notes []string
 }
 
-type WorkLimits struct {
-	// A nil Budget, or a nil unit of it, sets no limit.
-	Budget *runnerv1.Budget
-	// Zero means no limit.
-	Timeout time.Duration
-}
-
-var errNotBuiltYet = errors.New("not built yet")
+// Needs is about a part of the pipeline of the job, such as its merge gate run.
+func (j JobFactory) Needs(part Pipeline) []string { return j.Pipeline.factory.Needs(part) }
 
 // WithRepositoryFiles takes the files by their path in .tsune/, and its error names the file but shows no value of it.
 func (f *Factory) WithRepositoryFiles(pipeline string, files map[string]string) (JobFactory, error) {
-	return JobFactory{}, errNotBuiltYet
+	person, ok := f.Pipeline(pipeline)
+	if !ok {
+		return JobFactory{}, errors.New("the pipeline " + shown(pipeline) + " is not in the factory")
+	}
+	if err := checkRepositorySize("the agents, skills and pipelines in .tsune/", files, MaxRepositoryFiles); err != nil {
+		return JobFactory{}, err
+	}
+	work := newWorkFiller(f, person, files)
+	job := work.job()
+	if len(work.found.first) > 0 {
+		return JobFactory{}, errors.New(strings.Join(work.found.lines("problems"), "\n"))
+	}
+	job.Notes = work.notes()
+	return job, nil
 }
-
-// Needs also knows the agents of the repository, which Factory.Needs does not.
-func (j JobFactory) Needs(part Pipeline) []string { return nil }

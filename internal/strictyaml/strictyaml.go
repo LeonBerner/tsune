@@ -87,7 +87,7 @@ func Decode(path string, body []byte, target any) error {
 	if err != nil {
 		return &Error{[]Problem{problemOf(err.Error())}, fmt.Errorf("parse config %q: %w", path, err)}
 	}
-	var extra any
+	var extra yaml.Node
 	if decoder.Decode(&extra) != io.EOF {
 		return &Error{[]Problem{{}}, fmt.Errorf("parse config %q: %w", path, ErrDocuments)}
 	}

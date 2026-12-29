@@ -22,23 +22,31 @@ type Skill struct {
 	Description string
 }
 
-// The text of an error that wraps errFrontMatter can quote the file.
-var errFrontMatter = errors.New("front matter")
-
-func ParseSkill(body string) (Skill, error) {
+func splitSkill(body string) (front string, err error) {
 	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
 	end := -1
 	if lines[0] == "---" {
 		end = slices.Index(lines[1:], "---")
 	}
 	if end < 0 {
-		return Skill{}, errors.New("has no front matter: open it with a --- line, then name and description, then a --- line")
+		return "", errors.New("has no front matter: open it with a --- line, then name and description, then a --- line")
+	}
+	return strings.Join(lines[1:end+1], "\n"), nil
+}
+
+// The text of an error that wraps errFrontMatter can quote the file.
+var errFrontMatter = errors.New("front matter")
+
+func ParseSkill(body string) (Skill, error) {
+	text, err := splitSkill(body)
+	if err != nil {
+		return Skill{}, err
 	}
 	var front struct {
 		Name        string `yaml:"name"`
 		Description string `yaml:"description"`
 	}
-	if err := yaml.Unmarshal([]byte(strings.Join(lines[1:end+1], "\n")), &front); err != nil {
+	if err := yaml.Unmarshal([]byte(text), &front); err != nil {
 		return Skill{}, fmt.Errorf("%w: %w", errFrontMatter, err)
 	}
 	skill := Skill{Name: strings.TrimSpace(front.Name), Description: strings.Join(strings.Fields(front.Description), " ")}
