@@ -287,7 +287,7 @@ func TestAJobWithARunGetsNoSecondOneAndDoesNotFail(t *testing.T) {
 		if _, err := store.QueueRun(t.Context(), job.ID, "claude", nil, 0, nil, ""); !errors.Is(err, jobs.ErrNoRunDue) {
 			t.Fatalf("claimed = %v: a second run: err = %v", claimed, err)
 		}
-		if err := store.CannotRun(t.Context(), job.ID, "Its pipeline is gone."); err != nil {
+		if err := store.CannotRun(t.Context(), job, "Its pipeline is gone."); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := store.Job(t.Context(), job.ID); err != nil || got.State != jobs.Working {

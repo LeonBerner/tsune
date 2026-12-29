@@ -190,7 +190,7 @@ func (e *cannotRunError) Error() string { return e.reason }
 func (e *Engine) advance(ctx context.Context, job record.Job) error {
 	err := e.queueNextRun(ctx, job)
 	if cannot, ok := errors.AsType[*cannotRunError](err); ok {
-		return e.cannotRun(ctx, job.ID, cannot.reason)
+		return e.cannotRun(ctx, job, cannot.reason)
 	}
 	return err
 }
@@ -650,8 +650,8 @@ func (e *Engine) remainingBudgetMillisFor(cfg *runConfig, run record.Run, job re
 	return &remaining
 }
 
-func (e *Engine) cannotRun(ctx context.Context, jobID, reason string) error {
-	return e.Store.CannotRun(ctx, jobID, reason)
+func (e *Engine) cannotRun(ctx context.Context, seen record.Job, reason string) error {
+	return e.Store.CannotRun(ctx, seen, reason)
 }
 
 func (e *Engine) refuse(ctx context.Context, runID, reason string) error {

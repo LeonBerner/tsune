@@ -29,7 +29,8 @@ type Store interface {
 	RunAgain(ctx context.Context, jobID, by string, actsFor jobs.ActsFor, again record.Again) (record.Job, error)
 	Reply(ctx context.Context, jobID, by string, actsFor jobs.ActsFor, comments []jobs.Comment) (record.Job, error)
 	Cancel(ctx context.Context, jobID, by string) (record.Job, error)
-	CannotRun(ctx context.Context, jobID, reason string) error
+	// CannotRun takes the job as the caller loaded it when it found the reason.
+	CannotRun(ctx context.Context, seen record.Job, reason string) error
 
 	// Runs
 	AwaitsRun(ctx context.Context, jobID string) (bool, error)

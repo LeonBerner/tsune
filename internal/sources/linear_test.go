@@ -623,7 +623,7 @@ func TestAReplyOnADelegatedIssueRunsTheJobAgain(t *testing.T) {
 func TestAFailedJobMovesItsIssueBackWithTheReason(t *testing.T) {
 	p := newPolling(t)
 	job := p.started(t)
-	if err := p.store.CannotRun(t.Context(), job.ID, "The tests would not pass."); err != nil {
+	if err := p.store.CannotRun(t.Context(), job, "The tests would not pass."); err != nil {
 		t.Fatal(err)
 	}
 	p.poll(t)
