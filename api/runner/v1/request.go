@@ -142,8 +142,8 @@ type RunRequest struct {
 	// Notes are lines that the runner writes at the start of the output of the first step. Each one names a file of
 	// the repository that does not count.
 	Notes []string `json:"notes,omitempty"`
-	// Steps had the key "run_steps" before RepositoryWork, so an older Tsune in a
-	// runner image finds no step to run.
+	// Steps is never empty. A runner image that finds no step here has another
+	// version of Tsune than the runner, and it runs nothing.
 	Steps         []Step `json:"job_steps"`
 	TimeoutMillis int64  `json:"timeout_millis"`
 	GitName       string `json:"git_name"`

@@ -230,12 +230,13 @@ branch, and Tsune never deletes it, so a merged pull request's images keep worki
 _Avoid_: screenshots branch, image branch, assets branch
 
 **Playbook**:
-The steps for one kind of work inside a step, such as a bug fix or a refactoring. It is not a
-pipeline.
+A word of our [template](docs/agents-and-skills.md#use-our-way-of-working) only: the steps for one kind of work inside
+a step, such as a bug fix or a refactoring. It is not a pipeline.
 _Avoid_: recipe, procedure
 
 **Principle**:
-A short rule that an agent reads only when its trigger fires, such as "fix root causes".
+A word of our [template](docs/agents-and-skills.md#use-our-way-of-working) only: a short rule that an agent reads only
+when its trigger fires, such as "fix root causes".
 _Avoid_: guideline, best practice
 
 ## Running
