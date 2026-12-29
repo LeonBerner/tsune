@@ -2,14 +2,13 @@ Breaks: LookOnce goes on when the forge gives no comparison with the base branch
 Expect: a merge needs auto-merge, a low-risk gate and passing checks at the head: broken
 
 diff --git a/internal/ship/watch.go b/internal/ship/watch.go
-index 47fe3ba09..35c86fc19 100644
 --- a/internal/ship/watch.go
 +++ b/internal/ship/watch.go
-@@ -319,7 +319,6 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time)
- 		if isTransient(ctx, err) {
- 			return waiting(watch), err
- 		}
--		return leaveOpen(pr, "the branch could not be compared with its base branch: "+err.Error()), nil
+@@ -326,7 +326,6 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time)
+ 	// watch.Head, so a head that moves after the read never merges.
+ 	compared, err := pull.Compare(ctx, watch.Head)
+ 	if err != nil {
+-		return unread("the branch could not be compared with its base branch", err)
  	}
  	diff, err := pull.Diff(ctx, compared.Base, watch.Head)
  	if err != nil {

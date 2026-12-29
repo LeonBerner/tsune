@@ -67,7 +67,8 @@ Each property names the harm that a change does if it breaks the property.
 - The tripwire found nothing in the forge's diff.
 - The forge compared the head with the base branch, and the comparison shows that the result of the merge is
   certain. The search takes the comparison as one answer. `merge_result_test.go` checks with Git itself which
-  comparisons count.
+  comparisons count. If the forge gives no comparison or no diff for `StartGrace`, the pull request stays open
+  for a person.
 - A linked job that another job started `on_pr` waits until that job merged. `lookAt` reads the
   order from the job's request key and its parent, never from a run.
 
@@ -167,9 +168,9 @@ Between two looks, the search tries each change that a forge can show:
 
 Within a look, the search tries every answer to each call that the look makes:
 
-- a comparison with the base branch that makes the result certain, one that does not, or one that it cannot
-  read
-- the head's diff, a tripwire hit, or a diff that it cannot read
+- a comparison with the base branch that makes the result certain, one that does not, one that it cannot
+  read, or no answer now
+- the head's diff, a tripwire hit, a diff that it cannot read, or no answer now
 - a merge, or a refusal followed by each merge state or a person's push
 - a branch update, a conflict, a conflict after a person's push, or another refusal
 
@@ -177,7 +178,7 @@ The search compares states with each wait reduced to the time since it started. 
 `StartGrace`, the longest that such a wait lasts. For a pending check it compares only whether the
 check has a clock, because one event passes all of `PendingLimit`. Branch updates stop at three, as `LookOnce` stops
 them. A person pushes twice at most, because a watch that names a head leaves the pull request
-open after one push. The search takes about 47,400 looks in under a tenth of a second.
+open after one push. The search takes about 165,300 looks in under half a second.
 
 ### The engine tests
 
@@ -200,7 +201,8 @@ head. `rerun_test.go` checks this, and `diagnosis_test.go` checks it through `Co
 
 The search leaves out these cases:
 
-- transient forge errors, which return the watch for the next look
+- transient errors of the forge, except for the comparison and the diff. They return the watch for the next
+  look.
 - a merge queue, which takes the merge and answers later (`merge_queue_test.go` checks this)
 - the checks that the base branch requires, which must run before a merge (`watch_test.go` checks
   this)

@@ -377,6 +377,9 @@ The update is a merge with the base branch, and the pull request's diff still ma
 it. Every check must pass again on the new head, and then the control plane looks at the diff again. After
 three updates, it leaves the pull request open for a person.
 
+If the forge does not give the comparison or the diff, the control plane asks again at the next look. After
+two and a half minutes with no answer, it leaves the pull request open for a person, with the reason.
+
 A repository can allow only a rebase. An update cannot show what a rebase does, so the control plane does
 not update the branch there. It merges a branch with one commit when the diff shows each file that
 the rebase changes. A person merges the others.

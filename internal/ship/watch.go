@@ -1,6 +1,7 @@
 package ship
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -20,9 +21,9 @@ import (
 
 // StartGrace is how long checks have to appear, on a new pull request or on
 // an updated branch, before a repository counts as having none. It is also
-// how long an updated branch has to show its new head commit. And it is how
-// long the forge has to finish computing mergeability when it reports
-// MergeUnknown.
+// how long an updated branch has to show its new head commit. It is how long
+// the forge has to finish computing mergeability when it reports MergeUnknown.
+// And it is how long the forge can fail to give the comparison or the diff.
 const StartGrace = 150 * time.Second
 
 // PendingLimit is how long one check may stay pending before the pull request
@@ -64,6 +65,9 @@ type Watch struct {
 	Head         string    `json:"head,omitempty"`
 	BaseBranch   string    `json:"base_branch,omitempty"`
 	UnknownSince time.Time `json:"unknown_since,omitzero"`
+	// UnreadSince is when looks began to get no comparison or no diff from the
+	// forge. A look that ends in any other way clears it.
+	UnreadSince time.Time `json:"unread_since,omitzero"`
 	// Rerun is a check to run again at Head, or the one run again until its
 	// new result shows.
 	Rerun  *Rerun `json:"rerun,omitempty"`
@@ -175,6 +179,15 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		}
 		return Look{Outcome: Settled}, nil
 	}
+	unreadSince := cmp.Or(watch.UnreadSince, now)
+	watch.UnreadSince = time.Time{}
+	unread := func(reason string, err error) (Look, error) {
+		if !isTransient(ctx, err) || ctx.Err() == nil && now.Sub(unreadSince) >= StartGrace {
+			return leaveOpen(pr, reason+": "+err.Error()), nil
+		}
+		watch.UnreadSince = unreadSince
+		return waiting(watch), err
+	}
 	if watch.Queued != "" {
 		switch {
 		case pr.HeadSHA != watch.Queued:
@@ -204,10 +217,7 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 		}
 		diff, err := pull.Diff(ctx, base, pr.HeadSHA)
 		if err != nil {
-			if isTransient(ctx, err) {
-				return waiting(watch), err
-			}
-			return leaveOpen(pr, "the pull request's diff could not be read after the branch update: "+err.Error()), nil
+			return unread("the pull request's diff could not be read after the branch update", err)
 		}
 		if editsOf(diff) != watch.OldEdits {
 			return leaveOpen(pr, "the pull request's diff changed after Tsune updated the branch"), nil
@@ -316,17 +326,11 @@ func LookOnce(ctx context.Context, pull forge.Pull, watch Watch, now time.Time) 
 	// watch.Head, so a head that moves after the read never merges.
 	compared, err := pull.Compare(ctx, watch.Head)
 	if err != nil {
-		if isTransient(ctx, err) {
-			return waiting(watch), err
-		}
-		return leaveOpen(pr, "the branch could not be compared with its base branch: "+err.Error()), nil
+		return unread("the branch could not be compared with its base branch", err)
 	}
 	diff, err := pull.Diff(ctx, compared.Base, watch.Head)
 	if err != nil {
-		if isTransient(ctx, err) {
-			return waiting(watch), err
-		}
-		return leaveOpen(pr, "the tripwire could not read the pull request's diff: "+err.Error()), nil
+		return unread("the tripwire could not read the pull request's diff", err)
 	}
 	if findings := TripwireFindings(diff); len(findings) > 0 {
 		return leaveOpen(pr, "Tripwire: "+strings.Join(findings, "; ")), nil

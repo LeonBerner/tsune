@@ -2,6 +2,7 @@ package ship
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -295,5 +296,75 @@ func TestLookComparesTheHeadThatItMerges(t *testing.T) {
 	pull = github(forge.Comparison{}, forge.Classify(forge.Permanent, errors.New("no comparison")))
 	if got := look(t, pull, watch, start); got.Outcome != LeftOpen || !strings.Contains(got.Message, "no comparison") || len(pull.merged)+pull.updates != 0 {
 		t.Errorf("no answer at all: look %+v, merged %q; want it left open with the reason", got, pull.merged)
+	}
+}
+
+// noAnswer keeps the watch as the control plane does, through JSON, so each look can follow a restart.
+func noAnswer(t *testing.T, pull *fakeGitHub, watch Watch, at time.Duration) Look {
+	t.Helper()
+	kept, err := json.Marshal(watch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var read Watch
+	if err := json.Unmarshal(kept, &read); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LookOnce(t.Context(), pull, read, start.Add(at))
+	if (err != nil) != (got.Outcome == Waiting) {
+		t.Fatalf("look at %s = %+v, %v; want an error with each wait, for the next look to come later", at, got, err)
+	}
+	if len(pull.merged)+pull.updates != 0 {
+		t.Fatalf("look at %s: merged %q after %d updates", at, pull.merged, pull.updates)
+	}
+	return got
+}
+
+func TestAPersonMergesWhenTheForgeNeverShowsWhatTheMergeChanges(t *testing.T) {
+	badGateway := forge.Classify(forge.Transient, errors.New("bad gateway"))
+	for name, test := range map[string]struct {
+		pull  fakeGitHub
+		watch Watch
+	}{
+		"no comparison": {fakeGitHub{compareErr: badGateway}, Watch{Since: start, Head: "sha1"}},
+		"no diff":       {fakeGitHub{diffErr: badGateway}, Watch{Since: start, Head: "sha1"}},
+		"no diff of an update": {fakeGitHub{diffErr: badGateway, parents: map[string][]string{"sha1": {"sha0", "base"}}, base: []string{"base"}},
+			Watch{Since: start, Head: "sha0", OldHead: "sha0", Updates: 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pull := test.pull
+			pull.views, pull.checks = []forge.PullRequest{open("sha1", forge.MergeReady)}, [][]forge.Check{passed}
+			got := noAnswer(t, &pull, test.watch, 0)
+			got = noAnswer(t, &pull, got.Watch, StartGrace-time.Second)
+			if got.Outcome != Waiting {
+				t.Fatalf("early look = %+v; want to wait", got)
+			}
+			got = noAnswer(t, &pull, got.Watch, StartGrace)
+			if got.Outcome != LeftOpen || !strings.Contains(got.Message, "bad gateway") {
+				t.Fatalf("look = %+v; want it left open with the reason", got)
+			}
+		})
+	}
+}
+
+func TestAnErrorOfTheForgeThatGoesAwayEndsNothing(t *testing.T) {
+	github := &fakeGitHub{views: []forge.PullRequest{open("sha1", forge.MergeReady)}, checks: [][]forge.Check{passed}}
+	fails := func(watch Watch, at time.Duration) Watch {
+		t.Helper()
+		github.compareErr = forge.Classify(forge.Transient, errors.New("bad gateway"))
+		got := noAnswer(t, github, watch, at)
+		if got.Outcome != Waiting {
+			t.Fatalf("look at %s = %+v; want to wait", at, got)
+		}
+		github.compareErr = nil
+		return got.Watch
+	}
+	watch := fails(Watch{Since: start, Head: "sha1"}, 0)
+	github.checks = [][]forge.Check{running}
+	got := look(t, github, watch, start.Add(time.Minute))
+	github.checks = [][]forge.Check{passed}
+	watch = fails(got.Watch, time.Hour)
+	if got := look(t, github, watch, start.Add(2*time.Hour)); got.Outcome != Merged {
+		t.Fatalf("look = %+v; want a merge", got)
 	}
 }
