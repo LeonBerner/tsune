@@ -320,6 +320,8 @@ The runner reads each path in `sandbox.read`, `sandbox.write` and `sandbox.deny`
   `read` only if it exists when the step starts.
 - The runner resolves the symlinks in `read` and `write` once, when it starts, so on macOS `/tmp` becomes
   `/private/tmp`. A path in `deny` keeps its links, because a step could change one.
+- If a path in `read` or `write` goes through a link, use its real path in a step. On macOS, the path with the link
+  works too. On Linux, it works only if the step can also read the folder of the link.
 
 ### The paths in `sandbox.write`
 

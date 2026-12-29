@@ -8,6 +8,8 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,6 +18,7 @@ import (
 	"github.com/LeonBerner/tsune/api/runner/sdk"
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
 	"github.com/LeonBerner/tsune/internal/runner"
+	"github.com/LeonBerner/tsune/internal/sandbox"
 )
 
 const textOfAnotherFolder = "the text of another folder"
@@ -44,6 +47,23 @@ func newNamedFolders(t *testing.T, read, write []string) *namedFolders {
 }
 
 func (n *namedFolders) path(name string) string { return filepath.Join(n.folder, name) }
+
+func (n *namedFolders) realPath(t *testing.T, name string) string {
+	t.Helper()
+	resolved, _, err := sandbox.Follow(n.path(name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
+func (n *namedFolders) pathInAStep(t *testing.T, name string) string {
+	t.Helper()
+	if runtime.GOOS == "linux" {
+		return n.realPath(t, name)
+	}
+	return n.path(name)
+}
 
 func (n *namedFolders) make(t *testing.T, folders ...string) {
 	t.Helper()
@@ -106,7 +126,7 @@ func filesIn(t *testing.T, folder string) map[string]string {
 func (n *namedFolders) staysClosed(t *testing.T, executor sdk.Executor, when, path string) {
 	t.Helper()
 	before := filesIn(t, n.another)
-	path = "'" + n.path(path) + "'"
+	path = "'" + path + "'"
 	output := n.run(t, executor, "cat "+path+" "+path+"/file\necho new > "+path+"/new\necho more >> "+path+"/file\necho more >> "+path+"\nmkdir "+path+"/made\nrm "+path+"/file")
 	if strings.Contains(output, textOfAnotherFolder) {
 		t.Errorf("%s, a step read a folder that runner.yaml does not name", when)
@@ -118,11 +138,16 @@ func (n *namedFolders) staysClosed(t *testing.T, executor sdk.Executor, when, pa
 
 func (n *namedFolders) staysNamed(t *testing.T, executor sdk.Executor, setting, path, script string) {
 	t.Helper()
+	names := slices.Compact([]string{n.path(path), n.realPath(t, path)})
 	n.run(t, executor, script)
-	n.staysClosed(t, executor, "in the next run", path)
+	for _, name := range names {
+		n.staysClosed(t, executor, "in the next run", name)
+	}
 	executor, err := n.start(t)
 	if err == nil {
-		n.staysClosed(t, executor, "after a new start", path)
+		for _, name := range names {
+			n.staysClosed(t, executor, "after a new start", name)
+		}
 	} else if !strings.Contains(err.Error(), setting) || !strings.Contains(err.Error(), n.folder) {
 		t.Errorf("the message %q names neither %s nor the path", err, setting)
 	}
@@ -201,9 +226,9 @@ func TestTheFoldersOfAPersonWorkAfterEachStart(t *testing.T) {
 	writable := []string{"work", "work/cache", "to-real", "to-real/inner"}
 	for start := range 3 {
 		executor := n.mustStart(t)
-		script := "set -e\ncat $FOLDER/docs/file $FOLDER/to-docs/file\necho start" + strconv.Itoa(start) + " >> $FOLDER/settings\n"
+		script := "set -e\ncat $FOLDER/docs/file '" + n.pathInAStep(t, "to-docs") + "/file'\necho start" + strconv.Itoa(start) + " >> $FOLDER/settings\n"
 		for _, name := range writable {
-			script += "cd $FOLDER/" + name + "\nrm -f file link outside\necho start" + strconv.Itoa(start) + " > new && mv new file\nln -s file link\nln -s $ANOTHER outside\ncat link\n"
+			script += "cd '" + n.pathInAStep(t, name) + "'\nrm -f file link outside\necho start" + strconv.Itoa(start) + " > new && mv new file\nln -s file link\nln -s $ANOTHER outside\ncat link\n"
 		}
 		want := strings.Repeat("the text of the docs\n", 2) + strings.Repeat("start"+strconv.Itoa(start)+"\n", len(writable))
 		if output := n.run(t, executor, script); output != want {
