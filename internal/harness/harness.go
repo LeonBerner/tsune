@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	runnerv1 "github.com/LeonBerner/tsune/api/runner/v1"
@@ -288,7 +289,9 @@ func run(ctx context.Context, format Formatter, command, env []string, stdin io.
 	if err != nil {
 		return 1, err
 	}
-	if err := process.Start(); err != nil {
+	if err := process.Start(); errors.Is(err, syscall.E2BIG) {
+		return 127, promptTooLong(command, process.Environ())
+	} else if err != nil {
 		return 127, err
 	}
 	cwd, _ := os.Getwd()
